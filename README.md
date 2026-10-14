@@ -4,16 +4,19 @@ Versión de escritorio de Deathcore Studio para **macOS (Apple Silicon, M1 a M5)
 **Windows**. Parte de una copia del núcleo C++ de `DeathcoreAndroid/native`, tomada el
 5 de octubre de 2026. La aplicación de Android no se toca desde aquí.
 
-## Estado: etapas 1 a 3 de 6 terminadas
+## Estado: las 6 etapas implementadas en macOS (14 oct 2026)
 
 | Etapa | Qué | Estado |
 |---|---|---|
 | 1 | Núcleo (línea de tiempo, proyecto, deshacer) compila y se prueba sin GPU ni teléfono | **Hecho** |
 | 2 | Dibujo Vulkan (compositor y efectos) y ventana de vista previa, en Mac mediante MoltenVK | **Hecho** |
-| 3 | Leer video con FFmpeg (aceleración por hardware, color convertido en la GPU) | **Hecho** (falta el audio, va con la etapa 4) |
-| 4 | Sonido en vivo y mezclador | Pendiente |
-| 5 | Exportar | Pendiente |
-| 6 | Interfaz de escritorio (Qt 6) | Pendiente |
+| 3 | Leer video con FFmpeg (aceleración por hardware, color convertido en la GPU) | **Hecho** |
+| 4 | Sonido en vivo y mezclador | **Hecho** (`app/studio/live_audio.*`, `core/audio`) |
+| 5 | Exportar | **Hecho** (`platform/desktop/exporter.*`) |
+| 6 | Interfaz de escritorio (Qt 6) | **Hecho** (`app/studio/`) |
+
+Lo que falta (ver «Pendiente» al final): paquete `.app` autónomo, copia cero
+decodificador → GPU, 10 bits/HDR en GPU, pruebas de interfaz y Windows.
 
 ## Compilar y probar en el Mac
 
@@ -31,9 +34,9 @@ cmake --build build -j 8
 ctest --test-dir build --output-on-failure
 ```
 
-Resultado esperado: `100% tests passed, 0 tests failed out of 3` (las 93 comprobaciones
-del núcleo, el lector de video y un fotograma real dibujado en la GPU con las capas de
-validación).
+Resultado esperado: `100% tests passed, 0 tests failed out of 4` (núcleo 111
+comprobaciones, edición 82, lector de video 1777 y un fotograma real dibujado en la GPU
+con las capas de validación; recuentos del 14 oct 2026).
 
 Abrir la ventana de vista previa (Espacio pausa, ← → mueven medio segundo, Esc sale):
 
@@ -154,12 +157,13 @@ decodificador y la GPU convierte el color al muestrear, igual que en Android. Lo
 
 ## Diferencias de plataforma a resolver
 
-- **Siete modos de fusión no existen en Mac.** Superponer, Luz fuerte, Luz suave,
+- **Siete modos de fusión por shader en Mac.** Superponer, Luz fuerte, Luz suave,
   Sobreexponer, Subexponer, Diferencia y Exclusión dependen de una extensión de Vulkan
-  (`VK_EXT_blend_operation_advanced`) que MoltenVK no ofrece. Hoy caen a «Normal»,
-  igual que en los teléfonos que tampoco la tienen. Para escritorio hay que
-  implementarlos en un shader. Normal, Sumar, Multiplicar, Pantalla, Oscurecer y
-  Aclarar funcionan.
+  (`VK_EXT_blend_operation_advanced`) que MoltenVK no ofrece. En escritorio los dibuja
+  `shaders/blend_composite.frag` (fórmulas W3C Compositing sobre premultiplicado),
+  activado en `FrameRenderer::init` cuando falta la extensión. Normal, Sumar,
+  Multiplicar, Pantalla, Oscurecer y Aclarar usan la mezcla fija de Vulkan.
+  Falta una prueba automática que compare cada modo con su fórmula (fase 2).
 - **Vulkan en Mac lo provee MoltenVK** (traduce a Metal). Al empaquetar la aplicación
   habrá que incluir su biblioteca dentro del `.app`.
 
@@ -214,7 +218,7 @@ Ejecutable: `build/app/studio/Deathcore Studio.app` (macOS).
 - Funciona: importar video (botón, ⌘I o arrastrar), aplicar y quitar efectos, mostrar u ocultar la capa, reproducir, pausar, saltar, fotograma a fotograma, arrastrar el cabezal, zoom de la línea de tiempo, seleccionar clips, atajos (Espacio, J/K/L, ← →, ⇧← ⇧→, Inicio/Fin, ⌘+ ⌘−, ⇧Z, ?).
 - Edición (2026-10-10): `engine/edit_session.{h,cpp}` es la mitad de edición del Engine de Android, sin su mitad de medios: mismas operaciones y mismos clamps (cortar, recortar con ripple, mover sin solapar, cambiar de pista, mover grupo, duplicar, borrar con o sin cerrar hueco, efectos, velocidad, transiciones, visibilidad) sobre `core/timeline`. Diferencias con Android: los arrastres son un GESTO (un solo paso de deshacer que vuelve al estado de antes), una edición que no cambia nada no deja un paso de deshacer vacío (`SnapshotStore::editTrackedIf`), y los efectos se quitan por posición. Pruebas: `dcore_edit_tests` (59 comprobaciones).
 - En la interfaz: importar varios videos (se añaden al final de la pista principal), doble clic en la biblioteca para añadir, arrastrar clips (con imán a bordes y cabezal), recortar por los bordes, llevar un clip a otra pista, herramienta de corte (C), ⌘K, ⌫ / ⇧⌫, ⌘D, ⌘Z / ⇧⌘Z, efectos sobre el clip seleccionado, velocidad y visibilidad en el inspector.
-- Aún no: audio (etapa 4), exportar (etapa 5), guardar/abrir proyecto, miniaturas en los clips.
+- (10 oct) Faltaban audio, exportar, guardar/abrir y miniaturas; todo se añadió después (ver abajo).
 - Prueba sin ratón: `--action import:ruta --action seek:3 --action split:1 --action effect:4:sepia --action drag:x1:y1:x2:y2 --action undo …` (ver `main.cpp`).
 - Opciones: `--video f.mp4 --effect nombre --seek s --play --capture ui.png --capture-after ms` (las capturas sin ventana: `QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software`).
 - Medido en M3 Pro (vista previa 1280×720): HEVC 4K60 en reproducción 10,3 ms por fotograma; H.264 1080p + glow 10,4 ms.
@@ -313,3 +317,17 @@ solas) y los demás paneles se crean al entrar en su página y se sueltan al sal
   definición C++ (`ColorGradeEffect`, 7 push constants std430). El invariante
   identidad-con-valores-de-fábrica se conserva; los proyectos que usen ese efecto
   con valores no neutros deben verificarse con `golden.sh` tras recompilar.
+
+## Pendiente (plan por fases, 14 oct 2026)
+
+Cada fase se cierra con `ctest` en verde, `golden.sh after` + `golden_cmp.sh`
+idénticos (salvo cambio deliberado) y un commit en git.
+
+| Fase | Qué |
+|---|---|
+| 0 | Repositorio git y README al día — **hecho** |
+| 1 | `.app` autónomo: Qt, `libvulkan` + MoltenVK + su ICD y shaders dentro del paquete; firma ad-hoc. Notarizar requiere Developer ID |
+| 2 | Pruebas: los 7 modos de fusión por shader contra su fórmula; `color_grade.frag` reconstruido con valores no neutros; interfaz por `--action` dentro de `ctest` |
+| 3 | Rendimiento: vista previa a resolución interna adaptativa; copia cero CVPixelBuffer → IOSurface → Vulkan (`VK_EXT_metal_objects`) |
+| 4 | Formatos: 10 bits y 4:2:2 a la GPU sin pasar por CPU; HDR (HLG/PQ) con mapeo de tonos a BT.709 |
+| 5 | Windows: compilar, FFmpeg LGPL con MSVC, decodificación D3D11 (necesita una máquina Windows) |
