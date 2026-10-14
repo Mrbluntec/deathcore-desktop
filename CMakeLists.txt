@@ -58,6 +58,7 @@ target_include_directories(dcore_core PUBLIC
     ${DCORE_VULKAN_INCLUDE}
     # Sustitutos de cabeceras de Android (<android/log.h> -> stderr, assets -> carpeta).
     ${CMAKE_CURRENT_SOURCE_DIR}/platform/shim
+    ${CMAKE_CURRENT_SOURCE_DIR}
 )
 find_package(Threads REQUIRED)
 target_link_libraries(dcore_core PUBLIC Threads::Threads)
@@ -226,4 +227,12 @@ if(DCORE_BUILD_TESTS)
     target_link_libraries(dcore_edit_tests PRIVATE dcore_core)
     dcore_warnings(dcore_edit_tests)
     add_test(NAME dcore_edit_tests COMMAND dcore_edit_tests)
+
+    add_executable(dcore_blend_tests
+        tests/blend_tests.cpp
+        platform/null/effect_gpu_null.cpp
+    )
+    target_link_libraries(dcore_blend_tests PRIVATE dcore_core)
+    dcore_warnings(dcore_blend_tests)
+    add_test(NAME dcore_blend_tests COMMAND dcore_blend_tests)
 endif()
