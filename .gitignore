@@ -6,3 +6,4 @@ build-*/
 # tools/build_ffmpeg_lgpl.sh.
 third_party/src/
 third_party/ffmpeg-lgpl/
+dist/

@@ -40,10 +40,29 @@ extern "C" {
 #define DCORE_ASSETS_DIR "assets"
 #endif
 
+namespace {
+// Paquete autónomo (tools/package_macos.sh): shaders en Contents/Resources/shaders.
+// Sin ellos (compilación de desarrollo) se usa el árbol de fuentes.
+QString defaultAssetsDir() {
+    const QDir res(QCoreApplication::applicationDirPath() + QStringLiteral("/../Resources"));
+    if (res.exists(QStringLiteral("shaders/fullscreen.vert.spv"))) return res.absolutePath();
+    return QStringLiteral(DCORE_ASSETS_DIR);
+}
+// MoltenVK empaquetado: el cargador de Vulkan lo encuentra por su manifiesto ICD.
+// Se fija antes de crear la instancia Vulkan y solo si el usuario no eligió otro.
+void useBundledVulkanDriver() {
+    const QString icd = QCoreApplication::applicationDirPath()
+                      + QStringLiteral("/../Resources/vulkan/icd.d/MoltenVK_icd.json");
+    if (!QFileInfo::exists(icd) || qEnvironmentVariableIsSet("VK_DRIVER_FILES") || qEnvironmentVariableIsSet("VK_ICD_FILENAMES")) return;
+    qputenv("VK_DRIVER_FILES", QFileInfo(icd).absoluteFilePath().toUtf8());
+}
+}  // namespace
+
 int main(int argc, char* argv[]) {
     // QApplication (no solo QGuiApplication): en Windows los menús de clic
     // derecho y la barra de menús de Qt.labs.platform se dibujan con QMenu.
     QApplication app(argc, argv);
+    useBundledVulkanDriver();
     // Perfil aislado: ajustes, registros y autoguardado propios (otra carpeta
     // de datos). "--profile nombre" o DCORE_PROFILE; las capturas automáticas
     // (--capture) usan el perfil "Pruebas" por defecto para no tocar jamás la
@@ -89,7 +108,7 @@ int main(int argc, char* argv[]) {
     QCommandLineOption sizeOpt("preview-size", "Tamaño interno de la vista previa (1280x720).", "AxB", "1280x720");
     QCommandLineOption captureOpt("capture", "Guarda una captura de la ventana y sale.", "png");
     QCommandLineOption afterOpt("capture-after", "Milisegundos antes de capturar.", "ms", "2500");
-    QCommandLineOption assetsOpt("assets", "Carpeta de shaders del motor.", "dir", QStringLiteral(DCORE_ASSETS_DIR));
+    QCommandLineOption assetsOpt("assets", "Carpeta de shaders del motor.", "dir", defaultAssetsDir());
     QCommandLineOption effectOpt("effect", "Efecto inicial sobre el clip principal (repetible).", "nombre");
     QCommandLineOption seekOpt("seek", "Segundo en el que se sitúa el cabezal al abrir.", "s");
     QCommandLineOption playOpt("play", "Empieza a reproducir al abrir.");
