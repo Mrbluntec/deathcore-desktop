@@ -325,9 +325,9 @@ idénticos (salvo cambio deliberado) y un commit en git.
 
 | Fase | Qué |
 |---|---|
-| 0 | Repositorio git y README al día — **hecho** |
-| 1 | `.app` autónomo: Qt, `libvulkan` + MoltenVK + su ICD y shaders dentro del paquete; firma ad-hoc. Notarizar requiere Developer ID |
-| 2 | Pruebas: los 7 modos de fusión por shader contra su fórmula; `color_grade.frag` reconstruido con valores no neutros; interfaz por `--action` dentro de `ctest` |
+| 0 | Repositorio git y README al día — **Hecho** |
+| 1 | `.app` autónomo: Qt, `libvulkan` + MoltenVK + su ICD y shaders dentro del paquete; firma ad-hoc (`tools/package_macos.sh`, genera `.app` y `.dmg`) — **Hecho** |
+| 2 | Pruebas: 7 modos de fusión por shader contra fórmula W3C (`dcore_blend_tests`); `color_grade` no neutro; interfaz por `--action` en CTest (`dcore_studio_ui_tests`) — **Hecho (6/6 suites en verde)** |
 | 3 | Rendimiento: vista previa a resolución interna adaptativa; copia cero CVPixelBuffer → IOSurface → Vulkan (`VK_EXT_metal_objects`) |
 | 4 | Formatos: 10 bits y 4:2:2 a la GPU sin pasar por CPU; HDR (HLG/PQ) con mapeo de tonos a BT.709 |
 | 5 | Windows: compilar, FFmpeg LGPL con MSVC, decodificación D3D11 (necesita una máquina Windows) |
