@@ -1,0 +1,382 @@
+// Pruebas del núcleo de Deathcore sin GPU ni teléfono.
+// Compilan contra core/ + render/vk/effect_node_data.cpp + platform/null.
+// Ejecutar:  ./dcore_core_tests   (código de salida 0 = todo correcto)
+#include "../core/timeline/timeline.h"
+#include "../core/resilience/timeline_store.h"
+#include "../core/resilience/project_io.h"
+#include "../render/effects/effect_registry.h"
+#include <cstdio>
+#include <functional>
+#include <string>
+#include <vector>
+
+using namespace dcore;
+
+static int g_checks = 0, g_failed = 0;
+static const char* g_test = "";
+#define CHECK(cond) do { ++g_checks; if (!(cond)) { ++g_failed; \
+    std::printf("    FALLO %s:%d  [%s]  %s\n", __FILE__, __LINE__, g_test, #cond); } } while (0)
+#define CHECK_EQ(a, b) do { ++g_checks; auto _a = (a); auto _b = (b); if (!(_a == _b)) { ++g_failed; \
+    std::printf("    FALLO %s:%d  [%s]  %s == %s  (%lld vs %lld)\n", __FILE__, __LINE__, g_test, #a, #b, \
+                (long long)_a, (long long)_b); } } while (0)
+
+static constexpr TimeUs S = 1'000'000; // un segundo
+
+static std::unique_ptr<Clip> video(TimeUs start, TimeUs dur, SourceId src = 1) {
+    auto c = std::make_unique<Clip>();
+    c->sourceType = SourceType::Video; c->sourceId = src;
+    c->start = start; c->duration = dur;
+    return c;
+}
+static std::unique_ptr<Clip> caption(TimeUs start, TimeUs dur, const char* text) {
+    auto c = std::make_unique<Clip>();
+    c->sourceType = SourceType::Text; c->start = start; c->duration = dur;
+    c->text.isCaption = true; c->text.text = text;
+    return c;
+}
+
+// Invariante de toda pista: clips ordenados por inicio y sin montarse.
+static bool wellFormed(const Timeline& tl) {
+    for (auto* tracks : {&tl.videoTracks(), &tl.audioTracks()})
+        for (auto& t : *tracks)
+            for (size_t i = 1; i < t->clips_.size(); ++i)
+                if (t->clips_[i]->start < t->clips_[i - 1]->end()) return false;
+    return true;
+}
+static const Clip* byId(const Timeline& tl, ClipId id) {
+    for (auto* tracks : {&tl.videoTracks(), &tl.audioTracks()})
+        for (auto& t : *tracks) if (auto* c = t->find(id)) return c;
+    return nullptr;
+}
+
+// Efecto de prueba: un parámetro animable, sin GPU.
+struct TestFx : EffectNode {
+    Property<float> amount{0.f};
+    explicit TestFx(VulkanContext& ctx) {
+        init(ctx, "", "", sizeof(float), "test_fx");
+        addParam("amount", &amount);
+    }
+    void fillParams(TimeUs t, void* out) override { *static_cast<float*>(out) = amount.evaluate(t); }
+};
+
+// Proyecto tipo: principal A|B|C de 10 s, una capa, subtítulos, música y voz.
+struct Scene {
+    Timeline tl;
+    TrackId main, layer, text;
+    ClipId a, b, c, ovB, ovC, capA, capB, capC, music, voiceC;
+    Scene() {
+        main = tl.addVideoTrack(TrackType::Main);
+        layer = tl.addSecondaryTrack();
+        text = tl.addTextTrack();
+        tl.addAudioTrack();
+        tl.addAudioTrack();
+        a = tl.addClip(main, video(0, 10 * S))->id;
+        b = tl.addClip(main, video(10 * S, 10 * S))->id;
+        c = tl.addClip(main, video(20 * S, 10 * S))->id;
+        ovB = tl.addClip(layer, video(12 * S, 3 * S, 2))->id;   // capa dentro de B
+        ovC = tl.addClip(layer, video(22 * S, 4 * S, 2))->id;   // capa sobre C
+        capA = tl.addClip(text, caption(2 * S, 3 * S, "sobre A"))->id;
+        capB = tl.addClip(text, caption(12 * S, 2 * S, "sobre B"))->id;
+        capC = tl.addClip(text, caption(21 * S, 2 * S, "sobre C"))->id;
+        music = tl.addClip(0, video(0, 30 * S, 3), /*audio*/true)->id;   // cruza todo
+        voiceC = tl.addClip(1, video(23 * S, 2 * S, 4), /*audio*/true)->id;
+    }
+};
+
+static void test_insert_and_split() {
+    Timeline tl; TrackId m = tl.addVideoTrack();
+    ClipId a = tl.addClip(m, video(0, 10 * S))->id;
+    ClipId b = tl.addClip(m, video(10 * S, 5 * S))->id;
+    CHECK(a != 0 && b != 0 && a != b);
+    CHECK_EQ(tl.duration(), 15 * S);
+    Clip* right = tl.splitAt(m, 4 * S);
+    CHECK(right != nullptr);
+    CHECK_EQ(tl.videoTracks()[m]->clips_.size(), size_t(3));
+    CHECK_EQ(byId(tl, a)->duration, 4 * S);
+    if (right) { CHECK_EQ(right->start, 4 * S); CHECK_EQ(right->duration, 6 * S); CHECK_EQ(right->in, 4 * S); }
+    CHECK(wellFormed(tl));
+}
+
+static void test_ripple_delete_synced() {
+    Scene s; Timeline& tl = s.tl;
+    tl.removeClip(s.layer, s.ovB, /*ripple*/false);    // sin capas dentro del tramo (ese caso va aparte)
+    CHECK(tl.removeClip(s.main, s.b, /*ripple*/true));
+    CHECK_EQ(byId(tl, s.c)->start, 10 * S);            // C ocupa el hueco
+    CHECK_EQ(byId(tl, s.ovC)->start, 12 * S);          // la capa de C llega con él
+    CHECK_EQ(byId(tl, s.capC)->start, 11 * S);         // su subtítulo también
+    CHECK_EQ(byId(tl, s.voiceC)->start, 13 * S);       // y la voz
+    CHECK(byId(tl, s.capB) == nullptr);                // subtítulo del tramo borrado: se va
+    CHECK_EQ(byId(tl, s.capA)->start, 2 * S);          // lo anterior al corte no se mueve
+    CHECK_EQ(byId(tl, s.music)->start, TimeUs(0));     // la música que cruza el corte, intacta
+    CHECK_EQ(byId(tl, s.music)->duration, 30 * S);
+    CHECK(wellFormed(tl));
+}
+
+// ESCRITORIO (2026-10-13): la decisión que el README tenía pendiente. Antes
+// (Android) una capa que vivía ENTERA dentro del tramo borrado se quedaba,
+// bloqueaba a las capas siguientes de su pista (que solo corrían lo que
+// cabía) y quedaba desfasada de su video. Ahora se va con el metraje al que
+// pertenecía — igual que ya hacían los subtítulos — y las demás capas de su
+// pista corren TODA la fila sin bloqueo. El invariante inviolable sigue
+// siendo «nada se monta» (wellFormed abajo).
+static void test_ripple_delete_blocked_track_never_overlaps() {
+    Timeline tl; TrackId m = tl.addVideoTrack(); TrackId l = tl.addSecondaryTrack();
+    tl.addClip(m, video(0, 10 * S));
+    ClipId b = tl.addClip(m, video(10 * S, 10 * S))->id;
+    tl.addClip(m, video(20 * S, 10 * S));
+    ClipId inside = tl.addClip(l, video(11 * S, 8 * S, 2))->id;  // 11..19, dentro de B
+    ClipId after = tl.addClip(l, video(21 * S, 3 * S, 2))->id;   // 21..24
+    tl.removeClip(m, b, true);
+    CHECK(byId(tl, inside) == nullptr);        // la capa del tramo borrado se va con él
+    CHECK_EQ(byId(tl, after)->start, 11 * S);  // corre el hueco completo (10 s), sin bloqueo
+    CHECK_EQ(tl.videoTracks()[m]->clips_[1]->start, 10 * S); // su video sí se adelantó 10 s
+    CHECK(wellFormed(tl));
+}
+
+static void test_non_ripple_delete_moves_nothing() {
+    Scene s; Timeline& tl = s.tl;
+    tl.removeClip(s.main, s.b, /*ripple*/false);
+    CHECK_EQ(byId(tl, s.c)->start, 20 * S);
+    CHECK_EQ(byId(tl, s.ovC)->start, 22 * S);
+    CHECK(byId(tl, s.capB) != nullptr);
+}
+
+static void test_ripple_only_from_main_track() {
+    // Desde una capa: todas las pistas desbloqueadas se corren lo mismo, o
+    // nada si alguna no puede (aquí el video B cubre el tramo): nunca se desfasan.
+    Scene s; Timeline& tl = s.tl;
+    tl.removeClip(s.layer, s.ovB, /*ripple*/true);
+    CHECK_EQ(byId(tl, s.c)->start, 20 * S);
+    CHECK_EQ(byId(tl, s.capC)->start, 21 * S);
+    CHECK_EQ(byId(tl, s.ovC)->start, 22 * S);
+    CHECK(wellFormed(tl));
+    // Con las demás pistas bloqueadas, el hueco se cierra solo en la suya.
+    Scene k; Timeline& t2 = k.tl;
+    for (auto* tracks : {&t2.videoTracks(), &t2.audioTracks()}) for (auto& tp : *tracks) tp->locked = true;
+    t2.findTrackMut(false, k.layer)->locked = false;
+    t2.removeClip(k.layer, k.ovB, /*ripple*/true);
+    CHECK_EQ(byId(t2, k.ovC)->start, 19 * S);
+    CHECK_EQ(byId(t2, k.c)->start, 20 * S);
+    CHECK_EQ(byId(t2, k.capC)->start, 21 * S);
+    // Desde la principal, una pista bloqueada no se mueve.
+    Scene m; Timeline& t3 = m.tl;
+    t3.removeClip(m.layer, m.ovB, false);
+    t3.findTrackMut(false, m.text)->locked = true;
+    CHECK(t3.removeClip(m.main, m.b, true));
+    CHECK_EQ(byId(t3, m.c)->start, 10 * S);
+    CHECK_EQ(byId(t3, m.ovC)->start, 12 * S);
+    CHECK_EQ(byId(t3, m.capC)->start, 21 * S);
+    CHECK(wellFormed(t3));
+}
+
+static void test_trim_right_ripples_other_tracks() {
+    Scene s; Timeline& tl = s.tl;
+    CHECK(tl.trimClip(s.a, /*left*/false, 6 * S, /*sourceDuration*/60 * S)); // A: 10 s -> 6 s
+    CHECK_EQ(byId(tl, s.a)->duration, 6 * S);
+    CHECK_EQ(byId(tl, s.b)->start, 6 * S);
+    CHECK_EQ(byId(tl, s.c)->start, 16 * S);
+    CHECK_EQ(byId(tl, s.ovB)->start, 8 * S);
+    CHECK_EQ(byId(tl, s.ovC)->start, 18 * S);
+    CHECK_EQ(byId(tl, s.capB)->start, 8 * S);
+    CHECK_EQ(byId(tl, s.voiceC)->start, 19 * S);
+    CHECK_EQ(byId(tl, s.capA)->start, 2 * S);   // estaba sobre A: lo reancla Engine, no Timeline
+    CHECK(wellFormed(tl));
+    // y al alargar, todo vuelve a su sitio
+    CHECK(tl.trimClip(s.a, false, 10 * S, 60 * S));
+    CHECK_EQ(byId(tl, s.c)->start, 20 * S);
+    CHECK_EQ(byId(tl, s.ovC)->start, 22 * S);
+    CHECK_EQ(byId(tl, s.voiceC)->start, 23 * S);
+    CHECK(wellFormed(tl));
+}
+
+static void test_speed_ripples_other_tracks() {
+    Scene s; Timeline& tl = s.tl;
+    CHECK(tl.setClipSpeed(s.a, 2.0, 60 * S));        // A: 10 s -> 5 s
+    CHECK_EQ(byId(tl, s.a)->duration, 5 * S);
+    CHECK_EQ(byId(tl, s.b)->start, 5 * S);
+    CHECK_EQ(byId(tl, s.ovB)->start, 7 * S);
+    CHECK_EQ(byId(tl, s.capC)->start, 16 * S);
+    CHECK_EQ(byId(tl, s.music)->start, TimeUs(0));
+    CHECK(wellFormed(tl));
+}
+
+static void test_keyframes_travel_with_ripple() {
+    Scene s; Timeline& tl = s.tl;
+    tl.removeClip(s.layer, s.ovB, /*ripple*/false);
+    Clip* ov = const_cast<Clip*>(byId(tl, s.ovC));
+    ov->opacity.setKey(22 * S, 0.f); ov->opacity.setKey(23 * S, 1.f);
+    tl.removeClip(s.main, s.b, true);                // todo lo de C se adelanta 10 s
+    auto& keys = byId(tl, s.ovC)->opacity.keys();
+    CHECK_EQ(keys.size(), size_t(2));
+    if (keys.size() == 2) { CHECK_EQ(keys[0].t, 12 * S); CHECK_EQ(keys[1].t, 13 * S); }
+}
+
+static void test_swap_video_tracks() {
+    Timeline tl; tl.addVideoTrack();
+    TrackId l1 = tl.addSecondaryTrack(), l2 = tl.addSecondaryTrack();
+    ClipId x = tl.addClip(l1, video(0, 5 * S, 2))->id;
+    ClipId y = tl.addClip(l1, video(8 * S, 5 * S, 2))->id;   // misma pista: viajan juntos
+    ClipId z = tl.addClip(l2, video(2 * S, 9 * S, 3))->id;   // se solapa en tiempo con x e y
+    tl.findTrackMut(false, l1)->muted = true;
+    tl.swapVideoTracks(l1, l2);
+    CHECK(tl.videoTracks()[l2]->find(x) && tl.videoTracks()[l2]->find(y));
+    CHECK(tl.videoTracks()[l1]->find(z) != nullptr);
+    CHECK_EQ(byId(tl, x)->duration, 5 * S);          // nada se recorta
+    CHECK_EQ(byId(tl, z)->duration, 9 * S);
+    CHECK(tl.videoTracks()[l2]->muted && !tl.videoTracks()[l1]->muted); // el silencio viaja con la pista
+    tl.swapVideoTracks(l1, 99);                      // fuera de rango: no hace nada
+    tl.swapVideoTracks(l1, l1);
+    CHECK(tl.videoTracks()[l1]->find(z) != nullptr);
+    CHECK(wellFormed(tl));
+}
+
+static void test_undo_redo_snapshots() {
+    TimelineStore store;
+    store.reset(std::make_shared<Timeline>());
+    ClipId b = 0;
+    store.edit([&](Timeline& tl) {
+        TrackId m = tl.addVideoTrack(); TrackId t = tl.addTextTrack();
+        tl.addClip(m, video(0, 10 * S));
+        b = tl.addClip(m, video(10 * S, 10 * S))->id;
+        tl.addClip(m, video(20 * S, 10 * S));
+        tl.addClip(t, caption(12 * S, 2 * S, "se borra"));
+        tl.addClip(t, caption(22 * S, 2 * S, "se corre"));
+    });
+    CHECK(!store.canUndo());
+    store.editTracked([&](Timeline& tl) { tl.removeClip(0, b, true); });
+    CHECK_EQ(store.snapshot()->duration(), 20 * S);
+    CHECK_EQ(store.snapshot()->videoTracks()[1]->clips_.size(), size_t(1));
+    CHECK(store.undo());                             // un solo deshacer lo devuelve todo
+    CHECK_EQ(store.snapshot()->duration(), 30 * S);
+    CHECK_EQ(store.snapshot()->videoTracks()[1]->clips_.size(), size_t(2));
+    CHECK_EQ(store.snapshot()->videoTracks()[1]->clips_[1]->start, 22 * S);
+    CHECK(store.redo());
+    CHECK_EQ(store.snapshot()->videoTracks()[1]->clips_[0]->start, 12 * S);
+    CHECK(!store.canRedo());
+}
+
+static void test_effects_clone_and_move() {
+    VulkanContext ctx; // sin init(): la GPU nula no lo usa
+    EffectRegistry::reg("test_fx", [](VulkanContext& c) { return std::make_unique<TestFx>(c); });
+    Timeline tl; TrackId m = tl.addVideoTrack();
+    Clip* c = tl.addClip(m, video(5 * S, 10 * S));
+    auto fx = EffectRegistry::create("test_fx", ctx);
+    CHECK(fx != nullptr);
+    static_cast<TestFx*>(fx.get())->amount.setKey(6 * S, 0.25f);
+    c->fxChain.push_back(std::move(fx));
+    Timeline copy(tl);                               // copia profunda (la que usa deshacer)
+    const Clip* cc = copy.videoTracks()[m]->clips_[0].get();
+    CHECK_EQ(cc->fxChain.size(), size_t(1));
+    CHECK(cc->fxChain[0].get() != c->fxChain[0].get());
+    CHECK_EQ(cc->fxChain[0]->params().at("amount")->keys().size(), size_t(1));
+    tl.videoTracks()[m]->clips_[0]->moveTo(15 * S);  // los keyframes del efecto viajan
+    CHECK_EQ(c->fxChain[0]->params().at("amount")->keys()[0].t, 16 * S);
+    CHECK_EQ(cc->fxChain[0]->params().at("amount")->keys()[0].t, 6 * S); // la copia no se toca
+}
+
+static void test_project_roundtrip() {
+    VulkanContext ctx;
+    EffectRegistry::reg("test_fx", [](VulkanContext& c) { return std::make_unique<TestFx>(c); });
+    Scene s; Timeline& tl = s.tl;
+    tl.findTrackMut(false, s.main)->muted = true;
+    tl.findTrackMut(true, 1)->muted = true;
+    Clip* a = const_cast<Clip*>(byId(tl, s.a));
+    a->opacity.setKey(1 * S, 0.5f); a->hidden = false;
+    auto fx = EffectRegistry::create("test_fx", ctx);
+    static_cast<TestFx*>(fx.get())->amount.setKey(2 * S, 0.75f);
+    a->fxChain.push_back(std::move(fx));
+    SourceMap sources{{1, "/videos/principal.mp4"}, {3, "/audio/musica.mp3"}};
+    const std::string text = toJson(tl, sources);
+    CHECK(!text.empty());
+    SourceMap loadedSources;
+    std::unique_ptr<Timeline> back;
+    try { back = fromJson(text, ctx, &loadedSources); }
+    catch (const std::exception& e) { std::printf("    excepción: %s\n", e.what()); }
+    CHECK(back != nullptr);
+    if (!back) return;
+    CHECK_EQ(back->videoTracks().size(), tl.videoTracks().size());
+    CHECK_EQ(back->audioTracks().size(), tl.audioTracks().size());
+    CHECK_EQ(back->duration(), tl.duration());
+    CHECK(back->videoTracks()[s.main]->muted);       // el silencio de pista se guarda
+    CHECK(!back->videoTracks()[s.layer]->muted);
+    CHECK(back->audioTracks()[1]->muted && !back->audioTracks()[0]->muted);
+    CHECK(back->videoTracks()[s.text]->type() == TrackType::Text);
+    const Clip* capB = byId(*back, s.capB);
+    CHECK(capB && capB->text.isCaption && capB->text.text == "sobre B");
+    const Clip* a2 = byId(*back, s.a);
+    CHECK(a2 && a2->opacity.keys().size() == 1 && a2->fxChain.size() == 1);
+    if (a2 && a2->fxChain.size() == 1) CHECK(a2->fxChain[0]->typeName() == "test_fx");
+    CHECK(loadedSources.size() == 2 && loadedSources[3] == "/audio/musica.mp3");
+    // guardar-abrir-guardar es estable. Se compara sin el mapa de fuentes: es un
+    // unordered_map y el orden en que se escribe puede variar sin que cambie el contenido.
+    CHECK(toJson(*back) == toJson(tl));
+    CHECK(wellFormed(*back));
+}
+
+// ESCRITORIO: comportamientos. Sin pila, el clip se dibuja EXACTAMENTE igual;
+// con pila, el valor es determinista y viaja en el proyecto.
+static void test_behaviors() {
+    auto c = video(2 * S, 4 * S);
+    c->id = 7;
+    c->px.setKey(2 * S, 0.1f); c->px.setKey(6 * S, 0.3f);
+    const Mat3 before = c->buildTransform(3 * S);
+    const float opBefore = c->frameAt(3 * S).opacity;
+    c->behaviors.push_back({"oscillate", "pos_x", 1.f, 1.f, 1, 0, 0, false, {}});   // apagado: nada cambia
+    const Mat3 off = c->buildTransform(3 * S);
+    bool same = true; for (int i = 0; i < 9; ++i) same = same && off.m[i] == before.m[i];
+    CHECK(same);
+    c->behaviors[0].enabled = true;
+    // oscilar 1 Hz, intensidad 1 = 0,05 en NDC: a 0,25 s del inicio del clip suma +0,05
+    const Mat3 m = c->buildTransform(2 * S + S / 4);
+    CHECK(std::fabs(m.m[6] - (c->px.evaluate(2 * S + S / 4) + 0.05f)) < 1e-4f);
+    CHECK(c->frameAt(3 * S).opacity == opBefore);                 // no toca otras propiedades
+    c->behaviors.push_back({"pulse", "scale", 2.f, 1.f, 1, 0, 0, true, {}});
+    c->behaviors.push_back({"wiggle", "rotation", 1.f, 3.f, 42, 0, 0, true, {}});
+    c->behaviors.push_back({"futuro_desconocido", "pos_y", 1.f, 1.f, 1, 0, 0, true, {}});
+    const Mat3 a = c->buildTransform(3 * S + 123), b = c->buildTransform(3 * S + 123);
+    same = true; for (int i = 0; i < 9; ++i) same = same && a.m[i] == b.m[i] && std::isfinite(a.m[i]);
+    CHECK(same);                                                    // determinista y finito
+    CHECK(findBehaviorType("wiggle") != nullptr && findBehaviorType("futuro_desconocido") == nullptr);
+    // copia profunda y guardado
+    auto copy = c->deepCopy();
+    CHECK(copy->behaviors.size() == 4);
+    Timeline tl; tl.addVideoTrack(TrackType::Main);
+    const_cast<Track*>(tl.videoTracks()[0].get())->clips_.push_back(std::move(c));
+    VulkanContext ctx;
+    std::unique_ptr<Timeline> back;
+    try { back = fromJson(toJson(tl), ctx, nullptr); } catch (...) {}
+    CHECK(back != nullptr);
+    if (!back) return;
+    const Clip& r = *back->videoTracks()[0]->clips_[0];
+    CHECK(r.behaviors.size() == 4 && r.behaviors[2].type == "wiggle" && r.behaviors[2].seed == 42 && r.behaviors[3].type == "futuro_desconocido");
+    const Mat3 rm = r.buildTransform(3 * S + 123);
+    same = true; for (int i = 0; i < 9; ++i) same = same && std::fabs(rm.m[i] - a.m[i]) < 1e-5f;
+    CHECK(same);
+    CHECK(toJson(*back) == toJson(tl));
+    if (toJson(*back) != toJson(tl)) { const std::string x = toJson(*back), y = toJson(tl); size_t i = 0; while (i < x.size() && i < y.size() && x[i] == y[i]) ++i; std::printf("    difiere en %zu: «%s» vs «%s»\n", i, x.substr(i > 60 ? i - 60 : 0, 140).c_str(), y.substr(i > 60 ? i - 60 : 0, 140).c_str()); }
+}
+
+int main() {
+    const std::vector<std::pair<const char*, std::function<void()>>> tests = {
+        {"comportamientos", test_behaviors},
+        {"insertar y cortar", test_insert_and_split},
+        {"cerrar espacio sincroniza todas las pistas", test_ripple_delete_synced},
+        {"cerrar espacio: la capa entera dentro del tramo se va con él", test_ripple_delete_blocked_track_never_overlaps},
+        {"eliminar sin cerrar espacio no mueve nada", test_non_ripple_delete_moves_nothing},
+        {"solo el video principal arrastra a los demás", test_ripple_only_from_main_track},
+        {"recortar el final arrastra las demás pistas", test_trim_right_ripples_other_tracks},
+        {"cambiar velocidad arrastra las demás pistas", test_speed_ripples_other_tracks},
+        {"los keyframes viajan con el corrimiento", test_keyframes_travel_with_ripple},
+        {"intercambio de capas", test_swap_video_tracks},
+        {"deshacer y rehacer", test_undo_redo_snapshots},
+        {"efectos: copia profunda y movimiento", test_effects_clone_and_move},
+        {"guardar y abrir proyecto", test_project_roundtrip},
+    };
+    for (auto& [name, fn] : tests) {
+        g_test = name; int before = g_failed;
+        try { fn(); } catch (const std::exception& e) { ++g_failed; std::printf("    EXCEPCIÓN [%s] %s\n", name, e.what()); }
+        std::printf("%s  %s\n", g_failed == before ? "ok   " : "FALLA", name);
+    }
+    std::printf("\n%d comprobaciones, %d fallos\n", g_checks, g_failed);
+    return g_failed == 0 ? 0 : 1;
+}

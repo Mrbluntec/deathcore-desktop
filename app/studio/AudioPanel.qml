@@ -1,0 +1,188 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
+import DeathcoreStudio
+
+// Espacio de trabajo Audio: el mezclador del clip seleccionado. Todo lo que
+// se toca aquí ya vive en el núcleo (AudioMixer mezcla con estos valores y
+// project_io los guarda), así que cada control es un PropertyRow normal:
+// ◆ pone clave en el cabezal, un arrastre es un paso de deshacer y la
+// exportación usa exactamente lo mismo que suena en el visor.
+ColumnLayout {
+    id: panel
+    property int clipId: 0
+    property var found: clipId > 0 ? Project.find(clipId) : null
+    readonly property var clip: found ? found.clip : null
+    // el audio vive en clips de video, de audio y dentro de precomposiciones
+    readonly property bool hasAudio: !!clip && (clip.kind === "video" || clip.kind === "audio" || clip.kind === "comp")
+
+    spacing: 10
+
+    // ── cabecera ────────────────────────────────────────────────────────
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 8
+        Rectangle { Layout.preferredWidth: 8; Layout.preferredHeight: 8; radius: 2; color: panel.found ? Theme.trackColor(panel.found.track.kind) : Theme.text3 }
+        Text {
+            Layout.fillWidth: true
+            text: panel.clip ? panel.clip.name : qsTr("Sin clip seleccionado")
+            elide: Text.ElideMiddle
+            color: panel.clip ? Theme.text1 : Theme.text3
+            font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: Font.Bold }
+        }
+        Text {
+            visible: panel.hasAudio
+            text: qsTr("Silenciar")
+            color: Theme.text2
+            font { family: Theme.sans; pixelSize: Theme.fontMeta }
+        }
+        AppSwitch {
+            visible: panel.hasAudio
+            Binding on checked { value: !!(panel.clip && panel.clip.muted); when: panel.hasAudio }
+            onToggled: Studio.setClipMuted(panel.clipId, checked)
+            Accessible.name: qsTr("Silenciar el audio del clip")
+        }
+    }
+    Text {
+        visible: !panel.hasAudio
+        Layout.fillWidth: true
+        wrapMode: Text.WordWrap
+        text: !panel.clip ? qsTr("Seleccione un clip en la línea de tiempo.")
+                     : qsTr("Este clip no tiene audio. Los títulos y las imágenes suenan con lo que tengan debajo.")
+        color: Theme.text3
+        font { family: Theme.sans; pixelSize: Theme.fontMeta }
+    }
+
+    // ── volumen ────────────────────────────────────────────────────────
+    PropertyRow {
+        visible: panel.hasAudio
+        Layout.fillWidth: true
+        label: qsTr("Volumen")
+        clipId: panel.clipId; fxIndex: -1; prop: "volume"
+        pdata: panel.clip ? panel.clip.props.volume : null
+        min: 0; max: 2; factor: 100; unit: " %"
+    }
+
+    // ── ecualizador (3 bandas, ±15 dB) ─────────────────────────────────
+    Text {
+        visible: panel.hasAudio
+        Layout.fillWidth: true
+        text: qsTr("ECUALIZADOR")
+        color: Theme.text2
+        font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.DemiBold }
+    }
+    PropertyRow {
+        visible: panel.hasAudio
+        Layout.fillWidth: true
+        label: qsTr("Graves"); clipId: panel.clipId; fxIndex: -1; prop: "eq_low"
+        pdata: panel.clip ? panel.clip.props.eq_low : null
+        min: -15; max: 15; decimals: 1; unit: " dB"
+    }
+    PropertyRow {
+        visible: panel.hasAudio
+        Layout.fillWidth: true
+        label: qsTr("Medios"); clipId: panel.clipId; fxIndex: -1; prop: "eq_mid"
+        pdata: panel.clip ? panel.clip.props.eq_mid : null
+        min: -15; max: 15; decimals: 1; unit: " dB"
+    }
+    PropertyRow {
+        visible: panel.hasAudio
+        Layout.fillWidth: true
+        label: qsTr("Agudos"); clipId: panel.clipId; fxIndex: -1; prop: "eq_high"
+        pdata: panel.clip ? panel.clip.props.eq_high : null
+        min: -15; max: 15; decimals: 1; unit: " dB"
+    }
+
+    // ── tono ────────────────────────────────────────────────────────────
+    PropertyRow {
+        visible: panel.hasAudio
+        Layout.fillWidth: true
+        label: qsTr("Tono"); clipId: panel.clipId; fxIndex: -1; prop: "pitch"
+        pdata: panel.clip ? panel.clip.props.pitch : null
+        min: -12; max: 12; decimals: 1; unit: " st"
+    }
+
+    // ── reverb ──────────────────────────────────────────────────────────
+    RowLayout {
+        visible: panel.hasAudio
+        Layout.fillWidth: true
+        spacing: 6
+        Text {
+            Layout.fillWidth: true
+            text: qsTr("REVERB")
+            color: Theme.text2
+            font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.DemiBold }
+        }
+        AppSwitch {
+            id: reverbSwitch
+            Binding on checked { value: !!(panel.clip && panel.clip.reverbOn); when: panel.hasAudio }
+            onToggled: Studio.setClipAudioFlags(panel.clipId, checked, !!(panel.clip && panel.clip.gateOn))
+            Accessible.name: qsTr("Activar la reverb del clip")
+        }
+    }
+    PropertyRow {
+        visible: panel.hasAudio && reverbSwitch.checked
+        Layout.fillWidth: true
+        label: qsTr("Sala"); clipId: panel.clipId; fxIndex: -1; prop: "reverb_room"
+        pdata: panel.clip ? panel.clip.props.reverb_room : null
+        min: 0; max: 1; factor: 100; unit: " %"
+    }
+    PropertyRow {
+        visible: panel.hasAudio && reverbSwitch.checked
+        Layout.fillWidth: true
+        label: qsTr("Mezcla"); clipId: panel.clipId; fxIndex: -1; prop: "reverb_wet"
+        pdata: panel.clip ? panel.clip.props.reverb_wet : null
+        min: 0; max: 1; factor: 100; unit: " %"
+    }
+
+    // ── puerta de ruido ──────────────────────────────────────────────────
+    RowLayout {
+        visible: panel.hasAudio
+        Layout.fillWidth: true
+        spacing: 6
+        Text {
+            Layout.fillWidth: true
+            text: qsTr("PUERTA DE RUIDO")
+            color: Theme.text2
+            font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.DemiBold }
+        }
+        AppSwitch {
+            id: gateSwitch
+            Binding on checked { value: !!(panel.clip && panel.clip.gateOn); when: panel.hasAudio }
+            onToggled: Studio.setClipAudioFlags(panel.clipId, !!(panel.clip && panel.clip.reverbOn), checked)
+            Accessible.name: qsTr("Activar la puerta de ruido del clip")
+        }
+    }
+    PropertyRow {
+        visible: panel.hasAudio && gateSwitch.checked
+        Layout.fillWidth: true
+        label: qsTr("Cantidad"); clipId: panel.clipId; fxIndex: -1; prop: "gate_amount"
+        pdata: panel.clip ? panel.clip.props.gate_amount : null
+        min: 0; max: 1; factor: 100; unit: " %"
+    }
+
+    // ── fundidos ────────────────────────────────────────────────────────
+    Text {
+        visible: panel.hasAudio
+        Layout.fillWidth: true
+        text: qsTr("FUNDIDOS")
+        color: Theme.text2
+        font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.DemiBold }
+    }
+    PropertyRow {
+        visible: panel.hasAudio
+        Layout.fillWidth: true
+        label: qsTr("Entrada"); clipId: panel.clipId; fxIndex: -1; prop: "fade_in"
+        pdata: panel.clip ? panel.clip.props.fade_in : null
+        min: 0; max: 5000; unit: " ms"
+    }
+    PropertyRow {
+        visible: panel.hasAudio
+        Layout.fillWidth: true
+        label: qsTr("Salida"); clipId: panel.clipId; fxIndex: -1; prop: "fade_out"
+        pdata: panel.clip ? panel.clip.props.fade_out : null
+        min: 0; max: 5000; unit: " ms"
+    }
+
+    Item { Layout.fillHeight: true }
+}

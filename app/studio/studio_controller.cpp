@@ -1,0 +1,430 @@
+#include <algorithm>
+#include "studio_controller.h"
+#include <chrono>
+#include "../../core/timeline/behavior.h"
+#include "preview_worker.h"
+#include "fx_thumbs.h"
+#include "expressions.h"
+#include "app_log.h"
+#include <QDir>
+#include <QFontDatabase>
+#include <QFileInfo>
+#include <QProcess>
+#include <QDesktopServices>
+#include <QStandardPaths>
+#include <QUrl>
+#include "../../platform/desktop/exporter.h"
+#include <cmath>
+
+namespace dcore::studio {
+
+static StudioController* g_instance = nullptr;
+StudioController* StudioController::instance() { return g_instance; }
+
+StudioController::StudioController(const QString& assetsDir, int w, int h, const QString& initialVideo,
+                                   const QStringList& initialEffects, QObject* parent)
+    : QObject(parent), w_(w), h_(h) {
+    g_instance = this;
+    qRegisterMetaType<QImage>();
+    worker_ = new PreviewWorker(assetsDir, uint32_t(w), uint32_t(h));
+    worker_->moveToThread(&thread_);
+    thread_.setObjectName(QStringLiteral("dcore-engine"));
+    connect(&thread_, &QThread::finished, worker_, &QObject::deleteLater);
+
+    auto* W = worker_;
+    connect(this, &StudioController::reqStart, W, &PreviewWorker::start);
+    connect(this, &StudioController::reqStop, W, &PreviewWorker::stop, Qt::BlockingQueuedConnection);
+    connect(this, &StudioController::reqPlaying, W, &PreviewWorker::setPlaying);
+    connect(this, &StudioController::reqSeek, W, &PreviewWorker::seek);
+    connect(this, &StudioController::reqStep, W, &PreviewWorker::step);
+    connect(this, &StudioController::reqImport, W, &PreviewWorker::importVideo);
+    connect(this, &StudioController::reqAddSource, W, &PreviewWorker::addSourceToTimeline);
+    connect(this, &StudioController::reqSplit, W, &PreviewWorker::split);
+    connect(this, &StudioController::reqRemove, W, &PreviewWorker::remove);
+    connect(this, &StudioController::reqDuplicate, W, &PreviewWorker::duplicate);
+    connect(this, &StudioController::reqAddEffect, W, &PreviewWorker::addEffect);
+    connect(this, &StudioController::reqRemoveEffect, W, &PreviewWorker::removeEffect);
+    connect(this, &StudioController::reqHidden, W, &PreviewWorker::setHidden);
+    connect(this, &StudioController::reqSpeed, W, &PreviewWorker::setSpeed);
+    connect(this, &StudioController::reqBeginGesture, W, &PreviewWorker::beginGesture);
+    connect(this, &StudioController::reqMove, W, &PreviewWorker::moveClip);
+    connect(this, &StudioController::reqTrim, W, &PreviewWorker::trimClip);
+    connect(this, &StudioController::reqMoveToTrack, W, &PreviewWorker::moveClipToTrack);
+    connect(this, &StudioController::reqEndGesture, W, &PreviewWorker::endGesture);
+    connect(this, &StudioController::reqUndo, W, &PreviewWorker::undo);
+    connect(this, &StudioController::reqRedo, W, &PreviewWorker::redo);
+    connect(this, &StudioController::reqSetProperty, W, &PreviewWorker::setProperty);
+    connect(this, &StudioController::reqToggleKeyframe, W, &PreviewWorker::toggleKeyframe);
+    connect(this, &StudioController::reqToggleKeyframes, W, &PreviewWorker::toggleKeyframes);
+    connect(this, &StudioController::reqResetProperty, W, &PreviewWorker::resetProperty);
+    connect(this, &StudioController::reqFxThumbs, W, &PreviewWorker::requestFxThumbs);
+    connect(this, &StudioController::reqSetTransition, W, &PreviewWorker::setTransition);
+    connect(this, &StudioController::reqSetTrackLocked, W, &PreviewWorker::setTrackLocked);
+    connect(this, &StudioController::reqClearTransition, W, &PreviewWorker::clearTransition);
+    connect(this, &StudioController::reqTransitionThumbs, W, &PreviewWorker::requestTransitionThumbs);
+    connect(this, &StudioController::reqStartExport, W, &PreviewWorker::startExport);
+    connect(this, &StudioController::reqNewProject, W, &PreviewWorker::newProject);
+    connect(this, &StudioController::reqImportMedia, W, &PreviewWorker::importMedia);
+    connect(this, &StudioController::reqAddText, W, &PreviewWorker::addText);
+    connect(this, &StudioController::reqSetTextStyle, W, &PreviewWorker::setTextStyle);
+    connect(this, &StudioController::reqSetFitMode, W, &PreviewWorker::setFitMode);
+    connect(this, &StudioController::reqSetClipAnimation, W, &PreviewWorker::setClipAnimation);
+    connect(this, &StudioController::reqSetKeyInterp, W, &PreviewWorker::setKeyInterp);
+    connect(this, &StudioController::reqMoveKeyframes, W, &PreviewWorker::moveKeyframes);
+    connect(this, &StudioController::reqPrecompose, W, &PreviewWorker::precompose);
+    connect(this, &StudioController::reqSetBehaviors, W, &PreviewWorker::setBehaviors);
+    connect(this, &StudioController::reqAddTitle, W, &PreviewWorker::addTitle);
+    connect(this, &StudioController::reqSetKeyAt, W, &PreviewWorker::setKeyAt);
+    connect(this, &StudioController::reqStagger, W, &PreviewWorker::stagger);
+    connect(this, &StudioController::reqFence, W, &PreviewWorker::fence);
+    connect(this, &StudioController::reqAddShape, W, &PreviewWorker::addShape);
+    connect(this, &StudioController::reqSetShapeStyle, W, &PreviewWorker::setShapeStyle);
+    connect(this, &StudioController::reqSetTrackMatte, W, &PreviewWorker::setTrackMatte);
+    connect(this, &StudioController::reqSetBlendMode, W, &PreviewWorker::setBlendMode);
+    connect(this, &StudioController::reqSetClipMuted, W, &PreviewWorker::setClipMuted);
+    connect(this, &StudioController::reqCopyClips, W, &PreviewWorker::copyClips);
+    connect(this, &StudioController::reqPasteClips, W, &PreviewWorker::pasteClips);
+    connect(this, &StudioController::reqPasteAttributes, W, &PreviewWorker::pasteAttributes);
+    connect(this, &StudioController::reqResetTransform, W, &PreviewWorker::resetTransform);
+    connect(this, &StudioController::reqAddSourceAsLayer, W, &PreviewWorker::addSourceAsLayer);
+    connect(this, &StudioController::reqRenameMedia, W, &PreviewWorker::renameMedia);
+    connect(this, &StudioController::reqRemoveMedia, W, &PreviewWorker::removeMedia);
+    connect(this, &StudioController::reqKeepRanges, W, &PreviewWorker::keepRanges);
+    connect(this, &StudioController::reqRemoveSilences, W, &PreviewWorker::removeSilences);
+    connect(W, &PreviewWorker::clipboardChanged, this, [this](int n) { clipboardCount_ = n; emit clipboardChanged(); });
+    connect(this, &StudioController::reqSetParentClip, W, &PreviewWorker::setParentClip);
+    connect(this, &StudioController::reqSetMotionBlur, W, &PreviewWorker::setMotionBlurOn);
+    connect(this, &StudioController::reqActivateComp, W, &PreviewWorker::activateComp);
+    connect(W, &PreviewWorker::fenceReached, this, &StudioController::fenceReached);
+    connect(W, &PreviewWorker::frameGrabbed, this, &StudioController::frameGrabbed);
+    connect(this, &StudioController::reqGrabFrame, W, &PreviewWorker::grabFrame);
+    connect(W, &PreviewWorker::framesGrabbed, this, &StudioController::framesGrabbed);
+    connect(this, &StudioController::reqGrabFrames, W, &PreviewWorker::grabFrames);
+    connect(this, &StudioController::reqScopesEnabled, W, &PreviewWorker::setScopesEnabled);
+    connect(this, &StudioController::reqScopes, W, &PreviewWorker::requestScopes);
+    connect(this, &StudioController::reqCurvePoints, W, &PreviewWorker::setCurvePoints);
+    connect(this, &StudioController::reqLoadLut, W, &PreviewWorker::loadLut);
+    connect(this, &StudioController::reqEnsureColorGrade, W, &PreviewWorker::ensureColorGrade);
+    connect(this, &StudioController::reqSetClipAudioFlags, W, &PreviewWorker::setClipAudioFlags);
+    connect(this, &StudioController::reqEditKey, W, &PreviewWorker::editKey);
+    connect(this, &StudioController::reqLayerMode, W, &PreviewWorker::setLayerMode);
+    connect(this, &StudioController::reqMoveLayer, W, &PreviewWorker::moveLayer);
+    connect(this, &StudioController::reqSolo, W, &PreviewWorker::setSolo);
+    connect(this, &StudioController::reqWorkArea, W, &PreviewWorker::setWorkArea);
+    connect(this, &StudioController::reqMarkers, W, &PreviewWorker::setMarkers);
+    connect(W, &PreviewWorker::timelineMetaChanged, this, [this](const QVariantMap& m) { meta_ = m; emit timelineMetaChanged(); });
+    connect(W, &PreviewWorker::layerModeChanged, this, [this](bool on) { if (on != layerMode_) { layerMode_ = on; emit layerModeChanged(); } });
+    connect(W, &PreviewWorker::scopesReady, this, [this](int seq, const QImage& wave, const QImage& parade, const QImage& vec, const QImage& hist, const QVariantMap& stats) {
+        if (seq) { emit scopesStats(seq, stats); return; }
+        if (auto* p = FxThumbProvider::instance()) {
+            p->set(QStringLiteral("scope_wave"), wave); p->set(QStringLiteral("scope_parade"), parade);
+            p->set(QStringLiteral("scope_vector"), vec); p->set(QStringLiteral("scope_hist"), hist);
+        }
+        scopeStats_ = stats; ++scopeRev_;
+        emit scopesChanged();
+    });
+    connect(this, &StudioController::reqOpenComp, W, &PreviewWorker::openComp);
+    connect(this, &StudioController::reqCloseComp, W, &PreviewWorker::closeComp);
+    connect(W, &PreviewWorker::compChanged, this, [this](const QVariantList& p) { compPath_ = p; emit compChanged(); });
+    connect(this, &StudioController::reqSaveProject, W, &PreviewWorker::saveProject);
+    connect(this, &StudioController::reqOpenProject, W, &PreviewWorker::openProject);
+    connect(this, &StudioController::reqSetCanvas, W, &PreviewWorker::setCanvas);
+    connect(W, &PreviewWorker::fileStateChanged, this, [this](const QString& path, bool mod, qint64 at) {
+        if (path == projectPath_ && mod == modified_ && at == savedAt_) return;
+        projectPath_ = path; modified_ = mod; savedAt_ = at;
+        emit fileChanged();
+    });
+    connect(W, &PreviewWorker::compositionChanged, this, [this](const QVariantMap& m) { composition_ = m; emit compositionChanged(); });
+    connect(this, &StudioController::reqSetComposition, W, &PreviewWorker::setComposition);
+    connect(W, &PreviewWorker::canvasChanged, this, [this](int w, int h, int pw, int ph) {
+        w_ = w; h_ = h;
+        engineInfo_ = tr("Vulkan · composición %1×%2 · vista previa %3×%4").arg(w).arg(h).arg(pw).arg(ph);
+        emit canvasChanged();
+        emit engineChanged();
+    });
+    connect(W, &PreviewWorker::projectSaved, this, &StudioController::projectSaved);
+    connect(W, &PreviewWorker::projectOpened, this, [this](bool ok, const QString& path, const QString& msg) {
+        emit projectOpened(ok, path, msg);
+        if (!msg.isEmpty()) emit notice(ok ? msg : tr("No se pudo abrir el proyecto: %1").arg(msg), !ok);
+    });
+    connect(W, &PreviewWorker::recoveryAvailable, this, [this](const QString& path, qint64 ms) { emit recoveryAvailable(path, double(ms)); });
+    connect(this, &StudioController::reqCancelExport, W, &PreviewWorker::cancelExport);   // llega entre dos tandas de fotogramas
+    connect(W, &PreviewWorker::exportStarted, this, [this](const QString&, qint64 total, const QString& enc) {
+        exporting_ = true; exportDone_ = 0; exportTotal_ = double(total); exportFps_ = 0; exportEta_ = -1; exportBytes_ = 0;
+        exportEncoder_ = enc;
+        emit exportChanged();
+    });
+    connect(W, &PreviewWorker::exportProgress, this, [this](qint64 done, qint64 total, double fps, double eta, qint64 bytes) {
+        exportDone_ = double(done); exportTotal_ = double(total); exportFps_ = fps; exportEta_ = eta; exportBytes_ = double(bytes);
+        emit exportChanged();
+    });
+    connect(W, &PreviewWorker::exportFinished, this, [this](bool ok, const QString& path, const QString& msg) {
+        exporting_ = false;
+        emit exportChanged();
+        emit exportFinished(ok, path, msg);
+    });
+    connect(W, &PreviewWorker::fxThumbReady, this, [this](const QString& name, const QImage& img) {
+        if (auto* p = FxThumbProvider::instance()) p->set(name, img);
+        thumbVersions_[name] = ++thumbCounter_;
+        emit thumbsChanged();
+    });
+
+    connect(W, &PreviewWorker::engineReady, this, [this](const QString& info, const QStringList& names) {
+        engineReady_ = true; engineInfo_ = info; effectNames_ = names;
+        emit engineChanged();
+    });
+    connect(W, &PreviewWorker::engineFailed, this, [this](const QString& why) {
+        AppLog::post(AppLog::Error, QStringLiteral("Motor"), why);
+        setError(why);
+    });
+    connect(W, &PreviewWorker::projectChanged, this,
+            [this](qint64 dur, double fps, const QVariantList& tracks, bool canUndo, bool canRedo) {
+        duration_ = dur; fps_ = fps; tracks_ = tracks; canUndo_ = canUndo; canRedo_ = canRedo;
+        if (position_ >= duration_) { position_ = std::max<qint64>(0, duration_ - 1); emit positionChanged(); }
+        emit projectChanged();
+    });
+    connect(W, &PreviewWorker::mediaChanged, this, [this](const QVariantList& m) { media_ = m; emit mediaChanged(); });
+    connect(W, &PreviewWorker::clipCreated, this, [this](quint32 id) { emit clipCreated(int(id)); });
+    connect(W, &PreviewWorker::notice, this, [this](const QString& t, bool err) {
+        AppLog::post(err ? AppLog::Error : AppLog::Info, QStringLiteral("Aviso"), t);
+        if (err) setError(t);
+        emit notice(t, err);
+    });
+    connect(W, &PreviewWorker::frameReady, this, [this](const QImage& img, qint64 pos, double ms, qint64 sentNs) {
+        if (playing_) {   // cuánto esperó el fotograma a que la interfaz quedara libre
+            const double lat = double(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() - sentNs) / 1e6;
+            ++uiGot_; uiLatSum_ += lat; uiLatMax_ = std::max(uiLatMax_, lat);
+        }
+        { QMutexLocker lock(&frameMtx_); frame_ = img; }
+        position_ = pos; renderMs_ = ms;
+        emit positionChanged();
+        emit frameChanged();
+    });
+    connect(W, &PreviewWorker::playingChanged, this, [this](bool p) {
+        if (p != playing_) {
+            if (!p) logUiStats();
+            uiGot_ = 0; uiLatSum_ = 0; uiLatMax_ = 0; uiShown_ = 0; uiUploadNs_ = 0;
+            playing_ = p; emit playingChanged();
+        }
+    });
+    thread_.start();
+    emit reqStart(initialVideo, initialEffects);
+}
+
+StudioController::~StudioController() {
+    if (thread_.isRunning()) {
+        emit reqStop();          // libera Vulkan dentro de su hilo
+        thread_.quit();
+        thread_.wait();
+    }
+    g_instance = nullptr;
+}
+
+void StudioController::logUiStats() {
+    const int shown = uiShown_.load();
+    if (uiGot_ < 10) return;
+    const double lat = uiLatSum_ / uiGot_, up = shown > 0 ? double(uiUploadNs_.load()) / shown / 1e6 : 0;
+    const bool bad = shown < uiGot_ * 9 / 10 || lat > 20;
+    AppLog::post(bad ? AppLog::Warning : AppLog::Info, QStringLiteral("Visor"),
+                 tr("La interfaz recibió %1 fotogramas y mostró %2 · espera hasta la interfaz media %3 ms (peor %4 ms) · subir a pantalla %5 ms")
+                     .arg(uiGot_).arg(shown).arg(lat, 0, 'f', 1).arg(uiLatMax_, 0, 'f', 0).arg(up, 0, 'f', 1));
+}
+
+QImage StudioController::latestFrame() const { QMutexLocker lock(&frameMtx_); return frame_; }
+
+void StudioController::togglePlay() { setPlaying(!playing_); }
+void StudioController::setPlaying(bool p) { emit reqPlaying(p); }
+void StudioController::seek(double us) {
+    position_ = qint64(std::clamp(us, 0.0, std::max(0.0, double(duration_) - 1)));
+    emit positionChanged();      // el cabezal responde al instante, sin esperar al fotograma
+    emit reqSeek(position_);
+}
+void StudioController::stepFrames(int n) { emit reqStep(n); }
+
+void StudioController::importVideo(const QUrl& url) {
+    const QString path = url.isLocalFile() ? url.toLocalFile() : url.toString();
+    if (!QFileInfo::exists(path)) {
+        setError(tr("No existe el archivo %1").arg(path));
+        AppLog::post(AppLog::Error, QStringLiteral("Medios"), error_);
+        emit notice(error_, true);
+        return;
+    }
+    AppLog::post(AppLog::Info, QStringLiteral("Medios"), QStringLiteral("Importar %1").arg(path));
+    emit reqImport(path);
+}
+void StudioController::addSourceToTimeline(int id) { if (id > 0) emit reqAddSource(quint32(id)); }
+
+void StudioController::split(int id) { emit reqSplit(quint32(std::max(0, id))); }
+void StudioController::removeClip(int id, bool ripple) { if (id > 0) emit reqRemove(quint32(id), ripple); }
+void StudioController::duplicateClip(int id) { if (id > 0) emit reqDuplicate(quint32(id)); }
+void StudioController::addEffect(int id, const QString& name) { emit reqAddEffect(quint32(std::max(0, id)), name); }
+void StudioController::removeEffect(int id, int index) { if (id > 0) emit reqRemoveEffect(quint32(id), index); }
+void StudioController::setClipHidden(int id, bool hidden) { if (id > 0) emit reqHidden(quint32(id), hidden); }
+void StudioController::setClipSpeed(int id, double speed) { if (id > 0) emit reqSpeed(quint32(id), speed); }
+void StudioController::beginGesture() { emit reqBeginGesture(); }
+void StudioController::moveClip(int id, double startUs) { if (id > 0) emit reqMove(quint32(id), qint64(startUs)); }
+void StudioController::trimClip(int id, bool left, double b) { if (id > 0) emit reqTrim(quint32(id), left, qint64(b)); }
+void StudioController::moveClipToTrack(int id, int track) { if (id > 0) emit reqMoveToTrack(quint32(id), track); }
+void StudioController::endGesture(bool commit) { emit reqEndGesture(commit); }
+void StudioController::undo() { emit reqUndo(); }
+void StudioController::redo() { emit reqRedo(); }
+void StudioController::clearError() { setError({}); }
+void StudioController::setProperty(int id, int fx, const QString& prop, double v) { if (id > 0) emit reqSetProperty(quint32(id), fx, prop, v); }
+void StudioController::toggleKeyframe(int id, int fx, const QString& prop) { if (id > 0) emit reqToggleKeyframe(quint32(id), fx, prop); }
+void StudioController::toggleKeyframes(int id, const QStringList& props, bool adding) { if (id > 0 && !props.isEmpty()) emit reqToggleKeyframes(quint32(id), props, adding); }
+void StudioController::resetProperty(int id, int fx, const QString& prop) { if (id > 0) emit reqResetProperty(quint32(id), fx, prop); }
+void StudioController::setTransition(int a, int b, int type, double dur, int align) { if (a > 0 && b > 0) emit reqSetTransition(quint32(a), quint32(b), type, qint64(dur), align); }
+void StudioController::setTrackLocked(int index, bool isAudio, bool locked) { emit reqSetTrackLocked(index, isAudio, locked); }
+void StudioController::clearTransition(int a, int b) { if (a > 0 && b > 0) emit reqClearTransition(quint32(a), quint32(b)); }
+void StudioController::requestTransitionThumbs(int a, int b, double dur) { if (a > 0 && b > 0) emit reqTransitionThumbs(quint32(a), quint32(b), qint64(dur)); }
+void StudioController::requestFxThumbs(int id) { emit reqFxThumbs(quint32(std::max(0, id))); }
+
+QString StudioController::projectName() const {
+    return projectPath_.isEmpty() ? tr("Proyecto sin título") : QFileInfo(projectPath_).completeBaseName();
+}
+void StudioController::newProject() { emit reqNewProject(); }
+void StudioController::importMedia(const QUrl& url) {
+    const QString path = urlToPath(url);
+    if (!QFileInfo::exists(path)) { setError(tr("No existe el archivo %1").arg(path)); emit notice(error_, true); return; }
+    AppLog::post(AppLog::Info, QStringLiteral("Medios"), QStringLiteral("Importar %1").arg(path));
+    emit reqImportMedia(path);
+}
+void StudioController::addText() { emit reqAddText(); }
+void StudioController::setTextStyle(int id, const QVariantMap& m) { if (id > 0) emit reqSetTextStyle(quint32(id), m); }
+void StudioController::setFitMode(int id, int mode) { if (id > 0) emit reqSetFitMode(quint32(id), mode); }
+void StudioController::setClipAnimation(int id, const QVariantMap& m) { if (id > 0) emit reqSetClipAnimation(quint32(id), m); }
+void StudioController::setKeyInterp(int id, int fx, const QString& prop, int mode, bool all) {
+    if (id > 0) emit reqSetKeyInterp(quint32(id), fx, prop, mode, all ? -1 : position_);
+}
+void StudioController::moveKeyframes(int id, double from, double to) { if (id > 0) emit reqMoveKeyframes(quint32(id), qint64(from), qint64(to)); }
+QStringList StudioController::fontFamilies() const { return QFontDatabase::families(); }
+void StudioController::precompose(const QVariantList& ids, const QString& name) { if (!ids.isEmpty()) emit reqPrecompose(ids, name); }
+void StudioController::openComp(int src) { if (src > 0) emit reqOpenComp(quint32(src)); }
+void StudioController::closeComp(int levels) { emit reqCloseComp(std::max(1, levels)); }
+void StudioController::setBehaviors(int id, const QVariantList& list) { if (id > 0) emit reqSetBehaviors(quint32(id), list); }
+QVariantList StudioController::behaviorTypes() const {
+    QVariantList out;
+    for (const auto& t : dcore::behaviorTypes())
+        out << QVariantMap{{"id", QString::fromLatin1(t.id)}, {"name", QString::fromUtf8(t.name)}, {"hint", QString::fromUtf8(t.hint)},
+                           {"target", QString::fromLatin1(t.defaultTarget)}, {"speed", t.defaultSpeed}};
+    return out;
+}
+void StudioController::addTitle(const QVariantMap& opts) { emit reqAddTitle(opts); }
+void StudioController::setKeyAt(int id, int fx, const QString& prop, double at, double value, int mode) {
+    if (id > 0) emit reqSetKeyAt(quint32(id), fx, prop, qint64(at), value, mode);
+}
+void StudioController::stagger(const QVariantList& ids, double stepUs) { if (ids.size() > 1) emit reqStagger(ids, qint64(stepUs)); }
+void StudioController::addShape(const QVariantMap& opts) { emit reqAddShape(opts); }
+void StudioController::setShapeStyle(int id, const QVariantMap& m) { if (id > 0) emit reqSetShapeStyle(quint32(id), m); }
+void StudioController::activateComp(const QVariantList& path) { emit reqActivateComp(path); }
+void StudioController::setParentClip(int id, int parent) { if (id > 0) emit reqSetParentClip(quint32(id), quint32(std::max(0, parent))); }
+void StudioController::setMotionBlur(int id, bool on) { if (id > 0) emit reqSetMotionBlur(quint32(id), on); }
+void StudioController::setClipMuted(int id, bool m) { if (id > 0) emit reqSetClipMuted(quint32(id), m); }
+void StudioController::copyClips(const QVariantList& ids) { if (!ids.isEmpty()) emit reqCopyClips(ids); }
+void StudioController::pasteClips() { emit reqPasteClips(); }
+void StudioController::pasteAttributes(int id) { if (id > 0) emit reqPasteAttributes(quint32(id)); }
+void StudioController::resetTransform(int id) { if (id > 0) emit reqResetTransform(quint32(id)); }
+void StudioController::addSourceAsLayer(int s) { if (s > 0) emit reqAddSourceAsLayer(quint32(s)); }
+void StudioController::renameMedia(int s, const QString& n) { if (s > 0) emit reqRenameMedia(quint32(s), n); }
+void StudioController::keepRanges(int id, const QVariantList& r) { if (id > 0) emit reqKeepRanges(quint32(id), r); }
+void StudioController::removeSilences(int id, double ms, double pad) { if (id > 0) emit reqRemoveSilences(quint32(id), ms, pad); }
+void StudioController::removeMedia(int s) { if (s > 0) emit reqRemoveMedia(quint32(s)); }
+void StudioController::setBlendMode(int id, int mode) { if (id > 0) emit reqSetBlendMode(quint32(id), mode); }
+void StudioController::setTrackMatte(int id, int mode, int matte) { if (id > 0) emit reqSetTrackMatte(quint32(id), mode, quint32(std::max(0, matte))); }
+int StudioController::requestFence() { const int n = ++fenceSeq_; emit reqFence(n); return n; }
+int StudioController::requestFrames(const QVariantList& timesUs) { const int n = ++fenceSeq_; emit reqGrabFrames(n, timesUs); return n; }
+QString StudioController::checkExpression(const QString& code) const { return dcore::studio::checkExpression(code); }
+void StudioController::editKey(int id, const QString& prop, double from, double to, double value, bool remove) { if (id > 0) emit reqEditKey(quint32(id), prop, qint64(from), qint64(to), value, remove); }
+void StudioController::setKeyInterpAt(int id, const QString& prop, int mode, double at) { if (id > 0) emit reqSetKeyInterp(quint32(id), -1, prop, mode, qint64(at)); }
+void StudioController::setLayerMode(bool on) { emit reqLayerMode(on); }
+void StudioController::moveLayer(int from, int to) { emit reqMoveLayer(from, to); }
+void StudioController::setSolo(const QVariantList& ids) { emit reqSolo(ids); }
+// optimistas: el valor se ve al instante; el worker confirma con timelineMetaChanged
+void StudioController::setWorkArea(double s, double e) {
+    if (e > 0) { meta_["workStart"] = std::max(0.0, s); meta_["workEnd"] = e; }
+    else { meta_["workStart"] = 0.0; meta_["workEnd"] = 0.0; }
+    emit timelineMetaChanged();
+    emit reqWorkArea(qint64(s), qint64(e));
+}
+void StudioController::setMarkers(const QVariantList& m) {
+    QVariantList sorted = m;
+    std::sort(sorted.begin(), sorted.end(), [](const QVariant& a, const QVariant& b) {
+        return a.toMap().value("t").toDouble() < b.toMap().value("t").toDouble(); });
+    meta_["markers"] = sorted;
+    emit timelineMetaChanged();
+    emit reqMarkers(sorted);
+}
+void StudioController::setScopesEnabled(bool on) { emit reqScopesEnabled(on); }
+int StudioController::requestScopes() { const int n = ++fenceSeq_; emit reqScopes(n); return n; }
+void StudioController::setCurvePoints(int clipId, int fxIndex, int channel, const QVariantList& points) { emit reqCurvePoints(quint32(clipId), fxIndex, channel, points); }
+void StudioController::loadLut(int clipId, int fxIndex, const QUrl& file) { emit reqLoadLut(quint32(clipId), fxIndex, file.isLocalFile() ? file.toLocalFile() : file.toString()); }
+void StudioController::ensureColorGrade(int clipId) { emit reqEnsureColorGrade(quint32(clipId)); }
+void StudioController::setClipAudioFlags(int clipId, bool reverb, bool gate) { if (clipId > 0) emit reqSetClipAudioFlags(quint32(clipId), reverb, gate); }
+int StudioController::requestFrame() { const int n = ++fenceSeq_; emit reqGrabFrame(n); return n; }
+void StudioController::openProject(const QUrl& url) { emit reqOpenProject(urlToPath(url), false); }
+void StudioController::openRecovered(const QString& path) { emit reqOpenProject(path, true); }
+bool StudioController::saveProject() {
+    if (projectPath_.isEmpty()) return false;
+    emit reqSaveProject(projectPath_);
+    return true;
+}
+void StudioController::saveProjectAs(const QUrl& url) {
+    QString p = urlToPath(url);
+    if (!p.endsWith(QLatin1String(".dcproj"), Qt::CaseInsensitive)) p += QStringLiteral(".dcproj");
+    emit reqSaveProject(p);
+}
+void StudioController::setCanvas(int w, int h) { emit reqSetCanvas(w, h); }
+void StudioController::setComposition(const QVariantMap& m) { emit reqSetComposition(m); }
+
+void StudioController::startExport(const QVariantMap& s) { if (!exporting_) emit reqStartExport(s); }
+void StudioController::cancelExport() { emit reqCancelExport(); }
+
+double StudioController::exportBitrate(int w, int h, double fps, bool hevc, int quality) const {
+    desktop::ExportSettings s;
+    s.width = uint32_t(std::max(16, w)); s.height = uint32_t(std::max(16, h));
+    s.fps = fps; s.hevc = hevc; s.quality = quality;
+    return double(desktop::exportBitrate(s));
+}
+
+QString StudioController::defaultExportFolder() const {
+    QString dir = QStandardPaths::writableLocation(QStandardPaths::MoviesLocation);
+    if (dir.isEmpty()) dir = QDir::homePath();
+    return dir + QStringLiteral("/Deathcore Studio");
+}
+
+bool StudioController::fileExists(const QString& path) const { return QFileInfo::exists(path); }
+
+void StudioController::revealInFinder(const QString& path) const {
+#if defined(Q_OS_MACOS)
+    QProcess::startDetached(QStringLiteral("/usr/bin/open"), {QStringLiteral("-R"), path});
+#elif defined(Q_OS_WIN)
+    QProcess::startDetached(QStringLiteral("explorer.exe"), {QStringLiteral("/select,"), QDir::toNativeSeparators(path)});
+#else
+    QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(path).absolutePath()));
+#endif
+}
+
+QVariantMap StudioController::findClip(int clipId) const {
+    for (const QVariant& tv : tracks_) {
+        const QVariantMap t = tv.toMap();
+        for (const QVariant& cv : t.value("clips").toList()) {
+            const QVariantMap c = cv.toMap();
+            if (c.value("id").toInt() == clipId) return QVariantMap{{"clip", c}, {"track", t}};
+        }
+    }
+    return {};
+}
+
+QString StudioController::timecode(double us) const {
+    const double fps = fps_ > 0 ? fps_ : 30;
+    const qint64 totalFrames = qint64(std::floor(us / 1e6 * fps + 1e-6));
+    const int nominal = std::max(1, int(std::lround(fps)));
+    const qint64 secs = totalFrames / nominal;
+    return QStringLiteral("%1:%2:%3:%4")
+        .arg(secs / 3600, 2, 10, QLatin1Char('0')).arg((secs / 60) % 60, 2, 10, QLatin1Char('0'))
+        .arg(secs % 60, 2, 10, QLatin1Char('0')).arg(totalFrames % nominal, 2, 10, QLatin1Char('0'));
+}
+
+void StudioController::setError(const QString& e) { if (e != error_) { error_ = e; emit errorChanged(); } }
+
+} // namespace dcore::studio

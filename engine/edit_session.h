@@ -1,0 +1,137 @@
+// ESCRITORIO: la mitad de EDICIÓN del Engine de Android, separada de su mitad
+// de medios (AMediaCodec, AHardwareBuffer, ANativeWindow, exportador).
+//
+// Las operaciones son las de engine.cpp, trasladadas con el mismo criterio
+// (mismos clamps, mismo reanclaje de subtítulos, mismo ripple de Timeline):
+// el núcleo (core/timeline) ya estaba probado y se reutiliza tal cual. Lo que
+// cambia respecto a Android:
+//   · Las duraciones de las fuentes se piden a una función (DurationFn) en vez
+//     de a CodecManager.
+//   · Los arrastres (mover, recortar) van dentro de un GESTO: beginGesture()
+//     al pulsar, ediciones en vivo, endGesture(true) al soltar. Todo el gesto
+//     es UN solo paso de deshacer y deshace al estado de ANTES de arrastrar.
+//     (En Android, commit=false/true dejaba el deshacer en el penúltimo
+//     estado del arrastre, no en el original.)
+//   · El identificador de clip lo asigna la sesión (en Android lo daba Kotlin).
+//
+// Hilo: todas las llamadas desde UN mismo hilo (el de dibujo). snapshot() y
+// canUndo()/canRedo() se pueden leer desde cualquiera.
+#pragma once
+#include "../core/resilience/snapshot_store.h"
+#include "../core/timeline/timeline.h"
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace dcore {
+
+class VulkanContext;
+
+class EditSession {
+public:
+    using DurationFn = std::function<TimeUs(SourceId)>;   // ≤ 0: fuente desconocida
+
+    // ctx puede ser nullptr (pruebas sin GPU): entonces no se pueden añadir efectos.
+    EditSession(VulkanContext* ctx, DurationFn sourceDuration);
+
+    std::shared_ptr<const Timeline> snapshot() const { return store_.snapshot(); }
+    uint64_t revision() const { return store_.revision(); }
+
+    // ── construir ────────────────────────────────────────────
+    // Video desde `in` durante `dur` (≤ 0: hasta el final de la fuente). Las
+    // pistas > 0 se crean como Secondary y el clip entra al 18 % (como Android).
+    ClipId addVideoClip(SourceId src, TrackId track, TimeUs start, TimeUs in = 0, TimeUs dur = -1);
+    // Imagen fija a pantalla completa (scale 1) durante `dur`.
+    ClipId addImageClip(SourceId src, TrackId track, TimeUs start, TimeUs dur);
+    // Video al final de la pista 0 (importar).
+    ClipId appendVideoClip(SourceId src);
+    // Audio (música, locución) en una pista de audio, desde `in` durante `dur`
+    // (≤ 0: hasta el final de la fuente). Crea la pista si hace falta.
+    ClipId addAudioClip(SourceId src, TrackId track, TimeUs start, TimeUs in = 0, TimeUs dur = -1);
+    // Edición libre del proyecto como UN paso de deshacer (o dentro del gesto
+    // en curso). `fn` devuelve si cambió algo: si no, no queda paso vacío.
+    bool edit(const std::function<bool(Timeline&)>& fn);
+    // Mutable dentro de edit(): el clip con ese id en `tl` (o nullptr).
+    static Clip* findClipMut(Timeline& tl, ClipId id, TrackId* track = nullptr, bool* isAudio = nullptr);
+    // Sustituye todo el proyecto y vacía el historial (abrir, escena inicial).
+    void reset(std::unique_ptr<Timeline> tl);
+
+    // ── editar (cada llamada = un paso de deshacer, salvo dentro de un gesto) ──
+    bool removeClip(ClipId id, bool ripple);
+    ClipId splitClipAt(ClipId id, TimeUs t);          // devuelve la mitad derecha (0 si no cae dentro)
+    ClipId duplicateClip(ClipId id);                  // la copia queda pegada a continuación
+    void trimClip(ClipId id, bool leftEdge, TimeUs newBoundary);
+    void moveClip(ClipId id, TimeUs newStart);        // sin solapar: se pega al vecino o se acorta
+    int  moveClipToTrack(ClipId id, TrackId target);  // crea pistas si hace falta
+    void moveClipsBy(std::vector<ClipId> ids, TimeUs delta);
+    bool addEffect(ClipId id, const std::string& name);
+    bool removeEffectAt(ClipId id, size_t index);
+    void setTransition(ClipId a, ClipId b, int type, TimeUs dur, int align = -1);   // align: 1 centrada, 0 al final de A, -1 conservar
+    void setTrackLocked(TrackId track, bool locked, bool isAudio);
+    void clearTransition(ClipId a, ClipId b);
+    void setClipSpeed(ClipId id, double speed);
+    void setClipHidden(ClipId id, bool hidden);
+    void setClipOpacity(ClipId id, float opacity);
+    void setTrackMuted(TrackId track, bool muted, bool isAudio);
+
+    // ── propiedades animables (inspector) ────────────────────
+    // prop del clip: "opacity", "scale" (x e y a la vez), "scale_x", "scale_y",
+    // "pos_x", "pos_y", "rotation" (radianes), más las de audio ("volume",
+    // "eq_low", "eq_mid", "eq_high", "pitch", "reverb_room", "reverb_wet",
+    // "gate_amount", "fade_in", "fade_out" — mismas que Android). Con
+    // fxIndex >= 0, `prop` es el nombre de un parámetro del efecto que ocupa
+    // esa posición en la cadena.
+    // Si la propiedad está animada, el valor se escribe como keyframe en `at`
+    // (auto-clave, como en Premiere/After Effects); si no, cambia el valor fijo.
+    bool setProperty(ClipId id, int fxIndex, const std::string& prop, float value, TimeUs at);
+    // Pone o quita un keyframe en `at` con el valor que la propiedad tiene ahí.
+    bool toggleKeyframe(ClipId id, int fxIndex, const std::string& prop, TimeUs at);
+    // Vuelve al valor de fábrica y borra la animación.
+    bool resetProperty(ClipId id, int fxIndex, const std::string& prop);
+    // Animada = tiene claves que varían en el tiempo. Un valor fijo se guarda
+    // sin claves o con una sola clave en t = 0 (así lo dejaba el móvil).
+    static bool isAnimated(const Property<float>& p);
+    static constexpr TimeUs kKeyTolerance = 1'000;   // 1 ms: "hay clave en este instante"
+    // FUENTE ÚNICA de nombre → Property<float>* del clip. La usan las
+    // funciones de arriba Y el estudio (setKeyAt, gráfica de animación,
+    // Easy Ease): mantener un switch por llamada es cómo un nombre nuevo
+    // queda mudo en unas rutas y vivo en otras. Vacío = nombre desconocido.
+    // "scale" devuelve x e y (orden fijo: sx primero).
+    static std::vector<Property<float>*> resolveAnimProps(Clip& c, int fxIndex, const std::string& prop);
+    // Todas las propiedades animables del clip (visual + audio), para prop
+    // "*" (F9 «suavizar todas», curvas «A todas»).
+    static std::vector<Property<float>*> allAnimProps(Clip& c);
+    // Variante de lectura: el modelo del estudio marca en la línea de tiempo
+    // las claves de TODAS las propiedades animables, audio incluido.
+    static std::vector<const Property<float>*> allAnimProps(const Clip& c);
+
+    // ── gestos de arrastre ───────────────────────────────────
+    bool beginGesture();                 // false si ya había uno abierto
+    void endGesture(bool commit);        // commit=false restaura el estado de antes
+    bool inGesture() const { return gesture_; }
+
+    // ── historial ────────────────────────────────────────────
+    bool undo();
+    bool redo();
+    bool canUndo() const { return store_.canUndo(); }
+    bool canRedo() const { return store_.canRedo(); }
+
+    // Libera todos los estados (con sus efectos y texturas) ANTES de destruir
+    // el contexto Vulkan. Ver SnapshotStore::destroy().
+    void destroy() { store_.destroy(); }
+
+    // utilidades de lectura
+    static const Clip* findClip(const Timeline& tl, ClipId id, TrackId* track = nullptr, bool* isAudio = nullptr);
+
+private:
+    ClipId nextId(const Timeline& tl) const;
+    TimeUs sourceDuration(const Clip& c) const;
+
+    VulkanContext* ctx_;
+    DurationFn duration_;
+    SnapshotStore<Timeline> store_;
+    bool gesture_ = false;
+};
+
+} // namespace dcore

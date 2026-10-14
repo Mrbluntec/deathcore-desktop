@@ -1,0 +1,1559 @@
+#include "catalog.h"
+#include <android/log.h>
+#include <algorithm>
+#include <array>
+#include <cstring>
+#include <utility>
+
+#define LOGW(...) __android_log_print(ANDROID_LOG_WARN, "DeathCore", __VA_ARGS__)
+
+namespace dcore {
+
+static AAssetManager* gAssets = nullptr;
+void setAssetManager(AAssetManager* am) { gAssets = am; }
+AAssetManager* assetManager() { return gAssets; }
+
+std::vector<uint32_t> loadSpv(AAssetManager* am, const char* name) {
+    if (!am || !name) return {};
+    AAsset* a = AAssetManager_open(am, name, AASSET_MODE_BUFFER);
+    if (!a) return {};
+    const auto length = AAsset_getLength(a);
+    if (length < 20 || length > 16 * 1024 * 1024 || length % 4 != 0) { AAsset_close(a); return {}; }
+    std::vector<uint32_t> out(static_cast<size_t>(length) / 4);
+    const int read = AAsset_read(a, out.data(), static_cast<size_t>(length));
+    AAsset_close(a);
+    if (read != length || out[0] != 0x07230203) return {};
+    return out;
+}
+
+// ---- Efectos concretos ----
+
+class ColorGradeEffect : public EffectNode {
+public:
+    Property<float> exposure{0.f}, contrast{1.f}, saturation{1.f}, temperature{0.f};
+    Property<float> tint{0.f}, highlights{0.f}, shadows{0.f};
+
+    explicit ColorGradeEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/color_grade.frag.spv",
+             sizeof(Params), "color_grade");
+        addParam("exposure", &exposure);
+        addParam("contrast", &contrast);
+        addParam("saturation", &saturation);
+        addParam("temperature", &temperature);
+        addParam("tint", &tint);
+        addParam("highlights", &highlights);
+        addParam("shadows", &shadows);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->exposure = exposure.evaluate(t);     // orden de campos = orden GLSL (std430)
+        p->contrast = contrast.evaluate(t);
+        p->saturation = saturation.evaluate(t);
+        p->temperature = temperature.evaluate(t);
+        p->tint = tint.evaluate(t);
+        p->highlights = highlights.evaluate(t);
+        p->shadows = shadows.evaluate(t);
+    }
+private:
+    struct Params { float exposure, contrast, saturation, temperature, tint, highlights, shadows; };
+};
+
+// HSL selectivo de 8 bandas (Rojo/Naranja/Amarillo/Verde/Cian/Azul/Violeta/
+// Magenta), cada una con Tono/Saturación/Luz -100..100 — ver shaders/hsl.frag
+// para el algoritmo (caída triangular ±45° sobre el matiz). 24 Property<float>
+// individuales (no un array) porque Property/addParam trabajan por nombre —
+// el patrón del resto del catálogo no soporta un array de N propiedades sin
+// romper esa convención, y 24 named params es perfectamente manejable desde
+// la UI (8 bandas × 3 sliders, igual que la referencia).
+class HslEffect : public EffectNode {
+public:
+    static constexpr const char* kBandNames[8] = {
+        "red", "orange", "yellow", "green", "cyan", "blue", "violet", "magenta"
+    };
+    Property<float> hue[8], sat[8], light[8];
+
+    explicit HslEffect(VulkanContext& ctx) {
+        for (int i = 0; i < 8; i++) { hue[i] = Property<float>(0.f); sat[i] = Property<float>(0.f); light[i] = Property<float>(0.f); }
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/hsl.frag.spv",
+             sizeof(Params), "hsl");
+        for (int i = 0; i < 8; i++) {
+            addParam((std::string("hue_") + kBandNames[i]).c_str(), &hue[i]);
+            addParam((std::string("sat_") + kBandNames[i]).c_str(), &sat[i]);
+            addParam((std::string("light_") + kBandNames[i]).c_str(), &light[i]);
+        }
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        for (int i = 0; i < 8; i++) {
+            p->hue[i] = hue[i].evaluate(t);
+            p->sat[i] = sat[i].evaluate(t);
+            p->light[i] = light[i].evaluate(t);
+        }
+    }
+private:
+    struct Params { float hue[8]; float sat[8]; float light[8]; };
+};
+
+class VignetteEffect : public EffectNode {
+public:
+    Property<float> intensity{0.5f}, smoothness{0.4f}, roundness{1.f};
+
+    explicit VignetteEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/vignette.frag.spv",
+             sizeof(Params), "vignette");
+        addParam("intensity", &intensity);
+        addParam("smoothness", &smoothness);
+        addParam("roundness", &roundness);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->intensity = intensity.evaluate(t);
+        p->smoothness = smoothness.evaluate(t);
+        p->roundness = roundness.evaluate(t);
+    }
+private:
+    struct Params { float intensity, smoothness, roundness; };
+};
+
+class ChromaKeyEffect : public EffectNode {
+public:
+    Property<float> keyR{0.f}, keyG{1.f}, keyB{0.f};
+    Property<float> similarity{0.32f}, smoothness{0.08f}, spill{0.5f};
+
+    explicit ChromaKeyEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/chroma_key.frag.spv",
+             sizeof(Params), "chroma_key");
+        addParam("keyR", &keyR); addParam("keyG", &keyG); addParam("keyB", &keyB);
+        addParam("similarity", &similarity);
+        addParam("smoothness", &smoothness);
+        addParam("spill", &spill);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        // std430: vec3 se alinea a 16 bytes → keyColor[3] ocupa offsets 0-11,
+        // _pad0 rellena 12-15, similarity empieza en offset 16.
+        p->keyColor[0] = keyR.evaluate(t);
+        p->keyColor[1] = keyG.evaluate(t);
+        p->keyColor[2] = keyB.evaluate(t);
+        p->similarity = similarity.evaluate(t);
+        p->smoothness = smoothness.evaluate(t);
+        p->spill = spill.evaluate(t);
+    }
+private:
+    struct Params { float keyColor[3]; float _pad0 = 0.f; float similarity; float smoothness; float spill; };
+};
+
+// Blur separable: 2 pasadas (H, V) con scratch propio lazy-allocado
+class BlurEffect : public EffectNode {
+public:
+    Property<float> radius{2.f};
+
+    explicit BlurEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/gaussian_blur.frag.spv",
+             sizeof(Params), "gaussian_blur");
+        addParam("radius", &radius);
+    }
+
+    ~BlurEffect() override {
+        if (scratch_.image != VK_NULL_HANDLE) scratch_.destroy();
+    }
+
+    void fillParams(TimeUs t, void* out) override { // pasada H por defecto
+        auto* p = static_cast<Params*>(out);
+        p->direction[0] = 1.f / scratchW_; p->direction[1] = 0.f;
+        p->radius = radius.evaluate(t);
+    }
+
+    void apply(VkCommandBuffer cmd, GpuImage& in, GpuImage& out,
+               DescriptorPool& pool, TimeUs t) override {
+        if (!isValid()) { fallbackCopy(cmd, in, out); return; } // pipeline rota → passthrough
+        if (!scratch_.image || scratch_.width != in.width || scratch_.height != in.height) {
+            scratch_ = GpuImage::create(*ctx_, in.width, in.height,
+                VK_FORMAT_R8G8B8A8_UNORM,
+                VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
+        }
+        if (!scratch_.image) { fallbackCopy(cmd, in, out); return; } // OOM scratch → passthrough
+        scratchW_ = float(in.width); scratchH_ = float(in.height);
+
+        float r = radius.evaluate(t);
+        Params h{{1.f / scratchW_, 0.f}, r};
+        Params v{{0.f, 1.f / scratchH_}, r};
+        pass(cmd, in,      scratch_, pool, h); // H
+        pass(cmd, scratch_, out,     pool, v); // V
+    }
+
+private:
+    struct Params { float direction[2]; float radius; };
+
+    void pass(VkCommandBuffer cmd, GpuImage& in, GpuImage& out,
+              DescriptorPool& pool, const Params& p) {
+        VkDescriptorSet set = pool.alloc(prog_->dsl);
+        if (set == VK_NULL_HANDLE) { fallbackCopy(cmd, in, out); return; } // pool agotado
+        VkDescriptorImageInfo ii{prog_->sampler, in.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        VkWriteDescriptorSet w{};
+        w.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        w.dstSet = set; w.dstBinding = 0; w.descriptorCount = 1;
+        w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        w.pImageInfo = &ii;
+        vkUpdateDescriptorSets(ctx_->device(), 1, &w, 0, nullptr);
+
+        in.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        out.transition(cmd, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+
+        VkRenderingAttachmentInfo att{};
+        att.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+        att.imageView = out.view;
+        att.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        att.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        att.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        VkRenderingInfo ri{};
+        ri.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+        ri.renderArea = {{0, 0}, {out.width, out.height}};
+        ri.layerCount = 1; ri.colorAttachmentCount = 1; ri.pColorAttachments = &att;
+
+        vkCmdBeginRendering(cmd, &ri);
+        VkViewport vp{0, 0, float(out.width), float(out.height), 0.f, 1.f};
+        vkCmdSetViewport(cmd, 0, 1, &vp);
+        VkRect2D sc{{0, 0}, {out.width, out.height}};
+        vkCmdSetScissor(cmd, 0, 1, &sc);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, prog_->pipeline);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, prog_->layout,
+                                0, 1, &set, 0, nullptr);
+        vkCmdPushConstants(cmd, prog_->layout, VK_SHADER_STAGE_FRAGMENT_BIT,
+                           0, sizeof(Params), &p);
+        vkCmdDraw(cmd, 3, 1, 0, 0);
+        vkCmdEndRendering(cmd);
+    }
+
+    GpuImage scratch_;
+    float scratchW_ = 1.f, scratchH_ = 1.f;
+};
+
+class BlackWhiteEffect : public EffectNode {
+public:
+    Property<float> intensity{1.f}, contrast{1.f};
+
+    explicit BlackWhiteEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/black_white.frag.spv",
+             sizeof(Params), "black_white");
+        addParam("intensity", &intensity);
+        addParam("contrast", &contrast);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->intensity = intensity.evaluate(t);
+        p->contrast = contrast.evaluate(t);
+    }
+private:
+    struct Params { float intensity, contrast; };
+};
+
+// "Filtros" (Fase K): efectos que solo cambian color, distintos de VFX
+// (distorsión/técnicos). Mismo patrón que BlackWhiteEffect: un único
+// "intensity" que mezcla color original vs. transformado.
+class SepiaEffect : public EffectNode {
+public:
+    Property<float> intensity{1.f};
+
+    explicit SepiaEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/sepia.frag.spv",
+             sizeof(Params), "sepia");
+        addParam("intensity", &intensity);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->intensity = intensity.evaluate(t);
+    }
+private:
+    struct Params { float intensity; };
+};
+
+class CinematicEffect : public EffectNode {
+public:
+    Property<float> intensity{1.f};
+
+    explicit CinematicEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/cinematic.frag.spv",
+             sizeof(Params), "cinematic");
+        addParam("intensity", &intensity);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->intensity = intensity.evaluate(t);
+    }
+private:
+    struct Params { float intensity; };
+};
+
+class SharpenEffect : public EffectNode {
+public:
+    Property<float> amount{0.5f};
+
+    explicit SharpenEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/sharpen.frag.spv",
+             sizeof(Params), "sharpen");
+        addParam("amount", &amount);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->amount = amount.evaluate(t);
+    }
+private:
+    struct Params { float amount; };
+};
+
+// Grano de película: intensity/size keyframeables como cualquier otro
+// efecto; uTime NO es un Property (no tiene sentido animarlo a mano vía
+// keyframes) — se deriva directo de TimeUs en cada fillParams() para que el
+// ruido cambie frame a frame sin intervención del usuario.
+class FilmGrainEffect : public EffectNode {
+public:
+    Property<float> intensity{0.4f}, size{1.5f};
+
+    explicit FilmGrainEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/film_grain.frag.spv",
+             sizeof(Params), "film_grain");
+        addParam("intensity", &intensity);
+        addParam("size", &size);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->intensity = intensity.evaluate(t);
+        p->size = size.evaluate(t);
+        p->uTime = float(t) / 1'000'000.f;
+    }
+private:
+    struct Params { float intensity, size, uTime; };
+};
+
+class RgbSplitEffect : public EffectNode {
+public:
+    Property<float> amount{0.01f}, angleDeg{0.f};
+
+    explicit RgbSplitEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/rgb_split.frag.spv",
+             sizeof(Params), "rgb_split");
+        addParam("amount", &amount);
+        addParam("angleDeg", &angleDeg);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->amount = amount.evaluate(t);
+        p->angleDeg = angleDeg.evaluate(t);
+    }
+private:
+    struct Params { float amount, angleDeg; };
+};
+
+// Glitch/VHS animado — portado de AuraPlay (nova_core/src/engine/Shaders.hpp,
+// EFFECT_GLITCH_SHADER). Mismo patrón que FilmGrainEffect: uTime NO es un
+// Property keyframeable (no tiene sentido animarlo a mano), se deriva directo
+// de TimeUs en cada fillParams() para que el ruido/RGB-split se mueva frame a
+// frame sin intervención del usuario — el pipeline de efectos YA tiene TimeUs
+// disponible en fillParams(TimeUs t, void* out), así que esto no requirió
+// ningún cambio de firma/arquitectura, solo replicar lo que film_grain ya
+// hacía.
+class GlitchVhsEffect : public EffectNode {
+public:
+    Property<float> intensity{0.5f}, scanlines{800.f};
+
+    explicit GlitchVhsEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/glitch_vhs.frag.spv",
+             sizeof(Params), "glitch_vhs");
+        addParam("intensity", &intensity);
+        addParam("scanlines", &scanlines);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->intensity = intensity.evaluate(t);
+        p->scanlines = scanlines.evaluate(t);
+        p->uTime = float(t) / 1'000'000.f;
+    }
+private:
+    struct Params { float intensity, scanlines, uTime; };
+};
+
+class PixelateEffect : public EffectNode {
+public:
+    Property<float> pixelSize{8.f};
+
+    explicit PixelateEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/pixelate.frag.spv",
+             sizeof(Params), "pixelate");
+        addParam("pixelSize", &pixelSize);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->pixelSize = pixelSize.evaluate(t);
+    }
+private:
+    struct Params { float pixelSize; };
+};
+
+// Bloom de una sola pasada (ver comentario en shaders/glow.frag): a
+// diferencia de BlurEffect, NO necesita override de apply() ni scratch
+// propio — el umbral+blur+composite entran en un solo draw.
+class GlowEffect : public EffectNode {
+public:
+    // Fase 3: glow profesional con bright-pass gamma-correcto y espiral Fibonacci.
+    // softness: suavidad del umbral (default 0.15 — rango suave sin halos duros)
+    Property<float> threshold{0.65f}, intensity{0.8f}, radius{5.f}, softness{0.15f};
+
+    explicit GlowEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/glow.frag.spv",
+             sizeof(Params), "glow");
+        addParam("threshold", &threshold);
+        addParam("intensity", &intensity);
+        addParam("radius", &radius);
+        addParam("softness", &softness);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->threshold = threshold.evaluate(t);
+        p->intensity = intensity.evaluate(t);
+        p->radius    = radius.evaluate(t);
+        p->softness  = softness.evaluate(t);
+    }
+private:
+    struct Params { float threshold, intensity, radius, softness; };
+};
+
+
+// Warp radial de UV (fisheye/pinch). Cierra el hueco detectado al analizar
+// los templates .xyt de MogaPlay: era la única categoría semántica sin
+// equivalente en el catálogo (ver ROADMAP.md, sección "Efectos modulares").
+class UvWarpEffect : public EffectNode {
+public:
+    Property<float> strength{0.4f}, radius{0.6f}, centerX{0.5f}, centerY{0.5f};
+
+    explicit UvWarpEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/uv_warp.frag.spv",
+             sizeof(Params), "uv_warp");
+        addParam("strength", &strength);
+        addParam("radius", &radius);
+        addParam("centerX", &centerX);
+        addParam("centerY", &centerY);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->strength = strength.evaluate(t);
+        p->radius = radius.evaluate(t);
+        p->centerX = centerX.evaluate(t);
+        p->centerY = centerY.evaluate(t);
+    }
+private:
+    struct Params { float strength, radius, centerX, centerY; };
+};
+
+class MirrorEffect : public EffectNode {
+public:
+    Property<float> mode{0.f}, offset{0.5f};
+
+    explicit MirrorEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/mirror.frag.spv",
+             sizeof(Params), "mirror");
+        addParam("mode", &mode);
+        addParam("offset", &offset);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->mode = mode.evaluate(t);
+        p->offset = offset.evaluate(t);
+    }
+private:
+    struct Params { float mode, offset; };
+};
+
+class KaleidoscopeEffect : public EffectNode {
+public:
+    Property<float> segments{6.f}, speed{0.5f};
+
+    explicit KaleidoscopeEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/kaleidoscope.frag.spv",
+             sizeof(Params), "kaleidoscope");
+        addParam("segments", &segments);
+        addParam("speed", &speed);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->segments = segments.evaluate(t);
+        p->speed = speed.evaluate(t);
+        p->uTime = float(t) / 1'000'000.f;
+    }
+private:
+    struct Params { float segments, speed, uTime; };
+};
+
+class EdgeDetectEffect : public EffectNode {
+public:
+    Property<float> intensity{1.5f}, mixBg{0.f}, r{0.3f}, g{0.9f}, b{1.f};
+
+    explicit EdgeDetectEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/edge_detect.frag.spv",
+             sizeof(Params), "edge_detect");
+        addParam("intensity", &intensity);
+        addParam("mixBg", &mixBg);
+        addParam("r", &r);
+        addParam("g", &g);
+        addParam("b", &b);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->intensity = intensity.evaluate(t);
+        p->mixBg = mixBg.evaluate(t);
+        p->r = r.evaluate(t);
+        p->g = g.evaluate(t);
+        p->b = b.evaluate(t);
+    }
+private:
+    struct Params { float intensity, mixBg, r, g, b; };
+};
+
+class WaveWarpEffect : public EffectNode {
+public:
+    Property<float> amplitude{0.03f}, frequency{20.f}, speed{2.f};
+
+    explicit WaveWarpEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/wave_warp.frag.spv",
+             sizeof(Params), "wave_warp");
+        addParam("amplitude", &amplitude);
+        addParam("frequency", &frequency);
+        addParam("speed", &speed);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->amplitude = amplitude.evaluate(t);
+        p->frequency = frequency.evaluate(t);
+        p->speed = speed.evaluate(t);
+        p->uTime = float(t) / 1'000'000.f;
+    }
+private:
+    struct Params { float amplitude, frequency, speed, uTime; };
+};
+
+class CrtTvEffect : public EffectNode {
+public:
+    Property<float> curvature{0.08f}, scanlines{0.6f}, vignette{0.5f};
+
+    explicit CrtTvEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/crt_tv.frag.spv",
+             sizeof(Params), "crt_tv");
+        addParam("curvature", &curvature);
+        addParam("scanlines", &scanlines);
+        addParam("vignette", &vignette);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->curvature = curvature.evaluate(t);
+        p->scanlines = scanlines.evaluate(t);
+        p->vignette = vignette.evaluate(t);
+        p->uTime = float(t) / 1'000'000.f;
+    }
+private:
+    struct Params { float curvature, scanlines, vignette, uTime; };
+};
+
+class ColorInvertEffect : public EffectNode {
+public:
+    Property<float> intensity{1.f}, solarize{0.f};
+
+    explicit ColorInvertEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/color_invert.frag.spv",
+             sizeof(Params), "color_invert");
+        addParam("intensity", &intensity);
+        addParam("solarize", &solarize);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->intensity = intensity.evaluate(t);
+        p->solarize = solarize.evaluate(t);
+    }
+private:
+    struct Params { float intensity, solarize; };
+};
+
+class DreamBlurEffect : public EffectNode {
+public:
+    Property<float> intensity{0.6f}, glow{0.7f};
+
+    explicit DreamBlurEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/dream_blur.frag.spv",
+             sizeof(Params), "dream_blur");
+        addParam("intensity", &intensity);
+        addParam("glow", &glow);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->intensity = intensity.evaluate(t);
+        p->glow = glow.evaluate(t);
+    }
+private:
+    struct Params { float intensity, glow; };
+};
+
+class NeonOutlineEffect : public EffectNode {
+public:
+    Property<float> thickness{1.5f}, r{0.3f}, g{0.9f}, b{1.f};
+
+    explicit NeonOutlineEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/neon_outline.frag.spv",
+             sizeof(Params), "neon_outline");
+        addParam("thickness", &thickness);
+        addParam("r", &r);
+        addParam("g", &g);
+        addParam("b", &b);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->thickness = thickness.evaluate(t);
+        p->r = r.evaluate(t);
+        p->g = g.evaluate(t);
+        p->b = b.evaluate(t);
+    }
+private:
+    struct Params { float thickness, r, g, b; };
+};
+
+class DuoToneEffect : public EffectNode {
+public:
+    Property<float> r1{0.08f}, g1{0.05f}, b1{0.3f};
+    Property<float> r2{1.0f}, g2{0.8f}, b2{0.2f};
+
+    explicit DuoToneEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/duo_tone.frag.spv",
+             sizeof(Params), "duo_tone");
+        addParam("r1", &r1); addParam("g1", &g1); addParam("b1", &b1);
+        addParam("r2", &r2); addParam("g2", &g2); addParam("b2", &b2);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->r1 = r1.evaluate(t); p->g1 = g1.evaluate(t); p->b1 = b1.evaluate(t);
+        p->r2 = r2.evaluate(t); p->g2 = g2.evaluate(t); p->b2 = b2.evaluate(t);
+    }
+private:
+    struct Params { float r1, g1, b1, r2, g2, b2; };
+};
+
+class ChromaticShiftEffect : public EffectNode {
+public:
+    Property<float> amount{0.02f}, angle{0.785f};
+
+    explicit ChromaticShiftEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/chromatic_shift.frag.spv",
+             sizeof(Params), "chromatic_shift");
+        addParam("amount", &amount);
+        addParam("angle", &angle);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->amount = amount.evaluate(t);
+        p->angle = angle.evaluate(t);
+    }
+private:
+    struct Params { float amount, angle; };
+};
+
+class OldFilmEffect : public EffectNode {
+public:
+    Property<float> intensity{0.8f}, scratches{0.5f};
+
+    explicit OldFilmEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/old_film.frag.spv",
+             sizeof(Params), "old_film");
+        addParam("intensity", &intensity);
+        addParam("scratches", &scratches);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->intensity = intensity.evaluate(t);
+        p->scratches = scratches.evaluate(t);
+        p->uTime = float(t) / 1'000'000.f;
+    }
+private:
+    struct Params { float intensity, scratches, uTime; };
+};
+
+class RippleEffect : public EffectNode {
+public:
+    Property<float> amplitude{0.03f}, frequency{20.f}, speed{2.f};
+
+    explicit RippleEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/ripple.frag.spv",
+             sizeof(Params), "ripple");
+        addParam("amplitude", &amplitude);
+        addParam("frequency", &frequency);
+        addParam("speed", &speed);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->amplitude = amplitude.evaluate(t);
+        p->frequency = frequency.evaluate(t);
+        p->speed = speed.evaluate(t);
+        p->uTime = float(t) / 1'000'000.f;
+    }
+private:
+    struct Params { float amplitude, frequency, speed, uTime; };
+};
+
+class AsciiArtEffect : public EffectNode {
+public:
+    Property<float> blockSize{12.f}, contrast{1.3f};
+
+    explicit AsciiArtEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/ascii_art.frag.spv",
+             sizeof(Params), "ascii_art");
+        addParam("blockSize", &blockSize);
+        addParam("contrast", &contrast);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->blockSize = blockSize.evaluate(t);
+        p->contrast = contrast.evaluate(t);
+    }
+private:
+    struct Params { float blockSize, contrast; };
+};
+
+class HeatHazeEffect : public EffectNode {
+public:
+    Property<float> intensity{0.015f}, speed{2.f};
+
+    explicit HeatHazeEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/heat_haze.frag.spv",
+             sizeof(Params), "heat_haze");
+        addParam("intensity", &intensity);
+        addParam("speed", &speed);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->intensity = intensity.evaluate(t);
+        p->speed = speed.evaluate(t);
+        p->uTime = float(t) / 1'000'000.f;
+    }
+private:
+    struct Params { float intensity, speed, uTime; };
+};
+
+class FilmPortraEffect : public EffectNode {
+public:
+    Property<float> intensity{1.f};
+    explicit FilmPortraEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/filter_film_portra.frag.spv",
+             sizeof(Params), "filter_film_portra");
+        addParam("intensity", &intensity);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->intensity = intensity.evaluate(t);
+    }
+private:
+    struct Params { float intensity; };
+};
+
+class BleachBypassEffect : public EffectNode {
+public:
+    Property<float> intensity{1.f};
+    explicit BleachBypassEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/filter_bleach_bypass.frag.spv",
+             sizeof(Params), "filter_bleach_bypass");
+        addParam("intensity", &intensity);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->intensity = intensity.evaluate(t);
+    }
+private:
+    struct Params { float intensity; };
+};
+
+class InfraredEffect : public EffectNode {
+public:
+    Property<float> intensity{1.f};
+    explicit InfraredEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/filter_infrared.frag.spv",
+             sizeof(Params), "filter_infrared");
+        addParam("intensity", &intensity);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->intensity = intensity.evaluate(t);
+    }
+private:
+    struct Params { float intensity; };
+};
+
+class DayNightEffect : public EffectNode {
+public:
+    Property<float> intensity{1.f};
+    explicit DayNightEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/filter_day_night.frag.spv",
+             sizeof(Params), "filter_day_night");
+        addParam("intensity", &intensity);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->intensity = intensity.evaluate(t);
+    }
+private:
+    struct Params { float intensity; };
+};
+
+class AnimeFilterEffect : public EffectNode {
+public:
+    Property<float> intensity{1.f};
+    explicit AnimeFilterEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/filter_anime.frag.spv",
+             sizeof(Params), "filter_anime");
+        addParam("intensity", &intensity);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->intensity = intensity.evaluate(t);
+    }
+private:
+    struct Params { float intensity; };
+};
+
+
+
+// Curvas de tono: Master + R/G/B, spline Catmull-Rom por tramos (2..8 puntos
+// de control por canal, editable estilo Photoshop desde la UI). Horneada a
+// una LUT 256x1 en CPU cuando cambian los puntos (rebake_, no cada frame) —
+// ver shaders/curves.frag para por qué esto y no push-constants.
+//
+// Deliberadamente NO sigue el patrón Property<float>/addParam del resto del
+// catálogo: una curva es una lista de N puntos (x,y), no un escalar
+// keyframeable por nombre — forzarla a ese molde habría sido peor que un
+// camino aparte. clone() se sobreescribe para copiar los puntos crudos en
+// vez de depender de params_ (que queda vacío para este efecto a propósito).
+class CurvesEffect : public EffectNode {
+public:
+    static constexpr int kMaxPoints = 8;
+    enum Channel { kMaster = 0, kRed = 1, kGreen = 2, kBlue = 3, kChannelCount = 4 };
+
+    explicit CurvesEffect(VulkanContext& ctx) {
+        for (auto& pts : points_) pts = {{0.f, 0.f}, {1.f, 1.f}};
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/curves.frag.spv",
+             /*pushSize=*/0, "curves", /*extraCombinedSamplers=*/1);
+    }
+    ~CurvesEffect() override { destroyLut(); }
+
+    bool setCurvePoints(int channel, std::vector<std::pair<float, float>> pts) override {
+        if (channel < 0 || channel >= kChannelCount) return false;
+        if (pts.size() < 2) pts = {{0.f, 0.f}, {1.f, 1.f}};
+        if (pts.size() > (size_t)kMaxPoints) pts.resize(kMaxPoints);
+        std::sort(pts.begin(), pts.end(), [](auto& a, auto& b){ return a.first < b.first; });
+        points_[channel] = std::move(pts);
+        dirty_ = true;
+        return true;
+    }
+
+    bool getCurvePoints(int channel, std::vector<std::pair<float, float>>* outPoints) const override {
+        if (channel < 0 || channel >= kChannelCount || !outPoints) return false;
+        *outPoints = points_[channel];
+        return true;
+    }
+
+    void fillParams(TimeUs, void*) override {} // sin push-constants, ver shader
+
+    void apply(VkCommandBuffer cmd, GpuImage& in, GpuImage& out,
+              DescriptorPool& pool, TimeUs) override {
+        if (!isValid()) { fallbackCopy(cmd, in, out); return; } // pipeline rota → passthrough
+        if (dirty_) { rebakeLut(); dirty_ = false; }
+        if (!lutImage_) { // LUT no disponible: passthrough limpio
+            fallbackCopy(cmd, in, out);
+            return;
+        }
+
+        VkDescriptorSet set = pool.alloc(prog_->dsl);
+        // FIX (auditoría 2026-09-06): faltaba el check que LutEffect/BlurEffect
+        // sí tienen — pool agotado (256 sets/frame con multicapa+blur) daba
+        // vkUpdateDescriptorSets con dstSet=VK_NULL_HANDLE.
+        if (set == VK_NULL_HANDLE) { fallbackCopy(cmd, in, out); return; } // pool agotado
+        VkDescriptorImageInfo infos[2] = {
+            {prog_->sampler, in.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+            {prog_->sampler, lutView_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+        };
+        VkWriteDescriptorSet writes[2]{};
+        for (int i = 0; i < 2; i++) {
+            writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            writes[i].dstSet = set;
+            writes[i].dstBinding = i;
+            writes[i].descriptorCount = 1;
+            writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            writes[i].pImageInfo = &infos[i];
+        }
+        vkUpdateDescriptorSets(ctx_->device(), 2, writes, 0, nullptr);
+
+        in.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        out.transition(cmd, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+
+        VkRenderingAttachmentInfo att{};
+        att.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+        att.imageView = out.view;
+        att.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        att.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        att.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        VkRenderingInfo ri{};
+        ri.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+        ri.renderArea = {{0, 0}, {out.width, out.height}};
+        ri.layerCount = 1; ri.colorAttachmentCount = 1; ri.pColorAttachments = &att;
+
+        vkCmdBeginRendering(cmd, &ri);
+        VkViewport vp{0, 0, float(out.width), float(out.height), 0.f, 1.f};
+        vkCmdSetViewport(cmd, 0, 1, &vp);
+        VkRect2D sc{{0, 0}, {out.width, out.height}};
+        vkCmdSetScissor(cmd, 0, 1, &sc);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, prog_->pipeline);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, prog_->layout,
+                                0, 1, &set, 0, nullptr);
+        vkCmdDraw(cmd, 3, 1, 0, 0);
+        vkCmdEndRendering(cmd);
+    }
+
+    std::unique_ptr<EffectNode> clone() const override {
+        auto copy = std::make_unique<CurvesEffect>(*ctx_);
+        copy->points_ = points_;
+        copy->dirty_ = true; // hornea su propia LUT, no comparte la de este
+        copy->regionStartUs = regionStartUs;
+        copy->regionEndUs = regionEndUs;
+        copy->regionId = regionId;
+        return copy;
+    }
+
+private:
+    // Mismo spline Catmull-Rom por tramos que el resto del motor de
+    // referencia usa para curvas de tono — algoritmo estándar de gráficos,
+    // implementación propia para este pipeline (CPU, no GLSL: acá se hornea
+    // una vez a LUT en vez de evaluarse por-pixel en el shader).
+    static float evalCurve(const std::vector<std::pair<float, float>>& pts, float x) {
+        int count = (int)pts.size();
+        x = std::clamp(x, 0.f, 1.f);
+        if (count < 2) return x;
+        for (int i = 0; i < count - 1; i++) {
+            float xi = pts[i].first, xi1 = pts[i + 1].first;
+            if (x <= xi1 || i == count - 2) {
+                float span = xi1 - xi;
+                float t = span > 1e-5f ? (x - xi) / span : 0.f;
+                float p0 = pts[std::max(i - 1, 0)].second;
+                float p1 = pts[i].second;
+                float p2 = pts[i + 1].second;
+                float p3 = pts[std::min(i + 2, count - 1)].second;
+                float t2 = t * t, t3 = t2 * t;
+                return 0.5f * ((2.f * p1) + (-p0 + p2) * t +
+                       (2.f * p0 - 5.f * p1 + 4.f * p2 - p3) * t2 +
+                       (-p0 + 3.f * p1 - 3.f * p2 + p3) * t3);
+            }
+        }
+        return x;
+    }
+
+    static constexpr uint32_t kLutSize = 256;
+
+    void destroyLut() {
+        if (!ctx_) return;
+        if (lutView_) { vkDestroyImageView(ctx_->device(), lutView_, nullptr); lutView_ = VK_NULL_HANDLE; }
+        if (lutImage_) { vkDestroyImage(ctx_->device(), lutImage_, nullptr); lutImage_ = VK_NULL_HANDLE; }
+        if (lutMem_) { vkFreeMemory(ctx_->device(), lutMem_, nullptr); lutMem_ = VK_NULL_HANDLE; }
+    }
+
+    void rebakeLut() {
+        // Compone Master primero (afecta los 3 canales por igual), después
+        // cada canal individual — mismo orden que Lightroom/Photoshop.
+        std::vector<uint8_t> texels(kLutSize * 4);
+        for (uint32_t i = 0; i < kLutSize; i++) {
+            float x = float(i) / float(kLutSize - 1);
+            float m = evalCurve(points_[kMaster], x);
+            float r = evalCurve(points_[kRed], m);
+            float g = evalCurve(points_[kGreen], m);
+            float b = evalCurve(points_[kBlue], m);
+            texels[i * 4 + 0] = (uint8_t)std::clamp(r * 255.f, 0.f, 255.f);
+            texels[i * 4 + 1] = (uint8_t)std::clamp(g * 255.f, 0.f, 255.f);
+            texels[i * 4 + 2] = (uint8_t)std::clamp(b * 255.f, 0.f, 255.f);
+            texels[i * 4 + 3] = 255;
+        }
+        uploadLut(texels);
+    }
+
+    void uploadLut(const std::vector<uint8_t>& texels) {
+        VkDevice dev = ctx_->device();
+        if (!lutImage_) {
+            VkImageCreateInfo ici{};
+            ici.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+            ici.imageType = VK_IMAGE_TYPE_2D;
+            ici.format = VK_FORMAT_R8G8B8A8_UNORM;
+            ici.extent = {kLutSize, 1, 1};
+            ici.mipLevels = 1; ici.arrayLayers = 1;
+            ici.samples = VK_SAMPLE_COUNT_1_BIT;
+            ici.tiling = VK_IMAGE_TILING_OPTIMAL;
+            ici.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+            ici.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+            if (vkCreateImage(dev, &ici, nullptr, &lutImage_) != VK_SUCCESS) return;
+
+            VkMemoryRequirements req;
+            vkGetImageMemoryRequirements(dev, lutImage_, &req);
+            VkMemoryAllocateInfo mai{};
+            mai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+            mai.allocationSize = req.size;
+            mai.memoryTypeIndex = ctx_->findMemoryType(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+            if (mai.memoryTypeIndex == UINT32_MAX ||
+                vkAllocateMemory(dev, &mai, nullptr, &lutMem_) != VK_SUCCESS ||
+                vkBindImageMemory(dev, lutImage_, lutMem_, 0) != VK_SUCCESS) { destroyLut(); return; }
+
+            VkImageViewCreateInfo vci{};
+            vci.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+            vci.image = lutImage_;
+            vci.viewType = VK_IMAGE_VIEW_TYPE_2D;
+            vci.format = VK_FORMAT_R8G8B8A8_UNORM;
+            vci.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            if (vkCreateImageView(dev, &vci, nullptr, &lutView_) != VK_SUCCESS) { destroyLut(); return; }
+        }
+
+        // Staging buffer chico (256*4 bytes) — crear/destruir por rebake es
+        // aceptable: esto corre solo al soltar el gesto de edición de curva,
+        // no en el hot path de cada frame.
+        VkBuffer staging = VK_NULL_HANDLE;
+        VkDeviceMemory stagingMem = VK_NULL_HANDLE;
+        VkDeviceSize size = texels.size();
+        VkBufferCreateInfo bci{};
+        bci.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+        bci.size = size;
+        bci.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+        bci.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+        if (vkCreateBuffer(dev, &bci, nullptr, &staging) != VK_SUCCESS) return;
+        VkMemoryRequirements breq;
+        vkGetBufferMemoryRequirements(dev, staging, &breq);
+        VkMemoryAllocateInfo bmai{};
+        bmai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+        bmai.allocationSize = breq.size;
+        bmai.memoryTypeIndex = ctx_->findMemoryType(breq.memoryTypeBits,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+        if (bmai.memoryTypeIndex == UINT32_MAX ||
+            vkAllocateMemory(dev, &bmai, nullptr, &stagingMem) != VK_SUCCESS ||
+            vkBindBufferMemory(dev, staging, stagingMem, 0) != VK_SUCCESS) {
+            vkDestroyBuffer(dev, staging, nullptr);
+            if (stagingMem) vkFreeMemory(dev, stagingMem, nullptr);
+            return;
+        }
+        void* mapped = nullptr;
+        if (vkMapMemory(dev, stagingMem, 0, size, 0, &mapped) != VK_SUCCESS) {
+            vkDestroyBuffer(dev, staging, nullptr);
+            vkFreeMemory(dev, stagingMem, nullptr);
+            return;
+        }
+        std::memcpy(mapped, texels.data(), (size_t)size);
+        vkUnmapMemory(dev, stagingMem);
+
+        VkCommandBuffer cmd = ctx_->beginOneShot();
+        VkImageMemoryBarrier2 toDst{};
+        toDst.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+        toDst.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+        toDst.dstStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
+        toDst.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+        toDst.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        toDst.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        toDst.image = lutImage_;
+        toDst.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        VkDependencyInfo dep1{};
+        dep1.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+        dep1.imageMemoryBarrierCount = 1; dep1.pImageMemoryBarriers = &toDst;
+        vkCmdPipelineBarrier2(cmd, &dep1);
+
+        VkBufferImageCopy copy{};
+        copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        copy.imageExtent = {kLutSize, 1, 1};
+        vkCmdCopyBufferToImage(cmd, staging, lutImage_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+
+        VkImageMemoryBarrier2 toRead{};
+        toRead.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+        toRead.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
+        toRead.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+        toRead.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+        toRead.dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT;
+        toRead.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        toRead.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        toRead.image = lutImage_;
+        toRead.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        VkDependencyInfo dep2{};
+        dep2.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+        dep2.imageMemoryBarrierCount = 1; dep2.pImageMemoryBarriers = &toRead;
+        vkCmdPipelineBarrier2(cmd, &dep2);
+
+        ctx_->endOneShot(cmd); // submit + wait + free — ver nota en vulkan_context.h
+
+        vkDestroyBuffer(dev, staging, nullptr);
+        vkFreeMemory(dev, stagingMem, nullptr);
+    }
+
+    std::array<std::vector<std::pair<float, float>>, kChannelCount> points_;
+    bool dirty_ = true;
+    VkImage lutImage_ = VK_NULL_HANDLE;
+    VkImageView lutView_ = VK_NULL_HANDLE;
+    VkDeviceMemory lutMem_ = VK_NULL_HANDLE;
+};
+
+// Fase U: LUT de color real ("identity strip" tipo Hald CLUT, ver
+// shaders/lut.frag para el formato exacto esperado — nivel 8, 512x512,
+// grid 8x8 de tiles de 64x64). Estructuralmente calcado de CurvesEffect de
+// arriba (misma idea: textura auxiliar horneada/subida vía staging buffer,
+// mismo patrón extraCombinedSamplers=1) — la diferencia real es que acá la
+// textura NO se hornea en C++ desde puntos de control, sino que llega ya
+// hecha desde Kotlin (la imagen que el usuario importó), y su tamaño es
+// dinámico (el de la imagen importada) en vez de fijo 256x1.
+class LutEffect : public EffectNode {
+public:
+    Property<float> intensity{1.f};
+
+    explicit LutEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/lut.frag.spv",
+             /*pushSize=*/sizeof(float), "lut", /*extraCombinedSamplers=*/1);
+        addParam("intensity", &intensity);
+    }
+    ~LutEffect() override { destroyLut(); }
+
+    bool setLutImage(const std::vector<uint8_t>& rgba, uint32_t w, uint32_t h) override {
+        // FIX (auditoría 2026-09-06): lut.frag hardcodea GRID=8 / LEVELS=64 →
+        // el muestreo solo es correcto para un Hald de 512x512 exacto. Antes
+        // se aceptaba cualquier tamaño y una LUT de otra dimensión producía
+        // colores corruptos (out-of-range uv en el strip 2D) en vez de un
+        // rechazo claro. Deben mantenerse en sync con shaders/lut.frag.
+        constexpr uint32_t kLutGrid = 8;    // == GRID en lut.frag
+        constexpr uint32_t kLutLevels = 64; // == LEVELS en lut.frag
+        constexpr uint32_t kLutSize = kLutGrid * kLutLevels; // 512
+        if (w != kLutSize || h != kLutSize) {
+            LOGW("LutEffect: LUT %ux%u rechazada — lut.frag requiere Hald %ux%u (GRID=%u, LEVELS=%u)",
+                 w, h, kLutSize, kLutSize, kLutGrid, kLutLevels);
+            return false;
+        }
+        if (rgba.size() < size_t(w) * h * 4) return false;
+        uploadLut(rgba, w, h);
+        if (lutImage_ != VK_NULL_HANDLE) {
+            // M17 (auditoría): cachear los bytes crudos para poder re-subirlos
+            // en clone() — cada instancia necesita su PROPIO VkImage (no se
+            // puede compartir el handle entre clones: el dueño original y el
+            // clon se destruyen independientemente y uno liberaría recursos
+            // Vulkan que el otro sigue usando).
+            lutRgbaCache_ = rgba;
+            lutCacheW_ = w; lutCacheH_ = h;
+        }
+        return lutImage_ != VK_NULL_HANDLE;
+    }
+
+    void fillParams(TimeUs t, void* out) override {
+        *static_cast<float*>(out) = intensity.evaluate(t);
+    }
+
+    void apply(VkCommandBuffer cmd, GpuImage& in, GpuImage& out,
+              DescriptorPool& pool, TimeUs t) override {
+        if (!isValid()) { fallbackCopy(cmd, in, out); return; } // pipeline rota → passthrough
+        if (!lutImage_) { // sin LUT subida todavía: passthrough limpio
+            fallbackCopy(cmd, in, out);
+            return;
+        }
+
+        VkDescriptorSet set = pool.alloc(prog_->dsl);
+        if (set == VK_NULL_HANDLE) { fallbackCopy(cmd, in, out); return; } // pool agotado
+        VkDescriptorImageInfo infos[2] = {
+            {prog_->sampler, in.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+            {prog_->sampler, lutView_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+        };
+        VkWriteDescriptorSet writes[2]{};
+        for (int i = 0; i < 2; i++) {
+            writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            writes[i].dstSet = set;
+            writes[i].dstBinding = i;
+            writes[i].descriptorCount = 1;
+            writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            writes[i].pImageInfo = &infos[i];
+        }
+        vkUpdateDescriptorSets(ctx_->device(), 2, writes, 0, nullptr);
+
+        in.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        out.transition(cmd, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+
+        VkRenderingAttachmentInfo att{};
+        att.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+        att.imageView = out.view;
+        att.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        att.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        att.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        VkRenderingInfo ri{};
+        ri.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+        ri.renderArea = {{0, 0}, {out.width, out.height}};
+        ri.layerCount = 1; ri.colorAttachmentCount = 1; ri.pColorAttachments = &att;
+
+        vkCmdBeginRendering(cmd, &ri);
+        VkViewport vp{0, 0, float(out.width), float(out.height), 0.f, 1.f};
+        vkCmdSetViewport(cmd, 0, 1, &vp);
+        VkRect2D sc{{0, 0}, {out.width, out.height}};
+        vkCmdSetScissor(cmd, 0, 1, &sc);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, prog_->pipeline);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, prog_->layout,
+                                0, 1, &set, 0, nullptr);
+        float push = intensity.evaluate(t);
+        vkCmdPushConstants(cmd, prog_->layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(float), &push);
+        vkCmdDraw(cmd, 3, 1, 0, 0);
+        vkCmdEndRendering(cmd);
+    }
+
+    std::unique_ptr<EffectNode> clone() const override {
+        auto copy = std::make_unique<LutEffect>(*ctx_);
+        copy->assetPath = assetPath;
+        copy->intensity = intensity;
+        // M17 (auditoría): antes el clone NO copiaba lutImage_/lutView_/
+        // lutMem_ ni marcaba dirty — el efecto clonado degradaba a
+        // passthrough (fallbackCopy) hasta que Kotlin volviera a llamar
+        // setLutImage explícitamente. Re-subir la LUT cacheada al clon para
+        // que arranque con el mismo look, igual que CurvesEffect::clone().
+        if (!lutRgbaCache_.empty()) {
+            copy->setLutImage(lutRgbaCache_, lutCacheW_, lutCacheH_);
+        }
+        return copy;
+    }
+
+private:
+    void destroyLut() {
+        if (!ctx_) return;
+        VkDevice dev = ctx_->device();
+        if (lutView_) { vkDestroyImageView(dev, lutView_, nullptr); lutView_ = VK_NULL_HANDLE; }
+        if (lutImage_) { vkDestroyImage(dev, lutImage_, nullptr); lutImage_ = VK_NULL_HANDLE; }
+        if (lutMem_) { vkFreeMemory(dev, lutMem_, nullptr); lutMem_ = VK_NULL_HANDLE; }
+        lutW_ = 0; lutH_ = 0;
+    }
+
+    void uploadLut(const std::vector<uint8_t>& rgba, uint32_t w, uint32_t h) {
+        VkDevice dev = ctx_->device();
+        if (lutImage_ && (lutW_ != w || lutH_ != h)) destroyLut();
+        lutW_ = w; lutH_ = h;
+
+        if (!lutImage_) {
+            VkImageCreateInfo ici{};
+            ici.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+            ici.imageType = VK_IMAGE_TYPE_2D;
+            ici.format = VK_FORMAT_R8G8B8A8_UNORM;
+            ici.extent = {w, h, 1};
+            ici.mipLevels = 1; ici.arrayLayers = 1;
+            ici.samples = VK_SAMPLE_COUNT_1_BIT;
+            ici.tiling = VK_IMAGE_TILING_OPTIMAL;
+            ici.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+            ici.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+            if (vkCreateImage(dev, &ici, nullptr, &lutImage_) != VK_SUCCESS) return;
+
+            VkMemoryRequirements req;
+            vkGetImageMemoryRequirements(dev, lutImage_, &req);
+            VkMemoryAllocateInfo mai{};
+            mai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+            mai.allocationSize = req.size;
+            mai.memoryTypeIndex = ctx_->findMemoryType(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+            if (mai.memoryTypeIndex == UINT32_MAX ||
+                vkAllocateMemory(dev, &mai, nullptr, &lutMem_) != VK_SUCCESS ||
+                vkBindImageMemory(dev, lutImage_, lutMem_, 0) != VK_SUCCESS) { destroyLut(); return; }
+
+            VkImageViewCreateInfo vci{};
+            vci.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+            vci.image = lutImage_;
+            vci.viewType = VK_IMAGE_VIEW_TYPE_2D;
+            vci.format = VK_FORMAT_R8G8B8A8_UNORM;
+            vci.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            if (vkCreateImageView(dev, &vci, nullptr, &lutView_) != VK_SUCCESS) { destroyLut(); return; }
+        }
+
+        VkBuffer staging = VK_NULL_HANDLE;
+        VkDeviceMemory stagingMem = VK_NULL_HANDLE;
+        VkDeviceSize size = VkDeviceSize(w) * h * 4;
+        VkBufferCreateInfo bci{};
+        bci.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+        bci.size = size;
+        bci.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+        bci.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+        if (vkCreateBuffer(dev, &bci, nullptr, &staging) != VK_SUCCESS) return;
+        VkMemoryRequirements breq;
+        vkGetBufferMemoryRequirements(dev, staging, &breq);
+        VkMemoryAllocateInfo bmai{};
+        bmai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+        bmai.allocationSize = breq.size;
+        bmai.memoryTypeIndex = ctx_->findMemoryType(breq.memoryTypeBits,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+        if (bmai.memoryTypeIndex == UINT32_MAX ||
+            vkAllocateMemory(dev, &bmai, nullptr, &stagingMem) != VK_SUCCESS ||
+            vkBindBufferMemory(dev, staging, stagingMem, 0) != VK_SUCCESS) {
+            vkDestroyBuffer(dev, staging, nullptr);
+            if (stagingMem) vkFreeMemory(dev, stagingMem, nullptr);
+            return;
+        }
+        void* mapped = nullptr;
+        if (vkMapMemory(dev, stagingMem, 0, size, 0, &mapped) != VK_SUCCESS) {
+            vkDestroyBuffer(dev, staging, nullptr);
+            vkFreeMemory(dev, stagingMem, nullptr);
+            return;
+        }
+        std::memcpy(mapped, rgba.data(), (size_t)size);
+        vkUnmapMemory(dev, stagingMem);
+
+        VkCommandBuffer cmd = ctx_->beginOneShot();
+        VkImageMemoryBarrier2 toDst{};
+        toDst.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+        toDst.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+        toDst.dstStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
+        toDst.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+        toDst.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        toDst.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        toDst.image = lutImage_;
+        toDst.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        VkDependencyInfo dep1{};
+        dep1.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+        dep1.imageMemoryBarrierCount = 1; dep1.pImageMemoryBarriers = &toDst;
+        vkCmdPipelineBarrier2(cmd, &dep1);
+
+        VkBufferImageCopy copy{};
+        copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        copy.imageExtent = {w, h, 1};
+        vkCmdCopyBufferToImage(cmd, staging, lutImage_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+
+        VkImageMemoryBarrier2 toRead{};
+        toRead.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+        toRead.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
+        toRead.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+        toRead.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+        toRead.dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT;
+        toRead.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        toRead.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        toRead.image = lutImage_;
+        toRead.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        VkDependencyInfo dep2{};
+        dep2.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+        dep2.imageMemoryBarrierCount = 1; dep2.pImageMemoryBarriers = &toRead;
+        vkCmdPipelineBarrier2(cmd, &dep2);
+
+        ctx_->endOneShot(cmd);
+
+        vkDestroyBuffer(dev, staging, nullptr);
+        vkFreeMemory(dev, stagingMem, nullptr);
+    }
+
+    VkImage lutImage_ = VK_NULL_HANDLE;
+    VkImageView lutView_ = VK_NULL_HANDLE;
+    VkDeviceMemory lutMem_ = VK_NULL_HANDLE;
+    uint32_t lutW_ = 0, lutH_ = 0;
+    // M17: copia CPU de la LUT subida, solo para poder re-subirla en clone().
+    std::vector<uint8_t> lutRgbaCache_;
+    uint32_t lutCacheW_ = 0, lutCacheH_ = 0;
+};
+
+// ESCRITORIO · mate de seguimiento (ver shaders/matte_composite.frag). Como
+// MaskCompositeEffect pero con el modo (alfa / luminancia, normal / invertido).
+class MatteCompositeEffect : public EffectNode {
+public:
+    Property<float> mode{1.f};
+    // El mismo nodo (capa + segunda textura + modo) sirve para los modos de
+    // fusión por shader: blend_composite.frag, segunda textura = el fondo.
+    explicit MatteCompositeEffect(VulkanContext& ctx, const char* frag = "shaders/matte_composite.frag.spv",
+                                  const char* name = "matte_composite") {
+        init(ctx, "shaders/fullscreen.vert.spv", frag,
+             sizeof(float), name, /*extraCombinedSamplers=*/1);
+        addParam("mode", &mode);
+    }
+    void fillParams(TimeUs t, void* out) override { *static_cast<float*>(out) = mode.evaluate(t); }
+    void setMaskView(VkImageView view, VkSampler sampler) override { maskView_ = view; maskSampler_ = sampler; }
+    void apply(VkCommandBuffer cmd, GpuImage& in, GpuImage& out, DescriptorPool& pool, TimeUs t) override {
+        if (!isValid() || !maskView_) { fallbackCopy(cmd, in, out); return; }
+        VkDescriptorSet set = pool.alloc(prog_->dsl);
+        if (set == VK_NULL_HANDLE) { fallbackCopy(cmd, in, out); return; }
+        VkDescriptorImageInfo infos[2] = {
+            {prog_->sampler, in.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+            {prog_->sampler, maskView_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+        };
+        VkWriteDescriptorSet writes[2]{};
+        for (int i = 0; i < 2; i++) {
+            writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            writes[i].dstSet = set;
+            writes[i].dstBinding = i;
+            writes[i].descriptorCount = 1;
+            writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            writes[i].pImageInfo = &infos[i];
+        }
+        vkUpdateDescriptorSets(ctx_->device(), 2, writes, 0, nullptr);
+        in.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        out.transition(cmd, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        VkRenderingAttachmentInfo att{};
+        att.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+        att.imageView = out.view;
+        att.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        att.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        att.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        VkRenderingInfo ri{};
+        ri.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+        ri.renderArea = {{0, 0}, {out.width, out.height}};
+        ri.layerCount = 1; ri.colorAttachmentCount = 1; ri.pColorAttachments = &att;
+        vkCmdBeginRendering(cmd, &ri);
+        VkViewport vp{0, 0, float(out.width), float(out.height), 0.f, 1.f};
+        vkCmdSetViewport(cmd, 0, 1, &vp);
+        VkRect2D sc{{0, 0}, {out.width, out.height}};
+        vkCmdSetScissor(cmd, 0, 1, &sc);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, prog_->pipeline);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, prog_->layout, 0, 1, &set, 0, nullptr);
+        float pc = 0; fillParams(t, &pc);
+        vkCmdPushConstants(cmd, prog_->layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(float), &pc);
+        vkCmdDraw(cmd, 3, 1, 0, 0);
+        vkCmdEndRendering(cmd);
+        maskView_ = VK_NULL_HANDLE;
+    }
+private:
+    VkImageView maskView_ = VK_NULL_HANDLE;
+    VkSampler maskSampler_ = VK_NULL_HANDLE;
+};
+
+class MaskCompositeEffect : public EffectNode {
+public:
+    explicit MaskCompositeEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/mask_composite.frag.spv",
+             /*pushSize=*/0, "mask_composite", /*extraCombinedSamplers=*/1);
+    }
+    void fillParams(TimeUs, void*) override {}
+
+    void setMaskView(VkImageView view, VkSampler sampler) override { maskView_ = view; maskSampler_ = sampler; }
+
+    void apply(VkCommandBuffer cmd, GpuImage& in, GpuImage& out,
+              DescriptorPool& pool, TimeUs) override {
+        if (!isValid()) { fallbackCopy(cmd, in, out); return; }
+        if (!maskView_) { fallbackCopy(cmd, in, out); return; }
+
+        VkDescriptorSet set = pool.alloc(prog_->dsl);
+        if (set == VK_NULL_HANDLE) { fallbackCopy(cmd, in, out); return; }
+        VkDescriptorImageInfo infos[2] = {
+            {prog_->sampler, in.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+            {prog_->sampler, maskView_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+        };
+        VkWriteDescriptorSet writes[2]{};
+        for (int i = 0; i < 2; i++) {
+            writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            writes[i].dstSet = set;
+            writes[i].dstBinding = i;
+            writes[i].descriptorCount = 1;
+            writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            writes[i].pImageInfo = &infos[i];
+        }
+        vkUpdateDescriptorSets(ctx_->device(), 2, writes, 0, nullptr);
+
+        in.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        out.transition(cmd, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+
+        VkRenderingAttachmentInfo att{};
+        att.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+        att.imageView = out.view;
+        att.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        att.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        att.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        VkRenderingInfo ri{};
+        ri.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+        ri.renderArea = {{0, 0}, {out.width, out.height}};
+        ri.layerCount = 1; ri.colorAttachmentCount = 1; ri.pColorAttachments = &att;
+
+        vkCmdBeginRendering(cmd, &ri);
+        VkViewport vp{0, 0, float(out.width), float(out.height), 0.f, 1.f};
+        vkCmdSetViewport(cmd, 0, 1, &vp);
+        VkRect2D sc{{0, 0}, {out.width, out.height}};
+        vkCmdSetScissor(cmd, 0, 1, &sc);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, prog_->pipeline);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, prog_->layout,
+                                0, 1, &set, 0, nullptr);
+        vkCmdDraw(cmd, 3, 1, 0, 0);
+        vkCmdEndRendering(cmd);
+        maskView_ = VK_NULL_HANDLE;
+    }
+
+private:
+    VkImageView maskView_ = VK_NULL_HANDLE;
+    VkSampler maskSampler_ = VK_NULL_HANDLE;
+};
+
+class MaskShapeEffect : public EffectNode {
+public:
+    Property<float> type{0.f}, inverted{0.f}, feather{0.1f};
+    Property<float> centerX{0.5f}, centerY{0.5f};
+    Property<float> scaleX{1.f}, scaleY{1.f};
+    Property<float> rotation{0.f};
+
+    explicit MaskShapeEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/mask_shape.frag.spv",
+             sizeof(Params), "mask_shape");
+        addParam("type", &type);
+        addParam("inverted", &inverted);
+        addParam("feather", &feather);
+        addParam("centerX", &centerX);
+        addParam("centerY", &centerY);
+        addParam("scaleX", &scaleX);
+        addParam("scaleY", &scaleY);
+        addParam("rotation", &rotation);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->type = type.evaluate(t);
+        p->inverted = inverted.evaluate(t);
+        p->feather = feather.evaluate(t);
+        p->centerX = centerX.evaluate(t);
+        p->centerY = centerY.evaluate(t);
+        p->scaleX = scaleX.evaluate(t);
+        p->scaleY = scaleY.evaluate(t);
+        p->rotation = rotation.evaluate(t);
+    }
+private:
+    struct Params { float type, inverted, feather, centerX, centerY, scaleX, scaleY, rotation; };
+};
+
+void registerProPack();
+void registerGradePack();
+
+void registerCatalog([[maybe_unused]] VulkanContext& ctx) {
+    registerProPack();
+    registerGradePack();
+    EffectRegistry::reg("color_grade",   [](VulkanContext& c){ return std::make_unique<ColorGradeEffect>(c); });
+    EffectRegistry::reg("vignette",      [](VulkanContext& c){ return std::make_unique<VignetteEffect>(c); });
+    EffectRegistry::reg("chroma_key",    [](VulkanContext& c){ return std::make_unique<ChromaKeyEffect>(c); });
+    EffectRegistry::reg("gaussian_blur", [](VulkanContext& c){ return std::make_unique<BlurEffect>(c); });
+    EffectRegistry::reg("black_white",   [](VulkanContext& c){ return std::make_unique<BlackWhiteEffect>(c); });
+    EffectRegistry::reg("sepia",         [](VulkanContext& c){ return std::make_unique<SepiaEffect>(c); });
+    EffectRegistry::reg("cinematic",     [](VulkanContext& c){ return std::make_unique<CinematicEffect>(c); });
+    EffectRegistry::reg("sharpen",       [](VulkanContext& c){ return std::make_unique<SharpenEffect>(c); });
+    EffectRegistry::reg("film_grain",    [](VulkanContext& c){ return std::make_unique<FilmGrainEffect>(c); });
+    EffectRegistry::reg("rgb_split",     [](VulkanContext& c){ return std::make_unique<RgbSplitEffect>(c); });
+    EffectRegistry::reg("glitch_vhs",    [](VulkanContext& c){ return std::make_unique<GlitchVhsEffect>(c); });
+    EffectRegistry::reg("pixelate",      [](VulkanContext& c){ return std::make_unique<PixelateEffect>(c); });
+    EffectRegistry::reg("glow",          [](VulkanContext& c){ return std::make_unique<GlowEffect>(c); });
+    EffectRegistry::reg("uv_warp",       [](VulkanContext& c){ return std::make_unique<UvWarpEffect>(c); });
+    EffectRegistry::reg("hsl",           [](VulkanContext& c){ return std::make_unique<HslEffect>(c); });
+    EffectRegistry::reg("curves",        [](VulkanContext& c){ return std::make_unique<CurvesEffect>(c); });
+    EffectRegistry::reg("lut",           [](VulkanContext& c){ return std::make_unique<LutEffect>(c); });
+    EffectRegistry::reg("mirror",        [](VulkanContext& c){ return std::make_unique<MirrorEffect>(c); });
+    EffectRegistry::reg("kaleidoscope",  [](VulkanContext& c){ return std::make_unique<KaleidoscopeEffect>(c); });
+    EffectRegistry::reg("edge_detect",   [](VulkanContext& c){ return std::make_unique<EdgeDetectEffect>(c); });
+    EffectRegistry::reg("wave_warp",     [](VulkanContext& c){ return std::make_unique<WaveWarpEffect>(c); });
+    EffectRegistry::reg("crt_tv",        [](VulkanContext& c){ return std::make_unique<CrtTvEffect>(c); });
+    EffectRegistry::reg("color_invert",  [](VulkanContext& c){ return std::make_unique<ColorInvertEffect>(c); });
+    EffectRegistry::reg("dream_blur",      [](VulkanContext& c){ return std::make_unique<DreamBlurEffect>(c); });
+    EffectRegistry::reg("neon_outline",   [](VulkanContext& c){ return std::make_unique<NeonOutlineEffect>(c); });
+    EffectRegistry::reg("duo_tone",       [](VulkanContext& c){ return std::make_unique<DuoToneEffect>(c); });
+    EffectRegistry::reg("chromatic_shift",[](VulkanContext& c){ return std::make_unique<ChromaticShiftEffect>(c); });
+    EffectRegistry::reg("old_film",       [](VulkanContext& c){ return std::make_unique<OldFilmEffect>(c); });
+    EffectRegistry::reg("ripple",         [](VulkanContext& c){ return std::make_unique<RippleEffect>(c); });
+    EffectRegistry::reg("ascii_art",      [](VulkanContext& c){ return std::make_unique<AsciiArtEffect>(c); });
+    EffectRegistry::reg("heat_haze",      [](VulkanContext& c){ return std::make_unique<HeatHazeEffect>(c); });
+    EffectRegistry::reg("filter_film_portra",   [](VulkanContext& c){ return std::make_unique<FilmPortraEffect>(c); });
+    EffectRegistry::reg("filter_bleach_bypass", [](VulkanContext& c){ return std::make_unique<BleachBypassEffect>(c); });
+    EffectRegistry::reg("filter_infrared",      [](VulkanContext& c){ return std::make_unique<InfraredEffect>(c); });
+    EffectRegistry::reg("filter_day_night",     [](VulkanContext& c){ return std::make_unique<DayNightEffect>(c); });
+    EffectRegistry::reg("filter_anime",         [](VulkanContext& c){ return std::make_unique<AnimeFilterEffect>(c); });
+    // No se agrega vía addEffectToClip (Kotlin nunca pasa este nombre) — lo
+    // instancia FrameRenderer directamente para modular capas por máscara.
+    // Registrado igual en el EffectRegistry para reusar EffectRegistry::create
+    // en vez de exponer la clase concreta fuera de este .cpp.
+    EffectRegistry::reg("mask_composite", [](VulkanContext& c){ return std::make_unique<MaskCompositeEffect>(c); });
+    EffectRegistry::reg("matte_composite", [](VulkanContext& c){ return std::make_unique<MatteCompositeEffect>(c); });
+    EffectRegistry::reg("blend_composite", [](VulkanContext& c){
+        return std::make_unique<MatteCompositeEffect>(c, "shaders/blend_composite.frag.spv", "blend_composite"); });
+    // Máscara paramétrica: SÍ se agrega vía addEffectToClip (Kotlin pasa
+    // "mask_shape" en setClipMask) — a diferencia de mask_composite.
+    EffectRegistry::reg("mask_shape", [](VulkanContext& c){ return std::make_unique<MaskShapeEffect>(c); });
+}
+
+} // namespace dcore

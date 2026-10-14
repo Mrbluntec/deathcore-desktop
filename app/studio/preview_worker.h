@@ -1,0 +1,327 @@
+// ESCRITORIO · Estudio: hilo del motor.
+// Vive en su propio QThread y es el ÚNICO que toca Vulkan y el proyecto: posee
+// el contexto, el dibujo (DesktopRenderer), las fuentes y la sesión de edición
+// (EditSession). La interfaz le pide cosas por señales en cola; él le devuelve
+// fotogramas (QImage) y la descripción del proyecto tras cada cambio.
+//
+// Fotograma provisional: se lee de la GPU y Qt lo vuelve a subir (Qt Quick
+// dibuja con Metal en macOS y D3D en Windows; el motor, con Vulkan).
+#pragma once
+#include "../../engine/edit_session.h"
+#include "../../platform/desktop/demo_scene.h"
+#include "../../platform/desktop/exporter.h"
+#include "../../platform/desktop/gpu_transfer.h"
+#include <QVariantMap>
+#include "text_render.h"
+#include "shape_render.h"
+#include <QElapsedTimer>
+#include <QColor>
+#include <QImage>
+#include <QObject>
+#include <QStringList>
+#include <QTimer>
+#include <QVariantList>
+#include <map>
+#include <memory>
+
+namespace dcore::studio { bool layerModeOn(); void setLayerModeFlag(bool on); }   // lo consultan las funciones que eligen pista
+
+namespace dcore::studio {
+
+class LiveAudio;
+
+class PreviewWorker : public QObject {
+    Q_OBJECT
+public:
+    PreviewWorker(QString assetsDir, uint32_t w, uint32_t h);
+    ~PreviewWorker() override;
+
+public slots:
+    void start(const QString& initialVideo, const QStringList& initialEffects);
+    void stop();
+
+    // transporte
+    void setPlaying(bool playing);
+    void seek(qint64 us);
+    void step(int frames);
+
+    // medios
+    void importVideo(const QString& path);
+    void addSourceToTimeline(quint32 sourceId);
+
+    // edición (clipId 0 = el clip bajo el cabezal en la pista más alta que tenga uno)
+    void split(quint32 clipId);
+    void remove(quint32 clipId, bool ripple);
+    void duplicate(quint32 clipId);
+    void addEffect(quint32 clipId, const QString& name);
+    void removeEffect(quint32 clipId, int index);
+    void setHidden(quint32 clipId, bool hidden);
+    void setSpeed(quint32 clipId, double speed);
+    void beginGesture();
+    void moveClip(quint32 clipId, qint64 startUs);
+    void trimClip(quint32 clipId, bool leftEdge, qint64 boundaryUs);
+    void moveClipToTrack(quint32 clipId, int track);
+    void endGesture(bool commit);
+    void undo();
+    void redo();
+    // propiedades animables (en el instante del cabezal)
+    void setProperty(quint32 clipId, int fxIndex, const QString& prop, double value);
+    void toggleKeyframe(quint32 clipId, int fxIndex, const QString& prop);
+    void toggleKeyframes(quint32 clipId, const QStringList& props, bool adding);
+    void resetProperty(quint32 clipId, int fxIndex, const QString& prop);
+    // miniaturas de efectos: el efecto aplicado al clip (0 = el del cabezal)
+    // en el instante del cabezal. Se dibujan de pocas en pocas entre fotogramas.
+    void requestFxThumbs(quint32 clipId);
+    // transiciones entre dos clips pegados de la misma pista (a → b)
+    void setTransition(quint32 aId, quint32 bId, int type, qint64 durUs, int align);
+    void setTrackLocked(int index, bool isAudio, bool locked);
+    void clearTransition(quint32 aId, quint32 bId);
+    // miniaturas de cada tipo de transición, a mitad del cruce a → b
+    void requestTransitionThumbs(quint32 aId, quint32 bId, qint64 durUs);
+    // exportar: {path, width, height, fps, hevc, quality, audio, start, end (µs; 0 = hasta el final)}
+    void startExport(const QVariantMap& settings);
+    // medios de cualquier tipo, títulos y animación
+    void importMedia(const QString& path);
+    void addText();
+    void setTextStyle(quint32 clipId, const QVariantMap& changes);
+    void setFitMode(quint32 clipId, int mode);                       // 0 ajustar · 1 rellenar
+    void setClipAnimation(quint32 clipId, const QVariantMap& changes);
+    void setKeyInterp(quint32 clipId, int fxIndex, const QString& prop, int mode, qint64 at);
+    void moveKeyframes(quint32 clipId, qint64 fromUs, qint64 toUs);
+    // precomposiciones
+    void precompose(const QVariantList& clipIds, const QString& name);
+    // órdenes para ⌘K y la IA (preview_worker_cmds.cpp)
+    void addTitle(const QVariantMap& opts);
+    void setBehaviors(quint32 clipId, const QVariantList& list);
+    void setKeyAt(quint32 clipId, int fxIndex, const QString& prop, qint64 atUs, double value, int mode);
+    void stagger(const QVariantList& clipIds, qint64 stepUs);
+    void fence(int seq);
+    void grabFrame(int seq);
+    // etalonaje (preview_worker_color.cpp)
+    void setScopesEnabled(bool on);
+    void requestScopes(int seq);
+    void setCurvePoints(quint32 clipId, int fxIndex, int channel, const QVariantList& points);
+    void editKey(quint32 clipId, const QString& prop, qint64 fromUs, qint64 toUs, double value, bool remove);
+    void ensureColorGrade(quint32 clipId);   // ruedas + curvas + LUT, un paso de deshacer
+    // modo capas (After Effects) — preview_worker_layers.cpp
+    void setLayerMode(bool on);
+    void moveLayer(int fromTrack, int toTrack);
+    void setSolo(const QVariantList& clipIds);
+    void setWorkArea(qint64 startUs, qint64 endUs);   // 0,0 = toda la composición
+    void setMarkers(const QVariantList& markers);     // [{t, name}]
+    void loadLut(quint32 clipId, int fxIndex, const QString& path);
+    void grabFrames(int seq, const QVariantList& timesUs);   // hoja de contactos (ver un tramo)
+    // formas animadas (preview_worker_shapes.cpp)
+    void addShape(const QVariantMap& opts);
+    void setShapeStyle(quint32 clipId, const QVariantMap& changes);
+    void setTrackMatte(quint32 clipId, int mode, quint32 matteClip);
+    void setBlendMode(quint32 clipId, int mode);
+    void setParentClip(quint32 clipId, quint32 parentId);
+    // menús contextuales (preview_worker_menu.cpp)
+    void setClipMuted(quint32 clipId, bool muted);
+    void setClipAudioFlags(quint32 clipId, bool reverb, bool gate);
+    void copyClips(const QVariantList& ids);
+    void pasteClips();
+    void pasteAttributes(quint32 clipId);
+    void resetTransform(quint32 clipId);
+    void addSourceAsLayer(quint32 sourceId);
+    void renameMedia(quint32 sourceId, const QString& name);
+    void removeMedia(quint32 sourceId);
+    void keepRanges(quint32 clipId, const QVariantList& ranges);              // [[a,b] µs de la línea de tiempo]
+    void removeSilences(quint32 clipId, double minSilenceSec, double padSec);
+    int keepRangesIn(quint32 clipId, std::vector<std::pair<TimeUs, TimeUs>> keep);
+    void setMotionBlurOn(quint32 clipId, bool on);
+    void activateComp(const QVariantList& path);   // pestañas de la línea de tiempo
+    void openComp(quint32 sourceId);
+    void closeComp(int levels);
+    // proyecto en disco (.dcproj) y formato del lienzo
+    void newProject();
+    void saveProject(const QString& path);
+    void openProject(const QString& path, bool recovered);
+    void setCanvas(int w, int h);                       // proporción (lado corto 1080)
+    void setComposition(const QVariantMap& m);          // ajustes de composición (preview_worker_comp.cpp)
+    void cancelExport();
+
+signals:
+    void engineReady(const QString& info, const QStringList& effectNames);
+    void engineFailed(const QString& why);
+    void projectChanged(qint64 durationUs, double fps, const QVariantList& tracks, bool canUndo, bool canRedo);
+    void mediaChanged(const QVariantList& media);
+    void clipCreated(quint32 clipId);
+    void fenceReached(int seq);
+    void frameGrabbed(int seq, const QImage& image);
+    void layerModeChanged(bool on);
+    void timelineMetaChanged(const QVariantMap& meta);   // workStart, workEnd, markers
+    void scopesReady(int seq, const QImage& waveform, const QImage& parade, const QImage& vectorscope, const QImage& histogram, const QVariantMap& stats);
+    void framesGrabbed(int seq, const QImage& sheet, const QVariantList& info);
+    void clipboardChanged(int count);                 // para que la interfaz lo seleccione
+    void notice(const QString& text, bool isError);
+    void frameReady(const QImage& frame, qint64 positionUs, double renderMs, qint64 sentNs);   // sentNs: reloj steady
+    void playingChanged(bool playing);
+    void fxThumbReady(const QString& name, const QImage& image);
+    void exportStarted(const QString& path, qint64 totalFrames, const QString& encoder);
+    void exportProgress(qint64 framesDone, qint64 framesTotal, double fps, double etaSec, qint64 bytes);
+    void exportFinished(bool ok, const QString& path, const QString& message);
+    void canvasChanged(int compW, int compH, int previewW, int previewH);
+    void compositionChanged(const QVariantMap& info);
+    void fileStateChanged(const QString& path, bool modified, qint64 savedAtMs);
+    void projectSaved(bool ok, const QString& path, const QString& message);
+    void projectOpened(bool ok, const QString& path, const QString& message);
+    void recoveryAvailable(const QString& path, qint64 modifiedMs);
+    void compChanged(const QVariantList& path);   // [{id, name}] desde el proyecto hasta la precomposición abierta
+
+private:
+    struct Source { QString name; QString kind; qint64 durationUs = 0; QString detail; QString path; };
+
+    void tick();
+    void emitFileState();
+    void setupAutosave();
+    void autosave();
+    bool writeProject(const QString& path, QString* error);
+    void resetSources();
+    SourceId registerGenerated(const QString& kind);
+    void exportStep();
+    void finishExport(bool ok, const QString& why = {});
+    void renderThumb(const QString& name);
+    void renderTransitionThumb(int type);
+    void renderAt(qint64 us);
+    void noteFrameTime(double ms, qint64 us, const desktop::PipelineStats& before, const desktop::PipelineStats& after, const Timeline& tl);
+    QString clipLabel(quint32 clipId) const;
+    void publish();                                   // tras cada edición
+    ClipId resolveClip(quint32 clipId) const;
+    QVariantList describeTracks(const Timeline& tl) const;
+    QVariantList describeMedia(const Timeline& tl) const;
+    SourceId registerVideo(const QString& path, QString* why);
+
+    QString assets_;
+    uint32_t w_, h_;
+    std::unique_ptr<VulkanContext> ctx_;
+    std::unique_ptr<desktop::DesktopRenderer> renderer_;
+    std::unique_ptr<EditSession> mainSession_;   // el proyecto
+    EditSession* session_ = nullptr;             // la que se edita ahora: el proyecto o una precomposición abierta
+    // Precomposiciones: cada una es una línea de tiempo propia (con su historial)
+    // que en el proyecto aparece como UN clip. Se dibujan con su propio dibujante
+    // (que comparte fuentes y caché) a demanda del dibujo principal.
+    struct Comp {
+        QString name;
+        std::unique_ptr<EditSession> session;
+        std::map<std::pair<uint32_t, uint32_t>, std::unique_ptr<desktop::DesktopRenderer>> renderers;   // por tamaño
+    };
+    std::map<SourceId, Comp> comps_;
+    struct ClipboardItem { std::unique_ptr<Clip> clip; TrackId track = 0; bool audio = false; };
+    std::vector<ClipboardItem> clipboard_;      // copiar/pegar clips (con efectos y claves)
+    std::map<SourceId, QRectF> textUv_;         // caja del texto (0..1) de cada imagen de título: manijas del visor
+    std::vector<SourceId> compStack_;
+    std::map<SourceId, qint64> tabPos_;           // cabezal de cada pestaña (0 = proyecto)            // precomposiciones abiertas, de fuera a dentro
+    std::unique_ptr<EditSession> makeSession();
+    static QVariantList describeBehaviors(const Clip& c);
+    SourceId shapeSource(const ShapeStyle& s, SourceId reuse);
+    bool refreshShape(Clip& c, bool force);
+    // Revisión de TODO el proyecto (principal + precomposiciones): "sin guardar" y autoguardado.
+    uint64_t projectRevision() const;
+    bool renderComp(SourceId id, TimeUs t, uint32_t w, uint32_t h, SourceFrame* out, int depth);
+    std::shared_ptr<const Timeline> flattenForAudio(std::shared_ptr<const Timeline> tl, int depth = 0) const;
+    void clearCompRenderers(bool keepCanvas);
+    void dropComps();
+    SourceId registerMedia(const QString& path, QString* why);
+    ClipId addSpecialClip(SourceId src, TimeUs dur);
+    double fillRatio(const Clip& c) const;
+    SourceId textSource(const TextStyle& s, QRectF* uv, SourceId reuse);
+    void reapplyAnimIn(Clip& c);
+    void reapplyAnim(quint32 clipId);
+    void regenTexts(Timeline& tl);
+    void retextAll();
+    ClipId gestureClip_ = 0;
+    SourceId gestureTextSource_ = 0;
+    void emitCompState();
+    std::map<SourceId, Source> sources_;
+    std::vector<uint8_t> pixels_;
+    QTimer* timer_ = nullptr;
+    QElapsedTimer clock_;
+    qint64 position_ = 0, anchorPos_ = 0, duration_ = 0;
+    double fps_ = 30;
+    uint64_t renderedRevision_ = ~0ull;
+    qint64 scopesPos_ = -1;               // instante del último fotograma medido por los scopes
+    bool playing_ = false, dirty_ = false;
+    qint64 avMaxDrift_ = 0; int avSnaps_ = 0;     // sincronía con el reloj del audio (para el log)
+    QStringList thumbQueue_;
+    // registro: un gesto (arrastre de clip o de deslizador) se anota una sola
+    // vez al terminar, con su última acción y cuántos pasos tuvo.
+    bool inGesture_ = false;
+    int gestureSteps_ = 0;
+    QString gestureWhat_;
+    QElapsedTimer thumbClock_, transClock_, slowClock_;
+    int thumbTotal_ = 0, transTotal_ = 0;
+    struct SlowFrames { int count = 0; double worst = 0; qint64 worstAt = 0; bool playing = false; QString where;
+                        uint64_t misses = 0, decoded = 0, seeks = 0; } slow_;
+    QElapsedTimer cacheClock_;
+    uint64_t lastLoggedDecoded_ = 0;
+    uint64_t framesRendered_ = 0;
+    // Rendimiento de la reproducción en curso (se anota al pausar).
+    // Saltar o arrastrar el cabezal en pausa: si el fotograma no está
+    // decodificado se muestra al instante lo más cercano (o el fotograma clave)
+    // y, 200 ms después del último salto, el exacto. Paso a paso: siempre exacto.
+    QElapsedTimer seekClock_;
+    bool shortcutPending_ = false;
+    bool scrubbing() const { static const bool off = qEnvironmentVariableIsSet("DCORE_NO_SCRUB");
+                             return !off && !playing_ && seekClock_.isValid() && seekClock_.elapsed() < 200; }
+    struct PlayStats { int frames = 0, dropped = 0, seeks = 0, loops = 0, edits = 0, back = 0; qint64 from = 0, advanced = 0;
+                      double prep = 0, gpu = 0, read = 0, worst = 0; QElapsedTimer clock; } play_;
+    void logPlayStats();
+    // Lectura del visor: búfer persistente y mapeado, directo a un QImage nuevo
+    // (antes: reservar memoria de GPU y copiar dos veces en cada fotograma).
+    desktop::FrameReadback previewReadback_;
+    bool layerMode_ = false, pendingLayerMode_ = false;
+    // composición (After Effects): tamaño real, fps y duración fijos (0 = automáticos), fondo, vista previa
+    int compW_ = 1920, compH_ = 1080;
+    double fixedFps_ = 0;
+    qint64 fixedDurUs_ = 0, contentDurUs_ = 0;
+    QColor bgColor_{0, 0, 0, 0};
+    qint64 workStart_ = 0, workEnd_ = 0;
+    QVariantList markers_;
+    void emitTimelineMeta();
+    int previewRes_ = 0;                       // 0 auto · 1 completa · 2 mitad · 3 tercio · 4 cuarto
+    QVariantMap compositionInfo() const;
+    void applyBackground();
+    void applyPreviewSize();
+    void resizePreview(int w, int h);
+    std::vector<uint32_t> solo_;
+    void explodeToLayers();
+    bool scopesOn_ = false;
+    QImage lastFrame_;
+    QElapsedTimer scopesClock_;
+    void maybeScopes(const QImage& frame);
+    void emitScopes(int seq);
+    void reloadLutAssets(Timeline& tl);
+    bool readPreview(QImage& out);
+    void logEdit(const QString& what);
+    QList<int> transQueue_;
+    ClipId transA_ = 0, transB_ = 0;
+    qint64 transDur_ = 0;
+    ClipId thumbClip_ = 0;
+    QString thumbSig_;                         // lo que ya muestran las miniaturas
+    qint64 thumbTime_ = 0;
+
+    // exportación en curso (el visor se detiene mientras tanto)
+    std::unique_ptr<desktop::Exporter> exporter_;
+    std::unique_ptr<desktop::DesktopRenderer> exportRenderer_;
+    desktop::FrameReadback exportReadback_;
+    std::shared_ptr<const Timeline> exportTl_;
+    desktop::ExportSettings exportSettings_;
+    int64_t exportNext_ = 0;
+    bool exportCancel_ = false;
+    QElapsedTimer exportClock_, exportEmit_;
+    std::unique_ptr<LiveAudio> audio_;      // sonido del visor (hilo propio)
+    qint64 playDelayUs_ = 0;
+
+    // archivo del proyecto
+    QString projectPath_, autosaveDir_;
+    uint64_t savedRevision_ = 0, autosavedRevision_ = ~0ull;
+    bool settingsDirty_ = false;
+    bool settingsAutosaved_ = false;      // esos cambios ya están en la copia de autoguardado          // cambios fuera del historial (formato del lienzo)
+    qint64 savedAtMs_ = 0;
+    QTimer* autosaveTimer_ = nullptr;
+    SourceId nextMissingId_ = 0x40000000;   // fuentes que faltan en disco: nunca coinciden con una real
+};
+
+} // namespace dcore::studio

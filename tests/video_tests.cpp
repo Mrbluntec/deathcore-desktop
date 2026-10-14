@@ -1,0 +1,172 @@
+// Pruebas del lector de video (platform/desktop/video_source). Sin GPU.
+// Uso: dcore_video_tests clip.mp4      (código de salida 0 = todo correcto)
+//
+// La idea central: un fotograma debe ser EL MISMO se llegue a él reproduciendo
+// de corrido o saltando desde cualquier otro punto. Se compara la huella de
+// los píxeles obtenidos por ambos caminos, con y sin aceleración por hardware.
+#include "../platform/desktop/video_source.h"
+#include "../platform/desktop/decode_pipeline.h"
+#include <chrono>
+#include <thread>
+#include <cstdio>
+#include <string>
+#include <vector>
+
+using namespace dcore;
+using namespace dcore::desktop;
+
+static int g_checks = 0, g_failed = 0;
+#define CHECK(cond) do { ++g_checks; if (!(cond)) { ++g_failed; \
+    std::printf("    FALLO %s:%d  [%s]  %s\n", __FILE__, __LINE__, g_ctx.c_str(), #cond); } } while (0)
+static std::string g_ctx;
+
+static uint64_t hashFrame(const VideoFrame& f, uint32_t w, uint32_t h) {
+    uint64_t x = 1469598103934665603ull; // FNV-1a
+    auto feed = [&](const uint8_t* p, int stride, uint32_t rowBytes, uint32_t rows) {
+        for (uint32_t r = 0; r < rows; ++r) {
+            const uint8_t* row = p + size_t(r) * stride;
+            for (uint32_t i = 0; i < rowBytes; ++i) { x ^= row[i]; x *= 1099511628211ull; }
+        }
+    };
+    if (f.layout == VideoFrame::Layout::Rgba) feed(f.plane0, f.stride0, w * 4, h);
+    else { feed(f.plane0, f.stride0, w, h); feed(f.plane1, f.stride1, w, h / 2); }
+    return x;
+}
+
+static void runMode(const std::string& path, bool hardware, bool yuv) {
+    g_ctx = std::string(hardware ? "hardware" : "software") + (yuv ? ", planos NV12" : ", RGBA");
+    VideoSource v;
+    std::string err;
+    if (!v.open(path, hardware, &err)) { ++g_checks; ++g_failed; std::printf("    FALLO [%s] no abre: %s\n", g_ctx.c_str(), err.c_str()); return; }
+    v.setYuvOutput(yuv);
+    const VideoInfo info = v.info();
+    CHECK(info.width > 0 && info.height > 0 && info.fps > 0 && info.durationUs > 0);
+    const long total = long(double(info.durationUs) / 1e6 * info.fps + 0.5);
+    CHECK(total >= 60);
+    if (total < 60 || info.fps <= 0) return;
+    auto at = [&](long i) { return TimeUs((double(i) + 0.5) / info.fps * 1e6); };
+
+    // 1) De corrido: una huella por fotograma, todas distintas entre vecinos.
+    std::vector<uint64_t> seq(size_t(total), 0);
+    VideoFrame f;
+    for (long i = 0; i < total; ++i) {
+        const auto r = v.frameAt(at(i), &f);
+        CHECK(r == VideoSource::Result::New);
+        if (r == VideoSource::Result::Error) return;
+        CHECK(f.layout == (yuv ? VideoFrame::Layout::Nv12 : VideoFrame::Layout::Rgba));
+        seq[size_t(i)] = hashFrame(f, info.width, info.height);
+        if (i > 0) CHECK(seq[size_t(i)] != seq[size_t(i - 1)]);
+    }
+    CHECK(v.seeks() == 0);                       // reproducir de corrido no salta
+    CHECK(v.decodedFrames() == uint64_t(total)); // ni decodifica de más
+
+    // 2) Pedir dos veces el mismo instante no vuelve a decodificar.
+    const uint64_t before = v.decodedFrames();
+    CHECK(v.frameAt(at(total - 1), &f) == VideoSource::Result::Same);
+    CHECK(v.decodedFrames() == before);
+
+    // 3) Saltos adelante y atrás: mismo fotograma que de corrido.
+    const long order[] = {0, total - 1, 1, total / 2, total / 2 - 1, total / 2 + 1, 7, total - 2, 3, 2,
+                          total / 3, total / 3 + 40, 0, total - 1};
+    for (long i : order) {
+        const auto r = v.frameAt(at(i), &f);
+        CHECK(r != VideoSource::Result::Error);
+        if (r == VideoSource::Result::Error) continue;
+        const bool same = hashFrame(f, info.width, info.height) == seq[size_t(i)];
+        if (!same) std::printf("    fotograma %ld distinto tras saltar\n", i);
+        CHECK(same);
+    }
+    CHECK(v.seeks() > 0);
+
+    // 4) Dentro del mismo fotograma (principio y final de su intervalo): no cambia.
+    const long k = total / 2;
+    CHECK(v.frameAt(at(k), &f) != VideoSource::Result::Error);
+    const TimeUs quarter = TimeUs(0.25 / info.fps * 1e6);
+    CHECK(v.frameAt(at(k) - quarter, &f) == VideoSource::Result::Same);
+    CHECK(v.frameAt(at(k) + quarter, &f) == VideoSource::Result::Same);
+
+    // 5) Fuera de rango: antes del inicio = primero; pasado el final = último.
+    CHECK(v.frameAt(-5'000'000, &f) != VideoSource::Result::Error);
+    CHECK(hashFrame(f, info.width, info.height) == seq[0]);
+    CHECK(v.frameAt(info.durationUs + 10'000'000, &f) != VideoSource::Result::Error);
+    CHECK(hashFrame(f, info.width, info.height) == seq[size_t(total - 1)]);
+    CHECK(v.frameAt(info.durationUs + 20'000'000, &f) == VideoSource::Result::Same);
+
+    // 6) Reabrir da exactamente lo mismo (el lector no guarda estado oculto).
+    v.close();
+    CHECK(!v.isOpen());
+    CHECK(v.open(path, hardware, &err));
+    v.setYuvOutput(yuv);
+    CHECK(v.frameAt(at(total / 2), &f) != VideoSource::Result::Error);
+    CHECK(hashFrame(f, info.width, info.height) == seq[size_t(total / 2)]);
+    std::printf("%s  %s  (%ld fotogramas, %s)\n", g_failed ? "FALLA" : "ok   ", g_ctx.c_str(), total,
+                v.info().hardware ? "decodificó por hardware" : "decodificó por software");
+}
+
+// Tubería de escritorio (caché + varios lectores + hilos de precarga): debe
+// entregar EXACTAMENTE los mismos fotogramas que el lector solo, en cualquier
+// orden, con la precarga trabajando a la vez y con una caché diminuta que
+// obliga a expulsar sin parar.
+static void runPipeline(const std::string& path, size_t budget, unsigned threads) {
+    g_ctx = "tubería, caché " + std::to_string(budget / (1024 * 1024)) + " MB, " + std::to_string(threads) + " hilos";
+    VideoSource ref;
+    std::string err;
+    if (!ref.open(path, true, &err)) { ++g_checks; ++g_failed; return; }
+    ref.setYuvOutput(true);
+    const VideoInfo info = ref.info();
+    const long total = long(double(info.durationUs) / 1e6 * info.fps + 0.5);
+    auto at = [&](long i) { return TimeUs((double(i) + 0.5) / info.fps * 1e6); };
+    std::vector<uint64_t> seq(static_cast<size_t>(total));
+    VideoFrame f;
+    for (long i = 0; i < total; ++i) { ref.frameAt(at(i), &f); seq[size_t(i)] = hashFrame(f, info.width, info.height); }
+
+    DecodePipeline p(budget, threads);
+    CHECK(p.addSource(7, path, true, true, &err));
+    CHECK(p.info(7) && p.info(7)->width == info.width);
+    // Precarga de dos tramos lejanos a la vez (como el clip actual y el siguiente).
+    p.schedule({DecodeWant{7, at(total / 2), at(total / 2 + 30)}, DecodeWant{7, 0, at(30)}});
+    const long order[] = {total / 2 + 5, 3, total - 1, 0, total / 2, 1, total / 3, total / 2 + 29, 2, total - 2,
+                          total / 4, total / 4 + 1, total / 4 + 2, 29, total / 2 + 1};
+    for (long i : order) {
+        FrameRef fr = p.cached(7, at(i));
+        if (!fr) fr = p.decode(7, at(i));
+        CHECK(fr != nullptr);
+        if (!fr) continue;
+        CHECK(fr->startUs <= at(i) && at(i) < fr->endUs);
+        const bool same = hashFrame(fr->view(), info.width, info.height) == seq[size_t(i)];
+        if (!same) std::printf("    [%s] fotograma %ld distinto\n", g_ctx.c_str(), i);
+        CHECK(same);
+    }
+    // Lo decodificado de paso queda en la caché: el vecino de un pedido ya está.
+    if (budget > 64u * 1024 * 1024) CHECK(p.cached(7, at(total / 4 + 3)) != nullptr || p.cached(7, at(total / 4 - 1)) != nullptr);
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));   // que la precarga trabaje
+    const PipelineStats st = p.stats();
+    CHECK(st.bytes <= st.budget || st.frames <= 2);
+    if (threads > 0 && budget > 64u * 1024 * 1024) CHECK(st.prefetched > 0);
+    CHECK(st.readers >= 1 && st.readers <= 4);
+    p.stop();
+    std::printf("%s  %s  (lectores %d, precargados %llu, expulsados %llu, %.1f MB en caché)\n",
+                g_failed ? "FALLA" : "ok   ", g_ctx.c_str(), st.readers, (unsigned long long)st.prefetched,
+                (unsigned long long)st.evicted, double(st.bytes) / (1024 * 1024));
+}
+
+int main(int argc, char** argv) {
+    if (argc < 2) { std::printf("uso: dcore_video_tests clip.mp4\n"); return 1; }
+    const std::string path = argv[1];
+    {   // un archivo que no existe debe fallar con mensaje, no caerse
+        g_ctx = "archivo inexistente";
+        VideoSource v; std::string err; VideoFrame f;
+        CHECK(!v.open(path + ".no-existe", true, &err));
+        CHECK(!err.empty());
+        CHECK(v.frameAt(0, &f) == VideoSource::Result::Error);
+    }
+    runMode(path, /*hardware*/false, /*yuv*/false);
+    runMode(path, false, true);
+    runMode(path, true, false);
+    runMode(path, true, true);
+    runPipeline(path, 512u * 1024 * 1024, 3);
+    runPipeline(path, 4u * 1024 * 1024, 2);      // caché diminuta: expulsa todo el tiempo
+    runPipeline(path, 512u * 1024 * 1024, 0);    // sin hilos: solo el camino de dibujo
+    std::printf("\n%d comprobaciones, %d fallos\n", g_checks, g_failed);
+    return g_failed == 0 ? 0 : 1;
+}

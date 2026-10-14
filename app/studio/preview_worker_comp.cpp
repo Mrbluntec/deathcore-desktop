@@ -1,0 +1,81 @@
+// ESCRITORIO · Estudio: ajustes de la composición (como «Ajustes de
+// composición» de After Effects): tamaño en píxeles, fotogramas por segundo,
+// duración fija o automática, color de fondo y resolución de la vista previa.
+//
+// El tamaño de la composición es el de verdad (px de las propiedades, de las
+// expresiones y de la exportación por defecto). La vista previa se dibuja a una
+// fracción de él (Auto: lado largo ≤ 1280) para ir fluida; la proporción es la misma.
+#include "preview_worker.h"
+#include "app_log.h"
+#include "expressions.h"
+#include <QColor>
+#include <algorithm>
+#include <cmath>
+
+using namespace dcore;
+using namespace dcore::studio;
+
+namespace {
+void logAt(AppLog::Level lv, const char* cat, const QString& text) { AppLog::post(lv, QString::fromUtf8(cat), text); }
+int even(double v) { return std::max(16, int(std::lround(v / 2.0)) * 2); }
+}
+
+QVariantMap PreviewWorker::compositionInfo() const {
+    return QVariantMap{{"width", compW_}, {"height", compH_}, {"fps", fixedFps_}, {"detectedFps", fps_},
+                       {"durationUs", double(fixedDurUs_)}, {"contentUs", double(contentDurUs_)},
+                       {"background", bgColor_.alpha() == 0 ? QString() : bgColor_.name(QColor::HexArgb)},
+                       {"preview", previewRes_}, {"previewWidth", int(w_)}, {"previewHeight", int(h_)}};
+}
+
+// Proporción elegida en la barra superior / por la IA: la composición pasa a
+// esa proporción con el lado corto en 1080 (1920×1080, 1080×1920, 1080×1080…).
+void PreviewWorker::setCanvas(int w, int h) {
+    if (w <= 0 || h <= 0) return;
+    const double a = double(w) / double(h);
+    QVariantMap m;
+    if (a >= 1) { m["width"] = even(1080 * a); m["height"] = 1080; }
+    else { m["width"] = 1080; m["height"] = even(1080 / a); }
+    setComposition(m);
+}
+
+void PreviewWorker::setComposition(const QVariantMap& m) {
+    const int W = m.contains("width") ? std::clamp(m.value("width").toInt(), 16, 8192) & ~1 : compW_;
+    const int H = m.contains("height") ? std::clamp(m.value("height").toInt(), 16, 8192) & ~1 : compH_;
+    if (m.contains("fps")) fixedFps_ = std::clamp(m.value("fps").toDouble(), 0.0, 240.0);
+    if (m.contains("durationUs")) fixedDurUs_ = std::clamp<qint64>(m.value("durationUs").toLongLong(), 0, qint64(24) * 3600 * 1'000'000);
+    if (m.contains("background")) {
+        const QString c = m.value("background").toString();
+        bgColor_ = c.isEmpty() ? QColor(0, 0, 0, 0) : QColor(c);
+        if (!bgColor_.isValid()) bgColor_ = QColor(0, 0, 0, 0);
+    }
+    if (m.contains("preview")) previewRes_ = std::clamp(m.value("preview").toInt(), 0, 4);
+    compW_ = W; compH_ = H;
+    setExpressionCanvas(compW_, compH_);
+    applyBackground();
+    applyPreviewSize();
+    settingsDirty_ = true; settingsAutosaved_ = false;
+    logAt(AppLog::Info, "Proyecto", QStringLiteral("Composición: %1×%2 · %3 · %4%5")
+              .arg(compW_).arg(compH_)
+              .arg(fixedFps_ > 0 ? QStringLiteral("%1 fps").arg(fixedFps_, 0, 'g', 5) : QStringLiteral("fps del video"))
+              .arg(fixedDurUs_ > 0 ? QStringLiteral("%1 s").arg(double(fixedDurUs_) / 1e6, 0, 'f', 2) : QStringLiteral("duración automática"))
+              .arg(bgColor_.alpha() ? QStringLiteral(" · fondo %1").arg(bgColor_.name()) : QString()));
+    publish();
+    emit compositionChanged(compositionInfo());
+    emitFileState();
+}
+
+void PreviewWorker::applyBackground() {
+    const float a = float(bgColor_.alphaF());
+    if (renderer_) renderer_->setBackground(float(bgColor_.redF()), float(bgColor_.greenF()), float(bgColor_.blueF()), a);
+    if (exportRenderer_) exportRenderer_->setBackground(float(bgColor_.redF()), float(bgColor_.greenF()), float(bgColor_.blueF()), a);
+    dirty_ = true;
+}
+
+// Vista previa: Auto (lado largo ≤ 1280), Completa, Mitad, Tercio o Cuarto.
+void PreviewWorker::applyPreviewSize() {
+    double s = 1.0;
+    if (previewRes_ == 0) s = std::min(1.0, 1280.0 / double(std::max(compW_, compH_)));
+    else s = 1.0 / double(previewRes_);
+    resizePreview(even(compW_ * s), even(compH_ * s));
+    emit canvasChanged(compW_, compH_, int(w_), int(h_));
+}

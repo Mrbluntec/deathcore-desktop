@@ -1,0 +1,89 @@
+// ESCRITORIO: escena de demostración compartida por tools/render_still y
+// app/preview. Un fondo (carta de ajuste) con efectos opcionales y una capa
+// superpuesta animada con keyframes. Sirve para comprobar composición,
+// transformaciones, transparencia y efectos sin depender aún de video.
+#pragma once
+#include "desktop_renderer.h"
+#include <algorithm>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace dcore::desktop {
+
+struct DemoOptions {
+    std::vector<std::string> effects;                    // nombres del catálogo, en orden
+    std::vector<std::pair<std::string, float>> params;   // nombre=valor para los efectos que lo tengan
+    bool overlay = true;
+    std::string videoPath;                               // si no está vacío, el fondo es este video
+    bool hardwareDecode = true;
+    bool gpuColor = true;                                // false: convertir el color en CPU
+};
+
+inline constexpr TimeUs kDemoDuration = 8'000'000; // duración sin video: 8 s, en bucle
+
+// Devuelve "" si todo fue bien, o el motivo del fallo.
+// *durationOut: duración de la escena (la del video, o kDemoDuration).
+inline std::string buildDemoScene(DesktopRenderer& r, VulkanContext& ctx, Timeline& tl,
+                                  const DemoOptions& opt, TimeUs* durationOut = nullptr) {
+    const uint32_t w = r.width(), h = r.height();
+    TimeUs dur = kDemoDuration;
+    const TrackId main = tl.addVideoTrack(TrackType::Main);
+    auto bg = std::make_unique<Clip>();
+    if (!opt.videoPath.empty()) {
+        std::string why;
+        const SourceId vid = r.addVideo(opt.videoPath, &why, opt.hardwareDecode, opt.gpuColor);
+        if (!vid) return why;
+        const VideoInfo* vi = r.videoInfo(vid);
+        if (!vi || vi->durationUs <= 0) return "el video no declara su duración";
+        dur = vi->durationUs;
+        bg->sourceType = SourceType::Video; bg->sourceId = vid;
+    } else {
+        const auto card = makeTestCard(w, h);
+        const SourceId cardId = r.addImage(card.data(), w, h);
+        if (!cardId) return "no se pudo subir la carta de ajuste a la GPU";
+        bg->sourceType = SourceType::Image; bg->sourceId = cardId;
+    }
+    if (durationOut) *durationOut = dur;
+    const TimeUs fade = std::min<TimeUs>(600'000, dur / 4);
+    bg->start = 0; bg->duration = dur;
+    for (auto& name : opt.effects) {
+        auto fx = EffectRegistry::create(name, ctx);
+        if (!fx) return "efecto desconocido: " + name;
+        if (!fx->isValid()) return "el efecto no pudo crear su programa en la GPU: " + name;
+        for (auto& kv : opt.params) {
+            auto it = fx->params().find(kv.first);
+            if (it != fx->params().end()) it->second->setKey(0, kv.second);
+        }
+        bg->fxChain.push_back(std::move(fx));
+    }
+    if (!tl.addClip(main, std::move(bg))) return "no se pudo insertar el clip de fondo";
+
+    if (opt.overlay) {
+        const uint32_t bw = 640, bh = 360;
+        const auto badge = makeOverlayBadge(bw, bh);
+        const SourceId badgeId = r.addImage(badge.data(), bw, bh);
+        if (!badgeId) return "no se pudo subir la capa superpuesta a la GPU";
+        const TrackId layer = tl.addSecondaryTrack();
+        auto ov = std::make_unique<Clip>();
+        ov->sourceType = SourceType::Image; ov->sourceId = badgeId;
+        ov->start = 0; ov->duration = dur;
+        ov->sx.setKey(0, 0.30f); ov->sy.setKey(0, 0.30f);
+        // recorre la pantalla de izquierda a derecha y vuelve, girando levemente
+        ov->px.setKey(0, -0.60f, Interp::EaseInOut);
+        ov->px.setKey(dur / 2, 0.60f, Interp::EaseInOut);
+        ov->px.setKey(dur, -0.60f);
+        ov->py.setKey(0, 0.55f);
+        ov->rot.setKey(0, -0.12f, Interp::EaseInOut);
+        ov->rot.setKey(dur / 2, 0.12f, Interp::EaseInOut);
+        ov->rot.setKey(dur, -0.12f);
+        ov->opacity.setKey(0, 0.0f);
+        ov->opacity.setKey(fade, 1.0f);
+        ov->opacity.setKey(dur - fade, 1.0f);
+        ov->opacity.setKey(dur, 0.0f);
+        if (!tl.addClip(layer, std::move(ov))) return "no se pudo insertar la capa superpuesta";
+    }
+    return "";
+}
+
+} // namespace dcore::desktop

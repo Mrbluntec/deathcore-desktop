@@ -1,0 +1,48 @@
+#pragma once
+#include <string>
+#include <vector>
+#include <utility>
+#include <stdexcept>
+
+namespace dcore::json {
+
+// DOM mínimo, suficiente para el schema de proyecto (sin unicode/escapes
+// exóticos, sin comentarios). No pretende ser un parser JSON general.
+struct Value {
+    enum class Type { Null, Bool, Num, Str, Arr, Obj } type = Type::Null;
+    bool b = false;
+    double num = 0;
+    std::string str;
+    std::vector<Value> arr;
+    std::vector<std::pair<std::string, Value>> obj;
+
+    // ESCRITORIO: constructor declarado a mano (no "= default"). Con el
+    // implícito, saber si Value es construible exige instanciar
+    // pair<string, Value>, que a su vez pregunta si Value es construible: un
+    // ciclo que libc++ (Android, macOS) tolera pero clang con libstdc++ y otros
+    // compiladores rechazan. Los valores iniciales de arriba se siguen aplicando.
+    Value() {}
+
+    static Value makeNum(double v) { Value j; j.type = Type::Num; j.num = v; return j; }
+    static Value makeStr(std::string v) { Value j; j.type = Type::Str; j.str = std::move(v); return j; }
+    static Value makeArr() { Value j; j.type = Type::Arr; return j; }
+    static Value makeObj() { Value j; j.type = Type::Obj; return j; }
+
+    void set(std::string key, Value v) { obj.emplace_back(std::move(key), std::move(v)); }
+    void push(Value v) { arr.push_back(std::move(v)); }
+
+    // nullptr si no existe u objeto no es Obj
+    const Value* find(const char* key) const {
+        if (type != Type::Obj) return nullptr;
+        for (auto& kv : obj) if (kv.first == key) return &kv.second;
+        return nullptr;
+    }
+    double asNum(double def = 0) const { return type == Type::Num ? num : def; }
+    const std::string& asStr() const { return str; }
+};
+
+// Lanza std::runtime_error en JSON malformado.
+Value parse(const std::string& text);
+std::string dump(const Value& v, bool pretty = true);
+
+} // namespace dcore::json

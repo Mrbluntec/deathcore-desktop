@@ -1,0 +1,506 @@
+#include "project_io.h"
+#include "../serialize/json.h"
+#include "../../render/effects/effect_registry.h"
+#include <algorithm>
+#include <cmath>
+#include <cerrno>
+#include <climits>
+#include <stdexcept>
+
+namespace dcore {
+
+using json::Value;
+
+namespace {
+
+// FIX (auditoría 2026-09-06): double→TimeUs fuera de rango es UB (AArch64
+// satura, x86 es IND — la suite host y el dispositivo difieren). parseNum
+// rechaza NaN/Inf pero acepta finitos enormes (1e300): clamp al rango
+// seguro de int64 antes de castear. Los µs de timeline legítimos están
+// órdenes de magnitud por debajo del tope.
+TimeUs numToUs(const Value* v) {
+    double d = v ? v->asNum() : 0.0;
+    if (!(d >= -9.2e18 && d <= 9.2e18)) return 0;
+    return (TimeUs)d;
+}
+
+Value propToJson(const Property<float>& p) {
+    Value arr = Value::makeArr();
+    for (auto& k : p.keys()) {
+        Value o = Value::makeObj();
+        o.set("t", Value::makeNum((double)k.t));
+        o.set("v", Value::makeNum((double)k.value));
+        o.set("m", Value::makeNum((double)(uint8_t)k.mode));
+        arr.push(std::move(o));
+    }
+    return arr;
+}
+
+void jsonToProp(const Value* arr, Property<float>& p) {
+    if (!arr || arr->type != Value::Type::Arr || arr->arr.empty()) return;
+    std::vector<Property<float>::Key> keys;
+    keys.reserve(arr->arr.size());
+    for (auto& kv : arr->arr) {
+        auto* t = kv.find("t"); auto* v = kv.find("v"); auto* m = kv.find("m");
+        if (!t || !v) continue;
+        Property<float>::Key k;
+        k.t = numToUs(t);
+        k.value = (float)v->asNum();
+        // Bajo (auditoría): mismo cast sin clamp que preset_loader.cpp —
+        // un valor fuera de [0,2] (proyecto .dcproj corrupto/editado a
+        // mano) produce un Interp con valor inválido (UB).
+        k.mode = (Interp)(uint8_t)std::clamp(m ? m->asNum() : 0.0, 0.0, 7.0);   // ESCRITORIO: 8 curvas
+        keys.push_back(k);
+    }
+    p.setKeys(std::move(keys));
+}
+
+Value timeMapToJson(const TimeMap& tm) {
+    Value arr = Value::makeArr();
+    for (auto& s : tm.segments()) {
+        Value o = Value::makeObj();
+        o.set("tl", Value::makeNum((double)s.tlStart));
+        o.set("src", Value::makeNum((double)s.srcStart));
+        o.set("speed", Value::makeNum(s.speed));
+        arr.push(std::move(o));
+    }
+    return arr;
+}
+
+void jsonToTimeMap(const Value* arr, TimeMap& tm) {
+    if (!arr || arr->type != Value::Type::Arr) return;
+    std::vector<TimeMap::Seg> segs;
+    segs.reserve(arr->arr.size());
+    for (auto& s : arr->arr) {
+        auto* tl = s.find("tl"); auto* src = s.find("src"); auto* sp = s.find("speed");
+        if (!tl || !src || !sp) continue;
+        segs.push_back({numToUs(tl), numToUs(src), sp->asNum()});
+    }
+    tm.setSegments(std::move(segs));
+}
+
+Value fxChainToJson(const std::vector<std::unique_ptr<EffectNode>>& chain) {
+    Value arr = Value::makeArr();
+    for (auto& fx : chain) {
+        Value o = Value::makeObj();
+        o.set("type", Value::makeStr(fx->typeName()));
+        Value params = Value::makeObj();
+        for (auto& [name, prop] : fx->params()) params.set(name, propToJson(*prop));
+        o.set("params", std::move(params));
+        // Fase B: solo se serializan si el efecto es una pincelada real
+        // (regionId != 0) — un efecto normal (addEffectToClip) no escribe
+        // estas claves, así que proyectos guardados con versiones previas
+        // siguen cargando igual (jsonToFxChain deja los defaults si faltan).
+        if (fx->regionId != 0) {
+            o.set("regionId", Value::makeNum((double)fx->regionId));
+            o.set("regionStartUs", Value::makeNum((double)fx->regionStartUs));
+            o.set("regionEndUs", Value::makeNum((double)fx->regionEndUs));
+        }
+        // "curves" NO guarda su estado en params() (ver comentario en
+        // CurvesEffect, catalog.cpp) — sin esto, la forma de la curva se
+        // perdía al recargar el proyecto (volvía a la identidad por
+        // defecto). Se serializa aparte vía el hook getCurvePoints, un
+        // array de 4 canales (Master/R/G/B), cada uno una lista de [x,y].
+        {
+            Value curveChannels = Value::makeArr();
+            bool anyCurvePoints = false;
+            for (int ch = 0; ch < 4; ch++) {
+                std::vector<std::pair<float, float>> pts;
+                Value chanArr = Value::makeArr();
+                if (fx->getCurvePoints(ch, &pts)) {
+                    anyCurvePoints = true;
+                    for (auto& [x, y] : pts) {
+                        Value pt = Value::makeArr();
+                        pt.push(Value::makeNum((double)x));
+                        pt.push(Value::makeNum((double)y));
+                        chanArr.push(std::move(pt));
+                    }
+                }
+                curveChannels.push(std::move(chanArr));
+            }
+            if (anyCurvePoints) o.set("curvePoints", std::move(curveChannels));
+        }
+        if (!fx->assetPath.empty()) o.set("asset", Value::makeStr(fx->assetPath));
+        arr.push(std::move(o));
+    }
+    return arr;
+}
+
+void jsonToFxChain(const Value* arr, VulkanContext& ctx,
+                    std::vector<std::unique_ptr<EffectNode>>& chain) {
+    if (!arr || arr->type != Value::Type::Arr) return;
+    for (auto& o : arr->arr) {
+        auto* typeV = o.find("type");
+        if (!typeV) continue;
+        auto node = EffectRegistry::create(typeV->asStr(), ctx);
+        if (!node) throw std::runtime_error("project_io: efecto no registrado: " + typeV->asStr());
+        // init() puede fallar silencioso (SPIR-V ausente/corrupto, OOM del
+        // driver): cargar un nodo sin pipeline es SIGSEGV en el primer frame
+        // que lo renderice. Mejor fallar la carga con error logueado.
+        if (!node->isValid()) throw std::runtime_error("project_io: pipeline inválida: " + typeV->asStr());
+        if (auto* params = o.find("params")) {
+            for (auto& [name, val] : params->obj) {
+                auto it = node->params().find(name);
+                if (it != node->params().end()) jsonToProp(&val, *it->second);
+            }
+        }
+        if (auto* v = o.find("regionId")) node->regionId = (uint32_t)v->asNum();
+        if (auto* v = o.find("asset")) node->assetPath = v->asStr();
+        if (auto* v = o.find("regionStartUs")) node->regionStartUs = numToUs(v);
+        if (auto* v = o.find("regionEndUs")) node->regionEndUs = numToUs(v);
+        // Contraparte de curvePoints en fxChainToJson — no-op vía
+        // setCurvePoints() para cualquier efecto que no sea "curves"
+        // (default false del hook), así que es seguro intentarlo siempre
+        // en vez de comparar typeV->asStr() == "curves" a mano.
+        if (auto* curveChannels = o.find("curvePoints")) {
+            if (curveChannels->type == Value::Type::Arr) {
+                int ch = 0;
+                for (auto& chanArr : curveChannels->arr) {
+                    if (chanArr.type == Value::Type::Arr && !chanArr.arr.empty()) {
+                        std::vector<std::pair<float, float>> pts;
+                        pts.reserve(chanArr.arr.size());
+                        for (auto& pt : chanArr.arr) {
+                            if (pt.type == Value::Type::Arr && pt.arr.size() >= 2) {
+                                pts.emplace_back((float)pt.arr[0].asNum(), (float)pt.arr[1].asNum());
+                            }
+                        }
+                        if (pts.size() >= 2) node->setCurvePoints(ch, std::move(pts));
+                    }
+                    ch++;
+                }
+            }
+        }
+        chain.push_back(std::move(node));
+    }
+}
+
+Value clipToJson(const Clip& c) {
+    Value o = Value::makeObj();
+    o.set("id", Value::makeNum((double)c.id));
+    o.set("sourceId", Value::makeNum((double)c.sourceId));
+    o.set("sourceType", Value::makeNum((double)(uint8_t)c.sourceType));
+    o.set("start", Value::makeNum((double)c.start));
+    o.set("in", Value::makeNum((double)c.in));
+    o.set("duration", Value::makeNum((double)c.duration));
+    o.set("blend", Value::makeNum((double)(uint32_t)c.blend));
+    o.set("timeMap", timeMapToJson(c.timeMap));
+    o.set("opacity", propToJson(c.opacity));
+    o.set("muted", Value::makeNum(c.muted ? 1 : 0));
+    o.set("hidden", Value::makeNum(c.hidden ? 1 : 0));
+    if (c.maskClipId != 0) o.set("maskClipId", Value::makeNum((double)c.maskClipId));
+    if (c.matteMode != 0) o.set("matteMode", Value::makeNum((double)c.matteMode));
+    o.set("volume", propToJson(c.volume));
+    // Fase W: EQ/pitch/reverb/noise gate — ver comentario en clip.h.
+    o.set("eqLowDb", propToJson(c.eqLowDb));
+    o.set("eqMidDb", propToJson(c.eqMidDb));
+    o.set("eqHighDb", propToJson(c.eqHighDb));
+    o.set("pitchSemitones", propToJson(c.pitchSemitones));
+    o.set("reverbEnabled", Value::makeNum(c.reverbEnabled ? 1 : 0));
+    o.set("reverbRoomSize", propToJson(c.reverbRoomSize));
+    o.set("reverbWetDry", propToJson(c.reverbWetDry));
+    o.set("noiseGateEnabled", Value::makeNum(c.noiseGateEnabled ? 1 : 0));
+    o.set("noiseGateAmount", propToJson(c.noiseGateAmount));
+    // Fades de audio por clip (port de MogaFilmora), en ms desde cada borde.
+    o.set("audioFadeInMs", propToJson(c.audioFadeInMs));
+    o.set("audioFadeOutMs", propToJson(c.audioFadeOutMs));
+    o.set("px", propToJson(c.px));
+    o.set("py", propToJson(c.py));
+    o.set("sx", propToJson(c.sx));
+    o.set("sy", propToJson(c.sy));
+    o.set("rot", propToJson(c.rot));
+    // ESCRITORIO: anclaje, padre y desenfoque; solo si se usan.
+    if (!c.ax.keys().empty()) o.set("ax", propToJson(c.ax));
+    if (!c.ay.keys().empty()) o.set("ay", propToJson(c.ay));
+    if (c.parentId) {
+        o.set("parentId", Value::makeNum((double)c.parentId));
+        Value pi = Value::makeArr();
+        for (float f : c.parentInv) pi.push(Value::makeNum((double)f));
+        o.set("parentInv", std::move(pi));
+    }
+    if (c.motionBlur) o.set("motionBlur", Value::makeNum(1));
+    o.set("fx", fxChainToJson(c.fxChain));
+    // ESCRITORIO: comportamientos; solo se escriben si hay (los proyectos sin ellos no cambian).
+    if (!c.behaviors.empty()) {
+        Value arr = Value::makeArr();
+        for (const auto& b : c.behaviors) {
+            Value bo = Value::makeObj();
+            bo.set("type", Value::makeStr(b.type));
+            bo.set("target", Value::makeStr(b.target));
+            bo.set("amount", Value::makeNum(b.amount));
+            bo.set("speed", Value::makeNum(b.speed));
+            bo.set("seed", Value::makeNum((double)b.seed));
+            bo.set("from", Value::makeNum((double)b.from));
+            bo.set("to", Value::makeNum((double)b.to));
+            bo.set("enabled", Value::makeNum(b.enabled ? 1 : 0));
+            if (!b.expr.empty()) bo.set("expr", Value::makeStr(b.expr));
+            arr.push(std::move(bo));
+        }
+        o.set("behaviors", std::move(arr));
+    }
+    o.set("transitionOutType", Value::makeNum((double)c.transitionOutType));
+    o.set("transitionOutDurationUs", Value::makeNum((double)c.transitionOutDurationUs));
+    if (c.transitionAlign) o.set("transitionAlign", Value::makeNum((double)c.transitionAlign));
+
+    Value text = Value::makeObj();
+    text.set("text", Value::makeStr(c.text.text));
+    text.set("isCaption", Value::makeNum(c.text.isCaption ? 1 : 0));
+    text.set("bitmapPath", Value::makeStr(c.text.bitmapPath));
+    text.set("confidence", Value::makeNum(c.text.confidence));
+    text.set("captionStyle", Value::makeNum(c.text.captionStyle));
+    text.set("captionReviewed", Value::makeNum(c.text.captionReviewed ? 1 : 0));
+    if (c.text.captionAnchorY) text.set("captionAnchorY", Value::makeNum(*c.text.captionAnchorY));
+    text.set("fontFamily", Value::makeStr(c.text.fontFamily));
+    text.set("fontSize", propToJson(c.text.fontSize));
+    Value color = Value::makeArr();
+    for (float ch : c.text.color) color.push(Value::makeNum((double)ch));
+    text.set("color", std::move(color));
+    o.set("text", std::move(text));
+
+    return o;
+}
+
+std::unique_ptr<Clip> clipFromJson(const Value& o, VulkanContext& ctx) {
+    auto c = std::make_unique<Clip>();
+    if (auto* v = o.find("id")) c->id = numToUs(v);
+    if (auto* v = o.find("sourceId")) c->sourceId = numToUs(v);
+    // FIX (auditoría 2026-09-06): enums del proyecto sin validar al cargar.
+    // blend fuera de [0,COUNT) indexaba Compositor::pipes[] fuera de rango
+    // (crash al renderizar el primer frame del clip); sourceType fuera de
+    // rango pedía un decoder para un sourceId arbitrario. Clamp al valor
+    // neutro, mismo criterio que el setter Engine::setClipBlendMode.
+    if (auto* v = o.find("sourceType")) {
+        uint8_t m = (uint8_t)std::clamp(v->asNum(), 0.0, 2.0);
+        c->sourceType = (SourceType)m;
+    }
+    if (auto* v = o.find("start")) c->start = numToUs(v);
+    if (auto* v = o.find("in")) c->in = numToUs(v);
+    if (auto* v = o.find("duration")) c->duration = numToUs(v);
+    if (auto* v = o.find("blend")) {
+        uint32_t m = (uint32_t)std::clamp(v->asNum(), 0.0, (double)(uint32_t(BlendMode::COUNT) - 1));
+        c->blend = (BlendMode)m;
+    }
+    jsonToTimeMap(o.find("timeMap"), c->timeMap);
+    jsonToProp(o.find("opacity"), c->opacity);
+    if (auto* v = o.find("muted")) c->muted = v->asNum() != 0;
+    if (auto* v = o.find("hidden")) c->hidden = v->asNum() != 0;
+    if (auto* v = o.find("maskClipId")) c->maskClipId = numToUs(v);
+    if (auto* v = o.find("matteMode")) c->matteMode = (uint8_t)std::clamp(v->asNum(), 0.0, 4.0);
+    jsonToProp(o.find("volume"), c->volume);
+    jsonToProp(o.find("eqLowDb"), c->eqLowDb);
+    jsonToProp(o.find("eqMidDb"), c->eqMidDb);
+    jsonToProp(o.find("eqHighDb"), c->eqHighDb);
+    jsonToProp(o.find("pitchSemitones"), c->pitchSemitones);
+    if (auto* v = o.find("reverbEnabled")) c->reverbEnabled = v->asNum() != 0;
+    jsonToProp(o.find("reverbRoomSize"), c->reverbRoomSize);
+    jsonToProp(o.find("reverbWetDry"), c->reverbWetDry);
+    if (auto* v = o.find("noiseGateEnabled")) c->noiseGateEnabled = v->asNum() != 0;
+    jsonToProp(o.find("noiseGateAmount"), c->noiseGateAmount);
+    // Claves ausentes (proyectos pre-0.6) = sin fades: Property queda en su
+    // default 0.f, que es exactamente el estado sin fade.
+    jsonToProp(o.find("audioFadeInMs"), c->audioFadeInMs);
+    jsonToProp(o.find("audioFadeOutMs"), c->audioFadeOutMs);
+    jsonToProp(o.find("px"), c->px);
+    jsonToProp(o.find("py"), c->py);
+    jsonToProp(o.find("sx"), c->sx);
+    jsonToProp(o.find("sy"), c->sy);
+    jsonToProp(o.find("rot"), c->rot);
+    jsonToProp(o.find("ax"), c->ax);
+    jsonToProp(o.find("ay"), c->ay);
+    if (auto* v = o.find("parentId")) c->parentId = (ClipId)std::max(0.0, v->asNum());
+    if (auto* v = o.find("parentInv"); v && v->type == Value::Type::Arr && v->arr.size() == 6)
+        for (int i = 0; i < 6; ++i) c->parentInv[i] = (float)v->arr[size_t(i)].asNum();
+    if (auto* v = o.find("motionBlur")) c->motionBlur = v->asNum() != 0;
+    if (auto* arr = o.find("behaviors"); arr && arr->type == Value::Type::Arr) {
+        for (const Value& bo : arr->arr) {
+            Behavior b;
+            if (auto* v = bo.find("type")) b.type = v->asStr();
+            if (auto* v = bo.find("target")) b.target = v->asStr();
+            if (auto* v = bo.find("amount")) b.amount = std::isfinite(v->asNum()) ? (float)std::clamp(v->asNum(), -20.0, 20.0) : 1.f;
+            if (auto* v = bo.find("speed")) b.speed = std::isfinite(v->asNum()) ? (float)std::clamp(v->asNum(), 0.0, 60.0) : 1.f;
+            if (auto* v = bo.find("seed")) b.seed = (uint32_t)std::clamp(v->asNum(), 0.0, 4294967295.0);
+            if (auto* v = bo.find("from")) b.from = numToUs(v);
+            if (auto* v = bo.find("to")) b.to = numToUs(v);
+            if (auto* v = bo.find("enabled")) b.enabled = v->asNum() != 0;
+            if (auto* v = bo.find("expr")) b.expr = v->asStr();
+            if (!b.type.empty() && !b.target.empty()) c->behaviors.push_back(std::move(b));
+        }
+    }
+    jsonToFxChain(o.find("fx"), ctx, c->fxChain);
+    // FIX (auditoría): type absurdo (1e18 → int UB) cae al else final de
+    // copy.frag, pero el cast directo desde double enorme ya es UB. Clamp
+    // holgado (0..1000) que cubre el catálogo actual y futuro.
+    if (auto* v = o.find("transitionOutType")) {
+        double t = std::clamp(v->asNum(), 0.0, 1000.0);
+        c->transitionOutType = (int)t;
+    }
+    if (auto* v = o.find("transitionOutDurationUs")) c->transitionOutDurationUs = numToUs(v);
+    if (auto* v = o.find("transitionAlign")) c->transitionAlign = v->asNum() != 0 ? 1 : 0;
+
+    if (auto* tv = o.find("text")) {
+        if (auto* s = tv->find("text")) c->text.text = s->asStr();
+        if (auto* s = tv->find("captionReviewed")) c->text.captionReviewed = s->asNum() == 1;
+        if (auto* s = tv->find("captionAnchorY"); s && std::isfinite(s->asNum()))
+            c->text.captionAnchorY = (float)std::clamp(s->asNum(), -.7, .85);
+        if (auto* s = tv->find("isCaption")) c->text.isCaption = s->asNum() == 1;
+        if (auto* s = tv->find("bitmapPath")) c->text.bitmapPath = s->asStr();
+        if (auto* s = tv->find("confidence")) c->text.confidence = (float)std::clamp(s->asNum(), 0.0, 1.0);
+        if (auto* s = tv->find("captionStyle")) c->text.captionStyle = (int)std::clamp(s->asNum(), 0.0, 255.0);
+        if (auto* s = tv->find("fontFamily")) c->text.fontFamily = s->asStr();
+        jsonToProp(tv->find("fontSize"), c->text.fontSize);
+        if (auto* col = tv->find("color"); col && col->type == Value::Type::Arr) {
+            for (size_t i = 0; i < col->arr.size() && i < 4; ++i)
+                c->text.color[i] = (float)col->arr[i].asNum();
+        }
+    }
+    return c;
+}
+
+} // namespace
+
+std::string toJson(const Timeline& tl, const SourceMap& sources) {
+    Value root = Value::makeObj();
+
+    // Embebemos el mapa sourceId→path en el proyecto para que fromJson
+    // pueda registrar las fuentes en el motor sin depender del sidecar
+    // sources.txt ni de la carrera con el hilo UI.
+    if (!sources.empty()) {
+        Value srcObj = Value::makeObj();
+        for (auto& [id, path] : sources)
+            srcObj.set(std::to_string(id), Value::makeStr(path));
+        root.set("sources", std::move(srcObj));
+    }
+
+    Value videoArr = Value::makeArr();
+    for (auto& track : tl.videoTracks()) {
+        Value t = Value::makeObj();
+        t.set("type", Value::makeNum((double)(uint8_t)track->type()));
+        t.set("muted", Value::makeNum(track->muted ? 1 : 0));
+        if (track->locked) t.set("locked", Value::makeNum(1));
+        Value clips = Value::makeArr();
+        for (auto& c : track->clips_) clips.push(clipToJson(*c));
+        t.set("clips", std::move(clips));
+        videoArr.push(std::move(t));
+    }
+    root.set("videoTracks", std::move(videoArr));
+
+    // Ahora sí lleva clips reales (AudioMixer, ver core/audio/audio_mixer.h) —
+    // antes estaba vacío deliberadamente porque no existía nada que los usara.
+    Value audioArr = Value::makeArr();
+    for (auto& track : tl.audioTracks()) {
+        Value t = Value::makeObj();
+        t.set("muted", Value::makeNum(track->muted ? 1 : 0));
+        if (track->locked) t.set("locked", Value::makeNum(1));
+        Value clips = Value::makeArr();
+        for (auto& c : track->clips_) clips.push(clipToJson(*c));
+        t.set("clips", std::move(clips));
+        audioArr.push(std::move(t));
+    }
+    root.set("audioTracks", std::move(audioArr));
+
+    return json::dump(root, /*pretty=*/true);
+}
+
+std::unique_ptr<Timeline> fromJson(const json::Value& root, VulkanContext& ctx,
+                                   SourceMap* sourcesOut) {
+    auto tl = std::make_unique<Timeline>();
+
+    // Restaurar el mapa sourceId→path embebido (proyectos guardados con la
+    // versión nueva). Los proyectos viejos sin "sources" siguen funcionando:
+    // openProjectFromPath() ya registró las fuentes vía sources.txt antes de
+    // llamar loadProject().
+    if (sourcesOut) {
+        if (auto* srcObj = root.find("sources")) {
+            for (auto& [key, val] : srcObj->obj) {
+                char* end = nullptr;
+                errno = 0;
+                unsigned long parsed = std::strtoul(key.c_str(), &end, 10);
+                // Bajo (auditoría): strtoul no chequeaba errno==ERANGE — una
+                // key de sourceId corrupta/gigante (proyecto editado a mano)
+                // se truncaba silenciosamente al castear a uint32_t en vez
+                // de descartarse.
+                if (end && *end == '\0' && errno != ERANGE && parsed <= UINT32_MAX &&
+                    val.type == json::Value::Type::Str)
+                    (*sourcesOut)[(uint32_t)parsed] = val.asStr();
+            }
+        }
+    }
+
+    if (auto* vt = root.find("videoTracks")) {
+        TrackId loadTrackIdx = 0;
+        for (auto& trackVal : vt->arr) {
+            TrackType type = TrackType::Main;
+            // FIX (auditoría): TrackType fuera de rango caía en caminos de
+            // mezcla/renderer con comportamiento indefinido. El último
+            // enumerador válido es ColorAdjust; fuera de rango → Main.
+            if (auto* tv = trackVal.find("type")) {
+                uint8_t m = (uint8_t)std::clamp(tv->asNum(), 0.0, (double)(uint8_t)TrackType::ColorAdjust);
+                type = (TrackType)m;
+            }
+            // FIX (PiP congelado 2026-09-07): los proyectos guardados antes del fix
+            // de addClipToTimeline tienen las pistas de superposición (índice > 0)
+            // serializadas como TrackType::Main — al cargarlas, el "MogaPlay hold"
+            // del FrameRenderer mantenía el último frame del PIP compuesto para
+            // siempre después de su ventana. Normalización en carga: solo la pista
+            // 0 es Main; el resto de pistas Main heredadas se convierten a
+            // Secondary (el canal de superposición/PIP). Effects/Text/ColorAdjust
+            // y demás tipos se respetan tal cual.
+            if (loadTrackIdx > 0 && type == TrackType::Main) type = TrackType::Secondary;
+            TrackId tid = tl->addVideoTrack(type);
+            ++loadTrackIdx;
+            if (auto* mv = trackVal.find("muted")) {
+                if (auto* t = tl->findTrackMut(false, tid)) t->muted = mv->asNum() != 0;
+            }
+            if (auto* lv = trackVal.find("locked"))
+                if (auto* t = tl->findTrackMut(false, tid)) t->locked = lv->asNum() != 0;
+            if (auto* clips = trackVal.find("clips")) {
+                for (auto& clipVal : clips->arr)
+                    tl->addClip(tid, clipFromJson(clipVal, ctx), false, /*overwrite=*/false);
+            }
+            // FIX (doble frame / negro post-transición en proyectos ya
+            // guardados): transitionInLeadUs (ver Clip::frameAt) NO se
+            // serializa — solo transitionOutType/DurationUs del clip DUEÑO
+            // se persisten (ver clipToJson/clipFromJson arriba). Un proyecto
+            // guardado ANTES de este fix (o cualquier transición cargada
+            // desde disco) deja transitionInLeadUs en 0 en el clip entrante,
+            // aunque su vecino sí tenga una transición activa hacia él —
+            // frame_renderer.cpp evalúa entonces partner->frameAt(t) con t
+            // TODAVÍA DENTRO de la ventana (t < partner->start), dando
+            // local negativo → decoder sin frame → pantalla negra. Se
+            // reconstruye el invariante recorriendo los clips ya cargados
+            // de este track, igual que Engine::setTransition lo mantiene
+            // para ediciones nuevas.
+            if (auto* t = tl->findTrackMut(false, tid)) {
+                for (size_t i = 0; i + 1 < t->clips_.size(); ++i) {
+                    Clip* owner = t->clips_[i].get();
+                    Clip* next = t->clips_[i + 1].get();
+                    if (owner->transitionOutType != 0 && owner->transitionOutDurationUs > 0 &&
+                        next->start == owner->end()) {
+                        next->transitionInLeadUs = owner->transitionAlign ? 0 : owner->transitionOutDurationUs;
+                    }
+                }
+            }
+        }
+    }
+    if (auto* at = root.find("audioTracks")) {
+        for (auto& trackVal : at->arr) {
+            TrackId tid = tl->addAudioTrack();
+            if (auto* mv = trackVal.find("muted")) {
+                if (auto* t = tl->findTrackMut(true, tid)) t->muted = mv->asNum() != 0;
+            }
+            if (auto* lv = trackVal.find("locked"))
+                if (auto* t = tl->findTrackMut(true, tid)) t->locked = lv->asNum() != 0;
+            if (auto* clips = trackVal.find("clips")) {
+                for (auto& clipVal : clips->arr)
+                    tl->addClip(tid, clipFromJson(clipVal, ctx), /*isAudioTrack=*/true, /*overwrite=*/false);
+            }
+        }
+    }
+    return tl;
+}
+
+std::unique_ptr<Timeline> fromJson(const std::string& jsonText, VulkanContext& ctx,
+                                   SourceMap* sourcesOut) {
+    return fromJson(json::parse(jsonText), ctx, sourcesOut);
+}
+
+} // namespace dcore

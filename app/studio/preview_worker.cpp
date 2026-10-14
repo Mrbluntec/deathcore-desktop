@@ -1,0 +1,1455 @@
+#include "preview_worker.h"
+#include "../../platform/desktop/gpu_transfer.h"
+#include "app_log.h"
+#include "live_audio.h"
+#include "media_strips.h"
+#include "text_render.h"
+#include "expressions.h"
+#include <QCoreApplication>
+#include <QDateTime>
+#include <QDir>
+#include <QSaveFile>
+#include <QStandardPaths>
+#include "../../core/resilience/project_io.h"
+#include <QFileInfo>
+#include <QHash>
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstring>
+#include <set>
+#include <tuple>
+
+namespace dcore::studio {
+
+using namespace dcore::desktop;
+
+static constexpr TimeUs kStillDuration = 8'000'000;   // duración de una imagen al entrar al proyecto
+
+static void logAt(AppLog::Level lv, const char* cat, const QString& text) { AppLog::post(lv, QString::fromUtf8(cat), text); }
+// Piezas internas del dibujo (máscaras, mates): no son efectos para el usuario.
+static bool internalEffect(const std::string& n) { return n == "mask_composite" || n == "matte_composite"; }
+static QString secs(qint64 us) { return QString::number(double(us) / 1e6, 'f', 2) + QStringLiteral(" s"); }
+static QString mb(size_t b) {
+    return b >= size_t(1) << 30 ? QString::number(double(b) / double(size_t(1) << 30), 'f', 1) + QStringLiteral(" GB")
+                                : QString::number(double(b) / double(1 << 20), 'f', 0) + QStringLiteral(" MB");
+}
+
+// Nombre visible de las transiciones del motor (los mismos que Theme.qml).
+static QString transitionName(int type) {
+    static const QHash<int, QString> names{
+        {1, "Fundido"}, {118, "Destello"}, {128, "Desenfoque"}, {102, "Deslizar"}, {113, "Empujar"}, {114, "Caída"},
+        {103, "Barrido"}, {110, "Barrido diagonal"}, {111, "Empuje de color"}, {104, "Zoom"}, {109, "Zoom cruzado"},
+        {122, "Vértigo"}, {116, "Latigazo"}, {115, "Giro"}, {125, "Enrollar"}, {105, "Glitch"}, {126, "Neón"},
+        {107, "Quemado"}, {108, "Píxeles"}, {123, "Mosaico"}, {127, "Estallido"}, {106, "Iris"}, {121, "Corazón"},
+        {124, "Estrella"}, {112, "Molinete"}, {117, "Pasar página"}, {119, "Telón"}, {129, "Cortina ondulada"},
+        {120, "Caleidoscopio"}, {130, "Rombo"}, {139, "Caja"}, {138, "Apertura"}, {131, "Persiana horizontal"},
+        {132, "Persiana vertical"}, {133, "Damero"}, {134, "Espiral"}, {135, "Reloj"}, {136, "Rayas"},
+        {137, "Ladrillos"}, {140, "Zigzag"}, {141, "Ruido"}};
+    return names.value(type, QStringLiteral("tipo %1").arg(type));
+}
+
+// Propiedad del clip como la ve el usuario en el inspector: nombre y unidades.
+static QString propLabel(const QString& prop) {
+    static const QHash<QString, QString> names{
+        {"pos_x", "Posición X"}, {"pos_y", "Posición Y"}, {"scale", "Escala"}, {"scale_x", "Escala X"},
+        {"scale_y", "Escala Y"}, {"rotation", "Rotación"}, {"opacity", "Opacidad"}};
+    return names.value(prop, prop);
+}
+static QString propValue(const QString& prop, double v, uint32_t w, uint32_t h) {
+    if (prop == "pos_x") return QString::number(v * w / 2, 'f', 0) + QStringLiteral(" px");
+    if (prop == "pos_y") return QString::number(v * h / 2, 'f', 0) + QStringLiteral(" px");
+    if (prop.startsWith("scale") || prop == "opacity") return QString::number(v * 100, 'f', 1) + QStringLiteral(" %");
+    if (prop == "rotation") return QString::number(v * 180 / M_PI, 'f', 1) + QStringLiteral(" °");
+    return QString::number(v, 'g', 4);
+}
+
+// «nombre del medio» (clip N), tal como existe AHORA en el proyecto.
+QString PreviewWorker::clipLabel(quint32 clipId) const {
+    if (!session_ || !clipId) return QStringLiteral("clip %1").arg(clipId);
+    auto snap = session_->snapshot();
+    const Clip* c = EditSession::findClip(*snap, clipId);
+    if (!c) return QStringLiteral("clip %1").arg(clipId);
+    auto src = sources_.find(c->sourceId);
+    return src != sources_.end() ? QStringLiteral("«%1» (clip %2)").arg(src->second.name).arg(clipId)
+                                 : QStringLiteral("clip %1").arg(clipId);
+}
+
+// Las ediciones sueltas se anotan al momento; dentro de un gesto solo se
+// recuerda la última y se anota una vez al confirmar o cancelar.
+void PreviewWorker::logEdit(const QString& what) {
+    if (inGesture_) { ++gestureSteps_; gestureWhat_ = what; return; }
+    logAt(AppLog::Info, "Edición", what);
+}
+
+PreviewWorker::PreviewWorker(QString assetsDir, uint32_t w, uint32_t h)
+    : assets_(std::move(assetsDir)), w_(w), h_(h) {
+    const double a = double(w) / double(std::max<uint32_t>(1, h));   // composición: misma proporción, lado corto 1080
+    if (a >= 1) { compH_ = 1080; compW_ = std::max(16, int(std::lround(1080 * a / 2)) * 2); }
+    else { compW_ = 1080; compH_ = std::max(16, int(std::lround(1080 / a / 2)) * 2); }
+}
+
+PreviewWorker::~PreviewWorker() { stop(); }
+
+// ── arranque y cierre ─────────────────────────────────────────────────
+void PreviewWorker::start(const QString& initialVideo, const QStringList& initialEffects) {
+    setExpressionCanvas(compW_, compH_);
+    ctx_ = std::make_unique<VulkanContext>();
+    if (!ctx_->init(false)) {
+        ctx_.reset();
+        logAt(AppLog::Error, "Motor", QStringLiteral("Vulkan no arrancó en esta GPU."));
+        emit engineFailed(tr("No se pudo iniciar Vulkan en esta GPU."));
+        return;
+    }
+    renderer_ = std::make_unique<DesktopRenderer>();
+    if (!renderer_->init(*ctx_, assets_.toStdString(), w_, h_)) {
+        renderer_.reset();
+        emit engineFailed(tr("No se pudo iniciar el motor de dibujo (¿faltan los shaders en %1?).").arg(assets_));
+        return;
+    }
+    mainSession_ = makeSession();
+    session_ = mainSession_.get();
+    // Precomposiciones: el dibujo pide sus fotogramas al hilo del motor.
+    renderer_->setNested([this](SourceId s) { return comps_.count(s) > 0; },
+                         [this](SourceId s, TimeUs t, uint32_t w, uint32_t h, SourceFrame* f) { return renderComp(s, t, w, h, f, 0); });
+
+    QStringList names;
+    for (auto& n : EffectRegistry::names()) if (!internalEffect(n)) names << QString::fromStdString(n);
+    logAt(AppLog::Info, "Motor", QStringLiteral("Motor listo: vista previa %1×%2, %3 efectos en el catálogo, shaders en %4")
+        .arg(w_).arg(h_).arg(names.size()).arg(assets_));
+    {
+        const PipelineStats ps = renderer_->pipelineStats();
+        logAt(AppLog::Info, "Video", QStringLiteral("Tubería de decodificación: %1 hilos de precarga, caché de fotogramas de %2, "
+                                                   "hasta 4 lectores por archivo").arg(ps.threads).arg(mb(ps.budget)));
+    }
+    emit engineReady(tr("Vulkan · %1×%2 de vista previa").arg(w_).arg(h_), names);
+    applyBackground();
+    emit canvasChanged(compW_, compH_, int(w_), int(h_));
+    emit compositionChanged(compositionInfo());
+
+    // Proyecto inicial: el video pedido (o la carta de ajuste) en la pista
+    // principal y la insignia animada encima, como la escena de demostración.
+    auto tl = std::make_unique<Timeline>();
+    const TrackId main = tl->addVideoTrack(TrackType::Main);
+    auto bg = std::make_unique<Clip>();
+    TimeUs dur = kStillDuration;
+    QString why;
+    const SourceId vid = initialVideo.isEmpty() ? 0 : registerVideo(initialVideo, &why);
+    if (!why.isEmpty()) emit notice(why, true);
+    if (vid) {
+        dur = sources_[vid].durationUs;
+        bg->sourceType = SourceType::Video; bg->sourceId = vid;
+        bg->timeMap.setConstant(1.0);
+    } else {
+        const auto card = makeTestCard(w_, h_);
+        const SourceId cardId = renderer_->addImage(card.data(), w_, h_);
+        sources_[cardId] = {tr("Carta de ajuste"), "image", 0, tr("Generada · %1×%2").arg(w_).arg(h_), QStringLiteral("generated:testcard")};
+        bg->sourceType = SourceType::Image; bg->sourceId = cardId;
+    }
+    bg->start = 0; bg->duration = dur;
+    for (const QString& name : initialEffects) {
+        auto fx = EffectRegistry::create(name.toStdString(), *ctx_);
+        if (fx && fx->isValid()) bg->fxChain.push_back(std::move(fx));
+        else emit notice(tr("Efecto desconocido: %1").arg(name), true);
+    }
+    tl->addClip(main, std::move(bg));
+
+    const auto badge = makeOverlayBadge(640, 360);
+    const SourceId badgeId = renderer_->addImage(badge.data(), 640, 360);
+    sources_[badgeId] = {tr("Insignia"), "image", 0, tr("Generada · 640×360 · transparencia"), QStringLiteral("generated:badge")};
+    const TrackId layer = tl->addSecondaryTrack();
+    auto ov = std::make_unique<Clip>();
+    ov->sourceType = SourceType::Image; ov->sourceId = badgeId;
+    ov->start = 0; ov->duration = dur;
+    const TimeUs fade = std::min<TimeUs>(600'000, dur / 4);
+    ov->sx.setKey(0, 0.30f); ov->sy.setKey(0, 0.30f);
+    ov->px.setKey(0, -0.60f, Interp::EaseInOut); ov->px.setKey(dur / 2, 0.60f, Interp::EaseInOut); ov->px.setKey(dur, -0.60f);
+    ov->py.setKey(0, 0.55f);
+    ov->rot.setKey(0, -0.12f, Interp::EaseInOut); ov->rot.setKey(dur / 2, 0.12f, Interp::EaseInOut); ov->rot.setKey(dur, -0.12f);
+    ov->opacity.setKey(0, 0.0f); ov->opacity.setKey(fade, 1.0f); ov->opacity.setKey(dur - fade, 1.0f); ov->opacity.setKey(dur, 0.0f);
+    tl->addClip(layer, std::move(ov));
+    session_->reset(std::move(tl));
+
+    logAt(AppLog::Info, "Proyecto", QStringLiteral("Proyecto inicial: %1 + insignia animada, %2")
+        .arg(vid ? sources_[vid].name : QStringLiteral("carta de ajuste"), secs(dur)));
+    timer_ = new QTimer(this);
+    timer_->setTimerType(Qt::PreciseTimer);
+    timer_->setInterval(4);
+    connect(timer_, &QTimer::timeout, this, &PreviewWorker::tick);
+    timer_->start();
+    audio_ = std::make_unique<LiveAudio>();
+    audio_->startOutput();
+    savedRevision_ = projectRevision();
+    setupAutosave();
+    publish();
+}
+
+void PreviewWorker::stop() {
+    if (timer_) { timer_->stop(); timer_->deleteLater(); timer_ = nullptr; }
+    if (autosaveTimer_) { autosaveTimer_->stop(); autosaveTimer_->deleteLater(); autosaveTimer_ = nullptr; }
+    // Cierre ordenado: ya no hace falta recuperar nada.
+    if (!autosaveDir_.isEmpty()) {
+        QFile::remove(autosaveDir_ + QStringLiteral("/session.lock"));
+        QFile::remove(autosaveDir_ + QStringLiteral("/autosave.dcproj"));
+    }
+    if (exporter_) finishExport(false, QStringLiteral("la aplicación se cerró"));
+    if (audio_) { audio_->stopOutput(); audio_.reset(); }
+    // Orden obligatorio: los estados del historial guardan efectos con
+    // texturas propias → se liberan antes que el motor y que el dispositivo.
+    if (mainSession_) {
+        clearCompRenderers(false);
+        for (auto& [id, comp] : comps_) if (comp.session) comp.session->destroy();
+        comps_.clear();
+        session_ = nullptr;
+        mainSession_->destroy(); mainSession_.reset();
+        logAt(AppLog::Info, "Motor", QStringLiteral("Motor detenido."));
+    }
+    previewReadback_.destroy();
+    exportReadback_.destroy();
+    if (renderer_) { renderer_->shutdown(); renderer_.reset(); }
+    if (ctx_) { ctx_->shutdown(); ctx_.reset(); }
+}
+
+SourceId PreviewWorker::registerVideo(const QString& path, QString* why) {
+    std::string err;
+    const SourceId id = renderer_->addVideo(path.toStdString(), &err);
+    if (!id) { *why = tr("No se pudo abrir %1: %2").arg(QFileInfo(path).fileName(), QString::fromStdString(err)); return 0; }
+    const VideoInfo* vi = renderer_->videoInfo(id);
+    if (!vi || vi->durationUs <= 0) { *why = tr("%1 no declara su duración.").arg(QFileInfo(path).fileName()); return 0; }
+    sources_[id] = {QFileInfo(path).fileName(), "video", vi->durationUs,
+                    QStringLiteral("%1 · %2×%3 · %4 fps")
+                        .arg(QString::fromStdString(vi->codec).toUpper()).arg(vi->width).arg(vi->height)
+                        .arg(vi->fps, 0, 'f', vi->fps == std::floor(vi->fps) ? 0 : 2),
+                    QFileInfo(path).absoluteFilePath()};
+    MediaStrips::instance()->analyze(id, QFileInfo(path).absoluteFilePath(), vi->durationUs);   // miniaturas y onda, en segundo plano
+    logAt(AppLog::Info, "Medios", QStringLiteral("Video abierto: %1 · %2 · %3 · %4")
+        .arg(sources_[id].name, sources_[id].detail, secs(vi->durationUs), path));
+    return id;
+}
+
+// ── publicar el estado ────────────────────────────────────────────────
+void PreviewWorker::publish() {
+    if (!session_) return;
+    auto snap = session_->snapshot();
+    contentDurUs_ = std::max<qint64>(snap->duration(), 1);
+    duration_ = fixedDurUs_ > 0 ? fixedDurUs_ : contentDurUs_;          // composición con duración fija (AE) o la del contenido
+    fps_ = 30;
+    for (auto& [id, s] : sources_)
+        if (const VideoInfo* vi = s.kind == "video" ? renderer_->videoInfo(id) : nullptr) { fps_ = vi->fps > 0 ? vi->fps : 30; break; }
+    if (fixedFps_ > 0) fps_ = fixedFps_;
+    renderer_->setMotionBlur(TimeUs(0.5e6 / std::max(1.0, double(fps_))), 6);   // obturador de 180°
+    if (position_ >= duration_) position_ = duration_ - 1;
+    if (audio_) {
+        audio_->setTimeline(flattenForAudio(snap));   // con el sonido de dentro de las precomposiciones
+        std::map<SourceId, std::string> paths;
+        for (auto& [id, src] : sources_)
+            if (src.kind == QLatin1String("video") || src.kind == QLatin1String("audio")) paths[id] = src.path.toStdString();
+        audio_->setPaths(std::move(paths));
+    }
+    emit projectChanged(duration_, fps_, describeTracks(*snap), session_->canUndo(), session_->canRedo());
+    emitFileState();
+    emit mediaChanged(describeMedia(*snap));
+    dirty_ = true;
+}
+
+// Una propiedad animable tal cual: valor de fábrica y claves [t, valor, modo].
+// La interfaz la evalúa en el cabezal con la misma fórmula que Property.
+static QVariantMap describeProp(const Property<float>& p) {
+    QVariantList keys;
+    for (auto& k : p.keys()) keys << QVariant(QVariantList{double(k.t), double(k.value), int(k.mode)});
+    return QVariantMap{{"def", double(p.defaultValue())}, {"keys", keys}};
+}
+
+// El catálogo no declara rangos: se deducen del nombre y del valor de fábrica.
+// (min, max, paso). Ajustable cuando cada efecto publique sus límites reales.
+static std::tuple<double, double, double> paramRange(const std::string& n, float def) {
+    auto has = [&](const char* s) { return n.find(s) != std::string::npos; };
+    if (n == "type" || n == "mode" || n == "segments") return {0, std::max(8.0, double(def) * 2), 1};
+    if (n == "inverted") return {0, 1, 1};
+    if (n.rfind("lift_", 0) == 0 || n.rfind("gamma_", 0) == 0 || n.rfind("gain_", 0) == 0 || n.rfind("offset_", 0) == 0) return {-1, 1, 0.01};
+    if ((has("saturation") || has("contrast")) && def == 1) return {0, 2, 0.01};
+    if (has("Deg") || ((has("angle") || has("rotation")) && std::fabs(def) > 6.3f)) return {-180, 180, 1};
+    if (has("angle") || has("rotation")) return {-3.14159, 3.14159, 0.01};
+    if (def == 0 && (has("temperature") || has("tint") || has("exposure") || has("contrast") || has("saturation") ||
+                     has("shadows") || has("highlights") || has("offset") || has("center") || has("curvature")))
+        return {-1, 1, 0.01};
+    if (def >= 0 && def <= 1) return {0, 1, 0.01};
+    if (def < 0 && def >= -1) return {-1, 1, 0.01};
+    const double hi = std::max(1.0, std::fabs(double(def)) * 2);
+    return {def < 0 ? -hi : 0, hi, hi > 20 ? 1 : 0.01};
+}
+
+static QString trackKind(TrackType t) {
+    switch (t) {
+    case TrackType::Main: return QStringLiteral("main");
+    case TrackType::Effects: case TrackType::ColorAdjust: return QStringLiteral("fx");
+    case TrackType::Text: return QStringLiteral("text");
+    case TrackType::Audio: return QStringLiteral("audio");
+    default: return QStringLiteral("layer");
+    }
+}
+
+QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
+    auto describeClip = [&](const Clip& c, bool audioTrack) {
+        QStringList fx;
+        QVariantList fxDetail;
+        for (auto& e : c.fxChain) {
+            fx << QString::fromStdString(e->typeName());
+            QVariantList params;
+            std::vector<std::string> names;
+            for (auto& [n, p] : e->params()) names.push_back(n);
+            std::sort(names.begin(), names.end());
+            for (auto& n : names) {
+                const Property<float>& p = *e->params().at(n);
+                const auto [lo, hi, step] = paramRange(n, p.defaultValue());
+                QVariantMap pm = describeProp(p);
+                pm["name"] = QString::fromStdString(n);
+                pm["min"] = lo; pm["max"] = hi; pm["step"] = step;
+                params << pm;
+            }
+            QVariantMap fd{{"name", QString::fromStdString(e->typeName())}, {"params", params}};
+            {   // curvas: 4 canales (general, R, G, B) de puntos [x, y]
+                QVariantList chans;
+                bool any = false;
+                for (int ch = 0; ch < 4; ++ch) {
+                    std::vector<std::pair<float, float>> pts;
+                    QVariantList l;
+                    if (e->getCurvePoints(ch, &pts)) { any = true; for (auto& [x, y] : pts) l << QVariant(QVariantList{double(x), double(y)}); }
+                    chans << QVariant(l);
+                }
+                if (any) fd["curves"] = chans;
+            }
+            if (!e->assetPath.empty()) fd["asset"] = QString::fromStdString(e->assetPath);
+            fxDetail << fd;
+        }
+        std::set<TimeUs> keys;
+        // rombos de la línea de tiempo: las claves de audio también se ven
+        // (arrastrarlas va por moveKeyframes, que usa la misma lista)
+        for (const Property<float>* p : EditSession::allAnimProps(c))
+            if (p->keys().size() > 1) for (auto& k : p->keys()) if (k.t >= c.start && k.t <= c.end()) keys.insert(k.t);
+        QVariantList keyList;
+        for (TimeUs k : keys) keyList << double(k);
+        auto src = sources_.find(c.sourceId);
+        QString kind = c.sourceType == SourceType::Video ? QStringLiteral("video") : QStringLiteral("image");
+        if (src != sources_.end() && (src->second.kind == QLatin1String("audio") || src->second.kind == QLatin1String("comp")))
+            kind = src->second.kind;
+        if (audioTrack) kind = QStringLiteral("audio");
+        TextStyle ts;
+        const bool isText = TextStyle::fromClip(c, &ts);
+        if (isText) kind = QStringLiteral("text");
+        AnimSpec anim;
+        if (isText) anim = ts.anim; else AnimSpec::fromClip(c, &anim);
+        QString name = src != sources_.end() ? src->second.name : tr("Clip %1").arg(c.id);
+        if (isText) name = ts.text.section(QLatin1Char('\n'), 0, 0).left(40);
+        QVariantMap m{
+            {"id", c.id}, {"name", name}, {"source", c.sourceId}, {"start", double(c.start)}, {"duration", double(c.duration)},
+            {"in", double(c.in)}, {"kind", kind},
+            {"effects", fx}, {"keyframes", keyList}, {"hidden", c.hidden}, {"muted", c.muted},
+            {"speed", c.timeMap.toSource(1'000'000) / 1e6}, {"fx", fxDetail},
+            {"transitionOut", c.transitionOutType}, {"transitionDur", double(c.transitionOutDurationUs)}, {"transitionAlign", int(c.transitionAlign)}, {"blend", int(c.blend)},
+            {"anim", anim.toMap()}, {"fillScale", fillRatio(c)},
+            {"props", QVariantMap{{"opacity", describeProp(c.opacity)}, {"scale_x", describeProp(c.sx)},
+                                  {"scale_y", describeProp(c.sy)}, {"pos_x", describeProp(c.px)},
+                                  {"pos_y", describeProp(c.py)}, {"rotation", describeProp(c.rot)},
+                                  {"anchor_x", describeProp(c.ax)}, {"anchor_y", describeProp(c.ay)},
+                                  // Audio (mezclador de escritorio): los PropertyRow del panel
+                                  // las animan con ◆ y auto-clave igual que la opacidad.
+                                  {"volume", describeProp(c.volume)},
+                                  {"eq_low", describeProp(c.eqLowDb)}, {"eq_mid", describeProp(c.eqMidDb)},
+                                  {"eq_high", describeProp(c.eqHighDb)}, {"pitch", describeProp(c.pitchSemitones)},
+                                  {"reverb_room", describeProp(c.reverbRoomSize)}, {"reverb_wet", describeProp(c.reverbWetDry)},
+                                  {"gate_amount", describeProp(c.noiseGateAmount)},
+                                  {"fade_in", describeProp(c.audioFadeInMs)}, {"fade_out", describeProp(c.audioFadeOutMs)}}}};
+        if (c.parentId) {
+            m["parent"] = c.parentId;
+            m["parentInv"] = QVariantList{c.parentInv[0], c.parentInv[1], c.parentInv[2], c.parentInv[3], c.parentInv[4], c.parentInv[5]};
+        }
+        if (c.motionBlur) m["motionBlur"] = true;
+        // Conmutadores de audio (cortes duros, sin animar) para el panel del mezclador.
+        if (c.reverbEnabled) m["reverbOn"] = true;
+        if (c.noiseGateEnabled) m["gateOn"] = true;
+        {   // tamaño del contenido (para dibujar su caja en el visor)
+            double sw = 0, sh = 0;
+            if (const VideoInfo* vi = renderer_ ? renderer_->videoInfo(c.sourceId) : nullptr) {
+                sw = vi->width; sh = vi->height;
+                if (vi->rotationDeg == 90 || vi->rotationDeg == 270) std::swap(sw, sh);
+            } else if (uint32_t iw = 0, ih = 0; renderer_ && renderer_->imageSize(c.sourceId, &iw, &ih)) { sw = iw; sh = ih; }
+            else if (comps_.count(c.sourceId) || (renderer_ && renderer_->isGenerator(c.sourceId))) { sw = w_; sh = h_; }
+            m["srcW"] = sw; m["srcH"] = sh;
+        }
+        if (isText) {
+            m["text"] = ts.toMap();
+            // caja real del texto en el lienzo (NDC), para las manijas del visor
+            if (auto u = textUv_.find(c.sourceId); u != textUv_.end() && u->second.width() > 0)
+                m["contentRect"] = QVariantList{u->second.left() * 2 - 1, u->second.top() * 2 - 1, u->second.right() * 2 - 1, u->second.bottom() * 2 - 1};
+        }
+        ShapeStyle ss;
+        if (ShapeStyle::fromClip(c, &ss) && w_ && h_) {
+            const double sh = std::min(w_, h_), pad = ss.stroke || ss.draw != QLatin1String("none") ? ss.strokeWidth / 1080.0 * sh : 0;
+            const bool thin = ss.type == QLatin1String("line") || ss.type == QLatin1String("arrow");
+            const double hx = (ss.w * sh + pad) / w_, hy = ((thin ? std::max(0.06, ss.h * 0.4) : ss.h) * sh + pad) / h_;
+            m["contentRect"] = QVariantList{-hx, -hy, hx, hy};
+        }
+        if (ShapeStyle::fromClip(c, &ss)) { m["kind"] = QStringLiteral("shape"); m["shape"] = ss.toMap(); m["anim"] = ss.anim.toMap(); m["name"] = sources_.count(c.sourceId) ? sources_.at(c.sourceId).name : tr("Forma"); }
+        if (!c.behaviors.empty()) m["behaviors"] = describeBehaviors(c);
+        if (c.maskClipId && c.matteMode) m["matte"] = QVariantMap{{"mode", int(c.matteMode)}, {"clip", c.maskClipId}};
+        return m;
+    };
+    QVariantList tracks;
+    const auto& v = tl.videoTracks();
+    // De arriba abajo como se ve: la pista de más adelante primero.
+    for (size_t i = v.size(); i-- > 0;) {
+        const Track& t = *v[i];
+        QVariantList clips;
+        for (auto& c : t.clips_) clips << describeClip(*c, false);
+        tracks << QVariantMap{{"index", int(i)}, {"label", QStringLiteral("V%1").arg(i + 1)},
+                              {"name", i == 0 ? tr("Principal") : tr("Capa %1").arg(i)},
+                              {"kind", trackKind(t.type())}, {"muted", t.muted}, {"locked", t.locked}, {"isAudio", false}, {"clips", clips}};
+    }
+    // Pistas de audio (música, locución) debajo, como en cualquier editor.
+    const auto& a = tl.audioTracks();
+    for (size_t i = 0; i < a.size(); ++i) {
+        QVariantList clips;
+        for (auto& c : a[i]->clips_) clips << describeClip(*c, true);
+        tracks << QVariantMap{{"index", int(i)}, {"label", QStringLiteral("A%1").arg(i + 1)},
+                              {"name", i == 0 ? tr("Música y voz") : tr("Audio %1").arg(i + 1)},
+                              {"kind", "audio"}, {"muted", a[i]->muted}, {"locked", a[i]->locked}, {"isAudio", true}, {"clips", clips}};
+    }
+    return tracks;
+}
+
+QVariantList PreviewWorker::describeMedia(const Timeline& tl) const {
+    std::set<SourceId> used;
+    for (auto* tracks : {&tl.videoTracks(), &tl.audioTracks()})
+        for (auto& t : *tracks) for (auto& c : t->clips_) used.insert(c->sourceId);
+    QVariantList media;
+    for (auto& [id, s] : sources_)
+        if (s.kind != QLatin1String("text") && s.kind != QLatin1String("shape"))   // las imágenes de los títulos no son medios del usuario
+        media << QVariantMap{{"id", id}, {"name", s.name}, {"kind", s.kind}, {"duration", double(s.durationUs)},
+                             {"detail", s.detail}, {"inTimeline", used.count(id) > 0},
+                             {"path", s.path.startsWith(QLatin1String("generated:")) ? QString() : s.path}};
+    return media;
+}
+
+ClipId PreviewWorker::resolveClip(quint32 clipId) const {
+    if (clipId) return clipId;
+    auto snap = session_->snapshot();
+    const auto& v = snap->videoTracks();
+    for (size_t i = v.size(); i-- > 0;)
+        if (Clip* c = v[i]->clipAt(position_)) return c->id;
+    return 0;
+}
+
+// ── transporte ────────────────────────────────────────────────────────
+void PreviewWorker::setPlaying(bool playing) {
+    if (!session_) playing = false;
+    if (playing == playing_) return;
+    playing_ = playing;
+    if (!playing) logPlayStats();
+    else { play_ = PlayStats{}; play_.clock.start(); play_.from = position_; }
+    logAt(AppLog::Info, "Reproducción", (playing ? QStringLiteral("Reproducir desde %1") : QStringLiteral("Pausa en %1")).arg(secs(position_)));
+    if (!playing && avMaxDrift_ > 0)
+        logAt(AppLog::Debug, "Audio", QStringLiteral("Sincronía A/V de esta reproducción: desfase máximo %1 ms antes de corregir, %2 salto(s)")
+                                          .arg(avMaxDrift_ / 1000.0, 0, 'f', 1).arg(avSnaps_));
+    avMaxDrift_ = 0; avSnaps_ = 0;
+    anchorPos_ = position_;
+    clock_.restart();
+    // La imagen espera lo que tarda el sonido en salir por los altavoces.
+    playDelayUs_ = playing && audio_ && audio_->available() ? audio_->latencyUs() : 0;
+    if (audio_) { if (playing) audio_->play(position_); else audio_->pause(); }
+    dirty_ = true;
+    emit playingChanged(playing_);
+}
+
+void PreviewWorker::seek(qint64 us) {
+    if (playing_) ++play_.seeks;
+    seekClock_.restart();
+    position_ = std::clamp<qint64>(us, 0, std::max<qint64>(0, duration_ - 1));
+    anchorPos_ = position_;
+    clock_.restart();
+    if (playing_ && audio_) { audio_->play(position_); playDelayUs_ = audio_->available() ? audio_->latencyUs() : 0; }
+    dirty_ = true;
+}
+
+void PreviewWorker::step(int frames) {
+    if (playing_) setPlaying(false);
+    const qint64 frame = qint64(1e6 / fps_);
+    const qint64 index = (position_ + frame / 2) / frame + frames;   // rejilla de fotogramas
+    seek(index * frame + frame / 2);
+    seekClock_.invalidate();                                      // paso a paso: el fotograma exacto
+}
+
+void PreviewWorker::tick() {
+    if (!session_) return;
+    if (exporter_) { exportStep(); return; }   // exportando: el motor se dedica a eso
+    if (playing_) {
+        qint64 p = anchorPos_ + std::max<qint64>(0, clock_.nsecsElapsed() / 1000 - playDelayUs_);
+        // El sonido manda: el reloj de la tarjeta y el del sistema no van
+        // exactamente a la par. Desfase pequeño → se corrige poco a poco
+        // (invisible); grande (atasco del sistema) → salto.
+        if (TimeUs heard = 0; audio_ && audio_->clock(&heard) && heard >= 0) {
+            const qint64 diff = heard - p;
+            if (std::llabs(diff) > 250'000) {
+                anchorPos_ += diff; p += diff; ++avSnaps_;
+                logAt(AppLog::Debug, "Audio", QStringLiteral("Sincronía A/V: salto de %1 ms").arg(diff / 1000));
+            } else if (std::llabs(diff) > 4'000) {
+                anchorPos_ += diff / 8; p += diff / 8;
+            }
+            avMaxDrift_ = std::max<qint64>(avMaxDrift_, std::llabs(diff));
+        }
+        // bucle: al final de la composición o del área de trabajo vuelve a su
+        // inicio (como After Effects), también el sonido
+        const qint64 loopEnd = workEnd_ > 0 ? std::min<qint64>(workEnd_, duration_) : duration_;
+        const qint64 loopStart = workEnd_ > 0 && workStart_ < loopEnd ? workStart_ : 0;
+        if (p >= loopEnd && anchorPos_ < loopEnd) {
+            ++play_.loops;
+            p = loopStart + (p - loopEnd) % std::max<qint64>(1, loopEnd - loopStart); anchorPos_ = p; clock_.restart(); playDelayUs_ = 0;
+            if (audio_) audio_->play(p);
+        } else if (p >= duration_) {
+            ++play_.loops;
+            p %= duration_; anchorPos_ = p; clock_.restart(); playDelayUs_ = 0;
+            if (audio_) audio_->play(p);
+        }
+        const qint64 frame = qint64(1e6 / fps_);
+        if (!dirty_ && p / frame == position_ / frame) return;   // aún no toca fotograma nuevo
+        if (const qint64 jump = p / frame - position_ / frame; jump > 1 && jump < 30) play_.dropped += int(jump - 1);
+        else if (jump < 0 && jump > -30) ++play_.back;
+        if (p > position_ && p - position_ < 1'000'000) play_.advanced += p - position_;
+        position_ = p;
+        dirty_ = true;
+    }
+    if (session_->revision() != renderedRevision_) { dirty_ = true; if (playing_) ++play_.edits; }
+    // Se soltó el cabezal tras un arrastre: ahora el fotograma exacto.
+    if (shortcutPending_ && !scrubbing()) { shortcutPending_ = false; dirty_ = true; }
+    if (dirty_) { dirty_ = false; renderAt(position_); return; }
+    // Miniaturas solo con el motor libre: nunca durante la reproducción.
+    if (!playing_ && !thumbQueue_.isEmpty()) {
+        for (int i = 0; i < 3 && !thumbQueue_.isEmpty(); ++i) renderThumb(thumbQueue_.takeFirst());
+        if (thumbQueue_.isEmpty())
+            logAt(AppLog::Debug, "Miniaturas", QStringLiteral("%1 miniaturas de efectos en %2 ms").arg(thumbTotal_).arg(thumbClock_.elapsed()));
+    }
+    if (!playing_ && !transQueue_.isEmpty()) {
+        for (int i = 0; i < 3 && !transQueue_.isEmpty(); ++i) renderTransitionThumb(transQueue_.takeFirst());
+        if (transQueue_.isEmpty())
+            logAt(AppLog::Debug, "Miniaturas", QStringLiteral("%1 miniaturas de transiciones en %2 ms").arg(transTotal_).arg(transClock_.elapsed()));
+    }
+}
+
+void PreviewWorker::renderAt(qint64 us) {
+    using clk = std::chrono::steady_clock;
+    auto msSince = [](clk::time_point a) { return std::chrono::duration<double, std::milli>(clk::now() - a).count(); };
+    const auto t0 = clk::now();
+    auto snap = session_->snapshot();
+    renderedRevision_ = session_->revision();
+    const PipelineStats before = renderer_->pipelineStats();
+    renderer_->setScrubbing(scrubbing());
+    const uint64_t v = renderer_->render(*snap, TimeUs(us));      // preparar: decodificar si falta, títulos, comandos
+    const double prepMs = msSince(t0);
+    if (renderer_->tookShortcut()) shortcutPending_ = true;
+    renderer_->setScrubbing(false);
+    const auto t1 = clk::now();
+    bool ok = v && renderer_->wait(v);
+    const double gpuMs = msSince(t1);
+    const auto t2 = clk::now();
+    QImage img;
+    ok = ok && readPreview(img);
+    const double readMs = msSince(t2);
+    // Lo que hará falta pronto, para los hilos de precarga (no bloquea).
+    renderer_->prefetch(*snap, TimeUs(us), playing_);
+    if (!ok) {
+        if (!slowClock_.isValid() || slowClock_.elapsed() > 5000) {
+            slowClock_.restart();
+            logAt(AppLog::Error, "Motor", QStringLiteral("No se pudo dibujar el fotograma en %1.").arg(secs(us)));
+        }
+        return;
+    }
+    const double ms = msSince(t0);
+    if (playing_) {
+        ++play_.frames; play_.prep += prepMs; play_.gpu += gpuMs; play_.read += readMs;
+        play_.worst = std::max(play_.worst, ms);
+    }
+    static const bool frameLog = qEnvironmentVariableIsSet("DCORE_FRAME_LOG");   // diagnóstico fino
+    if (frameLog) {
+        const PipelineStats after = renderer_->pipelineStats();
+        logAt(AppLog::Debug, "Motor", QStringLiteral("fotograma %1: %2 ms (preparar %3) atajo=%4 decodificó %5 saltos %6")
+              .arg(secs(us)).arg(ms, 0, 'f', 1).arg(prepMs, 0, 'f', 1).arg(shortcutPending_).arg(after.decoded - before.decoded).arg(after.seeks - before.seeks));
+    }
+    noteFrameTime(ms, us, before, renderer_->pipelineStats(), *snap);
+    maybeScopes(img);
+    emit frameReady(img, us, ms, qint64(std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now().time_since_epoch()).count()));
+}
+
+bool PreviewWorker::readPreview(QImage& out) {
+    out = QImage(int(w_), int(h_), QImage::Format_RGBA8888_Premultiplied);
+    if (out.isNull() || out.bytesPerLine() != qsizetype(w_) * 4) return false;
+    static const bool legacy = qEnvironmentVariableIsSet("DCORE_LEGACY_READBACK");   // comparar (pruebas)
+    if (legacy) {
+        if (!readbackRgba(*ctx_, renderer_->target(), pixels_)) return false;
+        std::memcpy(out.bits(), pixels_.data(), pixels_.size());
+        return true;
+    }
+    if (previewReadback_.read(renderer_->target(), out.bits())) return true;
+    // Primera vez o lienzo nuevo: se (re)crea el búfer a la medida.
+    return previewReadback_.create(*ctx_, w_, h_) && previewReadback_.read(renderer_->target(), out.bits());
+}
+
+// Al pausar: cómo fue la reproducción (fluidez real y en qué se fue el tiempo).
+void PreviewWorker::logPlayStats() {
+    const int n = play_.frames;
+    if (n < 10) { play_ = PlayStats{}; return; }
+    const double secsPlayed = play_.clock.isValid() ? play_.clock.elapsed() / 1000.0 : 0;
+    const double fpsReal = secsPlayed > 0 ? n / secsPlayed : 0;
+    // Velocidad real: lo que avanzó el cabezal (sin contar saltos) frente al reloj.
+    const double speed = secsPlayed > 0 ? double(play_.advanced) / 1e6 / secsPlayed : 0;
+    const bool off = speed > 0 && std::fabs(speed - 1.0) > 0.03;
+    logAt(play_.dropped > n / 20 || off ? AppLog::Warning : AppLog::Info, "Reproducción",
+          QStringLiteral("%1 s · %2 fotogramas (%3 de %4 fps), %5 saltados · velocidad %6× · dibujo medio %7 ms (preparar %8 · GPU %9 · lectura %10), peor %11 ms")
+              .arg(secsPlayed, 0, 'f', 1).arg(n).arg(fpsReal, 0, 'f', 1).arg(fps_, 0, 'f', 0).arg(play_.dropped).arg(speed, 0, 'f', 2)
+              .arg((play_.prep + play_.gpu + play_.read) / n, 0, 'f', 1).arg(play_.prep / n, 0, 'f', 1)
+              .arg(play_.gpu / n, 0, 'f', 1).arg(play_.read / n, 0, 'f', 1).arg(play_.worst, 0, 'f', 0)
+          + (play_.seeks || play_.loops || play_.edits || play_.back
+                 ? QStringLiteral(" · durante la reproducción: %1 saltos del cabezal, %2 vueltas al inicio, %3 ediciones, %4 retrocesos")
+                       .arg(play_.seeks).arg(play_.loops).arg(play_.edits).arg(play_.back)
+                 : QString()));
+    play_ = PlayStats{};
+}
+
+// Fotogramas lentos: se agrupan y se anotan como mucho cada 5 s, con lo que
+// pasaba (reproducir o saltar), dónde y cuánto tuvo que decodificar el dibujo.
+// Reproduciendo, "lento" = más de 1,5 fotogramas; en pausa, más de 150 ms.
+void PreviewWorker::noteFrameTime(double ms, qint64 us, const PipelineStats& before, const PipelineStats& after,
+                                  const Timeline& tl) {
+    const double limit = playing_ ? 1.5e3 / std::max(1.0, fps_) : 150.0;
+    // El primer fotograma de la sesión crea texturas y programas de la GPU: no cuenta.
+    if (ms > limit && framesRendered_++ > 0) {
+        ++slow_.count;
+        slow_.misses += after.misses - before.misses;
+        slow_.decoded += after.decoded - before.decoded;
+        slow_.seeks += after.seeks - before.seeks;
+        if (ms > slow_.worst) {
+            slow_.worst = ms; slow_.worstAt = us; slow_.playing = playing_;
+            slow_.where.clear();
+            const auto& vt = tl.videoTracks();
+            for (size_t i = vt.size(); i-- > 0;)
+                if (const Clip* c = vt[i]->clipAt(us); c && c->sourceType == SourceType::Video) {
+                    auto src = sources_.find(c->sourceId);
+                    slow_.where = QStringLiteral(" en «%1» (clip %2, %3 de la fuente)")
+                        .arg(src != sources_.end() ? src->second.name : QString()).arg(c->id).arg(secs(c->frameAt(us).sourcePts));
+                    break;
+                }
+        }
+    }
+    if (ms <= limit) ++framesRendered_;
+    if (!slowClock_.isValid()) slowClock_.start();
+    if (slow_.count > 0 && slowClock_.elapsed() >= 5000) {
+        logAt(AppLog::Warning, "Motor",
+              QStringLiteral("%1 fotograma%2 lento%2 en %3 s (el peor %4 ms a %5%6, %7). El dibujo tuvo que decodificar %8 "
+                             "fotogramas y saltar %9 veces; la precarga no había llegado.")
+                  .arg(slow_.count).arg(slow_.count == 1 ? "" : "s").arg(slowClock_.elapsed() / 1000)
+                  .arg(slow_.worst, 0, 'f', 0).arg(secs(slow_.worstAt)).arg(slow_.where)
+                  .arg(slow_.playing ? QStringLiteral("reproduciendo") : QStringLiteral("en pausa o saltando"))
+                  .arg(slow_.decoded).arg(slow_.seeks));
+        slow_ = SlowFrames{};
+        slowClock_.restart();
+    }
+    // Estado de la caché, como mucho cada 30 s y solo si cambió.
+    if (!cacheClock_.isValid()) cacheClock_.start();
+    if (cacheClock_.elapsed() >= 30000 && after.decoded != lastLoggedDecoded_) {
+        cacheClock_.restart();
+        lastLoggedDecoded_ = after.decoded;
+        const uint64_t asks = after.hits + after.misses;
+        logAt(AppLog::Debug, "Video", QStringLiteral("Caché: %1 de %2, %3 fotogramas · aciertos %4 % · %5 precargados · "
+                                                    "%6 lectores abiertos · %7 expulsados")
+            .arg(mb(after.bytes)).arg(mb(after.budget)).arg(after.frames)
+            .arg(asks ? 100.0 * double(after.hits) / double(asks) : 100.0, 0, 'f', 1)
+            .arg(after.prefetched).arg(after.readers).arg(after.evicted));
+    }
+}
+
+// ── medios ────────────────────────────────────────────────────────────
+void PreviewWorker::importVideo(const QString& path) { importMedia(path); }   // vídeo, audio o imagen
+
+void PreviewWorker::addSourceToTimeline(quint32 sourceId) {
+    if (!session_) return;
+    auto it = sources_.find(sourceId);
+    if (it == sources_.end()) return;
+    ClipId id = 0;
+    if (it->second.kind == "missing") { emit notice(tr("%1 no está en el disco.").arg(it->second.name), true); return; }
+    if (layerMode_ && it->second.kind == "video" && session_->snapshot()->videoTracks().size() > 0) { addSourceAsLayer(sourceId); return; }   // capa nueva arriba
+    if (it->second.kind == "video") id = session_->appendVideoClip(sourceId);
+    else if (it->second.kind == "audio") {
+        // Música o voz: en la primera pista de audio libre, desde el cabezal.
+        auto snap = session_->snapshot();
+        TrackId at = 0;
+        for (;; ++at) {
+            if (at >= snap->audioTracks().size()) break;
+            bool busy = false;
+            for (auto& c : snap->audioTracks()[at]->clips_) if (c->start < position_ + it->second.durationUs && c->end() > position_) busy = true;
+            if (!busy) break;
+        }
+        id = session_->addAudioClip(sourceId, at, position_);
+    }
+    else if (it->second.kind == "comp") id = addSpecialClip(sourceId, std::max<qint64>(1, it->second.durationUs));
+    else id = addSpecialClip(sourceId, it->second.path.startsWith(QLatin1String("generated:")) ? kStillDuration : 5'000'000);
+    publish();
+    if (id) logEdit(QStringLiteral("%1 añadido a la línea de tiempo").arg(clipLabel(id)));
+    if (id) emit clipCreated(id);
+    else emit notice(tr("No se pudo añadir %1 a la línea de tiempo.").arg(it->second.name), true);
+}
+
+// ── edición ───────────────────────────────────────────────────────────
+void PreviewWorker::split(quint32 clipId) {
+    if (!session_) return;
+    const ClipId id = resolveClip(clipId);
+    const ClipId right = id ? session_->splitClipAt(id, position_) : 0;
+    if (!right) { emit notice(tr("El cabezal no está dentro del clip: no hay nada que dividir."), false); return; }
+    logEdit(QStringLiteral("%1 dividido en %2 → la parte derecha es el clip %3").arg(clipLabel(id)).arg(secs(position_)).arg(right));
+    publish();
+    emit clipCreated(right);
+}
+
+void PreviewWorker::remove(quint32 clipId, bool ripple) {
+    if (!session_) return;
+    const QString label = clipLabel(clipId);   // antes de borrarlo
+    // El siguiente clip de su pista: para saber si el hueco se cerró entero.
+    ClipId nextId = 0; TimeUs nextStart = 0, dur = 0;
+    if (ripple) {
+        auto snap = session_->snapshot();
+        for (auto* tracks : {&snap->videoTracks(), &snap->audioTracks()})
+            for (auto& t : *tracks)
+                for (size_t i = 0; i < t->clips_.size(); ++i)
+                    if (t->clips_[i]->id == clipId) {
+                        dur = t->clips_[i]->duration;
+                        for (size_t j = i + 1; j < t->clips_.size(); ++j)
+                            if (t->clips_[j]->start >= t->clips_[i]->end()) { nextId = t->clips_[j]->id; nextStart = t->clips_[j]->start; break; }
+                    }
+    }
+    if (!session_->removeClip(clipId, ripple)) return;
+    logEdit(ripple ? QStringLiteral("%1 borrado cerrando el hueco").arg(label) : QStringLiteral("%1 borrado").arg(label));
+    if (nextId) {
+        auto snap = session_->snapshot();
+        if (const Clip* n = EditSession::findClip(*snap, nextId); n && nextStart - n->start < dur)
+            emit notice(n->start == nextStart
+                ? tr("El hueco no se cerró: otra pista tiene material en ese tramo y se desfasaría. Bloquee las pistas que no deban moverse (candado) para cerrarlo solo aquí.")
+                : tr("El hueco se cerró en parte (%1 s): es lo que cabe en todas las pistas sin desfasarlas.").arg(double(nextStart - n->start) / 1e6, 0, 'f', 2), false);
+    }
+    publish();
+}
+
+void PreviewWorker::duplicate(quint32 clipId) {
+    if (!session_) return;
+    if (const ClipId d = session_->duplicateClip(clipId)) {
+        logEdit(QStringLiteral("%1 duplicado → clip %2").arg(clipLabel(clipId)).arg(d));
+        publish(); emit clipCreated(d);
+    }
+}
+
+void PreviewWorker::addEffect(quint32 clipId, const QString& name) {
+    if (!session_) return;
+    const ClipId id = resolveClip(clipId);
+    if (!id) { emit notice(tr("Seleccione un clip para aplicarle el efecto."), false); return; }
+    if (session_->addEffect(id, name.toStdString())) { logEdit(QStringLiteral("Efecto %1 añadido a %2").arg(name).arg(clipLabel(id))); publish(); }
+    else emit notice(tr("El efecto %1 no se pudo crear en la GPU.").arg(name), true);
+}
+
+void PreviewWorker::removeEffect(quint32 clipId, int index) {
+    if (session_ && index >= 0 && session_->removeEffectAt(clipId, size_t(index))) {
+        logEdit(QStringLiteral("Efecto n.º %1 quitado de %2").arg(index + 1).arg(clipLabel(clipId)));
+        publish();
+    }
+}
+
+void PreviewWorker::setHidden(quint32 clipId, bool hidden) {
+    if (!session_) return;
+    session_->setClipHidden(clipId, hidden);
+    logEdit(QStringLiteral("%1 %2").arg(clipLabel(clipId)).arg(hidden ? QStringLiteral("oculto") : QStringLiteral("visible")));
+    publish();
+}
+void PreviewWorker::setSpeed(quint32 clipId, double speed) {
+    if (!session_) return;
+    const bool own = !inGesture_ && session_->beginGesture();
+    session_->setClipSpeed(clipId, speed);
+    reapplyAnim(clipId);   // otra duración: la animación se reajusta en el mismo paso
+    if (own) session_->endGesture(true);
+    logEdit(QStringLiteral("%1 a velocidad ×%2").arg(clipLabel(clipId)).arg(speed, 0, 'g', 3));
+    publish();
+}
+
+void PreviewWorker::beginGesture() {
+    if (!session_) return;
+    session_->beginGesture();
+    inGesture_ = true; gestureSteps_ = 0; gestureWhat_.clear();
+    gestureClip_ = 0; gestureTextSource_ = 0;
+}
+void PreviewWorker::moveClip(quint32 clipId, qint64 startUs) {
+    if (!session_) return;
+    gestureClip_ = clipId;
+    session_->moveClip(clipId, startUs);
+    logEdit(QStringLiteral("%1 movido a %2").arg(clipLabel(clipId)).arg(secs(startUs)));
+    publish();
+}
+void PreviewWorker::trimClip(quint32 clipId, bool leftEdge, qint64 boundaryUs) {
+    if (!session_) return;
+    // Recorte + regenerar la animación (salida pegada al final, duración de
+    // las letras) = UN solo paso de deshacer; si no, deshacer una vez dejaba
+    // la duración recortada con la animación de la duración anterior.
+    const bool own = !inGesture_ && session_->beginGesture();
+    session_->trimClip(clipId, leftEdge, boundaryUs);
+    gestureClip_ = clipId;
+    if (!inGesture_) reapplyAnim(clipId);
+    if (own) session_->endGesture(true);
+    logEdit(QStringLiteral("%1 recortado por la %2 hasta %3").arg(clipLabel(clipId))
+                .arg(leftEdge ? QStringLiteral("izquierda") : QStringLiteral("derecha")).arg(secs(boundaryUs)));
+    publish();
+}
+void PreviewWorker::moveClipToTrack(quint32 clipId, int track) {
+    if (!session_ || track < 0) return;
+    session_->moveClipToTrack(clipId, TrackId(track));
+    logEdit(QStringLiteral("%1 llevado a la pista V%2").arg(clipLabel(clipId)).arg(track + 1));
+    publish();
+}
+void PreviewWorker::endGesture(bool commit) {
+    if (!session_) return;
+    if (commit && inGesture_ && gestureClip_) reapplyAnim(gestureClip_);   // dentro del mismo paso de deshacer
+    session_->endGesture(commit);
+    gestureClip_ = 0; gestureTextSource_ = 0;
+    if (inGesture_ && gestureSteps_ > 0)
+        logAt(AppLog::Info, "Edición", commit
+            ? QStringLiteral("%1 (arrastre: %2 pasos, uno solo para deshacer)").arg(gestureWhat_).arg(gestureSteps_)
+            : QStringLiteral("Gesto cancelado: %1").arg(gestureWhat_));
+    inGesture_ = false; gestureSteps_ = 0; gestureWhat_.clear();
+    publish();
+}
+
+void PreviewWorker::setProperty(quint32 clipId, int fxIndex, const QString& prop, double value) {
+    if (session_ && session_->setProperty(clipId, fxIndex, prop.toStdString(), float(value), position_)) {
+        logEdit(fxIndex < 0 ? QStringLiteral("%1 · %2 = %3 (en %4)").arg(clipLabel(clipId), propLabel(prop), propValue(prop, value, uint32_t(compW_), uint32_t(compH_)), secs(position_))
+                            : QStringLiteral("%1 · efecto n.º %2 · %3 = %4 (en %5)").arg(clipLabel(clipId)).arg(fxIndex + 1).arg(prop)
+                                  .arg(value, 0, 'g', 4).arg(secs(position_)));
+        publish();
+    }
+}
+
+void PreviewWorker::toggleKeyframe(quint32 clipId, int fxIndex, const QString& prop) {
+    if (session_ && session_->toggleKeyframe(clipId, fxIndex, prop.toStdString(), position_)) {
+        logEdit(QStringLiteral("Keyframe de %1 alternado en %2%3 en %4").arg(propLabel(prop), clipLabel(clipId))
+                    .arg(fxIndex < 0 ? QString() : QStringLiteral(" (efecto n.º %1)").arg(fxIndex + 1)).arg(secs(position_)));
+        publish();
+    }
+}
+
+// Pone (o quita) el keyframe de varias propiedades del clip en el cabezal
+// como UN solo paso de deshacer y una sola línea en el log.
+void PreviewWorker::toggleKeyframes(quint32 clipId, const QStringList& props, bool adding) {
+    if (!session_ || props.isEmpty()) return;
+    session_->beginGesture();
+    QStringList done;
+    for (const QString& p : props)
+        if (session_->toggleKeyframe(clipId, -1, p.toStdString(), position_)) done << propLabel(p);
+    session_->endGesture(!done.isEmpty());
+    if (done.isEmpty()) return;
+    logAt(AppLog::Info, "Edición", QStringLiteral("%1 keyframes en %2 a %3: %4")
+        .arg(adding ? QStringLiteral("Puestos") : QStringLiteral("Quitados"), clipLabel(clipId), secs(position_), done.join(", ")));
+    publish();
+}
+
+void PreviewWorker::resetProperty(quint32 clipId, int fxIndex, const QString& prop) {
+    if (session_ && session_->resetProperty(clipId, fxIndex, prop.toStdString())) {
+        logEdit(QStringLiteral("%1 de %2 vuelve al valor de fábrica").arg(propLabel(prop), clipLabel(clipId)));
+        publish();
+    }
+}
+
+// ── miniaturas de efectos ─────────────────────────────────────────────
+void PreviewWorker::requestFxThumbs(quint32 clipId) {
+    if (!session_) return;
+    thumbClip_ = resolveClip(clipId);
+    thumbTime_ = position_;
+    if (!thumbClip_) { thumbQueue_.clear(); return; }
+    // Mismo clip, mismo fotograma y el clip sin cambios: las miniaturas ya valen.
+    {
+        auto snap = session_->snapshot();
+        const Clip* c = EditSession::findClip(*snap, thumbClip_);
+        QString sig = QStringLiteral("%1|%2").arg(thumbClip_).arg(qint64(double(thumbTime_) * fps_ / 1e6));
+        if (c) {
+            sig += QStringLiteral("|%1|%2|%3|%4").arg(c->sourceId).arg(c->in).arg(c->start).arg(c->fxChain.size());
+            for (auto& e : c->fxChain) {
+                sig += QString::fromStdString(e->typeName());
+                for (auto& [n, p] : e->params()) sig += QStringLiteral(":%1=%2/%3").arg(QString::fromStdString(n)).arg(p->defaultValue()).arg(p->keys().size());
+            }
+            sig += QStringLiteral("|%1,%2,%3,%4,%5").arg(c->px.evaluate(thumbTime_)).arg(c->py.evaluate(thumbTime_)).arg(c->sx.evaluate(thumbTime_)).arg(c->rot.evaluate(thumbTime_)).arg(c->opacity.evaluate(thumbTime_));
+        }
+        if (sig == thumbSig_) return;
+        thumbSig_ = sig;
+    }
+    thumbQueue_.clear();
+    for (auto& n : EffectRegistry::names()) if (!internalEffect(n)) thumbQueue_ << QString::fromStdString(n);
+    thumbTotal_ = int(thumbQueue_.size());
+    thumbClock_.restart();
+}
+
+void PreviewWorker::renderThumb(const QString& name) {
+    // Copia del proyecto con el efecto añadido al final de la cadena del clip:
+    // así la miniatura muestra cómo quedaría SU clip, con lo que ya lleva.
+    auto snap = session_->snapshot();
+    Timeline copy(*snap);
+    Clip* c = const_cast<Clip*>(EditSession::findClip(copy, thumbClip_));
+    if (!c) { thumbQueue_.clear(); return; }
+    auto fx = EffectRegistry::create(name.toStdString(), *ctx_);
+    if (!fx || !fx->isValid()) return;
+    c->fxChain.push_back(std::move(fx));
+    // Solo ese clip: las demás capas taparían el efecto en la miniatura.
+    for (auto* tracks : {&copy.videoTracks()})
+        for (auto& t : *tracks) for (auto& other : t->clips_) if (other.get() != c) other->hidden = true;
+    const TimeUs at = std::clamp<TimeUs>(thumbTime_, c->start, c->end() - 1);
+    const uint64_t v = renderer_->render(copy, at);
+    if (!v || !renderer_->wait(v) || !readbackRgba(*ctx_, renderer_->target(), pixels_)) return;
+    QImage img(pixels_.data(), int(w_), int(h_), int(w_) * 4, QImage::Format_RGBA8888_Premultiplied);
+    emit fxThumbReady(name, img.scaled(224, 126, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
+    dirty_ = true;      // el destino de dibujo se reutilizó: el visor vuelve a su fotograma
+}
+
+// ── transiciones ──────────────────────────────────────────────────────
+void PreviewWorker::setTransition(quint32 aId, quint32 bId, int type, qint64 durUs, int align) {
+    if (!session_) return;
+    session_->setTransition(aId, bId, type, durUs, align);
+    auto snap = session_->snapshot();
+    const Clip* a = EditSession::findClip(*snap, aId);
+    logEdit(QStringLiteral("Transición «%1» entre %2 y %3 (%4, %5)").arg(transitionName(type), clipLabel(aId), clipLabel(bId), secs(durUs),
+            a && a->transitionAlign ? QStringLiteral("centrada en el corte") : QStringLiteral("al final del primero")));
+    publish();
+}
+
+void PreviewWorker::setTrackLocked(int index, bool isAudio, bool locked) {
+    if (!session_ || index < 0) return;
+    session_->setTrackLocked(TrackId(index), locked, isAudio);
+    logEdit(QStringLiteral("Pista %1%2 %3").arg(isAudio ? "A" : "V").arg(index + 1).arg(locked ? QStringLiteral("bloqueada") : QStringLiteral("desbloqueada")));
+    publish();
+}
+
+void PreviewWorker::clearTransition(quint32 aId, quint32 bId) {
+    if (!session_) return;
+    session_->clearTransition(aId, bId);
+    logEdit(QStringLiteral("Transición quitada entre %1 y %2").arg(clipLabel(aId), clipLabel(bId)));
+    publish();
+}
+
+// Los tipos que entiende el motor: 1 = fundido (FrameRenderer pondera la
+// opacidad) y 102–141 = ramas de shaders/copy.frag.
+static QList<int> transitionTypes() {
+    QList<int> t{1};
+    for (int i = 102; i <= 141; ++i) t << i;
+    return t;
+}
+
+void PreviewWorker::requestTransitionThumbs(quint32 aId, quint32 bId, qint64 durUs) {
+    if (!session_) return;
+    transA_ = aId; transB_ = bId; transDur_ = durUs;
+    transQueue_ = transitionTypes();
+    transTotal_ = int(transQueue_.size());
+    transClock_.restart();
+}
+
+void PreviewWorker::renderTransitionThumb(int type) {
+    // Copia del proyecto con ESA transición entre a y b, dibujada a mitad del
+    // cruce (progreso 0,5), solo con la pista de esos dos clips a la vista.
+    auto snap = session_->snapshot();
+    Timeline copy(*snap);
+    Clip* a = const_cast<Clip*>(EditSession::findClip(copy, transA_));
+    Clip* b = const_cast<Clip*>(EditSession::findClip(copy, transB_));
+    if (!a || !b || b->start != a->end()) { transQueue_.clear(); return; }
+    const TimeUs dur = std::max<TimeUs>(1, std::min({TimeUs(transDur_), a->duration, b->duration}));
+    if (a->transitionOutType == 0) a->transitionAlign = 1;   // una nueva nace centrada
+    a->transitionOutType = type;
+    a->transitionOutDurationUs = dur;
+    b->transitionInLeadUs = a->transitionAlign ? 0 : dur;
+    for (auto& t : copy.videoTracks())
+        for (auto& other : t->clips_) if (other.get() != a && other.get() != b) other->hidden = true;
+    const uint64_t v = renderer_->render(copy, a->end() - a->transitionBefore() + dur / 2);
+    if (!v || !renderer_->wait(v) || !readbackRgba(*ctx_, renderer_->target(), pixels_)) return;
+    QImage img(pixels_.data(), int(w_), int(h_), int(w_) * 4, QImage::Format_RGBA8888_Premultiplied);
+    emit fxThumbReady(QStringLiteral("tr_%1").arg(type), img.scaled(224, 126, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
+    dirty_ = true;
+}
+
+void PreviewWorker::undo() {
+    if (!session_) return;
+    if (session_->undo()) { logAt(AppLog::Info, "Edición", QStringLiteral("Deshacer")); publish(); } else emit notice(tr("No hay nada que deshacer."), false);
+}
+void PreviewWorker::redo() {
+    if (!session_) return;
+    if (session_->redo()) { logAt(AppLog::Info, "Edición", QStringLiteral("Rehacer")); publish(); } else emit notice(tr("No hay nada que rehacer."), false);
+}
+
+// ── exportar ──────────────────────────────────────────────────────────
+// El hilo del motor solo dibuja a tamaño de exportación y lee la GPU; el color,
+// los codificadores y el audio trabajan en sus propios hilos (ver Exporter), y
+// la tubería de decodificación lee video por delante en los suyos.
+void PreviewWorker::startExport(const QVariantMap& m) {
+    if (!session_ || exporter_) return;
+    setPlaying(false);
+    ExportSettings s;
+    s.path = m.value("path").toString().toStdString();
+    s.width = uint32_t(std::max(16, m.value("width", 1920).toInt()));
+    s.height = uint32_t(std::max(16, m.value("height", 1080).toInt()));
+    s.fps = std::max(1.0, m.value("fps", fps_).toDouble());
+    s.hevc = m.value("hevc", false).toBool();
+    s.quality = m.value("quality", 1).toInt();
+    s.audio = m.value("audio", true).toBool();
+    exportTl_ = mainSession_->snapshot();   // siempre el proyecto entero, aunque haya una precomposición abierta
+    s.startUs = std::max<qint64>(0, m.value("start", 0).toLongLong());
+    const qint64 end = m.value("end", 0).toLongLong();
+    s.endUs = end > s.startUs ? end : (fixedDurUs_ > 0 ? fixedDurUs_ : exportTl_->duration());
+    exportSettings_ = s;
+    const QString path = QString::fromStdString(s.path);
+
+    auto failNow = [&](const QString& why) {
+        logAt(AppLog::Error, "Exportar", QStringLiteral("No se pudo empezar: %1").arg(why));
+        exportRenderer_.reset(); exporter_.reset(); exportTl_.reset();
+        emit exportFinished(false, path, why);
+    };
+    if (s.path.empty()) return failNow(tr("falta el archivo de destino"));
+    QDir().mkpath(QFileInfo(path).absolutePath());
+
+    // Dibujante de exportación: otro tamaño, mismas fuentes y misma caché que el visor.
+    exportRenderer_ = std::make_unique<DesktopRenderer>();
+    if (!exportRenderer_->initShared(*ctx_, assets_.toStdString(), s.width, s.height, *renderer_))
+        return failNow(tr("la GPU no pudo preparar el dibujo a %1×%2").arg(s.width).arg(s.height));
+    exportRenderer_->setMotionBlur(TimeUs(0.5e6 / s.fps), 16);   // 180°, calidad de entrega
+    exportRenderer_->setBackground(float(bgColor_.redF()), float(bgColor_.greenF()), float(bgColor_.blueF()), float(bgColor_.alphaF()));
+    exportRenderer_->setNested([this](SourceId s) { return comps_.count(s) > 0; },
+                               [this](SourceId s, TimeUs t, uint32_t w, uint32_t h, SourceFrame* f) { return renderComp(s, t, w, h, f, 0); });
+    if (!exportReadback_.create(*ctx_, s.width, s.height)) return failNow(tr("sin memoria de GPU para leer los fotogramas"));
+
+    std::map<SourceId, std::string> paths;
+    for (auto& [id, src] : sources_) if (!src.path.isEmpty()) paths[id] = src.path.toStdString();
+    exporter_ = std::make_unique<Exporter>();
+    std::string err;
+    if (!exporter_->begin(s, flattenForAudio(exportTl_), [paths](SourceId id) {
+            auto it = paths.find(id);
+            return it == paths.end() ? std::string() : it->second;
+        }, &err)) {
+        exportReadback_.destroy();
+        if (exportRenderer_) exportRenderer_->shutdown();
+        return failNow(QString::fromStdString(err));
+    }
+    exportNext_ = 0;
+    exportCancel_ = false;
+    exportClock_.start();
+    exportEmit_.start();
+    const QString enc = QStringLiteral("%1%2").arg(QString::fromStdString(exporter_->videoEncoderName()),
+        s.audio ? QStringLiteral(" + %1").arg(QString::fromStdString(exporter_->audioEncoderName())) : QString());
+    logAt(AppLog::Info, "Exportar", QStringLiteral("Exportando %1 s a %2×%3, %4 fps, %5 %6 Mb/s (%7) → %8")
+        .arg(double(s.endUs - s.startUs) / 1e6, 0, 'f', 2).arg(s.width).arg(s.height).arg(s.fps, 0, 'g', 5)
+        .arg(s.hevc ? "HEVC" : "H.264").arg(double(exportBitrate(s)) / 1e6, 0, 'f', 1).arg(enc, path));
+    emit exportStarted(path, exporter_->totalFrames(), enc);
+}
+
+void PreviewWorker::cancelExport() { if (exporter_) exportCancel_ = true; }
+
+void PreviewWorker::exportStep() {
+    const int64_t total = exporter_->totalFrames();
+    QElapsedTimer slice;
+    slice.start();
+    // Tandas de ~25 ms: el hilo sigue atendiendo órdenes (cancelar) entre una y otra.
+    while (exportNext_ < total && slice.elapsed() < 25) {
+        if (exportCancel_) return finishExport(false, tr("cancelada"));
+        std::vector<uint8_t>* buf = exporter_->acquire();   // espera si el codificador va atrasado
+        if (!buf) return finishExport(false);
+        const TimeUs at = exporter_->frameTime(exportNext_);
+        const uint64_t v = exportRenderer_->render(*exportTl_, at);
+        if (!v || !exportRenderer_->wait(v) || !exportReadback_.read(exportRenderer_->target(), buf->data())) {
+            exporter_->submit(buf);
+            return finishExport(false, tr("la GPU no pudo dibujar el fotograma %1").arg(exportNext_));
+        }
+        exportRenderer_->prefetch(*exportTl_, at, true);    // los hilos de lectura van por delante
+        exporter_->submit(buf);
+        ++exportNext_;
+    }
+    const int64_t done = exporter_->encodedFrames();
+    if (exportEmit_.elapsed() >= 120 || exportNext_ >= total) {
+        exportEmit_.restart();
+        const double secs = std::max(1e-3, exportClock_.elapsed() / 1000.0);
+        const double rate = double(done) / secs;
+        emit exportProgress(done, total, rate, rate > 0 ? double(total - done) / rate : -1, exporter_->bytesWritten());
+    }
+    if (exporter_->failed()) return finishExport(false);
+    if (exportNext_ >= total) finishExport(true);
+}
+
+void PreviewWorker::finishExport(bool ok, const QString& why) {
+    const QString path = QString::fromStdString(exportSettings_.path);
+    QString message = why;
+    if (ok) {
+        std::string err;
+        ok = exporter_->finish(&err);   // espera al codificador y al audio y cierra el archivo
+        if (!ok) message = QString::fromStdString(err);
+    } else {
+        std::string err;
+        if (exporter_->failed()) { exporter_->finish(&err); if (message.isEmpty()) message = QString::fromStdString(err); }
+        else exporter_->cancel();
+    }
+    const double secs = exportClock_.elapsed() / 1000.0;
+    const double media = double(exportSettings_.endUs - exportSettings_.startUs) / 1e6;
+    const int64_t total = exporter_->totalFrames();
+    exporter_.reset();
+    exportReadback_.destroy();
+    if (exportRenderer_) { exportRenderer_->shutdown(); exportRenderer_.reset(); }
+    clearCompRenderers(true);   // las de tamaño de exportación ya no hacen falta
+    exportTl_.reset();
+    dirty_ = true;
+    if (ok) {
+        const qint64 bytes = QFileInfo(path).size();
+        message = tr("%1 · %2 en %3 s (%4× tiempo real)").arg(QFileInfo(path).fileName(), mb(size_t(bytes)))
+                      .arg(secs, 0, 'f', 1).arg(media / std::max(1e-3, secs), 0, 'f', 1);
+        logAt(AppLog::Info, "Exportar", QStringLiteral("Terminado: %1 · %2 fotogramas · %3 · %4 s (%5 fps, %6× tiempo real)")
+            .arg(path).arg(total).arg(mb(size_t(bytes))).arg(secs, 0, 'f', 1)
+            .arg(double(total) / std::max(1e-3, secs), 0, 'f', 0).arg(media / std::max(1e-3, secs), 0, 'f', 1));
+    } else {
+        logAt(why == tr("cancelada") ? AppLog::Info : AppLog::Error, "Exportar",
+              QStringLiteral("No terminó (%1). Se borró el archivo a medias.").arg(message));
+    }
+    emit exportFinished(ok, path, message);
+}
+
+// ── proyecto en disco ─────────────────────────────────────────────────
+// .dcproj = el JSON del núcleo (project_io: pistas, clips, claves, efectos,
+// transiciones, mapa fuente→ruta) + un bloque "app" de escritorio con el
+// lienzo, los nombres de las fuentes y sus rutas relativas al proyecto (para
+// que una carpeta de proyecto movida entera siga abriendo).
+static constexpr int kProjectFormat = 1;
+
+void PreviewWorker::emitFileState() {
+    if (!session_) return;
+    emit fileStateChanged(projectPath_, projectRevision() != savedRevision_ || settingsDirty_, savedAtMs_);
+}
+
+bool PreviewWorker::writeProject(const QString& path, QString* error) {
+    auto snap = mainSession_->snapshot();   // el proyecto entero, aunque se esté dentro de una precomposición
+    SourceMap map;
+    for (auto& [id, src] : sources_) if (!src.path.isEmpty()) map[id] = src.path.toStdString();
+    json::Value root;
+    try { root = json::parse(dcore::toJson(*snap, map)); }
+    catch (const std::exception& e) { if (error) *error = QString::fromUtf8(e.what()); return false; }
+    const QDir base = QFileInfo(path).absoluteDir();
+    json::Value app = json::Value::makeObj();
+    app.set("name", json::Value::makeStr("Deathcore Studio"));
+    app.set("format", json::Value::makeNum(kProjectFormat));
+    app.set("canvasW", json::Value::makeNum(w_));
+    app.set("canvasH", json::Value::makeNum(h_));
+    if (layerMode_) app.set("layerMode", json::Value::makeNum(1));
+    app.set("compW", json::Value::makeNum(compW_));
+    app.set("compH", json::Value::makeNum(compH_));
+    if (fixedFps_ > 0) app.set("compFps", json::Value::makeNum(fixedFps_));
+    if (fixedDurUs_ > 0) app.set("compDur", json::Value::makeNum(double(fixedDurUs_)));
+    if (bgColor_.alpha()) app.set("compBg", json::Value::makeStr(bgColor_.name(QColor::HexArgb).toStdString()));
+    if (previewRes_) app.set("previewRes", json::Value::makeNum(previewRes_));
+    if (workEnd_ > 0) { json::Value wa = json::Value::makeArr(); wa.push(json::Value::makeNum(double(workStart_))); wa.push(json::Value::makeNum(double(workEnd_))); app.set("workArea", std::move(wa)); }
+    if (!markers_.isEmpty()) {
+        json::Value mk = json::Value::makeArr();
+        for (const QVariant& v : markers_) {
+            json::Value o = json::Value::makeObj();
+            o.set("t", json::Value::makeNum(v.toMap().value("t").toDouble()));
+            o.set("name", json::Value::makeStr(v.toMap().value("name").toString().toStdString()));
+            mk.push(std::move(o));
+        }
+        app.set("markers", std::move(mk));
+    }
+    app.set("fps", json::Value::makeNum(fps_));
+    json::Value names = json::Value::makeObj(), rel = json::Value::makeObj();
+    for (auto& [id, src] : sources_) {
+        names.set(std::to_string(id), json::Value::makeStr(src.name.toStdString()));
+        if (!src.path.isEmpty() && !src.path.startsWith(QLatin1String("generated:")))
+            rel.set(std::to_string(id), json::Value::makeStr(base.relativeFilePath(src.path).toStdString()));
+    }
+    app.set("sourceNames", std::move(names));
+    app.set("relativeSources", std::move(rel));
+    // Precomposiciones: cada una con su propia línea de tiempo (mismo formato del núcleo).
+    json::Value comps = json::Value::makeArr();
+    for (auto& [id, comp] : comps_) {
+        json::Value o = json::Value::makeObj();
+        o.set("id", json::Value::makeNum(double(id)));
+        o.set("name", json::Value::makeStr(comp.name.toStdString()));
+        try { o.set("timeline", json::parse(dcore::toJson(*comp.session->snapshot()))); }
+        catch (const std::exception& e) { if (error) *error = QString::fromUtf8(e.what()); return false; }
+        comps.push(std::move(o));
+    }
+    app.set("comps", std::move(comps));
+    root.set("app", std::move(app));
+    QSaveFile f(path);   // se escribe aparte y se sustituye de golpe: nunca queda un proyecto a medias
+    if (!f.open(QIODevice::WriteOnly)) { if (error) *error = f.errorString(); return false; }
+    const std::string text = json::dump(root, true);
+    f.write(text.data(), qint64(text.size()));
+    if (!f.commit()) { if (error) *error = f.errorString(); return false; }
+    return true;
+}
+
+void PreviewWorker::saveProject(const QString& path) {
+    if (!session_ || path.isEmpty()) return;
+    QString err;
+    if (!writeProject(path, &err)) {
+        logAt(AppLog::Error, "Proyecto", QStringLiteral("No se pudo guardar %1: %2").arg(path, err));
+        emit projectSaved(false, path, err);
+        return;
+    }
+    projectPath_ = QFileInfo(path).absoluteFilePath();
+    savedRevision_ = projectRevision();
+    settingsDirty_ = false;
+    savedAtMs_ = QDateTime::currentMSecsSinceEpoch();
+    logAt(AppLog::Info, "Proyecto", QStringLiteral("Guardado: %1 (%2)").arg(projectPath_, mb(size_t(QFileInfo(path).size()))));
+    emit projectSaved(true, projectPath_, {});
+    emitFileState();
+}
+
+// Quita del proyecto las fuentes actuales (la biblioteca empieza de cero).
+void PreviewWorker::resetSources() {
+    sources_.clear();
+    thumbQueue_.clear();
+    transQueue_.clear();
+}
+
+SourceId PreviewWorker::registerGenerated(const QString& kind) {
+    if (kind == QLatin1String("generated:testcard")) {
+        const auto card = makeTestCard(w_, h_);
+        const SourceId id = renderer_->addImage(card.data(), w_, h_);
+        if (id) sources_[id] = {tr("Carta de ajuste"), "image", 0, tr("Generada · %1×%2").arg(w_).arg(h_), kind};
+        return id;
+    }
+    if (kind == QLatin1String("generated:badge")) {
+        const auto badge = makeOverlayBadge(640, 360);
+        const SourceId id = renderer_->addImage(badge.data(), 640, 360);
+        if (id) sources_[id] = {tr("Insignia"), "image", 0, tr("Generada · 640×360 · transparencia"), kind};
+        return id;
+    }
+    return 0;
+}
+
+void PreviewWorker::newProject() {
+    if (!session_ || exporter_) return;
+    setPlaying(false);
+    dropComps();
+    resetSources();
+    auto tl = std::make_unique<Timeline>();
+    tl->addVideoTrack(TrackType::Main);
+    tl->addSecondaryTrack();
+    session_->reset(std::move(tl));
+    projectPath_.clear();
+    savedRevision_ = projectRevision();
+    settingsDirty_ = false;
+    savedAtMs_ = 0;
+    position_ = 0;
+    logAt(AppLog::Info, "Proyecto", QStringLiteral("Proyecto nuevo (%1×%2)").arg(w_).arg(h_));
+    emit projectOpened(true, {}, {});
+    publish();
+}
+
+void PreviewWorker::openProject(const QString& path, bool recovered) {
+    if (!session_ || exporter_) return;
+    setPlaying(false);
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly)) {
+        emit projectOpened(false, path, f.errorString());
+        return;
+    }
+    const QByteArray bytes = f.readAll();
+    json::Value root;
+    try { root = json::parse(bytes.toStdString()); }
+    catch (const std::exception& e) {
+        logAt(AppLog::Error, "Proyecto", QStringLiteral("%1 no es un proyecto válido: %2").arg(path, QString::fromUtf8(e.what())));
+        emit projectOpened(false, path, tr("el archivo no es un proyecto válido"));
+        return;
+    }
+    const json::Value* app = root.find("app");
+    // 1) Lienzo del proyecto, antes de crear las imágenes generadas (dependen de él).
+    if (app) {
+        const int cw = int(app->find("canvasW") ? app->find("canvasW")->asNum() : 1280);
+        const int ch = int(app->find("canvasH") ? app->find("canvasH")->asNum() : 720);
+        QVariantMap comp;
+        if (app->find("compW") && app->find("compH")) { comp["width"] = int(app->find("compW")->asNum()); comp["height"] = int(app->find("compH")->asNum()); }
+        else if (cw >= 16 && ch >= 16) {   // proyecto anterior a las composiciones: misma proporción, lado corto 1080
+            const double a = double(cw) / double(ch);
+            comp["width"] = a >= 1 ? int(std::lround(1080 * a / 2)) * 2 : 1080;
+            comp["height"] = a >= 1 ? 1080 : int(std::lround(1080 / a / 2)) * 2;
+        }
+        comp["fps"] = app->find("compFps") ? app->find("compFps")->asNum() : 0.0;
+        comp["durationUs"] = app->find("compDur") ? qlonglong(app->find("compDur")->asNum()) : 0LL;
+        comp["background"] = app->find("compBg") ? QString::fromStdString(app->find("compBg")->asStr()) : QString();
+        comp["preview"] = app->find("previewRes") ? int(app->find("previewRes")->asNum()) : 0;
+        workStart_ = workEnd_ = 0; markers_.clear();
+        if (auto* wa = app->find("workArea"); wa && wa->type == json::Value::Type::Arr && wa->arr.size() >= 2) { workStart_ = qint64(wa->arr[0].asNum()); workEnd_ = qint64(wa->arr[1].asNum()); }
+        if (auto* mk = app->find("markers"); mk && mk->type == json::Value::Type::Arr)
+            for (auto& o : mk->arr) markers_ << QVariantMap{{"t", qint64(o.find("t") ? o.find("t")->asNum() : 0)}, {"name", o.find("name") ? QString::fromStdString(o.find("name")->asStr()) : QString()}};
+        emitTimelineMeta();
+        setComposition(comp);
+        pendingLayerMode_ = app->find("layerMode") && app->find("layerMode")->asNum() != 0;
+    }
+    // 2) Timeline (crea los efectos en la GPU).
+    SourceMap oldMap;
+    std::unique_ptr<Timeline> tl;
+    try { tl = dcore::fromJson(root, *ctx_, &oldMap); if (tl) reloadLutAssets(*tl); }
+    catch (const std::exception& e) {
+        logAt(AppLog::Error, "Proyecto", QStringLiteral("No se pudo cargar %1: %2").arg(path, QString::fromUtf8(e.what())));
+        emit projectOpened(false, path, QString::fromUtf8(e.what()));
+        return;
+    }
+    // 3) Fuentes: se vuelven a abrir y se renumeran (los ids son de la sesión, no del archivo).
+    dropComps();
+    resetSources();
+    std::map<SourceId, QString> compNames;   // id nuevo → nombre, para las precomposiciones
+    const QDir base = QFileInfo(path).absoluteDir();
+    std::map<SourceId, SourceId> remap;
+    QStringList missing;
+    for (auto& [oldId, p] : oldMap) {
+        const QString stored = QString::fromStdString(p);
+        SourceId nid = 0;
+        if (stored.startsWith(QLatin1String("generated:"))) nid = registerGenerated(stored);
+        else if (stored.startsWith(QLatin1String("comp:"))) {
+            nid = renderer_->allocateId();
+            Comp comp;
+            comp.session = makeSession();
+            comps_.emplace(nid, std::move(comp));
+        }
+        else {
+            QString use = stored;
+            if (!QFileInfo::exists(use) && app) {
+                if (auto* rel = app->find("relativeSources"))
+                    if (auto* r = rel->find(std::to_string(oldId).c_str())) {
+                        const QString cand = base.absoluteFilePath(QString::fromStdString(r->asStr()));
+                        if (QFileInfo::exists(cand)) use = cand;
+                    }
+            }
+            QString why;
+            if (QFileInfo::exists(use)) nid = registerMedia(use, &why);
+            if (!nid) {
+                // Falta en disco: los clips se conservan y la biblioteca lo marca.
+                nid = nextMissingId_++;
+                QString name = QFileInfo(stored).fileName();
+                if (app) if (auto* n = app->find("sourceNames")) if (auto* v = n->find(std::to_string(oldId).c_str())) name = QString::fromStdString(v->asStr());
+                sources_[nid] = {name, "missing", 0, tr("No se encuentra · %1").arg(stored), stored};
+                missing << name;
+            }
+        }
+        remap[oldId] = nid;
+    }
+    auto remapTl = [&](Timeline& t) {
+        for (auto* tracks : {&t.videoTracks(), &t.audioTracks()})
+            for (auto& tr : *tracks)
+                for (auto& c : tr->clips_)
+                    if (c->sourceType != SourceType::Text) {
+                        auto it = remap.find(c->sourceId);
+                        if (it != remap.end()) c->sourceId = it->second;
+                    }
+        regenTexts(t);   // los títulos se redibujan desde su estilo
+    };
+    // 4) Precomposiciones: sus líneas de tiempo, con las mismas fuentes renumeradas.
+    if (app) if (const json::Value* cs = app->find("comps"); cs && cs->type == json::Value::Type::Arr)
+        for (auto& o : cs->arr) {
+            const SourceId oldId = SourceId(o.find("id") ? o.find("id")->asNum() : 0);
+            auto r = remap.find(oldId);
+            if (r == remap.end() || !comps_.count(r->second) || !o.find("timeline")) continue;
+            try {
+                auto ctl = dcore::fromJson(*o.find("timeline"), *ctx_);
+                reloadLutAssets(*ctl);
+                remapTl(*ctl);
+                Comp& comp = comps_[r->second];
+                comp.name = o.find("name") ? QString::fromStdString(o.find("name")->asStr()) : tr("Precomposición");
+                const qint64 d = std::max<qint64>(1, ctl->duration());
+                comp.session->reset(std::move(ctl));
+                sources_[r->second] = {comp.name, "comp", d, tr("Precomposición"), QStringLiteral("comp:%1").arg(r->second)};
+            } catch (const std::exception& e) {
+                logAt(AppLog::Error, "Proyecto", QStringLiteral("Precomposición ilegible: %1").arg(QString::fromUtf8(e.what())));
+            }
+        }
+    for (auto it = comps_.begin(); it != comps_.end();) {   // las que no se pudieron leer
+        if (!sources_.count(it->first)) { it->second.session->destroy(); it = comps_.erase(it); } else ++it;
+    }
+    remapTl(*tl);
+    session_->reset(std::move(tl));
+    projectPath_ = recovered ? QString() : QFileInfo(path).absoluteFilePath();
+    savedRevision_ = recovered ? ~0ull : projectRevision();   // recuperado: hay que guardarlo
+    settingsDirty_ = false;
+    savedAtMs_ = recovered ? 0 : QFileInfo(path).lastModified().toMSecsSinceEpoch();
+    position_ = 0;
+    logAt(missing.isEmpty() ? AppLog::Info : AppLog::Warning, "Proyecto",
+          QStringLiteral("%1 %2: %3 fuentes%4").arg(recovered ? QStringLiteral("Recuperado") : QStringLiteral("Abierto"), path)
+              .arg(oldMap.size())
+              .arg(missing.isEmpty() ? QString() : QStringLiteral("; faltan en disco: %1").arg(missing.join(", "))));
+    // el proyecto recuerda si se editaba como capas (After Effects)
+    if (pendingLayerMode_ != layerMode_) { layerMode_ = pendingLayerMode_; setLayerModeFlag(layerMode_); emit layerModeChanged(layerMode_); }
+    pendingLayerMode_ = false;
+    emit projectOpened(true, projectPath_,
+                       missing.isEmpty() ? QString() : tr("Faltan %n archivo(s): %1", "", int(missing.size())).arg(missing.join(", ")));
+    publish();
+}
+
+// Cierra y olvida todas las precomposiciones (nuevo proyecto, abrir otro).
+void PreviewWorker::dropComps() {
+    compStack_.clear();
+    tabPos_.clear();
+    session_ = mainSession_.get();
+    clearCompRenderers(false);
+    for (auto& [id, comp] : comps_) if (comp.session) comp.session->destroy();
+    comps_.clear();
+    emitCompState();
+}
+
+// ── tamaño de la vista previa (la composición está en preview_worker_comp.cpp) ──
+void PreviewWorker::resizePreview(int w, int h) {
+    if (!renderer_ || exporter_) return;
+    w = std::max(16, w) & ~1; h = std::max(16, h) & ~1;
+    if (uint32_t(w) == w_ && uint32_t(h) == h_) return;
+    if (!renderer_->resize(uint32_t(w), uint32_t(h))) {
+        emit notice(tr("La GPU no pudo preparar un lienzo de %1×%2.").arg(w).arg(h), true);
+        renderer_->resize(w_, h_);
+        return;
+    }
+    w_ = uint32_t(w); h_ = uint32_t(h);
+    clearCompRenderers(false);   // se rehacen al nuevo tamaño cuando se pidan
+    retextAll();                 // los títulos tienen la proporción del lienzo
+    settingsDirty_ = true; settingsAutosaved_ = false;
+    dirty_ = true;
+    logAt(AppLog::Debug, "Proyecto", QStringLiteral("Vista previa: %1×%2").arg(w_).arg(h_));
+}
+
+// ── autoguardado y recuperación ───────────────────────────────────────
+// Cada 30 s, si hubo cambios, el proyecto se escribe en una copia aparte
+// (nunca sobre el archivo del usuario). Un candado marca la sesión abierta:
+// si al arrancar sigue ahí, la anterior terminó mal y se ofrece recuperarla.
+void PreviewWorker::setupAutosave() {
+    autosaveDir_ = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + QStringLiteral("/autosave");
+    QDir().mkpath(autosaveDir_);
+    const QString lock = autosaveDir_ + QStringLiteral("/session.lock");
+    const QString file = autosaveDir_ + QStringLiteral("/autosave.dcproj");
+    if (QFileInfo::exists(lock) && QFileInfo::exists(file)) {
+        // La sesión anterior no cerró bien: su copia se aparta para no pisarla.
+        const QString keep = autosaveDir_ + QStringLiteral("/recuperado.dcproj");
+        QFile::remove(keep);
+        QFile::rename(file, keep);
+        logAt(AppLog::Warning, "Proyecto", QStringLiteral("La sesión anterior se cerró sin guardar; hay una copia para recuperar."));
+        emit recoveryAvailable(keep, QFileInfo(keep).lastModified().toMSecsSinceEpoch());
+    }
+    QFile lf(lock);
+    if (lf.open(QIODevice::WriteOnly)) lf.write(QByteArray::number(QCoreApplication::applicationPid()));
+    autosaveTimer_ = new QTimer(this);
+    autosaveTimer_->setInterval(30000);
+    connect(autosaveTimer_, &QTimer::timeout, this, &PreviewWorker::autosave);
+    autosaveTimer_->start();
+}
+
+void PreviewWorker::autosave() {
+    if (!session_ || exporter_ || autosaveDir_.isEmpty()) return;
+    const uint64_t rev = projectRevision();
+    const bool settingsPending = settingsDirty_ && !settingsAutosaved_;
+    if (rev == savedRevision_ && !settingsPending) return;      // nada sin guardar
+    if (rev == autosavedRevision_ && !settingsPending) return;  // ya copiado (antes se reescribía cada 30 s sin fin)
+    QString err;
+    if (writeProject(autosaveDir_ + QStringLiteral("/autosave.dcproj"), &err)) {
+        autosavedRevision_ = rev;
+        settingsAutosaved_ = settingsDirty_;
+        logAt(AppLog::Debug, "Proyecto", QStringLiteral("Autoguardado"));
+    } else {
+        logAt(AppLog::Warning, "Proyecto", QStringLiteral("Autoguardado fallido: %1").arg(err));
+    }
+}
+
+} // namespace dcore::studio

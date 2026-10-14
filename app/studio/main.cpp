@@ -1,0 +1,336 @@
+// Deathcore Studio — escritorio (macOS y Windows). Interfaz Qt Quick sobre el
+// núcleo C++ y el motor Vulkan.
+//
+//   dcore_studio                       (escena de prueba: carta de ajuste + capa)
+//   dcore_studio --video clip.mp4      (abre ese video como clip principal)
+//   dcore_studio --capture ui.png --capture-after 2500   (captura la ventana y sale)
+//   dcore_studio --effect sepia --effect vignette --seek 3.5 --play   (estado inicial, útil para capturas)
+#include "studio_controller.h"
+#include "expressions.h"
+#include "commands.h"
+#include <QJsonDocument>
+#include <QJsonObject>
+#include "ai/assistant.h"
+#include "fx_thumbs.h"
+#include "app_log.h"
+#include "media_strips.h"
+#include <QSysInfo>
+#include <QLibraryInfo>
+#include <QCommandLineParser>
+#include <QDir>
+#include <QRegularExpression>
+#include <algorithm>
+#include <QFileInfo>
+#include <QMouseEvent>
+#include <QUrl>
+#include <functional>
+#include <QFontDatabase>
+#include <QGuiApplication>
+#include <QApplication>
+#include <QQmlApplicationEngine>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <QTimer>
+#include <memory>
+extern "C" {
+#include <libavcodec/avcodec.h>
+}
+
+#ifndef DCORE_ASSETS_DIR
+#define DCORE_ASSETS_DIR "assets"
+#endif
+
+int main(int argc, char* argv[]) {
+    // QApplication (no solo QGuiApplication): en Windows los menús de clic
+    // derecho y la barra de menús de Qt.labs.platform se dibujan con QMenu.
+    QApplication app(argc, argv);
+    // Perfil aislado: ajustes, registros y autoguardado propios (otra carpeta
+    // de datos). "--profile nombre" o DCORE_PROFILE; las capturas automáticas
+    // (--capture) usan el perfil "Pruebas" por defecto para no tocar jamás la
+    // sesión del usuario.
+    QString profile = qEnvironmentVariable("DCORE_PROFILE");
+    {
+        const QStringList a = app.arguments();
+        for (int i = 1; i < a.size(); ++i) {
+            if (a[i] == QLatin1String("--profile") && i + 1 < a.size()) profile = a[i + 1];
+            else if (a[i].startsWith(QLatin1String("--profile="))) profile = a[i].mid(10);
+        }
+        if (profile.isEmpty() && (a.contains(QLatin1String("--capture")) || std::any_of(a.begin(), a.end(), [](const QString& x) { return x.startsWith(QLatin1String("--capture=")); })))
+            profile = QStringLiteral("Pruebas");
+        profile.remove(QRegularExpression(QStringLiteral("[^A-Za-z0-9 _-]")));
+    }
+    QGuiApplication::setApplicationName(profile.isEmpty() ? QStringLiteral("Deathcore Studio")
+                                                          : QStringLiteral("Deathcore Studio (%1)").arg(profile));
+    QGuiApplication::setOrganizationName(QStringLiteral("Deathcore"));
+    QGuiApplication::setApplicationVersion(QStringLiteral(DCORE_VERSION));
+
+    // El registro va primero: así recoge también lo que pase al arrancar.
+    using dcore::studio::AppLog;
+    AppLog::install();
+    AppLog::post(AppLog::Info, QStringLiteral("App"), QStringLiteral("Deathcore Studio %1 · Qt %2 · %3 (%4) · %5")
+        .arg(QCoreApplication::applicationVersion(), QLibraryInfo::version().toString(), QSysInfo::prettyProductName(),
+             QSysInfo::currentCpuArchitecture(), QGuiApplication::platformName()));
+    AppLog::post(AppLog::Info, QStringLiteral("App"), QStringLiteral("Registro de esta sesión: %1")
+        .arg(AppLog::instance()->filePath().isEmpty() ? QStringLiteral("(no se pudo crear el archivo)") : AppLog::instance()->filePath()));
+    {   // licencia del FFmpeg enlazado: la de distribución debe ser LGPL
+        const QString lic = QString::fromUtf8(avcodec_license());
+        AppLog::post(lic.startsWith(QLatin1String("GPL")) ? AppLog::Warning : AppLog::Info, QStringLiteral("App"),
+            QStringLiteral("FFmpeg %1 · licencia: %2").arg(QString::fromUtf8(av_version_info()), lic));
+    }
+    if (argc > 1) AppLog::post(AppLog::Debug, QStringLiteral("App"), QStringLiteral("Argumentos: %1").arg(app.arguments().mid(1).join(' ')));
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, [] {
+        AppLog::post(AppLog::Info, QStringLiteral("App"), QStringLiteral("Cierre de la aplicación."));
+        dcore::studio::MediaStrips::instance()->shutdown();
+    });
+
+    QCommandLineParser cli;
+    cli.addHelpOption();
+    QCommandLineOption videoOpt("video", "Video para el clip principal.", "archivo");
+    QCommandLineOption sizeOpt("preview-size", "Tamaño interno de la vista previa (1280x720).", "AxB", "1280x720");
+    QCommandLineOption captureOpt("capture", "Guarda una captura de la ventana y sale.", "png");
+    QCommandLineOption afterOpt("capture-after", "Milisegundos antes de capturar.", "ms", "2500");
+    QCommandLineOption assetsOpt("assets", "Carpeta de shaders del motor.", "dir", QStringLiteral(DCORE_ASSETS_DIR));
+    QCommandLineOption effectOpt("effect", "Efecto inicial sobre el clip principal (repetible).", "nombre");
+    QCommandLineOption seekOpt("seek", "Segundo en el que se sitúa el cabezal al abrir.", "s");
+    QCommandLineOption playOpt("play", "Empieza a reproducir al abrir.");
+    QCommandLineOption captureLogOpt("capture-log", "Guarda también una captura de la ventana Log (si está abierta).", "png");
+    QCommandLineOption actionOpt("action", "Acción de prueba (repetible, en orden, cada 400 ms): "
+        "import:ruta | seek:s | split[:clip] | remove:clip[:ripple] | dup:clip | effect:clip:nombre | "
+        "move:clip:s | trim:clip:left|right:s | track:clip:n | speed:clip:x | undo | redo | log | logfilter:nivel[:texto]", "acción");
+    QCommandLineOption profileOpt("profile", "Perfil aislado (ajustes, registros y autoguardado propios).", "nombre");
+    cli.addOptions({profileOpt, videoOpt, sizeOpt, captureOpt, captureLogOpt, afterOpt, assetsOpt, effectOpt, seekOpt, playOpt, actionOpt});
+    cli.process(app);
+
+    int pw = 1280, ph = 720;
+    if (const auto parts = cli.value(sizeOpt).split('x'); parts.size() == 2) {
+        pw = std::max(16, parts[0].toInt());
+        ph = std::max(16, parts[1].toInt());
+    }
+
+    // Tipografías de la marca, incrustadas en el ejecutable.
+    for (const char* f : {"Manrope-Variable.ttf", "IBMPlexMono-Regular.ttf", "IBMPlexMono-Medium.ttf"})
+        QFontDatabase::addApplicationFont(QStringLiteral(":/qt/qml/DeathcoreStudio/fonts/") + QLatin1String(f));
+    QFont base(QStringLiteral("Manrope"));
+    base.setPixelSize(13);
+    QGuiApplication::setFont(base);
+
+    // Estilo base de Qt Quick Controls: todos los controles se redibujan con
+    // los tokens de Theme.qml; Basic es el único que lo permite por completo.
+    QQuickStyle::setStyle(QStringLiteral("Basic"));
+
+    dcore::studio::StudioController studio(cli.value(assetsOpt), pw, ph, cli.value(videoOpt), cli.values(effectOpt));
+    // Registro único de órdenes: lo usan ⌘P, el asistente de IA y --action cmd:…
+    dcore::studio::registerBuiltinCommands(*dcore::studio::Commands::instance(), studio);
+    if (cli.isSet(seekOpt) || cli.isSet(playOpt)) {
+        const double us = cli.value(seekOpt).toDouble() * 1e6;
+        const bool play = cli.isSet(playOpt);
+        auto once = std::make_shared<QMetaObject::Connection>();
+        *once = QObject::connect(&studio, &dcore::studio::StudioController::projectChanged, &studio, [&studio, us, play, once] {
+            QObject::disconnect(*once);
+            studio.seek(us);
+            if (play) studio.setPlaying(true);
+        });
+    }
+
+    dcore::studio::installExpressions();   // tipo «Expresión» + evaluador (antes de la interfaz)
+    QQmlApplicationEngine engine;
+    engine.addImageProvider(QStringLiteral("fx"), new dcore::studio::FxThumbProvider);   // el motor QML se queda con él
+    QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
+                     [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
+    engine.loadFromModule("DeathcoreStudio", "Main");
+
+    // Acciones de prueba: recorren el mismo camino que la interfaz (señales en
+    // cola hacia el hilo del motor). Sirven para verificar la edición sin ratón.
+    if (cli.isSet(actionOpt)) {
+        auto actions = std::make_shared<QStringList>(cli.values(actionOpt));
+        auto run = std::make_shared<std::function<void()>>();
+        *run = [&studio, &engine, actions, run] {
+            if (actions->isEmpty()) return;
+            const QString raw = actions->takeFirst();
+            const QStringList a = raw.split(':');
+            int delay = 400;
+            const QString op = a.value(0);
+            auto num = [&](int i) { return a.value(i).toDouble(); };
+            if (op == "import") studio.importMedia(QUrl::fromLocalFile(QFileInfo(a.mid(1).join(':')).absoluteFilePath()));
+            else if (op == "seek") studio.seek(num(1) * 1e6);
+            else if (op == "scrub") {        // scrub:desde:hasta:pasos:ms  (arrastre del cabezal)
+                const double a0 = num(1), a1 = num(2);
+                const int steps = std::max(2, a.value(3).toInt()), every = std::max(5, a.value(4).toInt());
+                for (int i = 0; i < steps; ++i)
+                    QTimer::singleShot(i * every, &studio, [&studio, a0, a1, i, steps] { studio.seek((a0 + (a1 - a0) * i / (steps - 1)) * 1e6); });
+                delay = steps * every + 100;
+            }
+            else if (op == "split") studio.split(a.value(1).toInt());
+            else if (op == "remove") studio.removeClip(a.value(1).toInt(), a.value(2) == "ripple");
+            else if (op == "dup") studio.duplicateClip(a.value(1).toInt());
+            else if (op == "effect") studio.addEffect(a.value(1).toInt(), a.value(2));
+            else if (op == "move") { studio.beginGesture(); studio.moveClip(a.value(1).toInt(), num(2) * 1e6); studio.endGesture(true); }
+            else if (op == "trim") { studio.beginGesture(); studio.trimClip(a.value(1).toInt(), a.value(2) == "left", num(3) * 1e6); studio.endGesture(true); }
+            else if (op == "track") studio.moveClipToTrack(a.value(1).toInt(), a.value(2).toInt());
+            else if (op == "speed") studio.setClipSpeed(a.value(1).toInt(), num(2));
+            else if (op == "export") {
+                // export:ruta:ancho:alto:fps:h264|hevc[:calidad[:noaudio]]
+                const QString path = QFileInfo(a.value(1)).absoluteFilePath();
+                studio.startExport(QVariantMap{{"path", path}, {"width", a.value(2).toInt()}, {"height", a.value(3).toInt()},
+                    {"fps", num(4)}, {"hevc", a.value(5) == "hevc"}, {"quality", a.size() > 6 ? a.value(6).toInt() : 1},
+                    {"audio", a.value(7) != "noaudio"}});
+            }
+            else if (op == "exportdialog") {
+                if (!engine.rootObjects().isEmpty())
+                    if (auto* d = engine.rootObjects().first()->findChild<QObject*>("exportDialog")) QMetaObject::invokeMethod(d, "openSetup");
+            }
+            else if (op == "compdialog") {
+                if (!engine.rootObjects().isEmpty())
+                    if (auto* d = engine.rootObjects().first()->findChild<QObject*>("compDialog")) QMetaObject::invokeMethod(d, "openSetup");
+            }
+            else if (op == "cancelexport") studio.cancelExport();
+            else if (op == "save") studio.saveProjectAs(QUrl::fromLocalFile(QFileInfo(a.mid(1).join(':')).absoluteFilePath()));
+            else if (op == "open") studio.openProject(QUrl::fromLocalFile(QFileInfo(a.mid(1).join(':')).absoluteFilePath()));
+            else if (op == "new") studio.newProject();
+            else if (op == "text") studio.addText();
+            else if (op == "textstyle") {   // textstyle:clip:clave=valor[:clave=valor...]
+                QVariantMap m;
+                for (const QString& kv : a.mid(2)) m[kv.section('=', 0, 0)] = kv.section('=', 1).replace("\\n", "\n");
+                studio.setTextStyle(a.value(1).toInt(), m);
+            }
+            else if (op == "anim") studio.setClipAnimation(a.value(1).toInt(), QVariantMap{{"animIn", a.value(2)}, {"animOut", a.value(3)}, {"loop", a.value(4, "none")}});
+            else if (op == "fit") studio.setFitMode(a.value(1).toInt(), a.value(2).toInt());
+            else if (op == "interp") studio.setKeyInterp(a.value(1).toInt(), -1, "*", a.value(2).toInt(), true);
+            else if (op == "movekey") studio.moveKeyframes(a.value(1).toInt(), num(2) * 1e6, num(3) * 1e6);
+            else if (op == "precomp") { QVariantList ids; for (const QString& x : a.value(1).split(',')) ids << x.toInt(); studio.precompose(ids, a.value(2)); }
+            else if (op == "opencomp") studio.openComp(a.value(1).toInt());
+            else if (op == "closecomp") studio.closeComp(1);
+            else if (op == "canvas") studio.setCanvas(a.value(1).toInt(), a.value(2).toInt());
+            else if (op == "play") studio.setPlaying(true);
+            else if (op == "pause") studio.setPlaying(false);
+            else if (op == "wait") {}
+            else if (op == "sleep") delay = std::max(0, a.value(1).toInt());   // sleep:ms
+            else if (op == "undo") studio.undo();
+            else if (op == "redo") studio.redo();
+            else if (op == "prop") studio.setProperty(a.value(1).toInt(), a.value(2).toInt(), a.value(3), num(4));
+            else if (op == "trans") studio.setTransition(a.value(1).toInt(), a.value(2).toInt(), a.value(3).toInt(), num(4) * 1e6);
+            else if (op == "key") studio.toggleKeyframe(a.value(1).toInt(), a.value(2).toInt(), a.value(3));
+            else if (op == "inspscroll") {   // inspscroll:y  (desplaza el inspector, para capturas)
+                if (!engine.rootObjects().isEmpty())
+                    if (auto* f = engine.rootObjects().first()->findChild<QObject*>("inspectorScroll")) f->setProperty("contentY", num(1));
+            }
+            else if (op == "animtab") {      // animtab:in|loop|out
+                if (!engine.rootObjects().isEmpty())
+                    if (auto* p = engine.rootObjects().first()->findChild<QObject*>("animPanel")) p->setProperty("tab", a.value(1));
+            }
+            else if (op == "cmd") {          // cmd:nombre[:{json}]  (cualquier orden del registro)
+                const QJsonObject args = QJsonDocument::fromJson(a.mid(2).join(':').toUtf8()).object();
+                const QVariantMap r = dcore::studio::Commands::instance()->run(a.value(1), args.toVariantMap());
+                AppLog::post(r.value("ok").toBool() ? AppLog::Info : AppLog::Warning, QStringLiteral("Prueba"),
+                             QStringLiteral("cmd %1 → %2").arg(a.value(1), QString::fromUtf8(QJsonDocument(QJsonObject::fromVariantMap(r)).toJson(QJsonDocument::Compact)).left(400)));
+            }
+            else if (op == "aiprovider") {   // aiprovider:proveedor[:modelo]  (solo pruebas)
+                auto* as = dcore::studio::Assistant::instance();
+                as->setProvider(a.value(1));
+                if (a.size() > 2) as->setModel(a.mid(2).join(':'));
+            }
+            else if (op == "workspace") {    // workspace:0..3  (Editar, Color, Audio, Subtítulos)
+                if (!engine.rootObjects().isEmpty())
+                    if (auto* t = engine.rootObjects().first()->findChild<QObject*>("topBar")) t->setProperty("workspace", a.value(1).toInt());
+            }
+            else if (op == "layers") studio.setLayerMode(a.value(1) != QLatin1String("0"));   // layers:1 = modo capas
+            else if (op == "expand") {        // expand:clipId[:all|P|S|R|T|A|anim]
+                if (!engine.rootObjects().isEmpty())
+                    for (auto* o : engine.rootObjects().first()->findChildren<QObject*>())
+                        if (o->metaObject()->className() == QByteArray("LayerTimeline_QMLTYPE_0") || o->property("leftW").isValid()) {
+                            QVariantMap e = o->property("expanded").toMap(); e[a.value(1)] = a.value(2, QStringLiteral("all")); o->setProperty("expanded", e); break;
+                        }
+            }
+            else if (op == "scopes") {        // scopes:0|1  (panel de scopes del visor)
+                if (!engine.rootObjects().isEmpty())
+                    if (auto* v = engine.rootObjects().first()->findChild<QObject*>("viewerPanel")) v->setProperty("scopesOpen", a.value(1) != QLatin1String("0"));
+            }
+            else if (op == "aivision") dcore::studio::Assistant::instance()->setVision(a.value(1) != QLatin1String("0"));   // solo pruebas
+            else if (op == "ai") {           // ai:texto  → encargo al asistente (abre el panel)
+                if (!engine.rootObjects().isEmpty()) QMetaObject::invokeMethod(engine.rootObjects().first(), "openAssistant", Q_ARG(QVariant, QString()));
+                dcore::studio::Assistant::instance()->send(a.mid(1).join(':'));
+            }
+            else if (op == "copy") { QVariantList ids; for (int i = 1; i < a.size(); ++i) ids << a[i].toInt(); studio.copyClips(ids); }
+            else if (op == "paste") studio.pasteClips();
+            else if (op == "pasteattr") studio.pasteAttributes(a.value(1).toInt());
+            else if (op == "mute") studio.setClipMuted(a.value(1).toInt(), true);
+            else if (op == "layer") studio.addSourceAsLayer(a.value(1).toInt());
+            else if (op == "rename") studio.renameMedia(a.value(1).toInt(), a.mid(2).join(':'));
+            else if (op == "silences") studio.removeSilences(a.value(1).toInt(), a.size() > 2 ? a.value(2).toDouble() : 0.35, 0.12);
+            else if (op == "resetxf") studio.resetTransform(a.value(1).toInt());
+            else if (op == "aiconfirm") {    // aiconfirm:si|no  (solo pruebas)
+                auto* as = dcore::studio::Assistant::instance();
+                if (as->awaitingConfirm()) as->confirm(a.value(1) == QLatin1String("si"));
+                else if (as->busy()) { actions->prepend(raw); delay = 500; }   // aún no preguntó: se reintenta
+            }
+            else if (op == "aiopen") {
+                if (!engine.rootObjects().isEmpty()) QMetaObject::invokeMethod(engine.rootObjects().first(), "openAssistant", Q_ARG(QVariant, QString()));
+            }
+            else if (op == "palette") {      // palette[:texto]
+                if (!engine.rootObjects().isEmpty())
+                    if (auto* p = engine.rootObjects().first()->findChild<QObject*>("commandPalette")) {
+                        if (a.size() > 1) p->setProperty("initialText", a.mid(1).join(':'));
+                        QMetaObject::invokeMethod(p, "open");
+                    }
+            }
+            else if (op == "tab") {          // tab[:id,id…]  pestaña de composición ([] = proyecto)
+                QVariantList path;
+                for (const QString& x : a.value(1).split(',', Qt::SkipEmptyParts)) path << x.toInt();
+                studio.activateComp(path);
+            }
+            else if (op == "select") {
+                if (!engine.rootObjects().isEmpty()) QMetaObject::invokeMethod(engine.rootObjects().first(), "select", Q_ARG(QVariant, a.value(1).toInt()));
+            }
+            else if (op == "log") {
+                if (!engine.rootObjects().isEmpty()) QMetaObject::invokeMethod(engine.rootObjects().first(), "showLog");
+            }
+            else if (op == "logfilter") {
+                AppLog::instance()->setMinLevel(a.value(1).toInt());
+                AppLog::instance()->setFilter(a.mid(2).join(':'));
+            }
+            else if (op == "drag" || op == "click") {
+                // Arrastre sintético con el ratón sobre la ventana: prueba la
+                // interacción real de QML (prueba de impacto, gesto, imán).
+                auto* w = engine.rootObjects().isEmpty() ? nullptr : qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+                if (w) {
+                    const QPointF p0(num(1), num(2)), p1(op == "drag" ? QPointF(num(3), num(4)) : p0);
+                    auto send = [w](QEvent::Type t, QPointF p, Qt::MouseButtons bs) {
+                        QMouseEvent ev(t, p, w->mapToGlobal(p), Qt::LeftButton, bs, Qt::NoModifier);
+                        QCoreApplication::sendEvent(w, &ev);
+                    };
+                    send(QEvent::MouseButtonPress, p0, Qt::LeftButton);
+                    for (int i = 1; i <= 12; ++i) send(QEvent::MouseMove, p0 + (p1 - p0) * (i / 12.0), Qt::LeftButton);
+                    send(QEvent::MouseButtonRelease, p1, Qt::NoButton);
+                }
+            }
+            else qWarning("acción desconocida: %s", qPrintable(op));
+            QTimer::singleShot(delay, &studio, *run);
+        };
+        auto once = std::make_shared<QMetaObject::Connection>();
+        *once = QObject::connect(&studio, &dcore::studio::StudioController::projectChanged, &studio, [run, once] {
+            QObject::disconnect(*once);
+            QTimer::singleShot(400, *run);
+        });
+    }
+
+
+    if (cli.isSet(captureOpt)) {
+        const QString out = cli.value(captureOpt);
+        const QString outLog = cli.value(captureLogOpt);
+        QTimer::singleShot(cli.value(afterOpt).toInt(), &app, [&engine, out, outLog] {
+            int rc = 1;
+            if (!engine.rootObjects().isEmpty())
+                if (auto* w = qobject_cast<QQuickWindow*>(engine.rootObjects().first())) {
+                    rc = w->grabWindow().save(out) ? 0 : 1;
+                    if (!outLog.isEmpty()) {
+                        QQuickWindow* lw = nullptr;
+                        for (QWindow* tw : QGuiApplication::topLevelWindows())
+                            if (tw->objectName() == QLatin1String("logWindow")) lw = qobject_cast<QQuickWindow*>(tw);
+                        if (!lw || !lw->isVisible() || !lw->grabWindow().save(outLog)) rc = 2;
+                    }
+                }
+            QCoreApplication::exit(rc);
+        });
+    }
+    return app.exec();
+}

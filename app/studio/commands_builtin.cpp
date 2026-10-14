@@ -1,0 +1,768 @@
+// ESCRITORIO · Estudio: órdenes de fábrica (ver commands.h). Cada bloque es
+// un grupo; añadir una orden = añadir un Command aquí (o en otro módulo).
+// Las órdenes solo llaman a StudioController: no tocan el motor directamente.
+#include "commands.h"
+#include "studio_controller.h"
+#include "../../core/timeline/behavior.h"
+#include <QDateTime>
+#include <QDir>
+#include <QJsonDocument>
+#include <QRegularExpression>
+#include <QUrl>
+#include <QFileInfo>
+#include <QUrl>
+#include <algorithm>
+#include <cmath>
+
+namespace dcore::studio {
+
+namespace {
+
+constexpr double kUs = 1e6;
+double us(const QVariant& seconds) { return seconds.toDouble() * kUs; }
+double rad(double deg) { return deg * M_PI / 180.0; }
+
+CommandParam P(const char* name, const char* type, const QString& desc, bool required = false, QStringList choices = {}) {
+    return CommandParam{QString::fromLatin1(name), QString::fromLatin1(type), desc, required, std::move(choices), {}};
+}
+CommandParam clipP() { return P("clip", "integer", QStringLiteral("id del clip (ver tracks en el estado del proyecto)"), true); }
+CommandParam clipsP() { return P("clips", "array", QStringLiteral("ids de clips"), true); }
+
+struct Trans { int type; const char* id; const char* name; };
+const Trans kTransitions[] = {
+    {1, "fade", "Fundido"}, {118, "flash", "Destello"}, {128, "blur", "Desenfoque"}, {102, "slide", "Deslizar"},
+    {113, "push", "Empujar"}, {114, "drop", "Caída"}, {103, "wipe", "Barrido"}, {110, "diagonal_wipe", "Barrido diagonal"},
+    {111, "color_push", "Empuje de color"}, {104, "zoom", "Zoom"}, {109, "cross_zoom", "Zoom cruzado"}, {122, "vertigo", "Vértigo"},
+    {116, "whip", "Latigazo"}, {115, "spin", "Giro"}, {125, "roll", "Enrollar"}, {105, "glitch", "Glitch"}, {126, "neon", "Neón"},
+    {107, "burn", "Quemado"}, {108, "pixels", "Píxeles"}, {123, "mosaic", "Mosaico"}, {127, "burst", "Estallido"},
+    {106, "iris", "Iris"}, {121, "heart", "Corazón"}, {124, "star", "Estrella"}, {112, "pinwheel", "Molinete"},
+    {117, "page_turn", "Pasar página"}, {119, "curtain", "Telón"}, {129, "wavy_curtain", "Cortina ondulada"},
+    {120, "kaleidoscope", "Caleidoscopio"}, {130, "diamond", "Rombo"}, {139, "box", "Caja"}, {138, "aperture", "Apertura"},
+    {131, "blinds_h", "Persiana horizontal"}, {132, "blinds_v", "Persiana vertical"}, {133, "checker", "Damero"},
+    {134, "spiral", "Espiral"}, {135, "clock", "Reloj"}, {136, "stripes", "Rayas"}, {137, "bricks", "Ladrillos"},
+    {140, "zigzag", "Zigzag"}, {141, "noise", "Ruido"},
+};
+QStringList transitionIds() { QStringList l; for (const auto& t : kTransitions) l << QString::fromLatin1(t.id); return l; }
+
+// Estilos de animación (los mismos del panel Animación).
+QVariantMap styleFor(const QString& s) {
+    if (s == "comercial") return {{"animIn", "pop"}, {"inDur", 0.5}, {"loop", "pulse"}, {"loopAmt", 0.5}, {"animOut", "pop"}, {"outDur", 0.35}};
+    if (s == "elegante") return {{"animIn", "rise"}, {"inDur", 0.8}, {"loop", "float"}, {"loopAmt", 0.6}, {"animOut", "fade"}, {"outDur", 0.6}};
+    if (s == "impacto") return {{"animIn", "stamp"}, {"inDur", 0.35}, {"loop", "wiggle"}, {"loopAmt", 0.6}, {"animOut", "zoom"}, {"outDur", 0.3}};
+    if (s == "precio") return {{"animIn", "elastic"}, {"inDur", 0.75}, {"loop", "pulse"}, {"loopAmt", 1.0}, {"animOut", "drop"}, {"outDur", 0.4}};
+    if (s == "historia") return {{"animIn", "slide_right"}, {"inDur", 0.5}, {"loop", "kenburns"}, {"loopAmt", 1.0}, {"animOut", "slide_left"}, {"outDur", 0.4}};
+    if (s == "maquina") return {{"animIn", "typewriter"}, {"inDur", 1.2}, {"loop", "none"}, {"animOut", "fade"}, {"outDur", 0.4}};
+    return {};
+}
+
+// Animación en nombres de fuera → nombres del motor.
+QVariantMap animFromArgs(const QVariantMap& a) {
+    QVariantMap m;
+    if (a.contains("in")) m["animIn"] = a.value("in");
+    if (a.contains("out")) m["animOut"] = a.value("out");
+    if (a.contains("loop")) m["loop"] = a.value("loop");
+    if (a.contains("in_duration")) m["inDur"] = a.value("in_duration");
+    if (a.contains("out_duration")) m["outDur"] = a.value("out_duration");
+    if (a.contains("loop_amount")) m["loopAmt"] = a.value("loop_amount");
+    return m;
+}
+
+const QJsonObject kTextStyleSchema{
+    {"type", "object"},
+    {"description", "Estilo del título; solo lo que cambia. Colores en #RRGGBB o #AARRGGBB."},
+    {"properties", QJsonObject{
+        {"family", QJsonObject{{"type", "string"}, {"description", "fuente instalada (p. ej. Manrope, Helvetica Neue, Futura)"}}},
+        {"size", QJsonObject{{"type", "number"}, {"description", "px sobre el lado corto de 1080 (96 = titular, 48 = subtítulo)"}}},
+        {"weight", QJsonObject{{"type", "integer"}, {"description", "100-900 (800 = extra negrita)"}}},
+        {"color", QJsonObject{{"type", "string"}}},
+        {"align", QJsonObject{{"type", "integer"}, {"description", "0 izquierda, 1 centro, 2 derecha"}}},
+        {"lineHeight", QJsonObject{{"type", "number"}}},
+        {"tracking", QJsonObject{{"type", "number"}, {"description", "espacio extra entre letras"}}},
+        {"stroke", QJsonObject{{"type", "boolean"}}}, {"strokeColor", QJsonObject{{"type", "string"}}}, {"strokeWidth", QJsonObject{{"type", "number"}}},
+        {"shadow", QJsonObject{{"type", "boolean"}}}, {"shadowColor", QJsonObject{{"type", "string"}}},
+        {"box", QJsonObject{{"type", "boolean"}, {"description", "caja de fondo detrás del texto"}}}, {"boxColor", QJsonObject{{"type", "string"}}},
+    }}};
+
+QJsonObject animSchema() {
+    return QJsonObject{{"type", "object"}, {"description", "Animación: in, out, loop (nombres del catálogo), in_duration, out_duration (s), loop_amount (0.25-3)"},
+                       {"properties", QJsonObject{{"in", QJsonObject{{"type", "string"}}}, {"out", QJsonObject{{"type", "string"}}},
+                                                  {"loop", QJsonObject{{"type", "string"}}}, {"in_duration", QJsonObject{{"type", "number"}}},
+                                                  {"out_duration", QJsonObject{{"type", "number"}}}, {"loop_amount", QJsonObject{{"type", "number"}}}}}};
+}
+
+} // namespace
+
+QJsonArray transitionCatalog() {
+    QJsonArray a;
+    for (const auto& t : kTransitions) a.append(QJsonObject{{"id", QString::fromLatin1(t.id)}, {"name", QString::fromUtf8(t.name)}});
+    return a;
+}
+
+void registerBuiltinCommands(Commands& R, StudioController& S) {
+    StudioController* s = &S;
+    auto clipOk = [](const QVariantMap& a, QVariantMap* st) {
+        *st = Commands::instance()->findClipState(a.value("clip").toInt());
+        return !st->isEmpty();
+    };
+    const QString noClip = QObject::tr("Ese clip no existe en el proyecto (o no está en la composición abierta).");
+
+    // ── lectura ─────────────────────────────────────────────────────
+    R.add({"get_project", "Ver el estado del proyecto", "Proyecto",
+           "Devuelve el proyecto: lienzo, duración, pistas con sus clips (ids, tiempos, transformación, animación, comportamientos, texto, efectos) y la biblioteca de medios.",
+           {}, false, true, false, false,
+           [](const QVariantMap&) { return Commands::ok({{"project", Commands::instance()->projectState().toVariantMap()}}); }});
+    R.add({"get_catalog", "Ver catálogos", "Proyecto",
+           "Lista efectos, presets de animación, estilos, comportamientos, curvas, transiciones y formatos de lienzo disponibles.",
+           {}, false, true, false, false,
+           [](const QVariantMap&) {
+               QJsonObject c = Commands::instance()->catalog();
+               c["transitions"] = transitionCatalog();
+               return Commands::ok({{"catalog", c.toVariantMap()}});
+           }});
+    R.add({"get_clip", "Ver un clip en detalle", "Proyecto",
+           "Detalle completo de un clip, incluidos los parámetros de cada efecto con su rango (unidades del motor).",
+           {clipP()}, false, true, false, true,
+           [noClip](const QVariantMap& a) {
+               QVariantMap st = Commands::instance()->findClipState(a.value("clip").toInt());
+               if (st.isEmpty()) return Commands::fail(noClip);
+               return Commands::ok({{"clip", st}});
+           }});
+
+    // ── transporte e historial ──────────────────────────────────────
+    R.add({"seek", "Ir a un instante", "Reproducción", "Mueve el cabezal.",
+           {P("time", "number", "segundos", true)}, false, true, false, false,
+           [s](const QVariantMap& a) { s->seek(us(a.value("time"))); return Commands::ok(); }});
+    R.add({"play", "Reproducir", "Reproducción", "Reproduce desde el cabezal.", {}, false, false, true, false,
+           [s](const QVariantMap&) { s->setPlaying(true); return Commands::ok(); }});
+    R.add({"pause", "Pausa", "Reproducción", "Detiene la reproducción.", {}, false, false, true, false,
+           [s](const QVariantMap&) { s->setPlaying(false); return Commands::ok(); }});
+    R.add({"undo", "Deshacer", "Edición", "Deshace el último paso.", {}, true, true, true, false,
+           [s](const QVariantMap&) { s->undo(); return Commands::ok(); }});
+    R.add({"redo", "Rehacer", "Edición", "Rehace el último paso deshecho.", {}, true, true, true, false,
+           [s](const QVariantMap&) { s->redo(); return Commands::ok(); }});
+
+    // ── títulos ─────────────────────────────────────────────────────
+    {
+        CommandParam style = P("style", "object", "estilo del texto");
+        style.schema = kTextStyleSchema;
+        CommandParam anim = P("animation", "object", "animación");
+        anim.schema = animSchema();
+        R.add({"add_title", "Añadir título", "Títulos",
+               "Crea un título (texto animado) en una capa libre. Todo en un paso: texto, estilo, animación, inicio, duración y posición. "
+               "Saltos de línea con \\n. Por defecto: en el cabezal, 3 s, centrado, animación pop/fade.",
+               {P("text", "string", "texto del título", true), P("start", "number", "inicio en segundos"), P("duration", "number", "segundos"),
+                P("x", "number", "posición horizontal −1..1 (0 = centro)"), P("y", "number", "posición vertical −1..1 (0 = centro, positivo = abajo)"),
+                style, anim, [] { CommandParam l = P("letters", "object", "animación por letra: {in, out, by, stagger, duration, loop} (ver set_text_letters)"); return l; }()},
+               true, true, true, false,
+               [s](const QVariantMap& a) {
+                   QVariantMap o{{"text", a.value("text")}};
+                   if (a.contains("start")) o["startUs"] = qlonglong(us(a.value("start")));
+                   if (a.contains("duration")) o["durationUs"] = qlonglong(us(a.value("duration")));
+                   if (a.contains("x")) o["pos_x"] = a.value("x");
+                   if (a.contains("y")) o["pos_y"] = a.value("y");
+                   if (a.contains("style")) o["style"] = a.value("style");
+                   if (a.contains("animation")) o["anim"] = animFromArgs(a.value("animation").toMap());
+                   if (a.contains("letters")) {
+                       QVariantMap L = a.value("letters").toMap();
+                       if (L.contains("duration")) L["dur"] = L.take("duration");
+                       if (L.contains("out_duration")) L["outDur"] = L.take("out_duration");
+                       if (L.contains("loop_amount")) L["loopAmt"] = L.take("loop_amount");
+                       o["letters"] = L;
+                   }
+                   s->addTitle(o);
+                   return Commands::ok({{"note", "El id del título nuevo aparece en created_clips y en el estado del proyecto."}});
+               }});
+        R.add({"set_text", "Cambiar el texto del título", "Títulos", "Sustituye el texto de un título.",
+               {clipP(), P("text", "string", "texto nuevo", true)}, true, true, false, true,
+               [s, clipOk, noClip](const QVariantMap& a) {
+                   QVariantMap st; if (!clipOk(a, &st)) return Commands::fail(noClip);
+                   if (st.value("kind").toString() != "text") return Commands::fail(QObject::tr("Ese clip no es un título."));
+                   s->setTextStyle(a.value("clip").toInt(), {{"text", a.value("text")}});
+                   return Commands::ok();
+               }});
+        CommandParam style2 = style; style2.required = true;
+        R.add({"set_text_style", "Estilo del título", "Títulos", "Cambia fuente, tamaño, peso, color, contorno, sombra o caja de un título.",
+               {clipP(), style2}, true, true, false, true,
+               [s, clipOk, noClip](const QVariantMap& a) {
+                   QVariantMap st; if (!clipOk(a, &st)) return Commands::fail(noClip);
+                   if (st.value("kind").toString() != "text") return Commands::fail(QObject::tr("Ese clip no es un título."));
+                   s->setTextStyle(a.value("clip").toInt(), a.value("style").toMap());
+                   return Commands::ok();
+               }});
+    }
+
+    // ── animación por letra (títulos) ───────────────────────────────
+    R.add({"set_text_letters", "Animación por letra", "Títulos",
+           "Anima un título letra a letra (o por palabra o línea), como los animadores de texto de After Effects. "
+           "in/out: none, fade, rise, cascade, pop, drop, flip, spin, spread, scramble (descifrar), typewriter. "
+           "loop: none, wave, bounce, jitter. stagger = s entre letras (0.03-0.1 típico; typewriter 0.05-0.08 con duration 0.05). "
+           "Se combina con set_animation (que mueve el bloque entero).",
+           {clipP(), P("in", "string", "entrada por letra"), P("out", "string", "salida por letra (none o la misma)"),
+            P("by", "string", "agrupar por", false, {"letter", "word", "line"}), P("stagger", "number", "s entre grupos"),
+            P("duration", "number", "s de la entrada de cada grupo"), P("out_duration", "number", "s de la salida de cada grupo"),
+            P("loop", "string", "movimiento mientras está quieto", false, {"none", "wave", "bounce", "jitter"}), P("loop_amount", "number", "0-3")},
+           true, true, false, true,
+           [s, clipOk, noClip](const QVariantMap& a) {
+               QVariantMap st; if (!clipOk(a, &st)) return Commands::fail(noClip);
+               if (st.value("kind").toString() != "text") return Commands::fail(QObject::tr("Ese clip no es un título."));
+               QVariantMap L = st.value("text").toMap().value("letters").toMap();
+               if (a.contains("in")) L["in"] = a.value("in");
+               if (a.contains("out")) L["out"] = a.value("out");
+               if (a.contains("by")) L["by"] = a.value("by");
+               if (a.contains("stagger")) L["stagger"] = a.value("stagger");
+               if (a.contains("duration")) L["dur"] = a.value("duration");
+               if (a.contains("out_duration")) L["outDur"] = a.value("out_duration");
+               if (a.contains("loop")) L["loop"] = a.value("loop");
+               if (a.contains("loop_amount")) L["loopAmt"] = a.value("loop_amount");
+               s->setTextStyle(a.value("clip").toInt(), {{"letters", L}});
+               return Commands::ok();
+           }});
+
+    // ── formas ──────────────────────────────────────────────────────
+    {
+        const QJsonObject shapeSchema{
+            {"type", "object"},
+            {"description", "Estilo de la forma; solo lo que cambia. Tamaños en fracciones del lado corto del lienzo (1 = todo el lado corto)."},
+            {"properties", QJsonObject{
+                {"w", QJsonObject{{"type", "number"}, {"description", "ancho (0.05-2)"}}}, {"h", QJsonObject{{"type", "number"}, {"description", "alto"}}},
+                {"radius", QJsonObject{{"type", "number"}, {"description", "esquinas del rectángulo 0-0.5"}}},
+                {"points", QJsonObject{{"type", "integer"}, {"description", "puntas de la estrella / lados del polígono"}}},
+                {"fill", QJsonObject{{"type", "boolean"}}}, {"fillColor", QJsonObject{{"type", "string"}}},
+                {"stroke", QJsonObject{{"type", "boolean"}}}, {"strokeColor", QJsonObject{{"type", "string"}}},
+                {"strokeWidth", QJsonObject{{"type", "number"}, {"description", "px sobre 1080"}}},
+                {"draw", QJsonObject{{"type", "string"}, {"enum", QJsonArray{"none", "in", "inout"}}, {"description", "Dibujar trazo: el contorno se dibuja al entrar (in) y se recoge al salir (inout)"}}},
+                {"drawIn", QJsonObject{{"type", "number"}}}, {"drawOut", QJsonObject{{"type", "number"}}},
+            }}};
+        CommandParam st = P("style", "object", "estilo");
+        st.schema = shapeSchema;
+        CommandParam anim = P("animation", "object", "animación del bloque");
+        anim.schema = animSchema();
+        R.add({"add_shape", "Añadir forma", "Formas",
+               "Crea una forma animada en una capa libre: rectángulo (fondos de rótulos, barras), elipse, línea (subrayados), estrella, polígono o flecha. "
+               "Combine con títulos para rótulos de precio, lower thirds o llamadas a la acción.",
+               {P("type", "string", "forma", true, {"rect", "ellipse", "line", "star", "polygon", "arrow"}), P("start", "number", "s"), P("duration", "number", "s"),
+                P("x", "number", "−1..1"), P("y", "number", "−1..1"), st, anim},
+               true, true, true, false,
+               [s](const QVariantMap& a) {
+                   QVariantMap o{{"type", a.value("type")}};
+                   if (a.contains("start")) o["startUs"] = qlonglong(us(a.value("start")));
+                   if (a.contains("duration")) o["durationUs"] = qlonglong(us(a.value("duration")));
+                   if (a.contains("x")) o["pos_x"] = a.value("x");
+                   if (a.contains("y")) o["pos_y"] = a.value("y");
+                   if (a.contains("style")) o["style"] = a.value("style");
+                   if (a.contains("animation")) o["anim"] = animFromArgs(a.value("animation").toMap());
+                   s->addShape(o);
+                   return Commands::ok({{"note", "El id de la forma nueva aparece en created_clips."}});
+               }});
+        CommandParam st2 = st; st2.required = true;
+        R.add({"set_shape_style", "Estilo de la forma", "Formas", "Cambia tamaño, colores, contorno o el trazo animado de una forma (también type).",
+               {clipP(), st2, P("type", "string", "cambiar de forma", false, {"rect", "ellipse", "line", "star", "polygon", "arrow"})},
+               true, true, false, true,
+               [s, clipOk, noClip](const QVariantMap& a) {
+                   QVariantMap stt; if (!clipOk(a, &stt)) return Commands::fail(noClip);
+                   if (stt.value("kind").toString() != "shape") return Commands::fail(QObject::tr("Ese clip no es una forma."));
+                   QVariantMap m = a.value("style").toMap();
+                   if (a.contains("type")) m["type"] = a.value("type");
+                   s->setShapeStyle(a.value("clip").toInt(), m);
+                   return Commands::ok();
+               }});
+    }
+
+    // ── animación ───────────────────────────────────────────────────
+    R.add({"set_animation", "Animación de entrada/salida/bucle", "Animación",
+           "Presets de animación del clip (genera keyframes reales). in/out/loop con los nombres del catálogo; duraciones en s.",
+           {clipP(), P("in", "string", "entrada"), P("out", "string", "salida"), P("loop", "string", "movimiento continuo"),
+            P("in_duration", "number", "s"), P("out_duration", "number", "s"), P("loop_amount", "number", "intensidad 0.25-3")},
+           true, true, false, true,
+           [s, clipOk, noClip](const QVariantMap& a) {
+               QVariantMap st; if (!clipOk(a, &st)) return Commands::fail(noClip);
+               s->setClipAnimation(a.value("clip").toInt(), animFromArgs(a));
+               return Commands::ok();
+           }});
+    R.add({"apply_animation_style", "Aplicar estilo de animación", "Animación",
+           "Aplica un estilo completo (entrada + bucle + salida) a uno o varios clips.",
+           {clipsP(), P("style", "string", "estilo", true, {"comercial", "elegante", "impacto", "precio", "historia", "maquina"})},
+           true, true, true, false,
+           [s](const QVariantMap& a) {
+               const QVariantMap m = styleFor(a.value("style").toString());
+               for (const QVariant& id : a.value("clips").toList()) s->setClipAnimation(id.toInt(), m);
+               return Commands::ok();
+           }});
+    R.add({"add_behavior", "Añadir comportamiento", "Animación",
+           "Añade un comportamiento (movimiento sin keyframes, no destructivo) a la propiedad de un clip. "
+           "amount = intensidad (1 = sobrio, 2-3 = fuerte); speed = ciclos por segundo.",
+           {clipP(), P("type", "string", "tipo", true, [] { QStringList l; for (auto& t : behaviorTypes()) l << QString::fromLatin1(t.id); return l; }()),
+            P("target", "string", "propiedad", false, {"pos_x", "pos_y", "scale", "rotation", "opacity"}),
+            P("amount", "number", "intensidad"), P("speed", "number", "velocidad"),
+            P("from", "number", "inicio en s desde el inicio del clip"), P("to", "number", "fin en s desde el inicio del clip (0 = hasta el final)")},
+           true, true, false, true,
+           [s, clipOk, noClip](const QVariantMap& a) {
+               QVariantMap st; if (!clipOk(a, &st)) return Commands::fail(noClip);
+               QVariantList list = st.value("behaviors").toList();
+               QVariantMap b{{"type", a.value("type")}};
+               for (const char* k : {"target", "amount", "speed"}) if (a.contains(k)) b[k] = a.value(k);
+               if (a.contains("from")) b["from"] = qlonglong(us(a.value("from")));
+               if (a.contains("to")) b["to"] = qlonglong(us(a.value("to")));
+               list << b;
+               s->setBehaviors(a.value("clip").toInt(), list);
+               return Commands::ok({{"index", list.size() - 1}});
+           }});
+    R.add({"remove_behavior", "Quitar comportamiento", "Animación", "Quita el comportamiento n.º index (0 = el primero).",
+           {clipP(), P("index", "integer", "posición en la pila", true)}, true, true, false, true,
+           [s, clipOk, noClip](const QVariantMap& a) {
+               QVariantMap st; if (!clipOk(a, &st)) return Commands::fail(noClip);
+               QVariantList list = st.value("behaviors").toList();
+               const int i = a.value("index").toInt();
+               if (i < 0 || i >= list.size()) return Commands::fail(QObject::tr("No hay comportamiento n.º %1.").arg(i));
+               list.removeAt(i);
+               s->setBehaviors(a.value("clip").toInt(), list);
+               return Commands::ok();
+           }});
+    R.add({"clear_behaviors", "Quitar todos los comportamientos", "Animación", "Vacía la pila de comportamientos del clip.",
+           {clipP()}, true, true, true, true,
+           [s](const QVariantMap& a) { s->setBehaviors(a.value("clip").toInt(), {}); return Commands::ok(); }});
+    R.add({"add_keyframe", "Poner keyframe", "Animación",
+           "Pone una clave en un instante exacto. property: x, y (−1..1), scale (factor), rotation (grados), opacity (0..1). "
+           "Para animar, pon al menos dos claves. curve: 0-7 (ver catálogo; 2 = suave, 4 = frenar al llegar).",
+           {clipP(), P("property", "string", "propiedad", true, {"x", "y", "scale", "rotation", "opacity"}),
+            P("time", "number", "segundos en la línea de tiempo", true), P("value", "number", "valor", true), P("curve", "integer", "curva 0-7")},
+           true, true, false, true,
+           [s, clipOk, noClip](const QVariantMap& a) {
+               QVariantMap st; if (!clipOk(a, &st)) return Commands::fail(noClip);
+               const QString p = a.value("property").toString();
+               double v = a.value("value").toDouble();
+               QString prop = p == "x" ? "pos_x" : p == "y" ? "pos_y" : p;
+               if (p == "rotation") v = rad(v);
+               s->setKeyAt(a.value("clip").toInt(), -1, prop, us(a.value("time")), v, a.value("curve", 2).toInt());
+               return Commands::ok();
+           }});
+    R.add({"set_keyframe_curve", "Curva de todos los keyframes", "Animación", "Cambia la curva de todas las claves del clip (0-7).",
+           {clipP(), P("curve", "integer", "0 lineal · 1 mantener · 2 suave · 3 acelerar · 4 frenar · 5 pasarse · 6 muelle · 7 rebote", true)},
+           true, true, false, true,
+           [s](const QVariantMap& a) { s->setKeyInterp(a.value("clip").toInt(), -1, "*", std::clamp(a.value("curve").toInt(), 0, 7), true); return Commands::ok(); }});
+    R.add({"set_transform", "Posición, escala, giro u opacidad fijos", "Animación",
+           "Fija el valor de una propiedad (si ya está animada, escribe la clave en el cabezal). Mismas unidades que add_keyframe.",
+           {clipP(), P("property", "string", "propiedad", true, {"x", "y", "scale", "rotation", "opacity"}), P("value", "number", "valor", true)},
+           true, true, false, true,
+           [s](const QVariantMap& a) {
+               const QString p = a.value("property").toString();
+               double v = a.value("value").toDouble();
+               if (p == "rotation") v = rad(v);
+               s->setProperty(a.value("clip").toInt(), -1, p == "x" ? "pos_x" : p == "y" ? "pos_y" : p, v);
+               return Commands::ok();
+           }});
+    R.add({"stagger", "Escalonar clips", "Animación",
+           "Reparte varios clips en el tiempo: el primero se queda y cada siguiente empieza `step` segundos después (en el orden dado).",
+           {clipsP(), P("step", "number", "segundos entre uno y otro", true)}, true, true, true, false,
+           [s](const QVariantMap& a) {
+               const QVariantList ids = a.value("clips").toList();
+               if (ids.size() < 2) return Commands::fail(QObject::tr("Elija al menos dos clips (⇧clic en la línea de tiempo)."));
+               s->stagger(ids, us(a.value("step", 0.1)));
+               return Commands::ok();
+           }});
+
+    // ── línea de tiempo ─────────────────────────────────────────────
+    R.add({"add_media", "Añadir medio de la biblioteca", "Línea de tiempo",
+           "Pone en la línea de tiempo un medio ya importado (source de media_library). Video: al final de la pista principal; imagen o precomposición: capa en el cabezal; audio: pista de música y voz.",
+           {P("source", "integer", "id del medio", true)}, true, true, false, false,
+           [s](const QVariantMap& a) { s->addSourceToTimeline(a.value("source").toInt()); return Commands::ok(); }});
+    R.add({"import_media", "Importar archivo", "Línea de tiempo", "Importa un archivo (ruta absoluta del Mac) y lo añade a la línea de tiempo.",
+           {P("path", "string", "ruta absoluta", true)}, true, true, false, false,
+           [s](const QVariantMap& a) { s->importMedia(QUrl::fromLocalFile(a.value("path").toString())); return Commands::ok(); }});
+    R.add({"move_clip", "Mover clip", "Línea de tiempo", "Mueve un clip a otro inicio (no se monta sobre sus vecinos).",
+           {clipP(), P("start", "number", "segundos", true)}, true, true, false, true,
+           [s](const QVariantMap& a) { s->beginGesture(); s->moveClip(a.value("clip").toInt(), us(a.value("start"))); s->endGesture(true); return Commands::ok(); }});
+    R.add({"trim_clip", "Recortar clip", "Línea de tiempo", "Mueve el inicio y/o el final de un clip (segundos en la línea de tiempo).",
+           {clipP(), P("start", "number", "nuevo inicio"), P("end", "number", "nuevo final")}, true, true, false, true,
+           [s](const QVariantMap& a) {
+               const int id = a.value("clip").toInt();
+               s->beginGesture();
+               if (a.contains("start")) s->trimClip(id, true, us(a.value("start")));
+               if (a.contains("end")) s->trimClip(id, false, us(a.value("end")));
+               s->endGesture(true);
+               return Commands::ok();
+           }});
+    R.add({"split_clip", "Dividir clip", "Línea de tiempo", "Corta el clip en un instante (por defecto, en el cabezal).",
+           {clipP(), P("time", "number", "segundos")}, true, true, true, true,
+           [s](const QVariantMap& a) { if (a.contains("time")) s->seek(us(a.value("time"))); s->split(a.value("clip").toInt()); return Commands::ok(); }});
+    R.add({"delete_clip", "Eliminar clip", "Línea de tiempo", "Elimina un clip; close_gap = cerrar el hueco.",
+           {clipP(), P("close_gap", "boolean", "cerrar el hueco")}, true, true, true, true,
+           [s](const QVariantMap& a) { s->removeClip(a.value("clip").toInt(), a.value("close_gap").toBool()); return Commands::ok(); }});
+    R.add({"duplicate_clip", "Duplicar clip", "Línea de tiempo", "Duplica el clip a continuación.",
+           {clipP()}, true, true, true, true,
+           [s](const QVariantMap& a) { s->duplicateClip(a.value("clip").toInt()); return Commands::ok(); }});
+    R.add({"set_speed", "Velocidad del clip", "Línea de tiempo", "Velocidad de reproducción (0.25-4; 0.5 = cámara lenta).",
+           {clipP(), P("speed", "number", "factor", true)}, true, true, false, true,
+           [s](const QVariantMap& a) { s->setClipSpeed(a.value("clip").toInt(), std::clamp(a.value("speed").toDouble(), 0.1, 8.0)); return Commands::ok(); }});
+    R.add({"set_visible", "Mostrar u ocultar clip", "Línea de tiempo", "Oculta o muestra un clip sin borrarlo.",
+           {clipP(), P("visible", "boolean", "visible", true)}, true, true, false, true,
+           [s](const QVariantMap& a) { s->setClipHidden(a.value("clip").toInt(), !a.value("visible").toBool()); return Commands::ok(); }});
+    R.add({"set_fit", "Encuadre: ajustar o rellenar", "Línea de tiempo", "fill = rellena el lienzo (recorta), fit = cabe entero.",
+           {clipP(), P("mode", "string", "modo", true, {"fit", "fill"})}, true, true, false, true,
+           [s](const QVariantMap& a) { s->setFitMode(a.value("clip").toInt(), a.value("mode").toString() == "fill" ? 1 : 0); return Commands::ok(); }});
+    R.add({"set_transition", "Transición entre dos clips", "Línea de tiempo",
+           "Pone una transición entre dos clips pegados de la misma pista (a termina donde empieza b).",
+           {P("clip_a", "integer", "clip de la izquierda", true), P("clip_b", "integer", "clip de la derecha", true),
+            P("type", "string", "transición (si no se indica: fade)", false, transitionIds()), P("duration", "number", "segundos (0.1-3)"),
+            P("align", "string", "center = centrada en el corte (por defecto), end = al final de A", false, {"center", "end"})},
+           true, true, false, false,
+           [s](const QVariantMap& a) {
+               int type = 1;                                   // por defecto, fundido
+               for (const auto& t : kTransitions) if (a.value("type").toString() == QLatin1String(t.id)) type = t.type;
+               const QString al = a.value("align").toString();
+               s->setTransition(a.value("clip_a").toInt(), a.value("clip_b").toInt(), type, us(a.value("duration", 0.5)),
+                                al == QLatin1String("end") ? 0 : al == QLatin1String("center") ? 1 : -1);
+               return Commands::ok();
+           }});
+
+    R.add({"set_blend_mode", "Modo de fusión de la capa", "Efectos",
+           "Cómo se mezcla la capa con lo de debajo, como en Photoshop/After Effects. multiply oscurece (sombras, texturas), "
+           "screen aclara (luces, destellos, humo sobre negro), overlay y soft_light dan contraste y textura, add suma luz, difference invierte.",
+           {clipP(), P("mode", "string", "modo", true, {"normal", "add", "multiply", "screen", "darken", "lighten", "overlay", "hard_light",
+                                                         "soft_light", "color_dodge", "color_burn", "difference", "exclusion"})},
+           true, true, false, true,
+           [s](const QVariantMap& a) {
+               static const QStringList ids{"normal", "add", "multiply", "screen", "darken", "lighten", "overlay", "hard_light",
+                                            "soft_light", "color_dodge", "color_burn", "difference", "exclusion"};
+               const int m = ids.indexOf(a.value("mode").toString());
+               if (m < 0) return Commands::fail(QStringLiteral("modo desconocido"));
+               s->setBlendMode(a.value("clip").toInt(), m);
+               return Commands::ok();
+           }});
+
+    R.add({"set_parent", "Seguir a otra capa", "Animación",
+           "Emparentar (After Effects): la capa hereda movimiento, escala y giro de parent (otro clip). parent 0 la suelta. "
+           "Ideal para que un texto o logo acompañe a una forma o a otro título que se mueve.",
+           {clipP(), P("parent", "integer", "id del clip padre (0 = ninguno)", true)}, true, true, false, true,
+           [s](const QVariantMap& a) { s->setParentClip(a.value("clip").toInt(), a.value("parent").toInt()); return Commands::ok(); }});
+    R.add({"set_motion_blur", "Desenfoque de movimiento", "Animación",
+           "Activa o apaga la estela de movimiento de la capa (obturador 180°). Útil en entradas rápidas, latigazos y giros.",
+           {clipP(), P("on", "boolean", "activado", true)}, true, true, false, true,
+           [s](const QVariantMap& a) { s->setMotionBlur(a.value("clip").toInt(), a.value("on").toBool()); return Commands::ok(); }});
+    R.add({"set_anchor", "Punto de anclaje", "Animación",
+           "Pivote del giro y la escala respecto al centro de la capa, en unidades del lienzo (-1..1; x -1 = medio lienzo a la izquierda, "
+           "y 1 = medio lienzo abajo). Para girar desde la esquina superior izquierda de un contenido que llena el lienzo: x -1, y -1. No desplaza la capa.",
+           {clipP(), P("x", "number", "-1..1"), P("y", "number", "-1..1")}, true, true, false, true,
+           [s](const QVariantMap& a) {
+               if (a.contains("x")) s->setProperty(a.value("clip").toInt(), -1, "anchor_x", std::clamp(a.value("x").toDouble(), -1.0, 1.0));
+               if (a.contains("y")) s->setProperty(a.value("clip").toInt(), -1, "anchor_y", std::clamp(a.value("y").toDouble(), -1.0, 1.0));
+               return Commands::ok();
+           }});
+
+    R.add({"keep_ranges", "Dejar solo estos tramos (cortes)", "Línea de tiempo",
+           "Cortes dinámicos: de un clip de video o audio deja SOLO los tramos indicados (segundos de la línea de tiempo) y cierra los huecos. "
+           "Úsalo con transcribe_clip para quedarte con las mejores frases, quitar muletillas o repeticiones, o acortar a una duración. Un solo paso de deshacer.",
+           {clipP(), P("ranges", "array", "[[inicio, fin], …] en segundos de la línea de tiempo, dentro del clip", true)}, true, true, false, false,
+           [s](const QVariantMap& a) {
+               QVariantList us;
+               for (const QVariant& v : a.value("ranges").toList()) {
+                   const QVariantList r = v.toList();
+                   if (r.size() >= 2) us << QVariant(QVariantList{r[0].toDouble() * kUs, r[1].toDouble() * kUs});
+               }
+               if (us.isEmpty()) return Commands::fail(QStringLiteral("ranges vacío"));
+               // Validar contra el tramo REAL del clip: si nada cae dentro, decirlo
+               // (con dónde está el clip) en vez de fingir que se hizo.
+               const int id = a.value("clip").toInt();
+               const QVariantMap c = s->findClip(id).value("clip").toMap();
+               if (c.isEmpty()) return Commands::fail(QStringLiteral("No existe el clip %1 (tras cortar, los trozos tienen ids nuevos: mira project_after).").arg(id));
+               const double cs = c.value("start").toDouble(), ce = cs + c.value("duration").toDouble();
+               double kept = 0;
+               for (const QVariant& v : us) { const QVariantList r = v.toList(); kept += std::max(0.0, std::min(ce, r[1].toDouble()) - std::max(cs, r[0].toDouble())); }
+               if (kept < 40'000)
+                   return Commands::fail(QStringLiteral("Ningún tramo cae dentro del clip %1, que va de %2 s a %3 s de la línea de tiempo. Los tramos son tiempos de la LÍNEA DE TIEMPO dentro de ESE clip; "
+                                                        "si el video ya está cortado en varios trozos, cada trozo es otro clip (src_in/src_out dicen qué parte del archivo muestra).")
+                                             .arg(id).arg(cs / kUs, 0, 'f', 2).arg(ce / kUs, 0, 'f', 2));
+               s->keepRanges(id, us);
+               return Commands::ok({{"kept_seconds", std::round(kept / kUs * 100) / 100},
+                                    {"note", QStringLiteral("Hecho. El clip quedó en varios trozos (ids nuevos) y lo que venía detrás se corrió para cerrar los huecos: mira project_after.")}});
+           }});
+    R.add({"remove_silences", "Quitar silencios", "Línea de tiempo",
+           "Quita las pausas sin voz de un clip de video o audio (jump cut) y cierra los huecos. min_silence: pausas más largas que esto (s, por defecto 0.35); "
+           "padding: margen que se deja alrededor de la voz (s, por defecto 0.12).",
+           {clipP(), P("min_silence", "number", "segundos"), P("padding", "number", "segundos")}, true, true, true, true,
+           [s](const QVariantMap& a) {
+               s->removeSilences(a.value("clip").toInt(), a.value("min_silence", 0.35).toDouble(), a.value("padding", 0.12).toDouble());
+               return Commands::ok();
+           }});
+    R.add({"transcribe_clip", "Transcribir el audio de un clip", "Proyecto",
+           "Escucha el clip (video o audio) y devuelve lo que se dice en frases cortas (unidades de corte) con inicio y fin en segundos de la LÍNEA DE TIEMPO; "
+           "words=true añade cada palabra [inicio, fin, texto]. Base para cortes por contenido (keep_ranges), títulos con frases clave o subtítulos. Tarda unos segundos.",
+           {clipP(), P("language", "string", "es, en… o auto"), P("words", "boolean", "incluir cada palabra con sus tiempos")}, false, true, false, false,
+           [](const QVariantMap&) { return Commands::ok(); }});
+    R.add({"watch_clip", "Ver y escuchar un clip", "Proyecto",
+           "Mira y escucha un clip o un tramo: devuelve una hoja de contactos con fotogramas repartidos y su tiempo (si la visión está activa), "
+           "por muestra el brillo y cuánto cambia la imagen (cortes de plano, movimiento) y lo que se dice en frases cortas con tiempos. "
+           "Úsalo ANTES de cortar o editar un video por su contenido. start/end: tramo en segundos de la línea de tiempo (por defecto todo el clip). "
+           "Sin clip: mira la SECUENCIA completa tal como quedó (para revisar un montaje ya cortado en varios trozos; solo imagen).",
+           {P("clip", "integer", "id del clip (omitir = toda la secuencia)"), P("start", "number", "segundos"), P("end", "number", "segundos"), P("frames", "integer", "muestras, 4-16 (12)"),
+            P("listen", "boolean", "también escuchar (por defecto sí)"), P("language", "string", "es, en… o auto")}, false, true, false, false,
+           [](const QVariantMap&) { return Commands::ok(); }});
+
+    R.add({"look_at_viewer", "Mirar el visor", "Proyecto",
+           "Devuelve una imagen del fotograma del visor (lo que se ve en el cabezal, o en time si lo pasas). Úsalo para comprobar el resultado visual.",
+           {P("time", "number", "segundos (opcional): mover el cabezal ahí antes de mirar")}, false, true, false, false,
+           [](const QVariantMap&) { return Commands::ok(); }});
+
+    R.add({"lock_track", "Bloquear o desbloquear una pista", "Línea de tiempo",
+           "Una pista bloqueada no se mueve cuando otra cierra un hueco (borrar con cierre, cambiar velocidad). track: índice 0 = V1 (o A1 con audio=true).",
+           {P("track", "integer", "pista", true), P("audio", "boolean", "pista de audio"), P("locked", "boolean", "bloqueada", true)},
+           true, true, false, false,
+           [s](const QVariantMap& a) { s->setTrackLocked(a.value("track").toInt(), a.value("audio").toBool(), a.value("locked").toBool()); return Commands::ok(); }});
+
+    R.add({"set_track_matte", "Usar la capa de arriba como máscara", "Línea de tiempo",
+           "Mate de seguimiento (After Effects): el clip solo se ve donde la capa de ARRIBA (o matte_clip) tiene forma (alpha) o luz (luma). "
+           "El mate se oculta solo y conserva su animación. Ej.: video dentro de las letras de un título; revelar con una forma que se dibuja. mode none lo quita.",
+           {clipP(), P("mode", "string", "modo", true, {"none", "alpha", "alpha_inverted", "luma", "luma_inverted"}),
+            P("matte_clip", "integer", "clip que hace de mate (por defecto, el de la pista de arriba)")},
+           true, true, false, true,
+           [s](const QVariantMap& a) {
+               const QString m = a.value("mode").toString();
+               const int mode = m == "alpha" ? 1 : m == "alpha_inverted" ? 2 : m == "luma" ? 3 : m == "luma_inverted" ? 4 : 0;
+               s->setTrackMatte(a.value("clip").toInt(), mode, a.value("matte_clip").toInt());
+               return Commands::ok();
+           }});
+
+    // ── efectos ─────────────────────────────────────────────────────
+    R.add({"add_effect", "Añadir efecto", "Efectos", "Añade un efecto del catálogo al final de la cadena del clip.",
+           {clipP(), P("effect", "string", "nombre del efecto (catálogo)", true)}, true, true, false, true,
+           [s](const QVariantMap& a) {
+               if (!s->effectNames().contains(a.value("effect").toString())) return Commands::fail(QObject::tr("No existe el efecto «%1».").arg(a.value("effect").toString()));
+               s->addEffect(a.value("clip").toInt(), a.value("effect").toString());
+               return Commands::ok();
+           }});
+    R.add({"remove_effect", "Quitar efecto", "Efectos", "Quita el efecto n.º index (0 = el primero) de la cadena.",
+           {clipP(), P("index", "integer", "posición", true)}, true, true, false, true,
+           [s](const QVariantMap& a) { s->removeEffect(a.value("clip").toInt(), a.value("index").toInt()); return Commands::ok(); }});
+    R.add({"set_effect_param", "Parámetro de efecto", "Efectos",
+           "Cambia un parámetro del efecto n.º index (nombres y rangos con get_clip). Con time, pone una clave en ese instante.",
+           {clipP(), P("index", "integer", "posición del efecto", true), P("param", "string", "nombre del parámetro", true),
+            P("value", "number", "valor (unidades del motor)", true), P("time", "number", "segundos (opcional, para animarlo)")},
+           true, true, false, true,
+           [s](const QVariantMap& a) {
+               const int id = a.value("clip").toInt(), fx = a.value("index").toInt();
+               if (a.contains("time")) s->setKeyAt(id, fx, a.value("param").toString(), us(a.value("time")), a.value("value").toDouble(), 2);
+               else s->setProperty(id, fx, a.value("param").toString(), a.value("value").toDouble());
+               return Commands::ok();
+           }});
+
+    // ── etalonaje y audio del clip ───────────────────────────────────
+    R.add({"grade_stack", "Preparar etalonaje", "Efectos",
+           "Crea en el clip las herramientas de etalonaje que falten (ruedas de color, curvas y LUT) en un solo paso de deshacer; "
+           "no duplica las que ya existan. Es lo que hace la pestaña Color al entrar.",
+           {clipP()}, true, true, true, true,
+           [s](const QVariantMap& a) {
+               s->ensureColorGrade(a.value("clip").toInt());
+               return Commands::ok();
+           }});
+    R.add({"set_audio", "Mezcla de audio del clip", "Audio",
+           "Fija una propiedad de audio del clip (si ya está animada, escribe la clave en el cabezal; con time, en ese instante). "
+           "Unidades del motor: volume 0..2 (1 = sin cambio), eq_low/eq_mid/eq_high en dB (−15..15), pitch en semitonos (−12..12), "
+           "reverb_room y reverb_wet 0..1, gate_amount 0..1, fade_in y fade_out en milisegundos (0..5000). "
+           "La reverb y la puerta solo suenan si sus interruptores están activos (set_audio_flags).",
+           {clipP(), P("property", "string", "propiedad", true,
+                       {"volume", "eq_low", "eq_mid", "eq_high", "pitch", "reverb_room", "reverb_wet", "gate_amount", "fade_in", "fade_out"}),
+            P("value", "number", "valor (unidades del motor)", true), P("time", "number", "segundos (opcional, para animarlo)")},
+           true, true, false, true,
+           [s](const QVariantMap& a) {
+               const int id = a.value("clip").toInt();
+               const QString prop = a.value("property").toString();
+               const double v = a.value("value").toDouble();
+               if (a.contains("time")) s->setKeyAt(id, -1, prop, us(a.value("time")), v, 2);
+               else s->setProperty(id, -1, prop, v);
+               return Commands::ok();
+           }});
+    R.add({"set_audio_flags", "Interruptores de audio del clip", "Audio",
+           "Activa o desactiva el silencio, la reverb y la puerta de ruido del clip (solo se cambian los que se envíen). "
+           "Los valores ya ajustados (sala, mezcla, cantidad) se conservan al apagar.",
+           {clipP(), P("mute", "boolean", "silenciar el audio"), P("reverb", "boolean", "activar la reverb"), P("gate", "boolean", "activar la puerta de ruido")},
+           true, true, false, true,
+           [s](const QVariantMap& a) {
+               const int id = a.value("clip").toInt();
+               if (a.contains("mute")) s->setClipMuted(id, a.value("mute").toBool());
+               if (a.contains("reverb") || a.contains("gate")) {
+                   const QVariantMap c = s->findClip(id).value("clip").toMap();
+                   const bool reverb = a.contains("reverb") ? a.value("reverb").toBool() : c.value("reverbOn").toBool();
+                   const bool gate = a.contains("gate") ? a.value("gate").toBool() : c.value("gateOn").toBool();
+                   s->setClipAudioFlags(id, reverb, gate);
+               }
+               return Commands::ok();
+           }});
+
+    R.add({"set_expression", "Expresión en una propiedad", "Animación",
+           "Expresión JavaScript estilo After Effects en pos_x, pos_y, scale, rotation u opacity (se evalúa en cada fotograma, sin hornear claves). "
+           "Variables: value (valor actual: posición en px desde el centro, giro en grados, escala y opacidad en %, escala 100 = la que ya tiene), "
+           "time (s desde el inicio del clip), dur. Funciones: wiggle(frec, amp), linear(t,t0,t1,v0,v1), ease, easeIn, easeOut, clamp, random, noise, Math.*. "
+           "La última línea es el resultado. Ej.: \"wiggle(3, 15)\", \"value + Math.sin(time*2*Math.PI)*40\", \"ease(time, 0, 0.6, 0, 100)\" (opacidad). "
+           "expression vacía = quitarla.",
+           {clipP(), P("property", "string", "propiedad", true, {"pos_x", "pos_y", "scale", "rotation", "opacity"}), P("expression", "string", "código (vacío = quitar)", true)},
+           true, true, false, true,
+           [s](const QVariantMap& a) {
+               const int id = a.value("clip").toInt();
+               const QVariantMap c = s->findClip(id).value("clip").toMap();
+               if (c.isEmpty()) return Commands::fail(QStringLiteral("No existe el clip %1.").arg(id));
+               const QString prop = a.value("property").toString(), code = a.value("expression").toString().trimmed();
+               if (!code.isEmpty()) if (const QString err = s->checkExpression(code); !err.isEmpty())
+                   return Commands::fail(QStringLiteral("La expresión no compila: %1").arg(err));
+               QVariantList list;
+               for (const QVariant& v : c.value("behaviors").toList()) {
+                   const QVariantMap b = v.toMap();
+                   if (b.value("type").toString() == QLatin1String("expression") && b.value("target").toString() == prop) continue;
+                   list << b;
+               }
+               if (!code.isEmpty()) list << QVariantMap{{"type", "expression"}, {"target", prop}, {"expr", code}, {"enabled", true}};
+               s->setBehaviors(id, list);
+               return Commands::ok();
+           }});
+
+    // ── etalonaje ───────────────────────────────────────────────────
+    // Índice del efecto `name` en el clip; si no lo tiene, lo añade al final.
+    auto ensureFx = [s](int clipId, const QString& name) -> int {
+        const QVariantList fx = s->findClip(clipId).value("clip").toMap().value("fx").toList();
+        for (int i = 0; i < fx.size(); ++i) if (fx[i].toMap().value("name").toString() == name) return i;
+        s->addEffect(clipId, name);
+        return int(fx.size());
+    };
+    R.add({"read_scopes", "Leer los scopes", "Color",
+           "Mide el fotograma actual del visor (con su etalonaje): black_point y white_point (0-1, lo ideal ~0.02-0.05 y ~0.92-0.98), "
+           "mean_luma, % de negros y blancos recortados, mean_saturation y la dominante de color (color_cast, cast_cb azul+/amarillo−, cast_cr rojo+/cian−). "
+           "Úsalo antes y después de corregir color. time (s) mide ese instante; times [s,…] mide varios de una vez (hasta 12, "
+           "p. ej. el centro de cada clip para igualar el tono entre planos) y devuelve measurements en el mismo orden.",
+           {P("time", "number", "segundos de la línea de tiempo"), P("times", "array", "[segundos, …]")}, false, true, false, false,
+           [](const QVariantMap&) { return Commands::ok(); }});
+    R.add({"set_color_wheels", "Ruedas de color", "Color",
+           "Etalonaje primario con ruedas (añade el efecto si falta). Cada rueda: r, g, b (−1..1, desplazamiento de color; usa valores pequeños, 0.02-0.15) "
+           "e y (brillo de ese rango, −1..1). lift = sombras, gamma = medios, gain = luces; saturation 0-2 (1 = neutra). "
+           "Para quitar una dominante, empuja en sentido contrario (p. ej. dominante azul en sombras → lift con b negativo y r positivo).",
+           {clipP(), P("lift", "object", "{r,g,b,y}"), P("gamma", "object", "{r,g,b,y}"), P("gain", "object", "{r,g,b,y}"),
+            P("saturation", "number", "0-2")}, true, true, false, true,
+           [s, ensureFx](const QVariantMap& a) {
+               const int id = a.value("clip").toInt();
+               if (s->findClip(id).value("clip").toMap().isEmpty()) return Commands::fail(QStringLiteral("No existe el clip %1.").arg(id));
+               const int fx = ensureFx(id, QStringLiteral("color_wheels"));
+               s->beginGesture();                                 // todo en un paso de deshacer
+               for (const char* w : {"lift", "gamma", "gain"}) {
+                   const QVariantMap m = a.value(QString::fromLatin1(w)).toMap();
+                   for (const char* k : {"r", "g", "b", "y"})
+                       if (m.contains(QString::fromLatin1(k)))
+                           s->setProperty(id, fx, QStringLiteral("%1_%2").arg(QString::fromLatin1(w), QString::fromLatin1(k)), std::clamp(m.value(QString::fromLatin1(k)).toDouble(), -1.0, 1.0));
+               }
+               if (a.contains("saturation")) s->setProperty(id, fx, QStringLiteral("saturation"), std::clamp(a.value("saturation").toDouble(), 0.0, 2.0));
+               s->endGesture(true);
+               return Commands::ok({{"effect_index", fx}});
+           }});
+    R.add({"set_curve", "Curva de color", "Color",
+           "Curva de tono (añade el efecto «curves» si falta). channel: master, red, green o blue. points: [[x,y],…] de 0 a 1, de 2 a 8 puntos "
+           "(con [0,0] y [1,1] = neutra; contraste suave en S: [[0,0],[0.25,0.2],[0.75,0.8],[1,1]]).",
+           {clipP(), P("channel", "string", "canal", false, {"master", "red", "green", "blue"}), P("points", "array", "[[x,y],…]", true)}, true, true, false, true,
+           [s, ensureFx](const QVariantMap& a) {
+               const int id = a.value("clip").toInt();
+               if (s->findClip(id).value("clip").toMap().isEmpty()) return Commands::fail(QStringLiteral("No existe el clip %1.").arg(id));
+               const QVariantList pts = a.value("points").toList();
+               if (pts.size() < 2) return Commands::fail(QStringLiteral("points necesita al menos 2 puntos [x,y]."));
+               const QString ch = a.value("channel", QStringLiteral("master")).toString();
+               const int chi = ch == QLatin1String("red") ? 1 : ch == QLatin1String("green") ? 2 : ch == QLatin1String("blue") ? 3 : 0;
+               const int fx = ensureFx(id, QStringLiteral("curves"));
+               s->setCurvePoints(id, fx, chi, pts);
+               return Commands::ok({{"effect_index", fx}});
+           }});
+    R.add({"load_lut", "Cargar una LUT", "Color",
+           "Aplica una LUT de color desde un archivo .cube (o una tira Hald 512×512) al clip (añade el efecto «lut» si falta). intensity 0-1.",
+           {clipP(), P("path", "string", "ruta del archivo", true), P("intensity", "number", "0-1")}, true, true, false, true,
+           [s, ensureFx](const QVariantMap& a) {
+               const int id = a.value("clip").toInt();
+               const QString path = a.value("path").toString();
+               if (!QFileInfo::exists(path)) return Commands::fail(QStringLiteral("No existe el archivo %1.").arg(path));
+               const int fx = ensureFx(id, QStringLiteral("lut"));
+               s->loadLut(id, fx, QUrl::fromLocalFile(path));
+               if (a.contains("intensity")) s->setProperty(id, fx, QStringLiteral("intensity"), std::clamp(a.value("intensity").toDouble(), 0.0, 1.0));
+               return Commands::ok({{"effect_index", fx}});
+           }});
+
+    // ── proyecto ────────────────────────────────────────────────────
+    R.add({"set_canvas", "Formato del lienzo", "Proyecto", "Cambia el formato: 16:9 (YouTube, TV), 9:16 (Reels, TikTok, Shorts), 1:1, 4:5 (feed).",
+           {P("format", "string", "formato", true, {"16:9", "9:16", "1:1", "4:5"})}, true, true, true, false,
+           [s](const QVariantMap& a) {
+               const QString f = a.value("format").toString();
+               if (f == "16:9") s->setCanvas(1280, 720);
+               else if (f == "9:16") s->setCanvas(720, 1280);
+               else if (f == "1:1") s->setCanvas(960, 960);
+               else s->setCanvas(864, 1080);
+               return Commands::ok();
+           }});
+    R.add({"set_composition", "Ajustes de composición", "Proyecto",
+           "Como «Ajustes de composición» de After Effects: width y height en píxeles (p. ej. 1920×1080, 1080×1920, 3840×2160), "
+           "fps (0 = el del video), duration en segundos (0 = automática, según el contenido), background \"#RRGGBB\" (\"\" = transparente). "
+           "Solo los campos que pases cambian.",
+           {P("width", "integer", "px"), P("height", "integer", "px"), P("fps", "number", "0 = automático"),
+            P("duration", "number", "segundos; 0 = automática"), P("background", "string", "#RRGGBB o vacío")}, true, true, true, false,
+           [s](const QVariantMap& a) {
+               QVariantMap m;
+               if (a.contains("width")) m["width"] = a.value("width").toInt();
+               if (a.contains("height")) m["height"] = a.value("height").toInt();
+               if (a.contains("fps")) m["fps"] = a.value("fps").toDouble();
+               if (a.contains("duration")) m["durationUs"] = qlonglong(a.value("duration").toDouble() * kUs);
+               if (a.contains("background")) m["background"] = a.value("background").toString();
+               if (m.isEmpty()) return Commands::fail(QStringLiteral("Nada que cambiar."));
+               s->setComposition(m);
+               return Commands::ok();
+           }});
+    R.add({"set_work_area", "Área de trabajo", "Proyecto",
+           "Como el área de trabajo de After Effects: la reproducción se repite dentro de ella y puede exportarse solo ese tramo. "
+           "start y end en segundos; sin end (o end 0) = toda la composición.",
+           {P("start", "number", "segundos"), P("end", "number", "segundos; 0 = quitar el área")}, false, true, true, false,
+           [s](const QVariantMap& a) {
+               const double st = a.value("start", 0).toDouble() * kUs, en = a.value("end", 0).toDouble() * kUs;
+               if (en > 0 && en - st < 1000) return Commands::fail(QStringLiteral("end debe ser mayor que start."));
+               s->setWorkArea(en > 0 ? st : 0, en > 0 ? en : 0);
+               return Commands::ok();
+           }});
+    R.add({"add_marker", "Marcador de composición", "Proyecto",
+           "Pone marcadores en la regla (como ⇧8 en After Effects) para señalar momentos: time en segundos y name opcional. "
+           "Para varios a la vez usa markers: [{time, name}]. clear: true borra los existentes antes.",
+           {P("time", "number", "segundos"), P("name", "string", "texto del marcador"),
+            P("markers", "array", "[{time, name}] para poner varios"), P("clear", "boolean", "borrar los anteriores")}, false, true, true, false,
+           [s](const QVariantMap& a) {
+               QVariantList cur = a.value("clear").toBool() ? QVariantList{} : s->markers();
+               QVariantList add = a.value("markers").toList();
+               if (a.contains("time")) add.push_back(QVariantMap{{"time", a.value("time")}, {"name", a.value("name")}});
+               if (add.isEmpty() && !a.value("clear").toBool()) return Commands::fail(QStringLiteral("Falta time o markers."));
+               for (const QVariant& v : add) {
+                   const QVariantMap m = v.toMap();
+                   cur.push_back(QVariantMap{{"t", m.value("time").toDouble() * kUs}, {"name", m.value("name").toString()}});
+               }
+               s->setMarkers(cur);
+               return Commands::ok({{"count", int(cur.size())}});
+           }});
+    R.add({"precompose", "Precomponer", "Proyecto", "Agrupa varios clips en una precomposición (se anima y mueve como uno).",
+           {clipsP(), P("name", "string", "nombre")}, true, true, true, false,
+           [s](const QVariantMap& a) { s->precompose(a.value("clips").toList(), a.value("name").toString()); return Commands::ok(); }});
+    R.add({"open_comp", "Entrar en una precomposición", "Proyecto", "Abre una precomposición para editarla por dentro (source del clip de comp).",
+           {P("source", "integer", "source de la precomposición", true)}, false, true, false, false,
+           [s](const QVariantMap& a) { s->openComp(a.value("source").toInt()); return Commands::ok(); }});
+    R.add({"close_comp", "Salir de la precomposición", "Proyecto", "Vuelve al nivel de arriba.",
+           {}, false, true, true, false,
+           [s](const QVariantMap&) { s->closeComp(1); return Commands::ok(); }});
+    R.add({"export_video", "Exportar video", "Proyecto",
+           "Exporta el proyecto completo a MP4 en la carpeta de exportación (1080 en el lado corto, H.264). Solo cuando la persona lo pida.",
+           {P("quality", "string", "calidad", false, {"normal", "alta", "maxima"}), P("name", "string", "nombre del archivo, sin extensión"),
+            P("work_area", "boolean", "solo el área de trabajo (si hay una)")},
+           false, true, false, false,
+           [s](const QVariantMap& a) {
+               if (s->exporting()) return Commands::fail(QObject::tr("Ya hay una exportación en curso."));
+               const int w = s->frameWidth(), h = s->frameHeight();
+               const double k = 1080.0 / std::max(1, std::min(w, h));
+               const int W = int(std::lround(w * k / 2)) * 2, H = int(std::lround(h * k / 2)) * 2;
+               QString name = a.value("name").toString().trimmed();
+               if (name.isEmpty()) name = s->projectName() + QDateTime::currentDateTime().toString(QStringLiteral("_yyyyMMdd_HHmm"));
+               name.replace(QRegularExpression(QStringLiteral("[/\\\\:]")), QStringLiteral("-"));
+               const QString path = QDir(s->defaultExportFolder()).filePath(name + QStringLiteral(".mp4"));
+               const QString q = a.value("quality", "alta").toString();
+               s->startExport({{"path", path}, {"width", W}, {"height", H}, {"fps", s->fps()}, {"hevc", false},
+                               {"quality", q == "normal" ? 0 : q == "maxima" ? 2 : 1}, {"audio", true},
+                               {"start", a.value("work_area").toBool() && s->workEnd() > 0 ? s->workStart() : 0.0},
+                               {"end", a.value("work_area").toBool() && s->workEnd() > 0 ? s->workEnd() : 0.0}});
+               return Commands::ok({{"path", path}});
+           }});
+}
+
+} // namespace dcore::studio

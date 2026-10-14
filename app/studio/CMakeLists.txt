@@ -1,0 +1,130 @@
+# Deathcore Studio — interfaz Qt Quick (etapa 6). Lo incluye el CMakeLists
+# principal solo si encuentra Qt 6.5 o posterior y el motor de dibujo.
+
+# Widgets: los menús contextuales nativos (Qt.labs.platform) caen a QMenu donde no hay
+# implementación nativa (Windows); exige QApplication.
+find_package(Qt6 REQUIRED COMPONENTS Multimedia Network Widgets)
+qt_standard_project_setup(REQUIRES 6.5)
+
+qt_add_executable(dcore_studio MACOSX_BUNDLE WIN32
+    main.cpp
+)
+
+# Theme.qml es un singleton: debe marcarse ANTES de crear el módulo.
+set_source_files_properties(Theme.qml Project.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+
+qt_add_qml_module(dcore_studio
+    URI DeathcoreStudio
+    VERSION 1.0
+    SOURCES
+        studio_controller.h studio_controller.cpp
+        preview_worker.h preview_worker.cpp
+        preview_item.h preview_item.cpp
+        fx_thumbs.h
+        app_log.h app_log.cpp
+        live_audio.h live_audio.cpp
+        media_strips.h media_strips.cpp
+        text_render.h text_render.cpp text_letters.cpp
+        shape_render.h shape_render.cpp
+        preview_worker_extra.cpp
+        preview_worker_cmds.cpp
+        preview_worker_shapes.cpp
+    preview_worker_menu.cpp
+    speech.cpp
+    color_tools.h color_tools.cpp
+    preview_worker_color.cpp
+    expressions.h expressions.cpp
+    preview_worker_layers.cpp
+    preview_worker_comp.cpp
+        commands.h commands.cpp commands_builtin.cpp
+        ai/secret_store.h ai/secret_store.cpp
+        ai/llm_client.h ai/llm_client.cpp
+        ai/assistant.h ai/assistant.cpp
+    QML_FILES
+        Main.qml
+        Theme.qml
+        Project.qml
+        TopBar.qml
+        LibraryPanel.qml
+        ViewerPanel.qml
+        InspectorPanel.qml
+        TimelinePanel.qml
+        StatusBar.qml
+        IconButton.qml
+        TextButton.qml
+        Toast.qml
+        ShortcutsDialog.qml
+        PropertyRow.qml
+        TransitionDialog.qml
+        LogWindow.qml
+        ExportDialog.qml
+        ConfirmDialog.qml
+        ChoiceChip.qml
+        AnimationPanel.qml
+        TextPanel.qml
+        CurveChip.qml
+        BehaviorsPanel.qml
+        LettersPanel.qml
+        ShapePanel.qml
+        TransformOverlay.qml
+        ScopesPanel.qml
+        CurvesEditor.qml
+        ColorWheels.qml
+        ColorPanel.qml
+        AudioPanel.qml
+        SubtitlesPanel.qml
+        DockFrame.qml
+        GraphEditor.qml
+        LayerTimeline.qml
+        CompositionDialog.qml
+        AppSwitch.qml
+        CommandPalette.qml
+        AssistantPanel.qml
+    RESOURCES
+        fonts/Manrope-Variable.ttf
+        fonts/IBMPlexMono-Regular.ttf
+        fonts/IBMPlexMono-Medium.ttf
+        icons/alert.svg icons/close-gap.svg icons/close.svg icons/cut.svg icons/eye.svg
+        icons/film.svg icons/frame-next.svg icons/frame-prev.svg icons/fullscreen.svg
+        icons/help.svg icons/image.svg icons/import.svg icons/keyframe.svg icons/lock.svg
+        icons/loop.svg icons/magnet.svg icons/pause.svg icons/play.svg icons/plus.svg
+        icons/redo.svg icons/ripple.svg icons/search.svg icons/select.svg icons/skip-end.svg
+        icons/skip-start.svg icons/sparkle.svg icons/split.svg icons/sync.svg icons/text.svg
+        icons/trash.svg icons/undo.svg icons/unlock.svg icons/volume.svg icons/zoom-in.svg
+        icons/zoom-out.svg
+)
+
+target_link_libraries(dcore_studio PRIVATE
+    dcore_render
+    Qt6::Gui Qt6::Widgets Qt6::Quick Qt6::QuickControls2 Qt6::Svg Qt6::Multimedia Qt6::Network
+)
+# Llaves de la IA en el almacén del sistema (ai/secret_store.cpp).
+if(APPLE)
+    target_link_libraries(dcore_studio PRIVATE "-framework Security" "-framework CoreFoundation")
+elseif(WIN32)
+    target_link_libraries(dcore_studio PRIVATE Advapi32)
+endif()
+# FFmpeg: el registro escucha sus avisos (av_log_set_callback).
+target_include_directories(dcore_studio PRIVATE ${FFMPEG_INCLUDE_DIR})
+# Los tipos QML de ai/ (Assistant) se registran por nombre de cabecera.
+target_include_directories(dcore_studio PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ai)
+target_compile_definitions(dcore_studio PRIVATE DCORE_ASSETS_DIR="${DCORE_ASSETS_DIR}" DCORE_VERSION="${PROJECT_VERSION}")
+dcore_warnings(dcore_studio)
+
+set_target_properties(dcore_studio PROPERTIES
+    OUTPUT_NAME "Deathcore Studio"
+    MACOSX_BUNDLE_GUI_IDENTIFIER com.deathcore.studio
+    MACOSX_BUNDLE_BUNDLE_NAME "Deathcore Studio"
+    MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
+)
+
+# FFmpeg LGPL: sus bibliotecas viajan dentro del paquete (la LGPL exige que se
+# puedan sustituir: van como .dylib aparte, no enlazadas estáticamente).
+if(APPLE AND DCORE_FFMPEG_LGPL)
+    set_property(TARGET dcore_studio APPEND PROPERTY BUILD_RPATH "@executable_path/../Frameworks")
+    set_property(TARGET dcore_studio APPEND PROPERTY INSTALL_RPATH "@executable_path/../Frameworks")
+    add_custom_command(TARGET dcore_studio POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_BUNDLE_CONTENT_DIR:dcore_studio>/Frameworks"
+        COMMAND sh -c "cp -a '${DCORE_FFMPEG_DIR}'/lib/*.dylib '$<TARGET_BUNDLE_CONTENT_DIR:dcore_studio>/Frameworks/'"
+        COMMENT "FFmpeg LGPL dentro del paquete")
+endif()

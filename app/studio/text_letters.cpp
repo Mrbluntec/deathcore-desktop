@@ -1,0 +1,225 @@
+// ESCRITORIO · Estudio: títulos animados POR LETRA (o palabra, o línea).
+// Mismo dibujo que renderText (fuente, contorno, sombra, caja, ajuste al 90 %
+// del ancho), pero cada grupo lleva su propia pose en el instante t. Lo pinta
+// el motor en cada fotograma como fuente generada (DesktopRenderer::setGenerator).
+#include "text_render.h"
+#include <QFontMetricsF>
+#include <QImage>
+#include <QPainter>
+#include <QPainterPath>
+#include <algorithm>
+#include <cmath>
+
+namespace dcore::studio {
+
+QVariantMap LetterAnim::toMap() const {
+    return QVariantMap{{"in", in}, {"out", out}, {"by", by}, {"loop", loop}, {"stagger", stagger}, {"dur", dur},
+                       {"outDur", outDur}, {"loopAmt", loopAmt}, {"clipDur", clipDur}};
+}
+
+LetterAnim LetterAnim::fromMap(const QVariantMap& m, const LetterAnim& b) {
+    LetterAnim a = b;
+    auto str = [&](const char* k, QString& v) { if (m.contains(k)) v = m.value(k).toString(); };
+    auto num = [&](const char* k, double& v, double lo, double hi) { if (m.contains(k)) v = std::clamp(m.value(k).toDouble(), lo, hi); };
+    str("in", a.in); str("out", a.out); str("by", a.by); str("loop", a.loop);
+    num("stagger", a.stagger, 0.0, 2.0); num("dur", a.dur, 0.02, 5.0); num("outDur", a.outDur, 0.02, 5.0);
+    num("loopAmt", a.loopAmt, 0.0, 3.0); num("clipDur", a.clipDur, 0.05, 36000.0);
+    return a;
+}
+
+namespace {
+
+constexpr double kPi = 3.14159265358979323846;
+double clamp01(double v) { return std::clamp(v, 0.0, 1.0); }
+double easeOut(double f) { const double g = 1 - f; return 1 - g * g * g; }
+double easeIn(double f) { return f * f * f; }
+double easeBack(double f) { const double c1 = 1.70158, c3 = c1 + 1, g = f - 1; return 1 + c3 * g * g * g + c1 * g * g; }
+double easeBounce(double f) {
+    const double n1 = 7.5625, d1 = 2.75;
+    if (f < 1 / d1) return n1 * f * f;
+    if (f < 2 / d1) { f -= 1.5 / d1; return n1 * f * f + 0.75; }
+    if (f < 2.5 / d1) { f -= 2.25 / d1; return n1 * f * f + 0.9375; }
+    f -= 2.625 / d1; return n1 * f * f + 0.984375;
+}
+double hash01(uint32_t a, uint32_t b) {
+    uint64_t x = uint64_t(a) * 0x9E3779B97F4A7C15ull ^ (uint64_t(b) * 0xBF58476D1CE4E5B9ull);
+    x ^= x >> 31; x *= 0x94D049BB133111EBull; x ^= x >> 29;
+    return double(x >> 11) / double(1ull << 53);
+}
+
+// Pose de un grupo respecto a su sitio. em = tamaño de letra en px.
+struct Pose { double dx = 0, dy = 0, s = 1, sx = 1, rot = 0, o = 1; bool scramble = false; };
+
+// p: 0 = aún fuera, 1 = en su sitio. spreadDx = cuánto se aleja del centro en "spread".
+Pose poseFor(const QString& id, double p, double em, double spreadDx) {
+    Pose q;
+    if (id == QLatin1String("none") || p >= 1) return q;
+    const double e = easeOut(p);
+    if (id == QLatin1String("fade")) q.o = p;
+    else if (id == QLatin1String("rise")) { q.dy = 0.7 * em * (1 - e); q.o = clamp01(p * 1.6); }
+    else if (id == QLatin1String("cascade")) { q.dy = -0.8 * em * (1 - easeBack(p)); q.o = clamp01(p * 2.5); }
+    else if (id == QLatin1String("pop")) { q.s = std::max(0.0, easeBack(p)); q.o = clamp01(p * 3); }
+    else if (id == QLatin1String("drop")) { q.dy = -1.4 * em * (1 - easeBounce(p)); q.o = clamp01(p * 4); }
+    else if (id == QLatin1String("flip")) { q.sx = std::max(0.0, easeBack(p)); q.o = clamp01(p * 3); }
+    else if (id == QLatin1String("spin")) { q.rot = -120 * (1 - e); q.s = 0.4 + 0.6 * e; q.o = clamp01(p * 2); }
+    else if (id == QLatin1String("spread")) { q.dx = spreadDx * (1 - e); q.o = p; }
+    else if (id == QLatin1String("scramble")) { q.scramble = p > 0 && p < 1; q.o = p > 0 ? 1 : 0; }
+    else if (id == QLatin1String("typewriter")) q.o = p > 0 ? 1 : 0;
+    else q.o = p;                                               // desconocido: fundido
+    return q;
+}
+
+struct Glyph {
+    QString ch;
+    double x = 0, baseline = 0, w = 0;   // posición sin animar (px)
+    int group = 0;
+};
+
+} // namespace
+
+bool renderTextFrame(const TextStyle& s, double t, int w, int h, uint8_t* rgba) {
+    if (w <= 0 || h <= 0 || !rgba) return false;
+    QImage img(rgba, w, h, w * 4, QImage::Format_RGBA8888_Premultiplied);
+    img.fill(Qt::transparent);
+    const LetterAnim& a = s.letters;
+
+    // ── composición (igual que renderText) ──
+    double k = double(std::min(w, h)) / 1080.0;
+    const QStringList lines = s.text.split(QLatin1Char('\n'));
+    QFont font(s.family);
+    font.setWeight(QFont::Weight(s.weight));
+    font.setHintingPreference(QFont::PreferNoHinting);
+    auto setScale = [&](double kk) {
+        font.setPixelSize(std::max(4, int(std::lround(s.size * kk))));
+        font.setLetterSpacing(QFont::AbsoluteSpacing, s.tracking * kk);
+    };
+    auto widest = [&] { const QFontMetricsF m(font); double bw = 0; for (const QString& l : lines) bw = std::max(bw, m.horizontalAdvance(l)); return bw; };
+    setScale(k);
+    if (const double bw = widest(), maxW = w * 0.90; bw > maxW) { k *= maxW / bw; setScale(k); }
+    const QFontMetricsF fm(font);
+    const double lineH = fm.height() * s.lineHeight;
+    const double blockW = widest(), blockH = lineH * lines.size();
+    const double x0 = (w - blockW) / 2, y0 = (h - blockH) / 2;
+    const double em = font.pixelSize();
+
+    // ── glifos y grupos ──
+    std::vector<Glyph> glyphs;
+    int letterIdx = 0, wordIdx = 0;
+    for (int li = 0; li < lines.size(); ++li) {
+        const QString& line = lines[li];
+        const double lw = fm.horizontalAdvance(line);
+        const double lx = s.align == 0 ? x0 : s.align == 2 ? x0 + blockW - lw : x0 + (blockW - lw) / 2;
+        const double base = y0 + li * lineH + fm.ascent() + (lineH - fm.height()) / 2;
+        bool prevSpace = true;
+        for (int i = 0; i < line.size(); ++i) {
+            const QString ch = line.mid(i, 1);
+            const bool space = ch.at(0).isSpace();
+            if (!space && prevSpace && !glyphs.empty()) ++wordIdx;
+            prevSpace = space;
+            if (space) continue;
+            Glyph g;
+            g.ch = ch;
+            g.x = lx + fm.horizontalAdvance(line.left(i));
+            g.w = fm.horizontalAdvance(ch);
+            g.baseline = base;
+            g.group = a.by == QLatin1String("word") ? wordIdx : a.by == QLatin1String("line") ? li : letterIdx;
+            ++letterIdx;
+            glyphs.push_back(g);
+        }
+        prevSpace = true;
+        if (!glyphs.empty()) ++wordIdx;
+    }
+    if (glyphs.empty()) return true;
+    int groups = 0;
+    for (const auto& g : glyphs) groups = std::max(groups, g.group + 1);
+
+    // ── tiempos ──
+    const double inEnd = a.in == QLatin1String("none") ? 0 : (groups - 1) * a.stagger + a.dur;
+    const double outStart = std::max(inEnd, a.clipDur - (a.out == QLatin1String("none") ? 0 : (groups - 1) * a.stagger + a.outDur));
+    const double cx = w / 2.0;
+    static const QString kScramble = QStringLiteral("ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#$%&*@");
+
+    struct Placed { QPainterPath path; QTransform tf; double o; };
+    std::vector<Placed> placed;
+    placed.reserve(glyphs.size());
+    double maxO = 0;
+    int typedCount = 0;
+    for (const auto& g : glyphs) {
+        const double gin = a.in == QLatin1String("none") ? 1 : clamp01((t - g.group * a.stagger) / a.dur);
+        const double gout = a.out == QLatin1String("none") ? 0 : clamp01((t - outStart - g.group * a.stagger) / a.outDur);
+        const double gcx = g.x + g.w / 2;
+        Pose pi = poseFor(a.in, gin, em, (gcx - cx) * 1.6);
+        Pose po = a.out == QLatin1String("none") ? Pose{} : poseFor(a.out, 1 - easeIn(gout), em, (gcx - cx) * 1.6);
+        if (a.out == QLatin1String("typewriter") || a.out == QLatin1String("scramble")) po = poseFor(a.out, 1 - gout, em, 0);
+        Pose p;
+        p.dx = pi.dx + po.dx; p.dy = pi.dy + po.dy; p.s = pi.s * po.s; p.sx = pi.sx * po.sx;
+        p.rot = pi.rot + po.rot; p.o = pi.o * po.o; p.scramble = pi.scramble || po.scramble;
+        // movimiento continuo
+        if (a.loop == QLatin1String("wave")) p.dy += std::sin(2 * kPi * (t * 0.8 - g.group * 0.11)) * 0.12 * em * a.loopAmt;
+        else if (a.loop == QLatin1String("bounce")) p.dy -= std::fabs(std::sin(kPi * (t * 1.2 - g.group * 0.09))) * 0.16 * em * a.loopAmt;
+        else if (a.loop == QLatin1String("jitter")) {
+            const uint32_t step = uint32_t(std::floor(t * 12));
+            p.dx += (hash01(uint32_t(g.group) * 2 + 1, step) * 2 - 1) * 0.035 * em * a.loopAmt;
+            p.dy += (hash01(uint32_t(g.group) * 2 + 2, step) * 2 - 1) * 0.035 * em * a.loopAmt;
+        }
+        if (p.o <= 0.002) continue;
+        if (a.in == QLatin1String("typewriter") && gin > 0) ++typedCount;
+        QString ch = g.ch;
+        if (p.scramble) ch = kScramble.mid(int(hash01(uint32_t(g.group) + 7, uint32_t(std::floor(t * 20))) * kScramble.size()) % kScramble.size(), 1);
+        QPainterPath path;
+        path.addText(QPointF(-g.w / 2, 0), font, ch);         // origen: centro de la base del glifo
+        const double midY = -fm.ascent() * 0.35;               // gira y escala por el centro óptico
+        QTransform tf;
+        tf.translate(gcx + p.dx, g.baseline + p.dy + midY);
+        tf.rotate(p.rot);
+        tf.scale(p.s * p.sx, p.s);
+        tf.translate(0, -midY);
+        placed.push_back({path, tf, std::clamp(p.o, 0.0, 1.0)});
+        maxO = std::max(maxO, p.o);
+    }
+
+    QPainter pt(&img);
+    pt.setRenderHint(QPainter::Antialiasing, true);
+    pt.setRenderHint(QPainter::TextAntialiasing, true);
+    // caja de fondo: aparece con la primera letra
+    if (s.box && maxO > 0) {
+        QRectF bounds(x0, y0, blockW, blockH);
+        const double pad = s.boxPad * k;
+        pt.setOpacity(std::clamp(maxO, 0.0, 1.0));
+        pt.setPen(Qt::NoPen);
+        pt.setBrush(s.boxColor);
+        pt.drawRoundedRect(bounds.adjusted(-pad, -pad * 0.7, pad, pad * 0.7), s.boxRadius * k, s.boxRadius * k);
+    }
+    // sombra, contorno y relleno en pasadas, como el título fijo
+    if (s.shadow && !s.box) {
+        const double d = s.shadowDist * k;
+        pt.setPen(Qt::NoPen);
+        for (const auto& g : placed)
+            for (int i = 3; i >= 1; --i) {
+                QColor c = s.shadowColor;
+                c.setAlphaF(c.alphaF() * (i == 1 ? 0.6 : 0.25));
+                pt.setOpacity(g.o);
+                pt.setBrush(c);
+                pt.drawPath(g.tf.map(g.path).translated(d * 0.6, d + i * k * 1.5));
+            }
+    }
+    if (s.stroke && s.strokeWidth > 0) {
+        pt.setPen(QPen(s.strokeColor, s.strokeWidth * k * 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        pt.setBrush(Qt::NoBrush);
+        for (const auto& g : placed) { pt.setOpacity(g.o); pt.drawPath(g.tf.map(g.path)); }
+    }
+    pt.setPen(Qt::NoPen);
+    pt.setBrush(s.color);
+    for (const auto& g : placed) { pt.setOpacity(g.o); pt.drawPath(g.tf.map(g.path)); }
+    // cursor de la máquina de escribir mientras escribe
+    if (a.in == QLatin1String("typewriter") && t < inEnd + 0.6 && typedCount < int(glyphs.size()) + 1 && std::fmod(t, 0.8) < 0.5) {
+        const Glyph& last = glyphs[size_t(std::clamp(typedCount - 1, 0, int(glyphs.size()) - 1))];
+        const double x = typedCount == 0 ? last.x : last.x + last.w + 2 * k;
+        pt.setOpacity(1);
+        pt.fillRect(QRectF(x, last.baseline - fm.ascent() * 0.9, std::max(2.0, 4 * k), fm.ascent() * 1.05), s.color);
+    }
+    pt.end();
+    return true;
+}
+
+} // namespace dcore::studio

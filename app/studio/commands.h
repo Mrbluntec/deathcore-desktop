@@ -1,0 +1,109 @@
+// ESCRITORIO · Estudio: el registro ÚNICO de órdenes del editor.
+//
+// Cada cosa que el editor sabe hacer (añadir un título, animar, escalonar,
+// cambiar el lienzo…) se declara UNA vez aquí, con nombre, descripción en
+// español y parámetros tipados. De ese mismo registro beben:
+//   · la paleta ⌘K (lo busca y lo ejecuta con el clip seleccionado),
+//   · el asistente de IA (cada orden es una "herramienta" con esquema JSON),
+//   · las pruebas por línea de órdenes (--action cmd:nombre:{json}).
+// Así la IA nunca puede hacer algo que la interfaz no pueda, y una función
+// nueva aparece en los tres sitios a la vez. Las órdenes son modulares: se
+// registran por grupos (commands_builtin.cpp) y un módulo nuevo añade las
+// suyas sin tocar este archivo.
+//
+// Unidades hacia fuera (paleta e IA), las de un editor y no las del motor:
+// tiempo en SEGUNDOS, posición en el lienzo de −1 a 1 (0 = centro, y hacia
+// abajo positivo), escala como factor (1 = 100 %), giro en GRADOS,
+// opacidad de 0 a 1.
+#pragma once
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QObject>
+#include <QQmlEngine>
+#include <QVariantList>
+#include <QVariantMap>
+#include <QtQml/qqmlregistration.h>
+#include <functional>
+
+namespace dcore::studio {
+
+class StudioController;
+
+struct CommandParam {
+    QString name;
+    QString type;                 // number · integer · string · boolean · array · object
+    QString description;
+    bool required = false;
+    QStringList choices;          // enum
+    QJsonObject schema;           // esquema completo (para array / object); si vacío, se deduce
+};
+
+struct Command {
+    QString name;                 // snake_case, en inglés (lo que ve la IA)
+    QString title;                // lo que ve la persona en ⌘K
+    QString category;             // Títulos, Animación, Línea de tiempo, Efectos, Proyecto…
+    QString description;          // para la IA y como ayuda en ⌘K
+    QList<CommandParam> params;
+    bool mutating = true;         // cambia el proyecto (cuenta para "deshacer lo de la IA")
+    bool ai = true;               // disponible para el asistente
+    bool palette = true;          // aparece en ⌘K
+    bool needsClip = false;       // en ⌘K, usa el clip seleccionado como "clip"
+    std::function<QVariantMap(const QVariantMap&)> run;
+};
+
+class Commands : public QObject {
+    Q_OBJECT
+    QML_NAMED_ELEMENT(Commands)
+    QML_SINGLETON
+    // selección de la interfaz: valores por defecto de "clip" y "clips"
+    Q_PROPERTY(int currentClip READ currentClip WRITE setCurrentClip NOTIFY selectionChanged)
+    Q_PROPERTY(QVariantList selection READ selection WRITE setSelection NOTIFY selectionChanged)
+public:
+    static Commands* instance();
+    static Commands* create(QQmlEngine*, QJSEngine*) {
+        QJSEngine::setObjectOwnership(instance(), QJSEngine::CppOwnership);
+        return instance();
+    }
+
+    void add(Command c);                                  // registrar (o sustituir) una orden
+    const QList<Command>& all() const { return list_; }
+    const Command* find(const QString& name) const;
+
+    // Ejecuta una orden. Devuelve {ok, error?, …resultado}. Nunca lanza.
+    Q_INVOKABLE QVariantMap run(const QString& name, const QVariantMap& args);
+    // Entradas para ⌘K: [{name, title, category, description, needsClip, enabled}]
+    Q_INVOKABLE QVariantList paletteItems() const;
+
+    // Para la IA: herramientas en formato neutro [{name, description, parameters}]
+    QJsonArray toolSchemas() const;
+    // Estado del proyecto en las unidades de fuera, compacto.
+    QJsonObject projectState() const;
+    // Catálogos (efectos, presets, comportamientos, transiciones, curvas…)
+    QJsonObject catalog() const;
+
+    int currentClip() const { return current_; }
+    void setCurrentClip(int id) { if (id != current_) { current_ = id; emit selectionChanged(); } }
+    QVariantList selection() const { return selection_; }
+    void setSelection(const QVariantList& s) { selection_ = s; emit selectionChanged(); }
+
+    // Ayudas para los módulos de órdenes
+    static QVariantMap ok(const QVariantMap& extra = {});
+    static QVariantMap fail(const QString& why);
+    QVariantMap findClipState(int clipId) const;          // del último proyecto publicado (unidades del motor)
+
+signals:
+    void selectionChanged();
+    void executed(const QString& name, const QVariantMap& args, const QVariantMap& result);
+
+private:
+    explicit Commands(QObject* parent = nullptr);
+    QList<Command> list_;
+    int current_ = 0;
+    QVariantList selection_;
+};
+
+// Registra las órdenes de fábrica (commands_builtin.cpp).
+void registerBuiltinCommands(Commands& reg, StudioController& studio);
+QJsonArray transitionCatalog();
+
+} // namespace dcore::studio

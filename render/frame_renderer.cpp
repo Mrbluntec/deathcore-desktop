@@ -1,0 +1,585 @@
+#include "frame_renderer.h"
+#include <algorithm>
+#include <future>
+
+namespace dcore {
+
+// Vecino directo pegado (o con micro-gap < 100ms) DESPUÉS de c en el mismo track, o nullptr.
+static Clip* nextTouchingClip(Track& track, Clip* c) {
+    for (size_t i = 0; i < track.clips_.size(); ++i) {
+        if (track.clips_[i].get() != c) continue;
+        if (i + 1 >= track.clips_.size()) return nullptr;
+        Clip* n = track.clips_[i + 1].get();
+        return (n && n->start <= c->end() + 100'000 && n->start >= c->start) ? n : nullptr;
+    }
+    return nullptr;
+}
+
+// Clip anterior pegado (para la segunda mitad de una transición centrada).
+static Clip* prevTouchingClip(Track& track, Clip* c) {
+    for (size_t i = 1; i < track.clips_.size(); ++i)
+        if (track.clips_[i].get() == c) {
+            Clip* p = track.clips_[i - 1].get();
+            return (p && p->end() == c->start) ? p : nullptr;
+        }
+    return nullptr;
+}
+
+bool FrameRenderer::init(VulkanContext& ctx, uint32_t w, uint32_t h,
+                         const uint32_t* compVs, size_t compVsSize,
+                         const uint32_t* compFs, size_t compFsSize) {
+    ctx_ = &ctx; w_ = w; h_ = h;
+    // 5 workers persistentes = tope de capas concurrentes soportado por los
+    // 5 sets de scratch (pingA_.._pingA5_, ver FASE 2 en render()).
+    decodePool_.start(5);
+    // ESCRITORIO (corrección; también aplica a Android): TRANSFER_DST hace falta
+    // porque EffectNode::fallbackCopy() escribe en estas imágenes con
+    // vkCmdCopyImage (efecto sin programa, LUT sin cargar, descriptores agotados).
+    // Sin ese uso la copia es inválida según la especificación: las capas de
+    // validación lo marcan y el resultado queda a merced del controlador.
+    VkImageUsageFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+                              VK_IMAGE_USAGE_SAMPLED_BIT |
+                              VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                              VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    pingA_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
+    pingB_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
+    fxFinal_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
+    pingA2_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
+    pingB2_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
+    fxFinal2_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
+    pingA3_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
+    pingB3_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
+    fxFinal3_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
+    pingA4_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
+    pingB4_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
+    fxFinal4_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
+    pingA5_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
+    pingB5_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
+    fxFinal5_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
+    finalTarget_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
+    maskScratch_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
+    layerNorm_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
+    maskBlendOut_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
+    usage_ = usage;
+    matteOuts_.clear(); matteOuts_.reserve(8);
+    if (!ctx.advancedBlendSupported()) {   // opcional: sin él, esos modos caen a Normal como antes
+        blendFx_ = EffectRegistry::create("blend_composite", ctx);
+        blendLayer_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
+        blendOut_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
+    }
+    maskFx_ = EffectRegistry::create("mask_composite", ctx);
+    matteFx_ = EffectRegistry::create("matte_composite", ctx);   // opcional: sin él, se usa el modo de Android
+    // FIX B4: crear scratch dedicados para el canal de ajuste (Effects/ColorAdjust)
+    adjA_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
+    adjB_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
+    layers_.reserve(16);
+    return pingA_.image && pingB_.image && fxFinal_.image && finalTarget_.image &&
+           pingA2_.image && pingB2_.image && fxFinal2_.image &&
+           pingA3_.image && pingB3_.image && fxFinal3_.image &&
+           pingA4_.image && pingB4_.image && fxFinal4_.image &&
+           pingA5_.image && pingB5_.image && fxFinal5_.image &&
+           maskScratch_.image && layerNorm_.image && maskBlendOut_.image &&
+           adjA_.image && adjB_.image && maskFx_ &&
+           compositor_.init(ctx, VK_FORMAT_R8G8B8A8_UNORM,
+                            compVs, compVsSize, compFs, compFsSize);
+}
+
+VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
+                                      DescriptorPool& pool,
+                                      SourceProvider& provider,
+                                      VkCommandBuffer reuseCmd) {
+    VkCommandBuffer cmd = reuseCmd;
+    if (cmd != VK_NULL_HANDLE) {
+        // El caller ya lo reseteó y dejó en estado "recording" (ver
+        // VulkanContext::resetOneShot / Engine::freeCmdPool_).
+    } else {
+        cmd = ctx_->beginOneShot();
+    }
+
+    layers_.clear();
+    textLayers_.clear();
+    size_t matteCount = 0;
+    size_t mbCount = 0;
+
+    struct RenderItem {
+        Clip* clip = nullptr;
+        TimeUs evalT = 0;
+        float opacityMul = 1.0f;
+        int filterType = 0;
+        float intensity = 0.0f;
+        int isIncoming = 0;
+        int scratchIdx = 0;
+        bool isText = false;
+        FrameRequest req;
+        SourceFrame src;
+    };
+
+    // ── FASE 1: Recolección y preparación de capas activas (timeline scan) ──
+    std::vector<RenderItem> items;
+    items.reserve(16);
+    int scratchCount = 0;
+
+    for (auto& track : tl.videoTracks()) {            // painter: fondo → frente
+        if (track->type() == TrackType::Effects) continue;     // se aplican después, sobre el composite
+        if (track->type() == TrackType::ColorAdjust) continue; // idem: canal de ajuste de color
+        bool isText = (track->type() == TrackType::Text);
+
+        Clip* clip = track->clipAt(t);
+        TimeUs evalClipT = t;
+        // FIX (PiP congelado 2026-09-07): el hold "MogaPlay" solo es correcto en la
+        // pista de fondo (videoTracks().front(), el fondo del timeline). Antes
+        // bastaba type()==Main, y las pistas de superposición (PIP) se creaban como
+        // Main por un bug en Engine::addClipToTimeline: el overlay quedaba sujeto a
+        // su último clip en end()-1000us DESPUÉS de terminar su ventana, componiendo
+        // el último frame congelado sobre el video base para siempre. En pistas
+        // superiores el comportamiento correcto es desaparecer al terminar el clip.
+        if (!clip && !track->clips_.empty() && track->type() == TrackType::Main &&
+            track.get() == tl.videoTracks().front().get()) {
+            // MogaPlay pattern: si el playhead cae fuera del rango de clips en el track principal,
+            // sujetar al clip más cercano para nunca mostrar pantalla negra en extremos del timeline.
+            if (t < track->clips_.front()->start) {
+                clip = track->clips_.front().get();
+                evalClipT = clip->start;
+            } else if (t >= track->clips_.back()->end()) {
+                clip = track->clips_.back().get();
+                evalClipT = clip->end() > 1000 ? clip->end() - 1000 : 0;
+            }
+        }
+        // Transición centrada: tras el corte, el dueño sigue siendo el clip anterior.
+        if (clip && evalClipT == t) {
+            if (Clip* p = prevTouchingClip(*track, clip); p && !p->hidden && p->transitionAlign &&
+                p->transitionOutType != 0 && p->transitionOutDurationUs > 0 && t < p->end() + p->transitionAfter())
+                clip = p;
+        }
+        if (!clip || clip->hidden) continue; // eye-toggle: capa oculta
+        if (!solo_.empty() && std::find(solo_.begin(), solo_.end(), clip->id) == solo_.end()) continue;   // solo
+
+        // ¿Ventana de transición activa?
+        Clip* partner = nullptr;
+        float progress = 0.f;
+        TimeUs windowStart = 0;
+        if (clip->transitionOutType != 0 && clip->transitionOutDurationUs > 0) {
+            TimeUs dur = clip->transitionOutDurationUs;
+            windowStart = clip->end() - clip->transitionBefore();
+            if (evalClipT >= windowStart) {
+                partner = nextTouchingClip(*track, clip);
+                if (partner) progress = std::clamp(float(evalClipT - windowStart) / float(dur), 0.f, 1.f);
+            }
+        }
+
+        if (!partner) {
+            items.push_back({clip, evalClipT, 1.f, 0, 0.f, 0, scratchCount++, isText, clip->frameAt(evalClipT), {}});
+            continue;
+        }
+
+        int type = clip->transitionOutType;
+        if (type == 1) {
+            // Fade real (cross-dissolve)
+            items.push_back({clip, evalClipT, 1.f, 0, 0.f, 0, scratchCount++, isText, clip->frameAt(evalClipT), {}});
+            items.push_back({partner, evalClipT, progress, 0, 0.f, 0, scratchCount++, isText, partner->frameAt(evalClipT), {}});
+        } else {
+            items.push_back({clip, evalClipT, 1.f, type, progress, 0, scratchCount++, isText, clip->frameAt(evalClipT), {}});
+            items.push_back({partner, evalClipT, 1.f, type, progress, 1, scratchCount++, isText, partner->frameAt(evalClipT), {}});
+        }
+    }
+
+    // ── FASE 2: Multi-Pipeline de Decodificación Concurrente (hasta 5 clips en paralelo) ──
+    if (items.size() == 1) {
+        // Un solo clip activo: ruta directa sin overhead de hilos
+        items[0].src = provider(items[0].req);
+    } else if (items.size() > 1) {
+        // Múltiples clips activos (PiP, multicam, transiciones): decodificación paralela en CPU/HW
+        std::vector<std::future<SourceFrame>> futures;
+        futures.reserve(items.size());
+        for (auto& item : items) {
+            // Antes: std::async(std::launch::async, ...) creaba/destruía un hilo del
+            // OS por capa y por frame. Ahora se encola en el pool persistente
+            // (decodePool_, iniciado una vez en init()) — cero syscalls de hilo en
+            // el hot path de render.
+            futures.push_back(decodePool_.submit([&provider, req = item.req]() {
+                return provider(req);
+            }));
+        }
+        for (size_t i = 0; i < items.size(); ++i) {
+            items[i].src = futures[i].get();
+        }
+    }
+
+    // ── FASE 3: Grabación Vulkan Secuencial y Aplicación de Efectos por Capa ──
+    for (auto& item : items) {
+        if (!item.src.view) continue; // stall de codec: saltar capa
+        item.req.transform = worldTransform(tl, *item.clip, item.evalT, aspect());   // «Seguir a» y giro en píxeles reales
+
+        // La imagen AHB del decoder se importa con initialLayout=UNDEFINED.
+        // Barrera UNDEFINED → SHADER_READ_ONLY: sin ella el sampleo es UB → negro.
+        if (item.src.image != VK_NULL_HANDLE) {
+            VkImageMemoryBarrier2 b{};
+            b.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+            b.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+            b.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
+            b.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+            b.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+            b.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+            b.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+            b.image = item.src.image;
+            b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            VkDependencyInfo dep{};
+            dep.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+            dep.imageMemoryBarrierCount = 1;
+            dep.pImageMemoryBarriers = &b;
+            vkCmdPipelineBarrier2(cmd, &dep);
+        }
+
+        VkImageView layerView = item.src.view;
+        VkSampler layerSampler = item.src.sampler;
+        uint32_t layerSrcW = item.src.srcW, layerSrcH = item.src.srcH;
+        int32_t layerRotationDeg = item.src.rotationDeg;
+
+        if (item.req.fx && !item.req.fx->empty()) {
+            bool anyActive = false;
+            for (size_t i = 0; i < item.req.fx->size(); ++i) {
+                if ((*item.req.fx)[i]->activeAt(item.evalT)) { anyActive = true; break; }
+            }
+            if (anyActive) {
+                // Selecciona uno de los 5 sets de scratch dedicados para evitar colisiones
+                GpuImage* scratchSet[3];
+                switch (item.scratchIdx % 5) {
+                    case 0: scratchSet[0] = &pingA_;  scratchSet[1] = &pingB_;  scratchSet[2] = &fxFinal_; break;
+                    case 1: scratchSet[0] = &pingA2_; scratchSet[1] = &pingB2_; scratchSet[2] = &fxFinal2_; break;
+                    case 2: scratchSet[0] = &pingA3_; scratchSet[1] = &pingB3_; scratchSet[2] = &fxFinal3_; break;
+                    case 3: scratchSet[0] = &pingA4_; scratchSet[1] = &pingB4_; scratchSet[2] = &fxFinal4_; break;
+                    case 4: default: scratchSet[0] = &pingA5_; scratchSet[1] = &pingB5_; scratchSet[2] = &fxFinal5_; break;
+                }
+                GpuImage& baseImg = *scratchSet[0];
+                GpuImage& scratchA = *scratchSet[0];
+                GpuImage& scratchB = *scratchSet[1];
+                GpuImage& finalImg = *scratchSet[2];
+
+                baseImg.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                compositor_.convert(cmd, item.src.view, item.src.sampler,
+                                    item.src.srcW, item.src.srcH, baseImg, pool, item.src.rotationDeg);
+
+                GpuImage* scratchArr[2] = {&scratchB, &scratchA};
+                GpuImage* cur = &scratchA;
+                int s = 0;
+                for (size_t i = 0; i < item.req.fx->size(); ++i) {
+                    bool isLast = (i + 1 == item.req.fx->size());
+                    EffectNode* node = (*item.req.fx)[i].get();
+                    bool active = node->activeAt(item.evalT);
+                    if (!active && !isLast) continue;
+                    GpuImage* dst = isLast ? &finalImg : scratchArr[s];
+                    if (active) {
+                        node->apply(cmd, *cur, *dst, pool, item.evalT);
+                    } else {
+                        // FIX (auditoría 2026-09-06): `cur` quedó en
+                        // COLOR_ATTACHMENT_OPTIMAL (salida del EffectNode
+                        // anterior activo) y convert() declara la entrada
+                        // como SHADER_READ_ONLY sin transicionarla →
+                        // muestreo en layout inválido (UB Vulkan, píxeles
+                        // basura). El canal de ajuste sí transiciona su
+                        // entrada; esta rama no. GpuImage::transition
+                        // early-returna si ya está en el layout pedido.
+                        cur->transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+                        dst->layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                        compositor_.convert(cmd, cur->view, compositor_.regularSampler(),
+                                            w_, h_, *dst, pool, 0);
+                    }
+                    cur = dst;
+                    s ^= 1;
+                }
+                finalImg.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+                layerView = finalImg.view;
+                layerSampler = compositor_.regularSampler();
+                layerSrcW = w_; layerSrcH = h_;
+                layerRotationDeg = 0;
+            }
+        }
+
+        // Modulación por máscara si aplica
+        bool matteApplied = false;   // ESCRITORIO: la capa ya va compuesta en el lienzo
+        if (item.clip->maskClipId != 0) {
+            Clip* maskClip = nullptr;
+            for (auto& track : tl.videoTracks()) {
+                if (Clip* found = track->find(item.clip->maskClipId)) { maskClip = found; break; }
+            }
+            if (maskClip && item.clip->matteMode != 0 && matteFx_ && matteFx_->isValid()) {
+                // ESCRITORIO · mate de seguimiento (After Effects): mate y capa se
+                // componen CADA UNO en el lienzo con su transformación y opacidad,
+                // se multiplican, y el resultado entra al lienzo sin transformar.
+                FrameRequest mreq = maskClip->frameAt(item.evalT);
+                mreq.transform = worldTransform(tl, *maskClip, item.evalT, aspect());
+                SourceFrame msrc = provider(mreq);
+                if (msrc.view) {
+                    if (msrc.image != VK_NULL_HANDLE) {
+                        VkImageMemoryBarrier2 b{};
+                        b.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+                        b.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+                        b.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
+                        b.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+                        b.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+                        b.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+                        b.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                        b.image = msrc.image;
+                        b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+                        VkDependencyInfo dep{};
+                        dep.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+                        dep.imageMemoryBarrierCount = 1;
+                        dep.pImageMemoryBarriers = &b;
+                        vkCmdPipelineBarrier2(cmd, &dep);
+                    }
+                    const float tSec = float(t) / 1'000'000.f;
+                    LayerInput ml{msrc.view, msrc.sampler ? msrc.sampler : compositor_.regularSampler(), mreq.opacity,
+                                  BlendMode::Normal, mreq.transform, msrc.srcW, msrc.srcH, msrc.rotationDeg, 0, 0.f, 0, tSec};
+                    maskScratch_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                    compositor_.composite(cmd, {ml}, maskScratch_, pool, true);
+                    maskScratch_.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+                    LayerInput ll{layerView, layerSampler, item.req.opacity * item.opacityMul, BlendMode::Normal,
+                                  item.req.transform, layerSrcW, layerSrcH, layerRotationDeg, 0, 0.f, 0, tSec};
+                    layerNorm_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                    compositor_.composite(cmd, {ll}, layerNorm_, pool, true);
+                    layerNorm_.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+                    if (auto it = matteFx_->params().find("mode"); it != matteFx_->params().end())
+                        it->second->setKeys({{0, float(item.clip->matteMode), Interp::Linear}});
+                    matteFx_->setMaskView(maskScratch_.view, compositor_.regularSampler());
+                    GpuImage* mout = &maskBlendOut_;
+                    if (matteCount > 0) {
+                        while (matteOuts_.size() < matteCount)
+                            matteOuts_.push_back(GpuImage::create(*ctx_, w_, h_, VK_FORMAT_R8G8B8A8_UNORM, usage_));
+                        if (matteOuts_[matteCount - 1].image) mout = &matteOuts_[matteCount - 1];
+                    }
+                    ++matteCount;
+                    mout->layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                    matteFx_->apply(cmd, layerNorm_, *mout, pool, item.evalT);
+                    mout->transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+                    layerView = mout->view;
+                    layerSampler = compositor_.regularSampler();
+                    layerSrcW = w_; layerSrcH = h_; layerRotationDeg = 0;
+                    matteApplied = true;
+                }
+            } else if (maskClip) {
+                FrameRequest maskReq = maskClip->frameAt(item.evalT);
+                SourceFrame maskSrc = provider(maskReq);
+                if (maskSrc.view) {
+                    if (maskSrc.image != VK_NULL_HANDLE) {
+                        VkImageMemoryBarrier2 b{};
+                        b.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+                        b.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+                        b.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
+                        b.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+                        b.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+                        b.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+                        b.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                        b.image = maskSrc.image;
+                        b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+                        VkDependencyInfo dep{};
+                        dep.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+                        dep.imageMemoryBarrierCount = 1;
+                        dep.pImageMemoryBarriers = &b;
+                        vkCmdPipelineBarrier2(cmd, &dep);
+                    }
+                    maskScratch_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                    compositor_.convert(cmd, maskSrc.view, maskSrc.sampler,
+                                        maskSrc.srcW, maskSrc.srcH, maskScratch_, pool,
+                                        maskSrc.rotationDeg);
+                    maskScratch_.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+                    layerNorm_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                    compositor_.convert(cmd, layerView, layerSampler,
+                                        layerSrcW, layerSrcH, layerNorm_, pool, layerRotationDeg);
+                    maskFx_->setMaskView(maskScratch_.view, compositor_.regularSampler());
+                    maskBlendOut_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                    maskFx_->apply(cmd, layerNorm_, maskBlendOut_, pool, item.evalT);
+                    maskBlendOut_.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+                    layerView = maskBlendOut_.view;
+                    layerSampler = compositor_.regularSampler();
+                    layerSrcW = w_; layerSrcH = h_; layerRotationDeg = 0;
+                }
+            }
+        }
+
+        // ESCRITORIO · desenfoque de movimiento: la capa se compone varias veces
+        // en el obturador (centrado en t) y se promedia; luego entra al lienzo
+        // como una sola capa ya transformada. Sin movimiento, nada cambia.
+        bool mbApplied = false;
+        if (item.clip->motionBlur && !matteApplied && item.filterType == 0 && mbShutter_ > 0 && mbSamples_ > 1) {
+            const int n = mbSamples_;
+            std::vector<LayerInput> samples;
+            samples.reserve(size_t(n));
+            float spread = 0.f;
+            const Mat3 base = item.req.transform;
+            const float op = item.req.opacity * item.opacityMul;
+            for (int k = 0; k < n; ++k) {
+                const TimeUs ts = item.evalT + TimeUs(double(mbShutter_) * (double(k) / double(n - 1) - 0.5));
+                const Mat3 m = worldTransform(tl, *item.clip, ts, aspect());
+                for (int j : {0, 1, 3, 4, 6, 7}) spread = std::max(spread, std::fabs(m.m[j] - base.m[j]));
+                samples.push_back({layerView, layerSampler, op / float(n), BlendMode::Add, m,
+                                   layerSrcW, layerSrcH, layerRotationDeg, 0, 0.f, 0, float(t) / 1'000'000.f});
+            }
+            if (spread > 1e-4f) {
+                while (mbOuts_.size() <= mbCount)
+                    mbOuts_.push_back(GpuImage::create(*ctx_, w_, h_, VK_FORMAT_R8G8B8A8_UNORM, usage_));
+                GpuImage& out = mbOuts_[mbCount];
+                if (out.image) {
+                    ++mbCount;
+                    out.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                    compositor_.composite(cmd, samples, out, pool, true);
+                    out.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+                    layerView = out.view;
+                    layerSampler = compositor_.regularSampler();
+                    layerSrcW = w_; layerSrcH = h_; layerRotationDeg = 0;
+                    mbApplied = true;
+                }
+            }
+        }
+        std::vector<LayerInput>& targetLayers = item.isText ? textLayers_ : layers_;
+        targetLayers.push_back({layerView, layerSampler,
+                               matteApplied || mbApplied ? 1.f : item.req.opacity * item.opacityMul, item.req.blend,
+                               matteApplied || mbApplied ? Mat3::identity() : item.req.transform,
+                               layerSrcW, layerSrcH, layerRotationDeg,
+                               item.filterType, item.intensity, item.isIncoming, float(t) / 1'000'000.f});
+    }
+
+    bool anyVideoClips = false;
+    for (auto& track : tl.videoTracks()) {
+        if (!track->clips_.empty()) { anyVideoClips = true; break; }
+    }
+
+    compositor_.setBackground(finalTarget_.image, bg_[0], bg_[1], bg_[2], bg_[3]);
+    if (!layers_.empty()) {
+        // 1. Componer capas de video (fondo, secundarias, PIP)
+        compositeVideoLayers(cmd, pool);
+        hasValidFrame_ = true;
+    } else {
+        // Si no hay capas para este instante:
+        // Si nunca hubo clips en la timeline, limpiar a negro (proyecto vacío).
+        // Si ya teníamos un frame válido renderizado y hay clips en la timeline,
+        // PRESERVAR finalTarget_ sin limpiarlo a negro (cero parpadeo negro si
+        // el decodificador demora un ciclo o hay una transición momentánea).
+        if (!hasValidFrame_ || !anyVideoClips) {
+            compositor_.composite(cmd, layers_, finalTarget_, pool, true);
+        }
+    }
+
+    // 2. Canales de efecto (adjustment layers y filtros de color): se aplican
+    // exclusivamente sobre el video compuesto.
+    for (auto& track : tl.videoTracks()) {
+        if (track->type() != TrackType::Effects && track->type() != TrackType::ColorAdjust) continue;
+        for (auto& clip : track->clips_) {
+            if (!clip || !clip->covers(t) || clip->fxChain.empty()) continue;
+
+            // PERF (mismo atajo de "cadena muerta" que ya existe arriba para
+            // processClip(), líneas 88-99 — este bloque de canal de ajuste no
+            // lo tenía): si NINGÚN nodo de fxChain está activeAt(t) (ventana
+            // de keyframes pintada a mano fuera de rango), todo el ping-pong
+            // + el blit de vuelta con convert() es trabajo desperdiciado —
+            // el canal de ajuste opera sobre el composite COMPLETO (más caro
+            // por pasada que un clip individual recortado), así que este
+            // costo se paga cada frame en cualquier proyecto con un canal de
+            // ajuste cuyos efectos no están activos todo el timeline.
+            bool anyActive = false;
+            for (auto& fx : clip->fxChain) {
+                if (fx->activeAt(t)) { anyActive = true; break; }
+            }
+            if (!anyActive) continue;
+
+            // FIX B4: usar adjA_/adjB_ exclusivos del canal de ajuste, no
+            // pingA_/pingB_ compartidos con el ping-pong de FX de capa —
+            // así se elimina el aliasing entre los dos dominios de scratch.
+            GpuImage* cur = &finalTarget_;
+            GpuImage* scratch[2] = {&adjA_, &adjB_};
+            int s = 0;
+            for (auto& fx : clip->fxChain) {
+                GpuImage* dst = scratch[s];
+                fx->apply(cmd, *cur, *dst, pool, t);
+                cur = dst;
+                s ^= 1;
+            }
+
+            // el resultado quedó en adjA_/adjB_ (nunca en finalTarget_: apply()
+            // no puede leer y escribir la misma imagen); "blit" de vuelta
+            // reusando convert() como copia con blend Normal/opacity 1.
+            cur->transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+            compositor_.convert(cmd, cur->view, compositor_.regularSampler(),
+                                cur->width, cur->height, finalTarget_, pool);
+        }
+    }
+
+    // 3. Componer subtítulos y textos SOBRE el video ya procesado:
+    // Los textos/subtítulos NO se ven afectados por ningún filtro ni efecto de video.
+    if (!textLayers_.empty()) {
+        compositor_.composite(cmd, textLayers_, finalTarget_, pool, false);
+    }
+
+    return cmd;
+}
+
+// Capas de video sobre finalTarget_. Los modos avanzados sin soporte nativo
+// se resuelven por shader: lo de debajo se compone primero, la capa se
+// compone sola en el lienzo, blend_composite mezcla ambas y lo de encima
+// sigue componiéndose normalmente. Sin modos avanzados: igual que siempre.
+void FrameRenderer::compositeVideoLayers(VkCommandBuffer cmd, DescriptorPool& pool) {
+    auto byShader = [&](BlendMode m) {
+        return uint32_t(m) >= uint32_t(BlendMode::Overlay) && uint32_t(m) < uint32_t(BlendMode::COUNT) &&
+               blendFx_ && blendFx_->isValid() && blendLayer_.image && blendOut_.image;
+    };
+    bool any = false;
+    for (auto& L : layers_) if (byShader(L.mode)) { any = true; break; }
+    if (!any) { compositor_.composite(cmd, layers_, finalTarget_, pool, true); return; }
+    std::vector<LayerInput> run;
+    bool clear = true;
+    auto flush = [&] {
+        if (run.empty() && !clear) return;
+        compositor_.composite(cmd, run, finalTarget_, pool, clear);
+        clear = false; run.clear();
+    };
+    for (const LayerInput& L : layers_) {
+        if (!byShader(L.mode)) { run.push_back(L); continue; }
+        flush();
+        LayerInput n = L; n.mode = BlendMode::Normal;
+        blendLayer_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+        compositor_.composite(cmd, {n}, blendLayer_, pool, true);
+        blendLayer_.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        finalTarget_.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        if (auto it = blendFx_->params().find("mode"); it != blendFx_->params().end())
+            it->second->setKeys({{0, float(uint32_t(L.mode)), Interp::Linear}});
+        blendFx_->setMaskView(finalTarget_.view, compositor_.regularSampler());
+        blendOut_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+        blendFx_->apply(cmd, blendLayer_, blendOut_, pool, 0);
+        blendOut_.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        compositor_.convert(cmd, blendOut_.view, compositor_.regularSampler(), w_, h_, finalTarget_, pool);
+    }
+    if (!run.empty()) compositor_.composite(cmd, run, finalTarget_, pool, false);
+}
+
+void FrameRenderer::destroy() {
+    decodePool_.stop();
+    compositor_.destroy();
+    hasValidFrame_ = false;
+    pingA_.destroy(); pingB_.destroy(); fxFinal_.destroy(); finalTarget_.destroy();
+    pingA2_.destroy(); pingB2_.destroy(); fxFinal2_.destroy();
+    pingA3_.destroy(); pingB3_.destroy(); fxFinal3_.destroy();
+    pingA4_.destroy(); pingB4_.destroy(); fxFinal4_.destroy();
+    pingA5_.destroy(); pingB5_.destroy(); fxFinal5_.destroy();
+    // BUG FIX: faltaban estos 3 GpuImage (scratch de Fase C, máscaras) y
+    // maskFx_ (MaskCompositeEffect, creado SIEMPRE en init() sin importar si
+    // el proyecto usa máscaras). Al no liberarse aquí, sobrevivían como
+    // miembros de FrameRenderer y se destruían automáticamente en
+    // ~Engine() (vía renderer_) DESPUÉS de que Engine::shutdown() ya había
+    // llamado ctx_.shutdown() — vkDestroyImage/vkFreeMemory contra un
+    // VkDevice ya destruido → SIGSEGV. Al ser incondicional (maskFx_ existe
+    // en TODO renderer), esto explica el crash 100% reproducible en cada
+    // cierre, sin importar el contenido del proyecto.
+    maskScratch_.destroy(); layerNorm_.destroy(); maskBlendOut_.destroy();
+    maskFx_.reset();
+    matteFx_.reset();
+    blendFx_.reset();
+    blendLayer_.destroy(); blendOut_.destroy();
+    for (auto& m : matteOuts_) m.destroy();
+    matteOuts_.clear();
+    for (auto& m : mbOuts_) m.destroy();
+    mbOuts_.clear();
+    // FIX B4: liberar los scratch del canal de ajuste
+    adjA_.destroy(); adjB_.destroy();
+}
+
+
+} // namespace dcore

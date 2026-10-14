@@ -1,0 +1,380 @@
+// ESCRITORIO · Estudio: puente entre la interfaz QML y el hilo del motor.
+// Vive en el hilo de la interfaz; todo lo que toca Vulkan o el proyecto se le
+// pide al PreviewWorker por señales en cola. Expuesto a QML como `Studio`.
+#pragma once
+#include <QImage>
+#include <QMutex>
+#include <QObject>
+#include <QQmlEngine>
+#include <QStringList>
+#include <QThread>
+#include <atomic>
+#include <QUrl>
+#include <QVariantList>
+#include <QtQml/qqmlregistration.h>
+
+namespace dcore::studio {
+
+class PreviewWorker;
+
+class StudioController : public QObject {
+    Q_OBJECT
+    QML_NAMED_ELEMENT(Studio)
+    QML_SINGLETON
+    Q_PROPERTY(bool engineReady READ engineReady NOTIFY engineChanged)
+    Q_PROPERTY(int clipboardCount READ clipboardCount NOTIFY clipboardChanged)
+    Q_PROPERTY(QString engineInfo READ engineInfo NOTIFY engineChanged)
+    Q_PROPERTY(QString error READ error NOTIFY errorChanged)
+    Q_PROPERTY(bool playing READ playing NOTIFY playingChanged)
+    Q_PROPERTY(bool layerMode READ layerMode NOTIFY layerModeChanged)
+    Q_PROPERTY(double workStart READ workStart NOTIFY timelineMetaChanged)
+    Q_PROPERTY(double workEnd READ workEnd NOTIFY timelineMetaChanged)
+    Q_PROPERTY(QVariantList markers READ markers NOTIFY timelineMetaChanged)
+    Q_PROPERTY(double position READ position NOTIFY positionChanged)       // µs
+    Q_PROPERTY(int scopeRev READ scopeRev NOTIFY scopesChanged)
+    Q_PROPERTY(QVariantMap scopeStats READ scopeStats NOTIFY scopesChanged)
+    Q_PROPERTY(double duration READ duration NOTIFY projectChanged)        // µs
+    Q_PROPERTY(double fps READ fps NOTIFY projectChanged)
+    Q_PROPERTY(double renderMs READ renderMs NOTIFY positionChanged)
+    Q_PROPERTY(QVariantList tracks READ tracks NOTIFY projectChanged)
+    Q_PROPERTY(bool canUndo READ canUndo NOTIFY projectChanged)
+    Q_PROPERTY(bool canRedo READ canRedo NOTIFY projectChanged)
+    Q_PROPERTY(QVariantList media READ media NOTIFY mediaChanged)
+    Q_PROPERTY(QStringList effectNames READ effectNames NOTIFY engineChanged)
+    Q_PROPERTY(QVariantMap thumbVersions READ thumbVersions NOTIFY thumbsChanged)   // efecto → versión de su miniatura
+    Q_PROPERTY(QString projectName READ projectName NOTIFY fileChanged)
+    Q_PROPERTY(QString projectPath READ projectPath NOTIFY fileChanged)
+    Q_PROPERTY(bool modified READ modified NOTIFY fileChanged)
+    Q_PROPERTY(QVariantList compPath READ compPath NOTIFY compChanged)    // [{id, name}]: proyecto › precomposición abierta
+    Q_PROPERTY(double savedAt READ savedAt NOTIFY fileChanged)            // ms desde 1970; 0 = nunca
+    // exportación en curso
+    Q_PROPERTY(bool exporting READ exporting NOTIFY exportChanged)
+    Q_PROPERTY(double exportDone READ exportDone NOTIFY exportChanged)
+    Q_PROPERTY(double exportTotal READ exportTotal NOTIFY exportChanged)
+    Q_PROPERTY(double exportFps READ exportFps NOTIFY exportChanged)
+    Q_PROPERTY(double exportEta READ exportEta NOTIFY exportChanged)       // s; -1 = aún sin estimar
+    Q_PROPERTY(double exportBytes READ exportBytes NOTIFY exportChanged)
+    Q_PROPERTY(QString exportEncoder READ exportEncoder NOTIFY exportChanged)
+    Q_PROPERTY(QVariantMap composition READ composition NOTIFY compositionChanged)
+    Q_PROPERTY(int frameWidth READ frameWidth NOTIFY canvasChanged)
+    Q_PROPERTY(int frameHeight READ frameHeight NOTIFY canvasChanged)
+
+public:
+    StudioController(const QString& assetsDir, int w, int h, const QString& initialVideo,
+                     const QStringList& initialEffects, QObject* parent = nullptr);
+    ~StudioController() override;
+    static StudioController* instance();
+    // QML recibe siempre la instancia creada en main(); su vida la gestiona C++.
+    static StudioController* create(QQmlEngine*, QJSEngine*) {
+        QJSEngine::setObjectOwnership(instance(), QJSEngine::CppOwnership);
+        return instance();
+    }
+
+    bool engineReady() const { return engineReady_; }
+    QString engineInfo() const { return engineInfo_; }
+    QString error() const { return error_; }
+    bool playing() const { return playing_; }
+    double position() const { return double(position_); }
+    double duration() const { return double(duration_); }
+    int scopeRev() const { return scopeRev_; }
+    bool layerMode() const { return layerMode_; }
+    double workStart() const { return meta_.value("workStart").toDouble(); }
+    double workEnd() const { return meta_.value("workEnd").toDouble(); }
+    QVariantList markers() const { return meta_.value("markers").toList(); }
+    Q_INVOKABLE void setWorkArea(double startUs, double endUs);
+    Q_INVOKABLE void setMarkers(const QVariantList& markers);
+    Q_INVOKABLE void setLayerMode(bool on);
+    Q_INVOKABLE void moveLayer(int fromTrack, int toTrack);
+    Q_INVOKABLE void setSolo(const QVariantList& clipIds);
+    QVariantMap scopeStats() const { return scopeStats_; }
+    double fps() const { return fps_; }
+    double renderMs() const { return renderMs_; }
+    QVariantList tracks() const { return tracks_; }
+    bool canUndo() const { return canUndo_; }
+    bool canRedo() const { return canRedo_; }
+    QVariantList media() const { return media_; }
+    QStringList effectNames() const { return effectNames_; }
+    QVariantMap thumbVersions() const { return thumbVersions_; }
+    QString projectName() const;
+    QString projectPath() const { return projectPath_; }
+    bool modified() const { return modified_; }
+    double savedAt() const { return double(savedAt_); }
+    QVariantList compPath() const { return compPath_; }
+    int frameWidth() const { return w_; }
+    int frameHeight() const { return h_; }
+    bool exporting() const { return exporting_; }
+    double exportDone() const { return exportDone_; }
+    double exportTotal() const { return exportTotal_; }
+    double exportFps() const { return exportFps_; }
+    double exportEta() const { return exportEta_; }
+    double exportBytes() const { return exportBytes_; }
+    QString exportEncoder() const { return exportEncoder_; }
+
+    QImage latestFrame() const;
+
+    // transporte
+    Q_INVOKABLE void togglePlay();
+    Q_INVOKABLE void setPlaying(bool playing);
+    Q_INVOKABLE void seek(double us);
+    Q_INVOKABLE void stepFrames(int n);
+    // medios
+    Q_INVOKABLE void importVideo(const QUrl& url);
+    Q_INVOKABLE void addSourceToTimeline(int sourceId);
+    // edición (clipId 0 = clip bajo el cabezal)
+    Q_INVOKABLE void split(int clipId);
+    Q_INVOKABLE void removeClip(int clipId, bool ripple);
+    Q_INVOKABLE void duplicateClip(int clipId);
+    Q_INVOKABLE void addEffect(int clipId, const QString& name);
+    Q_INVOKABLE void removeEffect(int clipId, int index);
+    Q_INVOKABLE void setClipHidden(int clipId, bool hidden);
+    Q_INVOKABLE void setClipSpeed(int clipId, double speed);
+    Q_INVOKABLE void beginGesture();
+    Q_INVOKABLE void moveClip(int clipId, double startUs);
+    Q_INVOKABLE void trimClip(int clipId, bool leftEdge, double boundaryUs);
+    Q_INVOKABLE void moveClipToTrack(int clipId, int track);
+    Q_INVOKABLE void endGesture(bool commit);
+    Q_INVOKABLE void undo();
+    Q_INVOKABLE void redo();
+    // propiedades animables en el instante del cabezal (fxIndex -1 = el clip)
+    Q_INVOKABLE void setProperty(int clipId, int fxIndex, const QString& prop, double value);
+    Q_INVOKABLE void toggleKeyframe(int clipId, int fxIndex, const QString& prop);
+    Q_INVOKABLE void toggleKeyframes(int clipId, const QStringList& props, bool adding);   // un solo paso de deshacer
+    Q_INVOKABLE void resetProperty(int clipId, int fxIndex, const QString& prop);
+    Q_INVOKABLE void requestFxThumbs(int clipId);
+    Q_INVOKABLE void setTransition(int aId, int bId, int type, double durUs, int align = -1);   // align: 1 centrada, 0 al final de A
+    Q_INVOKABLE void setTrackLocked(int index, bool isAudio, bool locked);
+    Q_INVOKABLE void clearTransition(int aId, int bId);
+    Q_INVOKABLE void requestTransitionThumbs(int aId, int bId, double durUs);
+    // exportar (ver PreviewWorker::startExport para las claves)
+    Q_INVOKABLE void startExport(const QVariantMap& settings);
+    Q_INVOKABLE void cancelExport();
+    Q_INVOKABLE double exportBitrate(int w, int h, double fps, bool hevc, int quality) const;   // b/s
+    Q_INVOKABLE QString defaultExportFolder() const;
+    Q_INVOKABLE bool fileExists(const QString& path) const;
+    Q_INVOKABLE void revealInFinder(const QString& path) const;
+    // medios, títulos y animación
+    Q_INVOKABLE void importMedia(const QUrl& url);
+    Q_INVOKABLE void addText();
+    Q_INVOKABLE void setTextStyle(int clipId, const QVariantMap& changes);
+    Q_INVOKABLE void setFitMode(int clipId, int mode);
+    Q_INVOKABLE void setClipAnimation(int clipId, const QVariantMap& changes);
+    Q_INVOKABLE void setKeyInterp(int clipId, int fxIndex, const QString& prop, int mode, bool allKeys);
+    Q_INVOKABLE void moveKeyframes(int clipId, double fromUs, double toUs);
+    Q_INVOKABLE QStringList fontFamilies() const;
+    // precomposiciones
+    Q_INVOKABLE void precompose(const QVariantList& clipIds, const QString& name);
+    Q_INVOKABLE void openComp(int sourceId);
+    Q_INVOKABLE void closeComp(int levels);
+    // comportamientos, títulos completos, claves exactas, escalonar (⌘K e IA)
+    Q_INVOKABLE void setBehaviors(int clipId, const QVariantList& list);
+    Q_INVOKABLE QVariantList behaviorTypes() const;
+    Q_INVOKABLE void addTitle(const QVariantMap& opts);
+    Q_INVOKABLE void setKeyAt(int clipId, int fxIndex, const QString& prop, double atUs, double value, int mode);
+    Q_INVOKABLE void stagger(const QVariantList& clipIds, double stepUs);
+    // Valla: devuelve un número; fenceReached(n) llega cuando el motor terminó
+    // todo lo pedido antes (y la interfaz ya recibió el proyecto publicado).
+    Q_INVOKABLE int requestFence();
+    int requestFrames(const QVariantList& timesUs);   // framesGrabbed(n, hoja, datos)
+    int requestFrame();
+    // etalonaje
+    Q_INVOKABLE void setScopesEnabled(bool on);
+    Q_INVOKABLE QString checkExpression(const QString& code) const;   // "" = válida
+    int requestScopes();                    // scopesStats(n, cifras) con el fotograma actual
+    Q_INVOKABLE void setCurvePoints(int clipId, int fxIndex, int channel, const QVariantList& points);
+    Q_INVOKABLE void loadLut(int clipId, int fxIndex, const QUrl& file);
+    Q_INVOKABLE void ensureColorGrade(int clipId = 0);          // ruedas+curvas+LUT en el clip (0 = del cabezal)
+    Q_INVOKABLE void setClipAudioFlags(int clipId, bool reverb, bool gate);
+    // gráfica de animación: mover/cambiar/quitar UNA clave (value NaN = no cambiar)
+    Q_INVOKABLE void editKey(int clipId, const QString& prop, double fromUs, double toUs, double value, bool remove = false);
+    Q_INVOKABLE void setKeyInterpAt(int clipId, const QString& prop, int mode, double atUs);                     // frameGrabbed(n, imagen) con el fotograma del visor
+    // formas animadas
+    Q_INVOKABLE void addShape(const QVariantMap& opts);
+    Q_INVOKABLE void setShapeStyle(int clipId, const QVariantMap& changes);
+    Q_INVOKABLE void setTrackMatte(int clipId, int mode, int matteClip = 0);
+    Q_INVOKABLE void setBlendMode(int clipId, int mode);
+    Q_INVOKABLE void setParentClip(int clipId, int parentId);   // «Seguir a»; 0 = suelta
+    Q_INVOKABLE void setMotionBlur(int clipId, bool on);
+    // menús contextuales
+    Q_INVOKABLE void setClipMuted(int clipId, bool muted);
+    Q_INVOKABLE void copyClips(const QVariantList& ids);
+    Q_INVOKABLE void pasteClips();
+    Q_INVOKABLE void pasteAttributes(int clipId);
+    Q_INVOKABLE void resetTransform(int clipId);
+    Q_INVOKABLE void addSourceAsLayer(int sourceId);
+    Q_INVOKABLE void renameMedia(int sourceId, const QString& name);
+    Q_INVOKABLE void removeMedia(int sourceId);
+    Q_INVOKABLE void keepRanges(int clipId, const QVariantList& rangesUs);
+    Q_INVOKABLE void removeSilences(int clipId, double minSilenceSec = 0.35, double padSec = 0.12);
+    int clipboardCount() const { return clipboardCount_; }
+    Q_INVOKABLE void activateComp(const QVariantList& path);   // [] = proyecto
+    // proyecto (.dcproj)
+    Q_INVOKABLE void newProject();
+    Q_INVOKABLE void openProject(const QUrl& url);
+    Q_INVOKABLE void openRecovered(const QString& path);
+    Q_INVOKABLE bool saveProject();                       // false = no tiene archivo aún: pedir "Guardar como"
+    Q_INVOKABLE void saveProjectAs(const QUrl& url);
+    Q_INVOKABLE void setCanvas(int w, int h);
+    // ajustes de composición (After Effects): width, height, fps (0 auto), durationUs (0 auto), background ("" = transparente), preview (0 auto…4)
+    Q_INVOKABLE void setComposition(const QVariantMap& settings);
+    QVariantMap composition() const { return composition_; }
+    Q_INVOKABLE QString urlToPath(const QUrl& url) const { return url.isLocalFile() ? url.toLocalFile() : url.toString(); }
+    // utilidades
+    Q_INVOKABLE void clearError();
+    Q_INVOKABLE QString timecode(double us) const;          // HH:MM:SS:FF
+    Q_INVOKABLE QVariantMap findClip(int clipId) const;     // {clip, track} o vacío
+
+signals:
+    void clipboardChanged();
+    void reqSetClipMuted(quint32 clipId, bool muted);
+    void reqCopyClips(const QVariantList& ids);
+    void reqPasteClips();
+    void reqPasteAttributes(quint32 clipId);
+    void reqResetTransform(quint32 clipId);
+    void reqAddSourceAsLayer(quint32 sourceId);
+    void reqRenameMedia(quint32 sourceId, const QString& name);
+    void reqRemoveMedia(quint32 sourceId);
+    void reqKeepRanges(quint32 clipId, const QVariantList& r);
+    void reqRemoveSilences(quint32 clipId, double minSil, double pad);
+    void engineChanged();
+    void errorChanged();
+    void playingChanged();
+    void positionChanged();
+    void projectChanged();
+    void mediaChanged();
+    void frameChanged();
+    void clipCreated(int clipId);
+    void fenceReached(int seq);
+    void frameGrabbed(int seq, const QImage& image);
+    void framesGrabbed(int seq, const QImage& sheet, const QVariantList& info);
+    void scopesChanged();
+    void layerModeChanged();
+    void timelineMetaChanged();                    // nuevas imágenes en image://fx/scope_* (scopeRev cambia)
+    void scopesStats(int seq, const QVariantMap& stats);
+    void notice(const QString& text, bool isError);
+    void thumbsChanged();
+    void exportChanged();
+    void fileChanged();
+    void compChanged();
+    void canvasChanged();
+    void compositionChanged();
+    void projectSaved(bool ok, const QString& path, const QString& message);
+    void projectOpened(bool ok, const QString& path, const QString& message);
+    void recoveryAvailable(const QString& path, double modifiedMs);
+    void exportFinished(bool ok, const QString& path, const QString& message);
+    // hacia el hilo del motor
+    void reqStart(const QString& video, const QStringList& effects);
+    void reqStop();
+    void reqPlaying(bool playing);
+    void reqSeek(qint64 us);
+    void reqStep(int frames);
+    void reqImport(const QString& path);
+    void reqAddSource(quint32 sourceId);
+    void reqSplit(quint32 clipId);
+    void reqRemove(quint32 clipId, bool ripple);
+    void reqDuplicate(quint32 clipId);
+    void reqAddEffect(quint32 clipId, const QString& name);
+    void reqRemoveEffect(quint32 clipId, int index);
+    void reqHidden(quint32 clipId, bool hidden);
+    void reqSpeed(quint32 clipId, double speed);
+    void reqBeginGesture();
+    void reqMove(quint32 clipId, qint64 startUs);
+    void reqTrim(quint32 clipId, bool leftEdge, qint64 boundaryUs);
+    void reqMoveToTrack(quint32 clipId, int track);
+    void reqEndGesture(bool commit);
+    void reqUndo();
+    void reqRedo();
+    void reqSetProperty(quint32 clipId, int fxIndex, const QString& prop, double value);
+    void reqToggleKeyframe(quint32 clipId, int fxIndex, const QString& prop);
+    void reqToggleKeyframes(quint32 clipId, const QStringList& props, bool adding);
+    void reqResetProperty(quint32 clipId, int fxIndex, const QString& prop);
+    void reqFxThumbs(quint32 clipId);
+    void reqSetTransition(quint32 aId, quint32 bId, int type, qint64 durUs, int align);
+    void reqSetTrackLocked(int index, bool isAudio, bool locked);
+    void reqClearTransition(quint32 aId, quint32 bId);
+    void reqTransitionThumbs(quint32 aId, quint32 bId, qint64 durUs);
+    void reqStartExport(const QVariantMap& settings);
+    void reqNewProject();
+    void reqImportMedia(const QString& path);
+    void reqAddText();
+    void reqSetTextStyle(quint32 clipId, const QVariantMap& changes);
+    void reqSetFitMode(quint32 clipId, int mode);
+    void reqSetClipAnimation(quint32 clipId, const QVariantMap& changes);
+    void reqSetKeyInterp(quint32 clipId, int fxIndex, const QString& prop, int mode, qint64 at);
+    void reqMoveKeyframes(quint32 clipId, qint64 fromUs, qint64 toUs);
+    void reqPrecompose(const QVariantList& clipIds, const QString& name);
+    void reqOpenComp(quint32 sourceId);
+    void reqCloseComp(int levels);
+    void reqSaveProject(const QString& path);
+    void reqOpenProject(const QString& path, bool recovered);
+    void reqSetCanvas(int w, int h);
+    void reqSetComposition(const QVariantMap& m);
+    void reqCancelExport();
+    void reqSetBehaviors(quint32 clipId, const QVariantList& list);
+    void reqAddTitle(const QVariantMap& opts);
+    void reqSetKeyAt(quint32 clipId, int fxIndex, const QString& prop, qint64 atUs, double value, int mode);
+    void reqStagger(const QVariantList& clipIds, qint64 stepUs);
+    void reqFence(int seq);
+    void reqGrabFrame(int seq);
+    void reqGrabFrames(int seq, const QVariantList& timesUs);
+    void reqScopesEnabled(bool on);
+    void reqScopes(int seq);
+    void reqCurvePoints(quint32 clipId, int fxIndex, int channel, const QVariantList& points);
+    void reqLoadLut(quint32 clipId, int fxIndex, const QString& path);
+    void reqEnsureColorGrade(quint32 clipId);
+    void reqSetClipAudioFlags(quint32 clipId, bool reverb, bool gate);
+    void reqLayerMode(bool on);
+    void reqWorkArea(qint64 s, qint64 e);
+    void reqMarkers(const QVariantList& m);
+    void reqMoveLayer(int fromTrack, int toTrack);
+    void reqSolo(const QVariantList& ids);
+    void reqEditKey(quint32 clipId, const QString& prop, qint64 fromUs, qint64 toUs, double value, bool remove);
+    void reqAddShape(const QVariantMap& opts);
+    void reqSetShapeStyle(quint32 clipId, const QVariantMap& changes);
+    void reqSetTrackMatte(quint32 clipId, int mode, quint32 matteClip);
+    void reqSetBlendMode(quint32 clipId, int mode);
+    void reqSetParentClip(quint32 clipId, quint32 parentId);
+    void reqSetMotionBlur(quint32 clipId, bool on);
+    void reqActivateComp(const QVariantList& path);
+
+private:
+    void setError(const QString& e);
+
+    QThread thread_;
+    PreviewWorker* worker_ = nullptr;
+    mutable QMutex frameMtx_;
+public:
+    // Lo llama el visor (hilo de dibujo de Qt) cada vez que pone un fotograma nuevo en pantalla.
+    void noteShown(qint64 uploadNs) { uiShown_.fetch_add(1, std::memory_order_relaxed); uiUploadNs_.fetch_add(uploadNs, std::memory_order_relaxed); }
+private:
+    // Fluidez de la interfaz durante la reproducción (se anota al pausar).
+    std::atomic<int> uiShown_{0};
+    std::atomic<qint64> uiUploadNs_{0};
+    int uiGot_ = 0; double uiLatSum_ = 0, uiLatMax_ = 0;
+    void logUiStats();
+    QImage frame_;
+    int w_, h_;
+    QVariantMap composition_;
+    bool engineReady_ = false, playing_ = false, canUndo_ = false, canRedo_ = false;
+    QString engineInfo_, error_;
+    qint64 position_ = 0, duration_ = 0;
+    double fps_ = 30, renderMs_ = 0;
+    QVariantList tracks_, media_;
+    QStringList effectNames_;
+    QVariantMap thumbVersions_;
+    int thumbCounter_ = 0;
+    bool exporting_ = false;
+    QString projectPath_;
+    QVariantList compPath_;
+    bool modified_ = false;
+    qint64 savedAt_ = 0;
+    double exportDone_ = 0, exportTotal_ = 0, exportFps_ = 0, exportEta_ = -1, exportBytes_ = 0;
+    QString exportEncoder_;
+    int fenceSeq_ = 0;
+    int scopeRev_ = 0;
+    bool layerMode_ = false;
+    QVariantMap meta_;
+    QVariantMap scopeStats_;
+    int clipboardCount_ = 0;
+};
+
+} // namespace dcore::studio

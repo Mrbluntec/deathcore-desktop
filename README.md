@@ -1,0 +1,315 @@
+# Deathcore Studio · Escritorio
+
+Versión de escritorio de Deathcore Studio para **macOS (Apple Silicon, M1 a M5)** y
+**Windows**. Parte de una copia del núcleo C++ de `DeathcoreAndroid/native`, tomada el
+5 de octubre de 2026. La aplicación de Android no se toca desde aquí.
+
+## Estado: etapas 1 a 3 de 6 terminadas
+
+| Etapa | Qué | Estado |
+|---|---|---|
+| 1 | Núcleo (línea de tiempo, proyecto, deshacer) compila y se prueba sin GPU ni teléfono | **Hecho** |
+| 2 | Dibujo Vulkan (compositor y efectos) y ventana de vista previa, en Mac mediante MoltenVK | **Hecho** |
+| 3 | Leer video con FFmpeg (aceleración por hardware, color convertido en la GPU) | **Hecho** (falta el audio, va con la etapa 4) |
+| 4 | Sonido en vivo y mezclador | Pendiente |
+| 5 | Exportar | Pendiente |
+| 6 | Interfaz de escritorio (Qt 6) | Pendiente |
+
+## Compilar y probar en el Mac
+
+Una sola vez, instalar las herramientas (Xcode Command Line Tools ya instaladas):
+
+```
+brew install cmake ffmpeg vulkan-headers vulkan-loader vulkan-tools vulkan-validationlayers molten-vk glfw
+```
+
+Compilar y pasar las pruebas:
+
+```
+cmake -S . -B build
+cmake --build build -j 8
+ctest --test-dir build --output-on-failure
+```
+
+Resultado esperado: `100% tests passed, 0 tests failed out of 3` (las 93 comprobaciones
+del núcleo, el lector de video y un fotograma real dibujado en la GPU con las capas de
+validación).
+
+Abrir la ventana de vista previa (Espacio pausa, ← → mueven medio segundo, Esc sale):
+
+```
+DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib ./build/dcore_preview --effect glow
+```
+
+Reproducir un video propio en la ventana (se adapta a su tamaño y giro):
+
+```
+DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib ./build/dcore_preview --video ~/Movies/clip.mp4 --effect glow
+```
+
+Medir si un video se reproduce en tiempo real, sin abrir ventana:
+
+```
+DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib ./build/dcore_render_still --video ~/Movies/clip.mp4 --bench 5
+```
+
+Dibujar un fotograma a un archivo, o uno por cada efecto del catálogo:
+
+```
+DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib ./build/dcore_render_still --out foto.png --effect sepia
+DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib ./build/dcore_render_still --sweep carpeta/
+./build/dcore_render_still --list-effects
+```
+
+`DYLD_FALLBACK_LIBRARY_PATH` solo hace falta para que carguen las capas de validación
+de Homebrew; sin ella los programas funcionan igual y avisan de que la validación no
+está activa. Para saltarla a propósito: `--no-validation`.
+
+### Qué está comprobado y dónde
+
+| Qué | Dónde | Resultado (7 oct 2026) |
+|---|---|---|
+| Núcleo, 93 comprobaciones | Mac M3 Pro, Apple clang 21, también con AddressSanitizer + UBSan | 0 fallos, 0 avisos de compilación |
+| Núcleo | Linux, g++ 11 y 13, clang 18 (libstdc++ y libc++) | 0 fallos |
+| Dibujo: los 77 efectos de clip del catálogo, uno por uno | Mac M3 Pro, MoltenVK 1.4.2 | 77 dibujan, 0 avisos de validación |
+| Ventana de vista previa a 1920×1080 | Mac M3 Pro | 1500 de 1500 fotogramas presentados, ~119 por segundo, 0 avisos |
+| Lector de video: mismo fotograma de corrido que saltando, hardware y software | Mac M3 Pro, FFmpeg 8.1 | 4 modos, todas las comprobaciones bien |
+| Fotograma exacto frente a ffmpeg (H.264 1080p, HEVC 4K, video girado 90°) | Mac M3 Pro | Con color por CPU: idéntico bit a bit. Con color por GPU: mismos colores en zonas lisas, ~31 dB de diferencia en bordes de color por la forma de interpolar el color (ver abajo) |
+| Velocidad sin ventana, H.264 1080p30 | Mac M3 Pro | 66 fotogramas por segundo: tiempo real sobrado |
+| Velocidad sin ventana, HEVC 4K60, color por GPU | Mac M3 Pro | 108 por segundo (con color por CPU solo 27) |
+| HEVC 4K60 + glow + capa, lienzo 4K completo | Mac M3 Pro | 54,5 por segundo: **no llega a 60** |
+
+**No se ha compilado en Windows.** Tampoco en otros Mac (M1, M2, M4, M5); todos
+comparten arquitectura con el M3 probado, pero no es lo mismo que haberlo ejecutado.
+
+## Qué hay en cada carpeta
+
+| Carpeta | Contenido | ¿Se compila ya? |
+|---|---|---|
+| `core/timeline`, `core/serialize`, `core/resilience`, `core/presets`, `core/time` | Línea de tiempo, JSON, proyecto, deshacer | Sí |
+| `core/audio` | Mezclador de audio | No: depende del decodificador de Android |
+| `engine` | Motor (une todo) | No: depende de ventana, decodificador y recursos de Android |
+| `render/vk`, `render/effects`, `render/frame_renderer.*` | Composición y efectos Vulkan | Sí |
+| `shaders`, `assets/shaders` | Shaders en GLSL y ya compilados a SPIR-V | Se usan tal cual |
+| `platform/shim` | Sustitutos de cabeceras de Android (registro de mensajes, lectura de recursos) | Sí |
+| `platform/desktop` | Lector de video (FFmpeg), subir y leer imágenes de la GPU, PNG, mini-motor de dibujo y escena de demostración | Sí |
+| `tools` | `dcore_render_still`: dibuja a un archivo sin abrir ventana | Sí |
+| `app` | `dcore_preview`: ventana de vista previa (GLFW) | Sí |
+| `platform/null` | "GPU nula" para las pruebas | Sí (solo en pruebas) |
+| `tests` | Pruebas del núcleo | Sí |
+| `third_party/vulkan-headers` | Cabeceras de Vulkan 1.3.290 (Apache-2.0 / MIT) | Solo cabeceras |
+
+No se copiaron `media/android` (MediaCodec), `jni` (puente con Java), `render/export`
+(codificador de Android) ni `crash`: se reescriben para escritorio.
+
+## Diferencias con DeathcoreAndroid
+
+Todo lo demás es idéntico al original. Para comparar: `diff -r ../DeathcoreAndroid/native .`
+
+1. `render/vk/effect_node.cpp` se partió en dos. La mitad que no llama a Vulkan
+   (clonar, parámetros) pasó a `render/vk/effect_node_data.cpp`, sin cambiar el código.
+   Así la línea de tiempo se puede compilar y probar sin GPU.
+2. `render/vk/vk_dynamic.h/.cpp`: la carga manual de funciones Vulkan 1.3 queda solo
+   para Android (`#if defined(__ANDROID__)`); en escritorio no hace falta.
+3. `core/serialize/json.h`: `Value` tiene un constructor declarado a mano. Sin él no
+   compila fuera de libc++.
+4. `render/vk/vulkan_context.*`: rama de escritorio para crear la instancia y el
+   dispositivo (MoltenVK, capas de validación, extensiones de ventana). La rama de
+   Android queda intacta detrás de `#if defined(__ANDROID__)`.
+5. `render/vk/preview_surface.*`: en escritorio recibe la superficie de la ventana y
+   elige el formato que ofrezca el sistema (en Mac, BGRA).
+6. `render/frame_renderer.*`: las imágenes intermedias se crean también con uso
+   `TRANSFER_DST` (ver «Fallos encontrados» abajo) y se declara `AHardwareBuffer`.
+7. `render/effects/effect_registry.h`: función `names()` para listar el catálogo.
+8. Archivos nuevos: `platform/`, `tools/`, `app/`, `tests/`, `CMakeLists.txt`, `third_party/`.
+
+## Fallos encontrados al portar (afectan también a Android)
+
+- **Copia de emergencia de efectos inválida.** Cuando un efecto no puede dibujar (LUT
+  sin imagen cargada, programa que no compiló, descriptores agotados), el motor copia
+  la imagen de entrada a la de salida. Las imágenes intermedias no se creaban con
+  permiso de escritura por copia (`TRANSFER_DST`), así que esa copia era inválida para
+  Vulkan. En Android nadie lo señalaba porque no hay capas de validación activas; el
+  resultado dependía del controlador. Corregido aquí en `FrameRenderer::init`; la
+  misma línea conviene llevarla a `DeathcoreAndroid`.
+
+## Cómo lee video el escritorio
+
+`platform/desktop/video_source.*` sustituye a MediaCodec. Decodifica con VideoToolbox en
+Mac (D3D11 en Windows, sin probar) y cae a software si el hardware no acepta el archivo.
+El video de 8 bits 4:2:0 de tamaño par (casi todo) llega a la GPU tal cual sale del
+decodificador y la GPU convierte el color al muestrear, igual que en Android. Lo demás
+(10 bits, 4:2:2, tamaños impares) se convierte en CPU: funciona, pero más lento.
+
+- **Precisión del color.** En zonas de color liso, GPU y CPU dan los mismos valores.
+  En bordes muy saturados la GPU interpola el color de forma algo distinta (≈31 dB
+  frente a ffmpeg, la misma diferencia que hay entre dos modos de escalado del propio
+  ffmpeg). Con `--cpu-color` se obtiene la conversión exacta de ffmpeg, más lenta.
+- **Pendiente:** HDR (HLG/PQ) se muestra sin mapear tonos; video de 10 bits pasa por la
+  vía lenta; aún no hay copia cero desde el decodificador (cada fotograma se copia una
+  vez a memoria normal y otra a la GPU); el efecto a 4K completo no llega a 60 fotogramas,
+  y la vista previa deberá dibujar a menor resolución interna, como hace Android.
+- Los videos de prueba de las mediciones son sintéticos (`testsrc2` de ffmpeg). Con
+  grabaciones reales de cámara el decodificado cuesta más; conviene medir con los suyos.
+
+## Diferencias de plataforma a resolver
+
+- **Siete modos de fusión no existen en Mac.** Superponer, Luz fuerte, Luz suave,
+  Sobreexponer, Subexponer, Diferencia y Exclusión dependen de una extensión de Vulkan
+  (`VK_EXT_blend_operation_advanced`) que MoltenVK no ofrece. Hoy caen a «Normal»,
+  igual que en los teléfonos que tampoco la tienen. Para escritorio hay que
+  implementarlos en un shader. Normal, Sumar, Multiplicar, Pantalla, Oscurecer y
+  Aclarar funcionan.
+- **Vulkan en Mac lo provee MoltenVK** (traduce a Metal). Al empaquetar la aplicación
+  habrá que incluir su biblioteca dentro del `.app`.
+
+## Qué cubren las pruebas
+
+Insertar y cortar; cerrar espacio con todas las pistas sincronizadas; recortar el final
+y cambiar velocidad arrastrando las demás pistas; keyframes que viajan con el clip;
+intercambio de capas; deshacer y rehacer; copia profunda de efectos; guardar y abrir
+proyecto (incluido el silencio por pista).
+
+El dibujo se comprueba con `dcore_render_still`: cada efecto se dibuja sobre una carta
+de ajuste con las capas de validación de Vulkan activas, y se mide que la imagen cambie.
+Eso demuestra que el efecto compila y dibuja sin errores, no que el resultado sea
+idéntico al de Android: la comparación visual es a ojo.
+
+**No cubren** lo que vive en `engine/` (mover grupo de clips, reordenar capas paso a
+paso, reanclaje de subtítulos al recortar), porque el motor todavía no compila aquí.
+
+## Comportamientos heredados a revisar en escritorio
+
+- **Capas dentro de un tramo borrado** — RESUELTO y VERIFICADO (2026-10-13). Antes,
+  al cerrar espacio, los subtítulos del tramo borrado se eliminaban pero una capa
+  (video o imagen superpuesta) que vivía dentro de ese tramo se quedaba donde estaba y
+  frenaba a las capas siguientes de su pista. Ahora `Timeline::removeClip` con ripple
+  elimina de las OTRAS pistas de video cualquier clip que viva entero dentro del tramo
+  borrado (mismo criterio que ya aplicaba a los subtítulos): se va con el metraje al
+  que pertenecía y el corrimiento queda limpio. Primera versión del cambio tenía un
+  bug descubierto por las propias pruebas (el barrido incluía la pista origen y era
+  capaz de borrar al clip que acababa de correr al hueco); corregido excluyendo el
+  origen. Pruebas: core_tests 111/0 y edit_tests 82/0 (compilados con g++ 11, sin GPU).
+  La de «nunca monta clips» pasó a « la capa entera dentro del tramo se va con él».
+- **Recortar el inicio de un clip** — RESUELTO y VERIFICADO (2026-10-13). Antes movía
+  los clips ANTERIORES (comportamiento heredado de Android, documentado como raro).
+  Ahora el recorte del borde izquierdo con ripple desplaza los clips POSTERIORES para
+  cerrar el hueco y sincroniza el resto de pistas vía `rippleLinkedTracks`, como ya
+  hacía el recorte derecho. Las expectativas de `dcore_edit_tests` y de los ripples
+  de core_tests ya cubren el nuevo comportamiento (82/0 y 111/0).
+- **Orden del mapa de fuentes en el archivo de proyecto.** Puede variar entre
+  guardados sin que cambie el contenido.
+- **FFmpeg.** Se desarrolla con el FFmpeg de Homebrew, que es variante GPL. El código
+  usa solo la API estándar de FFmpeg, así que no hay que reescribir nada para cambiar
+  de variante: la decisión es qué compilación de FFmpeg se empaqueta con la aplicación.
+  Para venderla cerrada hace falta una compilación LGPL; para Windows, una propia.
+
+## Interfaz: Deathcore Studio (etapa 6, primera parte)
+
+`app/studio/` — Qt Quick 6.5+ (probado con Qt 6.11.2 de Homebrew). Se construye solo si CMake encuentra Qt 6.
+Ejecutable: `build/app/studio/Deathcore Studio.app` (macOS).
+
+- Diseño según el lienzo aprobado: barra superior, biblioteca (medios y efectos), visor con transporte, inspector, línea de tiempo y barra de estado. Tokens en `Theme.qml`; tipografías Manrope e IBM Plex Mono (licencia OFL, en `fonts/`).
+- El motor Vulkan vive en su propio hilo (`PreviewWorker`); la interfaz le habla por señales (`StudioController`, singleton `Studio` en QML). El fotograma se lee de la GPU y Qt lo vuelve a subir: provisional hasta la copia cero.
+- Funciona: importar video (botón, ⌘I o arrastrar), aplicar y quitar efectos, mostrar u ocultar la capa, reproducir, pausar, saltar, fotograma a fotograma, arrastrar el cabezal, zoom de la línea de tiempo, seleccionar clips, atajos (Espacio, J/K/L, ← →, ⇧← ⇧→, Inicio/Fin, ⌘+ ⌘−, ⇧Z, ?).
+- Edición (2026-10-10): `engine/edit_session.{h,cpp}` es la mitad de edición del Engine de Android, sin su mitad de medios: mismas operaciones y mismos clamps (cortar, recortar con ripple, mover sin solapar, cambiar de pista, mover grupo, duplicar, borrar con o sin cerrar hueco, efectos, velocidad, transiciones, visibilidad) sobre `core/timeline`. Diferencias con Android: los arrastres son un GESTO (un solo paso de deshacer que vuelve al estado de antes), una edición que no cambia nada no deja un paso de deshacer vacío (`SnapshotStore::editTrackedIf`), y los efectos se quitan por posición. Pruebas: `dcore_edit_tests` (59 comprobaciones).
+- En la interfaz: importar varios videos (se añaden al final de la pista principal), doble clic en la biblioteca para añadir, arrastrar clips (con imán a bordes y cabezal), recortar por los bordes, llevar un clip a otra pista, herramienta de corte (C), ⌘K, ⌫ / ⇧⌫, ⌘D, ⌘Z / ⇧⌘Z, efectos sobre el clip seleccionado, velocidad y visibilidad en el inspector.
+- Aún no: audio (etapa 4), exportar (etapa 5), guardar/abrir proyecto, miniaturas en los clips.
+- Prueba sin ratón: `--action import:ruta --action seek:3 --action split:1 --action effect:4:sepia --action drag:x1:y1:x2:y2 --action undo …` (ver `main.cpp`).
+- Opciones: `--video f.mp4 --effect nombre --seek s --play --capture ui.png --capture-after ms` (las capturas sin ventana: `QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software`).
+- Medido en M3 Pro (vista previa 1280×720): HEVC 4K60 en reproducción 10,3 ms por fotograma; H.264 1080p + glow 10,4 ms.
+
+- Inspector (2026-10-10): sección **Ajustes** del clip (posición X/Y en px del lienzo, escala %, rotación °, opacidad %) y parámetros de cada efecto, con keyframes: ◆ pone/quita una clave en el cabezal, ‹ › saltan entre claves, con la propiedad animada mover el valor crea clave (auto-clave), doble clic en el nombre = valor de fábrica, un arrastre = un paso de deshacer. Motor: `EditSession::setProperty/toggleKeyframe/resetProperty` (pruebas: 82 comprobaciones). Rangos de los parámetros de efecto deducidos del nombre y del valor de fábrica (el catálogo no declara límites).
+- Miniaturas de efectos: el motor dibuja cada efecto sobre el clip seleccionado (o el del cabezal) en el instante del cabezal, de 3 en 3 entre fotogramas y nunca durante la reproducción; QML las lee de `image://fx/<efecto>`.
+- Transiciones: un cuadrito en cada unión de dos clips pegados de la misma pista ("+" si está vacía, esmeralda si tiene transición). Clic → ventana con las 41 transiciones del motor (fundido y ramas 102–141 de `copy.frag`), cada miniatura es el cruce real entre esos dos clips a mitad de camino (`image://fx/tr_<tipo>`). Clic aplica (un paso de deshacer); duración 0,1–3 s, nunca más que el clip más corto; "Quitar" la elimina. La transición ocupa el final del primer clip y se ve como banda sobre él. Prueba: `--action trans:a:b:tipo:segundos`.
+- Log: menú nativo de macOS Ventana › Log (⌥⌘L; en Windows Ctrl+Alt+L) o el indicador "Log" de la barra de estado, que cuenta avisos y errores no vistos. Una ventana aparte muestra en vivo lo que llega del motor (`__android_log_print`, con un gancho opcional en `platform/shim/android/log.h`), de Qt y QML, de FFmpeg (avisos y errores) y de la propia app (cada edición, medio, reproducción y aviso; un arrastre se anota una sola vez al soltar). Filtro por nivel y texto, seguir el final, copiar, limpiar. Cada sesión queda en `~/Library/Logs/Deathcore Studio/studio.log` (la anterior en `studio.anterior.log`); en Windows, en la carpeta de datos de la app. Código: `app/studio/app_log.*`, `LogWindow.qml`. Prueba: `--action log --capture-log png`.
+- Tubería de decodificación (exclusiva de escritorio, `platform/desktop/decode_pipeline.*`): caché de fotogramas en RAM (1/8 de la memoria, entre 512 MB y 6 GB; 4,5 GB en un Mac de 36 GB) con expulsión del menos usado; hasta 4 lectores por archivo (dos clips del mismo video en puntos distintos ya no se pelean por un decodificador); 2-4 hilos de precarga que decodifican lo que viene (3 s por delante al reproducir, el principio del clip siguiente antes del corte, ±1 s en pausa y, con prioridad mínima, los clips enteros si caben en el 60 % de la caché). Todo fotograma decodificado se guarda, también los intermedios desde el fotograma clave: decisivo con videos de IA, que traen UN solo fotograma clave. Cada clip tiene su textura en la GPU. `VideoSource::frameAt` acepta un `FrameSink` para ofrecer los intermedios. Pruebas: `dcore_video_tests` compara bit a bit los fotogramas de la tubería (con precarga simultánea y con caché diminuta de 4 MB) con los del lector solo.
+- Medido con los clips LTX de Miguel (1280×704, un fotograma clave en 169): antes, 270-450 ms por salto o al entrar en un clip cortado; ahora 0 fotogramas lentos en saltos aleatorios y al reproducir cruzando el corte (3 ms por fotograma). HEVC 4K60: reproducción sin fotogramas lentos.
+- Exportar (etapa 5, `platform/desktop/exporter.*`): botón Exportar o Archivo › Exportar… (⌘E). MP4 H.264 o HEVC (etiqueta hvc1, la que exige QuickTime), 720p/1080p/4K, 24/25/30/60 fps, calidad normal/alta/máxima (bits por píxel 0,07/0,12/0,20; HEVC ×0,65), audio AAC 48 kHz estéreo (aac_at de AudioToolbox en Mac). Tubería en paralelo: el hilo del motor dibuja con un segundo `DesktopRenderer` al tamaño de exportación (`initShared`: comparte imágenes, tubería de decodificación y caché con el visor) y lee la GPU con `FrameReadback` (búfer persistente); un hilo convierte RGBA→NV12 BT.709 (swscale multihilo) y alimenta a VideoToolbox; otro mezcla el audio con el `AudioMixer` del núcleo (ahora compila en escritorio con `platform/desktop/audio_decoder.*`, FFmpeg) y lo codifica; los hilos de precarga leen video por delante. Cola de 6 fotogramas con contrapresión; el audio no se adelanta más de 2 s al video; `+faststart`. Cancelar borra el archivo a medias.
+- Medido (M3 Pro, clips LTX con corte, transición y efecto): 1080p30 H.264 a 203 fps (6,7× tiempo real); 4K30 HEVC máxima a 52 fps (1,7×). Comprobado: PSNR 46,8 dB contra la fuente; audio alineado a la muestra con la fuente (desfase 0, SNR 36,7 dB tras recodificar AAC). En 4K el cuello de botella es la lectura GPU→CPU y la conversión de color en CPU: lo resuelve la copia cero (siguiente paso).
+- `AudioMixer::setSynchronousOpen` (añadido): exportando, cada decodificador de audio se abre antes de su primer bloque (en vivo se abre aparte para no cortar).
+- Proyecto en disco (.dcproj): Archivo › Nuevo (⌘N), Abrir (⌘O), Guardar (⌘S), Guardar como (⇧⌘S). Es el JSON del núcleo (`project_io`: pistas, clips, claves, efectos, transiciones, fuente→ruta) más un bloque `app` de escritorio (lienzo, fps, nombres de fuentes y rutas RELATIVAS al proyecto, para carpetas movidas). Al abrir, las fuentes se reabren y se renumeran; las que faltan se conservan en la biblioteca como "No se encuentra" (sin perder clips). Escritura atómica (QSaveFile). Confirmación "¿Guardar los cambios?" antes de nuevo/abrir/salir. Autoguardado cada 30 s en una copia aparte (`~/Library/Application Support/Deathcore/Deathcore Studio/autosave`), nunca sobre el archivo del usuario; un candado de sesión detecta cierres inesperados y al arrancar se ofrece "Recuperar el proyecto anterior". La barra superior muestra "Guardado 17:18" / "Cambios sin guardar".
+- Formato del lienzo: 16:9, 9:16 (Reels/TikTok/Shorts), 1:1 y 4:5 desde el selector de la barra superior. `DesktopRenderer::resize` rehace solo las imágenes de dibujo (fuentes, caché y texturas se conservan). Se guarda en el proyecto; la exportación ofrece 720p/1080p/4K con esa misma proporción (p. ej. 1080×1920).
+- Audio en vivo en el visor (`app/studio/live_audio.*`): QAudioSink (Qt Multimedia) en su propio hilo de alta prioridad, 48 kHz float, búfer de 50 ms; cada bloque de 10 ms lo mezcla el mismo `AudioMixer` que exporta, sobre la última instantánea del proyecto. La imagen arranca retrasada la latencia del sonido para ir sincronizados; saltos y bucle reposicionan el audio. El log anota lo que sonó (duración, nivel medio, pico).
+- Miniaturas y onda en los clips (`app/studio/media_strips.*`): cada video se analiza una vez en segundo plano con lectores propios (no tocan la caché del visor): ~60-120 miniaturas por fuente y picos de audio cada 10 ms. `ClipStrip` (QQuickPaintedItem) pinta el tramo de fuente que usa el clip, así que recortar o dividir no recalcula nada. Altura de pista 72 px.
+
+## Títulos, animación estilo After Effects y precomposiciones (2026-10-10)
+
+  · Títulos: `app/studio/text_render.*`. Estilo (texto, familia, tamaño a lado corto 1080, peso, color, alineación, interlineado, tracking, contorno, sombra, caja) en JSON dentro del clip (`Clip::text.bitmapPath = "style:{json}"`), así deshacer/duplicar/guardar lo llevan solos. Cada estilo = una fuente de imagen oculta (kind "text") dibujada por QPainter a lado largo 2560 con la proporción del lienzo; dentro de un gesto se reutiliza. Ajuste automático: si una línea no cabe en el 90 % del ancho se reduce todo el título. Se regeneran al abrir y al cambiar el lienzo. UI: TextPanel.qml (TextArea con 120 ms, fuentes del sistema, tamaño, Regular/Semi/Bold/Extra, alineación, 8 colores, contorno/sombra/caja). T = título nuevo en el cabezal (pista libre, 3 s); doble clic en el clip = editar el texto.
+  · Animación estilo AE (cualquier clip; en textos va en el estilo, en otros en "anim:{json}"): Entrada fade, slide ↑↓←→, pop (Back), elastic, zoom, drop (Bounce), spin, typewriter (máscara lineal con claves Hold, letra a letra); Salida equivalentes; Movimiento continuo wiggle (8 Hz con semilla), pulse, kenburns, float, spin + intensidad 0-3. Genera claves REALES (editables). AnimationPanel.qml. Se reaplica al recortar.
+  · Curvas de keyframe: `Interp` ampliado a Linear, Hold, EaseInOut, EaseIn, EaseOut, Back, Elastic, Bounce (`easeCurve` en core/timeline/property.h, editado en el Mac; project_io acepta 0..7; Project.qml `ease()` idéntica). Inspector: "Curva del keyframe" (8 chips + "A todas"); F9 = suavizar todas las claves del clip. Rombos arrastrables en la línea de tiempo (`moveKeyframes`, la clave arrastrada gana; un paso de deshacer).
+  · Precomposiciones: Comp {nombre, EditSession propia, renderers por tamaño}; la fuente es un id de `allocateId()`; el clip de comp es SourceType::Video y se dibuja en una pasada previa (`DesktopRenderer::setNested`, `renderComp`, anidamiento ≤ 4). Audio de dentro: `flattenForAudio`. ⇧clic = multiselección; ⇧⌘C o botón = precomponer; doble clic = entrar; ruta Proyecto › Comp en la barra; Esc = salir. Se guardan en `app.comps` del .dcproj. "Sin guardar" usa `projectRevision()` (principal + comps).
+  · Audio importado: importMedia acepta video, audio (mp3/wav/m4a/aac/flac/ogg/aif) e imágenes; el audio va a la pista A1 "Música y voz" (onda a todo lo alto, clip azul); filas de audio solo se mueven entre pistas de audio.
+  · Rellenar para vertical: Encuadre Ajustar/Rellenar en el inspector y menú Clip (setFitMode).
+  · Deriva A/V CORREGIDA: LiveAudio publica su reloj (lo último mezclado − latencia + tiempo transcurrido) y el visor se engancha: desfase > 4 ms se corrige 1/8 por tick, > 250 ms salta. Además el cursor de audio ya no acumula redondeo (perdía ~0,2 s/hora). Medido: desfase máximo 30 ms solo al arrancar, 0 saltos.
+  · Línea de tiempo con desplazamiento vertical (regla y cabezal fijos), colores por tipo (texto ámbar, comp violeta, audio azul). Menú nativo "Clip" (Añadir título, Precomponer, Salir de la comp, Encuadre, Suavizar F9). Acciones de prueba: text, textstyle:clip:k=v…, anim:clip:in:out[:loop], fit:clip:modo, interp:clip:modo, movekey:clip:de:a, precomp:ids[:nombre], opencomp:fuente, closecomp, select:clip, import (cualquier medio).
+  · Verificado (Mac, 2026-10-10): typewriter a mitad de entrada, precomp anidada en vista y dentro, título 9:16 sin cortarse, voz.m4a en A1, ida y vuelta .dcproj con comps + títulos + audio, arrastre de rombo, exportación 9:16 con todo (201 fps, voz audible en la mezcla), ctest 4/4.
+
+### Interfaz de animación (2026-10-11)
+- `AnimationPanel.qml`: estilos de un clic (Comercial, Elegante, Impacto, Precio, Historia, Máquina), cronograma del clip con asas arrastrables para las duraciones, pestañas Entrada/Continuo/Salida con tarjetas que reproducen cada preset en miniatura (mismas curvas que el motor) y estela "piel de cebolla" en reposo, "▶ Ver animación" y "Quitar".
+- Presets nuevos en `text_render.cpp`: Elevar, Sello, Voltear; bucles Péndulo y Respirar.
+- `CurveChip.qml`: curvas de keyframe con su gráfica real; el inspector tiene una barra de saltos Ajustes · Animación · Efectos.
+
+## Núcleo modular, ⌘P y asistente de IA (2026-10-11)
+- **Comportamientos** (`core/timeline/behavior.{h,cpp}`): movimiento sin keyframes (Oscilar, Temblor, Latido, Rampa, Deriva, Muelle, Parpadeo) en un registro propio. `Clip::behaviors` vacío = el dibujo no cambia. Se guardan en el proyecto solo si existen.
+- **Regla de no romper**: `build/golden.sh before|after` y `build/golden_cmp.sh` exportan proyectos de referencia y comparan 34 fotogramas y el audio. Tras este cambio: idénticos.
+- **Registro único de órdenes** (`app/studio/commands*.cpp`): ~35 órdenes con esquema JSON. Lo usan la paleta ⌘P, el asistente de IA y `--action cmd:nombre:{json}`.
+- **Asistente de IA** (`app/studio/ai/`): Claude, ChatGPT, Gemini, Ollama u otro compatible con OpenAI. La llave va al Llavero. El modelo llama a las mismas órdenes que la interfaz y ve el proyecto actualizado tras cada tanda. "Deshacer lo de la IA" revierte el encargo.
+
+## Texto por letra, formas y máscara de capa (2026-10-11)
+- **Fuentes generadas** (`DesktopRenderer::setGenerator`): la app pinta el fotograma de cada instante y el motor lo trata como un video (vista previa, exportar, precomposiciones).
+- **Texto por letra** (`app/studio/text_letters.cpp`, `LettersPanel.qml`): Cascada, Subir, Rebote, Caer, Voltear, Girar, Expandir, Descifrar y Máquina, por letra, palabra o línea, con retardo, salida y ola, saltos o temblor.
+- **Formas animadas** (`shape_render.*`, `ShapePanel.qml`): rectángulo, elipse, línea, estrella, polígono y flecha, con relleno, contorno y "Dibujar trazo" (Trim Paths).
+- **Máscara de capa** (`Clip::matteMode`, `shaders/matte_composite.frag`): mate de seguimiento en el lienzo (alfa, luminancia y sus inversas). El modo 0 conserva el comportamiento de Android.
+
+## Espacios de trabajo: Color, Audio y Subtítulos (2026-10-13)
+
+Las pestañas Editar · Color · Audio · Subtítulos de la barra superior ya existían pero
+no hacían nada (`TopBar.workspace` nadie lo leía). Ahora cada una cambia el muelle
+derecho; el inspector vive siempre (los flujos de «editar texto» vuelven a Editar
+solas) y los demás paneles se crean al entrar en su página y se sueltan al salir.
+
+- **Color** (`ColorPanel.qml`): convención de Resolve — la página nunca pide "añada
+  primero el efecto". Al entrar con un clip seleccionado, `Studio.ensureColorGrade`
+  (`PreviewWorker::ensureColorGrade`) crea las herramientas de etalonaje que falten
+  — ruedas de color, curvas, LUT — en UN solo paso de deshacer, sin duplicar las que
+  ya hubiera; los scopes del visor se abren solos. Ruedas (lift/gamma/gain + brillo
+  por rango), curvas R/G/B/general con sus puntos arrastrables y LUT .cube, todo por
+  las rutas de siempre: ◆ = clave, un arrastre = un paso de deshacer, clave animable.
+- **Audio** (`AudioPanel.qml`): el mezclador del clip. El DSP ya existía en el núcleo
+  (AudioMixer evalúa volumen, EQ de 3 bandas, pitch, reverb, puerta y fundidos, y
+  project_io los guarda); lo que faltaba era llegar a ellos desde la interfaz.
+  `EditSession::resolveProps` ahora resuelve `volume`, `eq_low`, `eq_mid`, `eq_high`,
+  `pitch`, `reverb_room`, `reverb_wet`, `gate_amount`, `fade_in`, `fade_out` — mismos
+  nombres que `Engine::resolveAnimProp` de Android, así proyectos y asistente de IA
+  significan lo mismo en ambas plataformas — y el modelo QML las publica en
+  `clip.props`. Resultado: cada control del panel es un PropertyRow normal (fader
+  0–200 %, EQ ±15 dB, tono ±12 st, sala/mezcla de reverb, puerta, fundidos 0–5 s),
+  con ◆ para animarlo. Silenciar y los interruptores de reverb/puerta van por
+  `Studio.setClipMuted` y `Studio.setClipAudioFlags` (cortes duros que preservan los
+  valores ya ajustados).
+- **Audio y órdenes**: las órdenes nuevas del registro (⌘P y asistente de IA):
+  `grade_stack` (prepara ruedas+curvas+LUT en un paso de deshacer), `set_audio`
+  (fija o anima cualquiera de las diez propiedades, con unidades documentadas)
+  y `set_audio_flags` (mute/reverb/puerta). La resolución de nombres de
+  propiedades animables se unificó en `EditSession::resolveAnimProps` /
+  `allAnimProps` (antes había tres switches copiados — setKeyAt, la gráfica y
+  Easy Ease — y el audio habría quedado mudo en esas rutas): ahora las claves
+  de audio se ponen (◆), se ven (rombos en la línea de tiempo), se arrastran
+  (`moveKeyframes`), se suavizan (F9 «todas») y se editan en la gráfica (chip
+  «Vol.» con unidades %, solo en clips con audio).
+- **Subtítulos** (`SubtitlesPanel.qml`): todos los textos del proyecto en orden
+  cronológico. Clic sitúa el cabezal y selecciona; el editor de abajo escribe sobre
+  el texto seleccionado — vive fuera de la lista a propósito: al escribir, cada
+  publicación del motor reconstruye el modelo y un editor dentro de un delegado
+  moriría con cada tecla (escribir = un paso de deshacer, redibujo a los 120 ms de
+  la última tecla, igual que el editor de títulos; clic en otro renglón confirma
+  primero el texto en curso). «Añadir en el cabezal» crea el texto y lo deja
+  seleccionado; el renglón activo ofrece quitarlo sin cerrar hueco. Estilos y
+  animación por letra siguen en el inspector del clip (pestaña Editar).
+- **Recuperación de `shaders/color_grade.frag`**: el fuente del efecto «Corrección
+  de color» del catálogo se perdió por sobrescritura accidental; se reconstruyó a
+  partir del contrato binario (el .spv de assets/shaders seguía vigente) y de la
+  definición C++ (`ColorGradeEffect`, 7 push constants std430). El invariante
+  identidad-con-valores-de-fábrica se conserva; los proyectos que usen ese efecto
+  con valores no neutros deben verificarse con `golden.sh` tras recompilar.

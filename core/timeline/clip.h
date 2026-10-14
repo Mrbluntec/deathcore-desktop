@@ -1,0 +1,306 @@
+#pragma once
+#include "time_map.h"
+#include "property.h"
+#include "behavior.h"
+#include "../../render/vk/effect_node.h"
+#include <memory>
+#include <vector>
+#include <cmath>
+#include <string>
+#include <optional>
+
+namespace dcore {
+
+using SourceId = uint32_t;
+using ClipId   = uint32_t;
+
+// Darken/Lighten se resuelven con VK_BLEND_OP_MIN/MAX (fixed-function, gratis).
+// Overlay/SoftLight/Difference/HardLight/ColorDodge/ColorBurn NO entran acá:
+// requieren leer el destino ya compuesto en el shader (input attachment /
+// subpass self-read), que es infraestructura que el Compositor no tiene hoy
+// (un solo color attachment sin VK_ATTACHMENT_LOAD_OP_LOAD + input binding).
+// Ver ROADMAP.md — pendiente, no inventado como si ya funcionara.
+// Fase T: 6 modos originales (fixed-function, cualquier GPU) + 7 nuevos que
+// necesitan VK_EXT_blend_operation_advanced (Overlay/HardLight/SoftLight/
+// ColorDodge/ColorBurn/Difference/Exclusion son "no separables" — dependen
+// del valor de dst por canal, imposibles de expresar con los factores
+// src/dst fijos de blending clásico). Si el hardware no soporta la
+// extensión (o no soporta el bit advancedBlendCoherentOperations, ver
+// VulkanContext::advancedBlendSupported()), estos 7 modos caen a Normal en
+// vez de fallar — ver Compositor::programFor().
+enum class BlendMode : uint32_t {
+    Normal = 0, Add, Multiply, Screen, Darken, Lighten,
+    Overlay, HardLight, SoftLight, ColorDodge, ColorBurn, Difference, Exclusion,
+    COUNT
+};
+// Text: clip sin decoder/source real — vive en un track TrackType::Text.
+// frameAt() no produce un FrameRequest útil para él (sourceId=0 siempre);
+// el renderer debe consultar Clip::text directamente, no provider(). La
+// rasterización real (atlas de glifos / SDF) es trabajo pendiente — ver
+// ROADMAP.md. Por ahora esto es solo el dato: permite autorar/serializar
+// subtítulos aunque todavía no se vean en pantalla.
+enum class SourceType : uint8_t { Video, Image, Text };
+
+struct Mat3 { // affine 2D, column-major para GLSL
+    float m[9];
+    static Mat3 identity() { return {{1,0,0, 0,1,0, 0,0,1}}; }
+};
+
+struct FrameRequest {
+    ClipId clipId; // Fase E: subtítulos — el provider lo usa para buscar la textura rasterizada del clip de texto (ver Engine::textTextures_)
+    SourceId src;
+    SourceType type;
+    TimeUs sourcePts;
+    // In-point del clip en la fuente (Clip::in). El decoder compartido por
+    // SourceId no conoce los límites del clip: tras un trim magnético, el
+    // CLOSEST_SYNC del fast-scrub puede aterrizar en un keyframe ANTERIOR al
+    // in-point (contenido recortado). minPts le dice al decoder que nunca
+    // entregue un frame con PTS < minPts. Para Image/Text es 0 (sin decoder).
+    TimeUs minPts = 0;
+    const std::vector<std::unique_ptr<EffectNode>>* fx;
+    float opacity;
+    Mat3 transform;
+    BlendMode blend;
+};
+
+// Unidad de edición: todo es dato; nada toca GPU hasta que FrameRenderer jala.
+class Clip {
+public:
+    Clip() = default; // copy ctor declarado suprime el default implícito
+    virtual ~Clip() = default;
+
+    ClipId id = 0;
+    SourceId sourceId = 0;
+    SourceType sourceType = SourceType::Video;
+    TimeUs start = 0;        // posición en timeline
+    TimeUs in = 0;           // entrada en la fuente
+    TimeUs duration = 0;     // duración EN TIMELINE
+    TimeMap timeMap;
+    BlendMode blend = BlendMode::Normal;
+
+    Property<float> opacity{1.f};
+    // Visibilidad on/off (estilo "eye toggle" de capas): corte duro
+    // independiente de opacity, mismo patrón que Clip::muted para audio —
+    // ocultar no borra el opacity configurado, el renderer simplemente
+    // salta la capa completa mientras esté true.
+    bool hidden = false;
+    // Fase C (grafo de composición acotado): 0 = sin máscara (comportamiento
+    // normal). Si apunta a otro ClipId, esta capa se modula por la luminancia
+    // del frame de ESE clip (ver MaskCompositeEffect + FrameRenderer). No
+    // valida ciclos: si maskClipId apuntara a un clip que a su vez usa este
+    // clip como máscara, FrameRenderer simplemente re-renderiza ambos frames
+    // independientes (no hay recursión real porque el mask se materializa
+    // SIN aplicar su propio mask — ver comentario en frame_renderer.cpp).
+    ClipId maskClipId = 0;
+    // ESCRITORIO: modo del mate. 0 = el de Android (luminancia, en el espacio de
+    // la capa, sin transformar). 1-4 = mate de seguimiento al estilo After
+    // Effects, en el lienzo y con la transformación del mate: 1 alfa,
+    // 2 alfa invertido, 3 luminancia, 4 luminancia invertida.
+    uint8_t matteMode = 0;
+    // Audio del clip (ver AudioMixer). `muted` es un corte duro independiente
+    // de `volume`: silenciar no borra el volumen configurado (se preserva
+    // para cuando se des-silencie), simplemente el mixer salta el clip por
+    // completo mientras esté true — evita tener que animar volume a 0 y
+    // perder el valor anterior del usuario.
+    bool muted = false;
+    Property<float> volume{1.f};
+    // Fase W ("EQ Audio" de AuraPlay — AudioEffectsSheet.kt, distinto de
+    // "Audio"/AudioVolumeSheet que ya teníamos vía `volume`/`muted` arriba):
+    // DSP real aplicado a la contribución PCM de este clip ANTES de sumarla
+    // al buffer de mezcla — ver AudioMixer::mixTrack/applyClipAudioFx. EQ de
+    // 3 bandas (±15dB cada una, biquads RBJ estándar), pitch en semitonos
+    // (±12, granular overlap-add — NO cambia la duración, a diferencia de
+    // simplemente re-samplear más rápido/lento que sí la cambiaría), reverb
+    // algorítmico (Schroeder: comb+allpass) y noise gate (atenúa por debajo
+    // de un umbral, NO es reducción de ruido espectral real — mismo alcance
+    // limitado que admite la propia referencia: "no elimina ruido
+    // simultáneo con voz").
+    Property<float> eqLowDb{0.f}, eqMidDb{0.f}, eqHighDb{0.f};
+    Property<float> pitchSemitones{0.f};
+    bool reverbEnabled = false;
+    Property<float> reverbRoomSize{0.5f}, reverbWetDry{0.3f};
+    bool noiseGateEnabled = false;
+    Property<float> noiseGateAmount{0.5f};
+    // Fades lineales de audio por clip, en ms medidos desde cada borde del
+    // clip (port de MogaFilmora: Clip::audioFadeInMs/OutMs). Se multiplican
+    // sobre `volume` en AudioMixer::mixTrack ANTES del chequeo de silencio,
+    // para que un clip con fade-in desde 0 no se salte el arranque del
+    // decoder cuando aún vale ~0. Granularidad de bloque (~21ms a 48kHz con
+    // bloques de 1024 frames): los escalones solo son perceptibles en fades
+    // muy cortos (<50ms), rango donde ningún editor suena distinto al fade
+    // duro de todas formas. 0 = sin fade.
+    Property<float> audioFadeInMs{0.f}, audioFadeOutMs{0.f};
+    Property<float> px{0.f}, py{0.f};        // offset NDC (-1..1)
+    Property<float> sx{1.f}, sy{1.f};        // escala (1 = fullscreen)
+    Property<float> rot{0.f};                // radianes
+    // ESCRITORIO · punto de anclaje (After Effects): pivote de escala y giro,
+    // en el espacio del contenido ya encajado (−1..1). 0,0 = centro: se dibuja
+    // exactamente igual que antes. Moverlo no desplaza la capa.
+    Property<float> ax{0.f}, ay{0.f};
+    // ESCRITORIO · «Seguir a» (emparentar): hereda el movimiento de parentId.
+    // parentInv = inversa del mundo del padre al enlazar (a b c d tx ty, por
+    // columnas), para que no salte. Ver transform_world.h.
+    ClipId parentId = 0;
+    float parentInv[6] = {1.f, 0.f, 0.f, 1.f, 0.f, 0.f};
+    // ESCRITORIO · desenfoque de movimiento de la capa (el de su transformación).
+    bool motionBlur = false;
+    std::vector<std::unique_ptr<EffectNode>> fxChain;
+    // ESCRITORIO: comportamientos (behavior.h). Vacío = se dibuja igual que siempre.
+    std::vector<Behavior> behaviors;
+
+    // Transición hacia el clip SIGUIENTE en el mismo track, si está pegado
+    // (next->start == end(), sin gap). 0 = ninguna. 1 = Fade (cross-dissolve
+    // real: FrameRenderer pondera opacity de ambos clips, sin shader
+    // especial). >=102 = tipo de shader en shaders/copy.frag (Slide=102,
+    // Wipe=103, Zoom=104, Glitch=105, Iris=106, Burn=107, PixelDissolve=108,
+    // CrossZoom=109, DiagonalWipe=110, ColorPush=111) — ver Compositor::Push
+    // y FrameRenderer::render(). transitionOutDurationUs se clampa siempre a
+    // <= duration (ver Engine::setTransition/trimClip): una transición nunca
+    // puede ser más larga que el propio clip.
+    int transitionOutType = 0;
+    TimeUs transitionOutDurationUs = 0;
+    // 0 = la transición consume el final de este clip (proyectos antiguos);
+    // 1 = centrada en el corte: mitad antes y mitad después (este clip se
+    // prolonga dur/2 tras su final y el siguiente empieza dur/2 antes; sin
+    // material sobrante, se sostiene el primer/último fotograma).
+    uint8_t transitionAlign = 0;
+    TimeUs transitionBefore() const { return transitionAlign ? transitionOutDurationUs / 2 : transitionOutDurationUs; }
+    TimeUs transitionAfter() const { return transitionOutDurationUs - transitionBefore(); }
+
+    // FIX (doble frame post-transición): cuando ESTE clip es el ENTRANTE de
+    // una transición autorada por el clip anterior (ver Engine::setTransition),
+    // FrameRenderer lo previsualiza avanzado 'dur' segundos DURANTE la ventana
+    // de cruce (empalme fluido, ver comentario en frame_renderer.cpp). Sin este
+    // campo, en cuanto la ventana cierra el renderizado normal volvía a mapear
+    // local=0 en su propio start —un salto atrás de 'dur' segundos justo en el
+    // borde de la transición ("regresa al frame de la transición" reportado).
+    // Mantenido en sync con la transición del vecino anterior por
+    // Engine::setTransition/clearTransition y el reclamp de trimClip.
+    TimeUs transitionInLeadUs = 0;
+
+    // Válido solo si sourceType == Text (ver nota en SourceType). Ignorado
+    // para Video/Image. rgba en 0..1, premultiplicado como el resto del motor.
+    struct TextStyle {
+        std::string text;
+        bool isCaption = false;
+        std::string bitmapPath;
+        float confidence = 1.f;
+        int captionStyle = 0;
+        bool captionReviewed = false;
+        std::optional<float> captionAnchorY;
+        std::string fontFamily = "sans-serif";
+        Property<float> fontSize{48.f};
+        float color[4] = {1.f, 1.f, 1.f, 1.f};
+    } text;
+
+    TimeUs end() const { return start + duration; }
+    bool covers(TimeUs t) const { return t >= start && t < end(); }
+
+    // Keyframes and effect windows are absolute timeline times: they travel with
+    // the clip on a move/ripple, but remain fixed when trimming or splitting it.
+    void moveTo(TimeUs newStart) {
+        TimeUs delta = newStart - start;
+        for (auto* p : {&opacity, &volume, &eqLowDb, &eqMidDb, &eqHighDb,
+                       &pitchSemitones, &reverbRoomSize, &reverbWetDry, &noiseGateAmount,
+                       &audioFadeInMs, &audioFadeOutMs, &px, &py, &sx, &sy, &rot, &ax, &ay,
+                       &text.fontSize}) p->shiftTime(delta);
+        for (auto& fx : fxChain) {
+            for (auto& [name, p] : fx->params()) p->shiftTime(delta);
+            if (fx->regionId != 0) {
+                fx->regionStartUs += delta;
+                fx->regionEndUs += delta;
+            }
+        }
+        start = newStart;
+    }
+
+    FrameRequest frameAt(TimeUs t) const {
+        TimeUs local = (t - start) + transitionInLeadUs;
+        TimeUs src = (sourceType == SourceType::Image)
+            ? 0 : in + timeMap.toSource(local);
+        TimeUs minP = (sourceType == SourceType::Image) ? 0 : in;
+        float op = opacity.evaluate(t);
+        if (!behaviors.empty()) op = applyBehaviors(behaviors, "opacity", op, t - start, duration);
+        return {id, sourceId, sourceType, src, minP, &fxChain,
+                op, buildTransform(t), blend};
+    }
+
+    // aspect = alto/ancho del lienzo: el giro se hace en píxeles reales.
+    // 1 (por defecto) = la fórmula de siempre.
+    Mat3 buildTransform(TimeUs t, float aspect = 1.f) const {
+        float scx = sx.evaluate(t), scy = sy.evaluate(t);
+        float r = rot.evaluate(t);
+        float tx = px.evaluate(t), ty = py.evaluate(t);
+        if (!behaviors.empty()) {                         // pila de comportamientos (behavior.h)
+            const TimeUs l = t - start;
+            const float k = applyBehaviors(behaviors, "scale", 1.f, l, duration);
+            scx *= k; scy *= k;
+            r = applyBehaviors(behaviors, "rotation", r, l, duration);
+            tx = applyBehaviors(behaviors, "pos_x", tx, l, duration);
+            ty = applyBehaviors(behaviors, "pos_y", ty, l, duration);
+        }
+        const float c = std::cos(r), s = std::sin(r);
+        const float k = aspect > 0.f ? aspect : 1.f;
+        const float m0 = scx * c, m1 = scx * s / k, m3 = -scy * s * k, m4 = scy * c;
+        const float ancX = ax.evaluate(t), ancY = ay.evaluate(t);
+        if (ancX != 0.f || ancY != 0.f) {             // pivote: t + a − L·a
+            tx += ancX - (m0 * ancX + m3 * ancY);
+            ty += ancY - (m1 * ancX + m4 * ancY);
+        }
+        return {{ m0, m1, 0.f,
+                  m3, m4, 0.f,
+                  tx, ty, 1.f }};
+    }
+
+    // copia completa para snapshots COW: datos + fx re-clonados via registry
+    std::unique_ptr<Clip> deepCopy() const {
+        std::unique_ptr<Clip> c(new Clip(*this));
+        for (auto& fx : fxChain) c->fxChain.push_back(fx->clone());
+        return c;
+    }
+
+    // split: la mitad derecha es copia re-anclada; el caller ajusta duration del izquierdo
+    std::unique_ptr<Clip> splitAt(TimeUs timelineT) const {
+        std::unique_ptr<Clip> right(new Clip(*this)); // copy ctor privado: params/timeMap
+        for (auto& fx : fxChain) right->fxChain.push_back(fx->clone());
+        TimeUs cut = timelineT - start;
+        right->start    = timelineT;
+        right->in       = in + timeMap.toSource(cut + transitionInLeadUs);
+        right->timeMap  = timeMap.trimLeft(cut + transitionInLeadUs);
+        right->transitionInLeadUs = 0;
+        right->duration = end() - timelineT;
+        right->id       = 0; // el caller asigna
+        // Properties use absolute timeline time. Keep the original keys unchanged:
+        // shifting them after a split breaks ordering and changes the animation.
+        // Keeping all keys also preserves nonlinear interpolation across the cut.
+        return right;
+    }
+
+private:
+    // NOTA DE DISEÑO (Bug 10): El copy constructor es PRIVADO y copia todos
+    // los campos por valor EXCEPTO `fxChain` (std::vector<std::unique_ptr<EffectNode>>),
+    // cuyos nodos requieren clonación polimórfica explícita via EffectNode::clone().
+    // Para obtener una copia completa con su cadena de efectos intacta, usar SIEMPRE
+    // `Clip::deepCopy()` o `Clip::splitAt()`.
+    Clip(const Clip& o)
+        : id(o.id), sourceId(o.sourceId), sourceType(o.sourceType),
+          start(o.start), in(o.in), duration(o.duration), timeMap(o.timeMap),
+          blend(o.blend), opacity(o.opacity), hidden(o.hidden), maskClipId(o.maskClipId), matteMode(o.matteMode),
+          muted(o.muted), volume(o.volume),
+          eqLowDb(o.eqLowDb), eqMidDb(o.eqMidDb), eqHighDb(o.eqHighDb),
+          pitchSemitones(o.pitchSemitones),
+          reverbEnabled(o.reverbEnabled), reverbRoomSize(o.reverbRoomSize), reverbWetDry(o.reverbWetDry),
+          noiseGateEnabled(o.noiseGateEnabled), noiseGateAmount(o.noiseGateAmount),
+          audioFadeInMs(o.audioFadeInMs), audioFadeOutMs(o.audioFadeOutMs),
+          px(o.px), py(o.py),
+          sx(o.sx), sy(o.sy), rot(o.rot), ax(o.ax), ay(o.ay),
+          parentId(o.parentId), motionBlur(o.motionBlur),
+          behaviors(o.behaviors),
+          transitionOutType(o.transitionOutType),
+          transitionOutDurationUs(o.transitionOutDurationUs),
+          transitionAlign(o.transitionAlign),
+          transitionInLeadUs(o.transitionInLeadUs),
+          text(o.text) { for (int i = 0; i < 6; ++i) parentInv[i] = o.parentInv[i]; }
+};
+
+} // namespace dcore

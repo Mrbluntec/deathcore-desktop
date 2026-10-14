@@ -1,0 +1,117 @@
+#pragma once
+#include "vk/compositor.h"
+#include "vk/descriptor_pool.h"
+#include "vk/timeline_sync.h"
+#include "vk/gpu_image.h"
+#include "vk/effect_node.h"
+#include "effects/effect_registry.h"
+#include "../core/timeline/timeline.h"
+#include "../core/timeline/transform_world.h"
+#include "../core/util/thread_pool.h"
+#include <functional>
+#include <memory>
+#include <vector>
+
+struct AHardwareBuffer; // ESCRITORIO: solo el nombre; en escritorio siempre es nullptr
+
+namespace dcore {
+
+// Abstracción de fuente: quién provee el frame decodificado (engine lo implementa
+// con CodecManager + AhwbImage). Desacopla render de media.
+struct SourceFrame {
+    VkImageView view = VK_NULL_HANDLE;
+    VkSampler sampler = VK_NULL_HANDLE;   // ycbcr inmutable si viene del decoder
+    VkImage image = VK_NULL_HANDLE;       // para barreras de layout (AHB importado)
+    AHardwareBuffer* ahb = nullptr;       // para tracking de lifetime (engine)
+    uint32_t srcW = 0, srcH = 0;          // dims reales del frame → aspect fit
+    int32_t rotationDeg = 0;              // metadata de rotación del contenedor (0/90/180/270)
+};
+using SourceProvider = std::function<SourceFrame(const FrameRequest&)>;
+
+class FrameRenderer {
+public:
+    bool init(VulkanContext& ctx, uint32_t w, uint32_t h,
+              const uint32_t* compVs, size_t compVsSize,
+              const uint32_t* compFs, size_t compFsSize);
+    void destroy();
+
+    // Render completo de un instante: tracks → FX chains → composite.
+    // NO submitea: devuelve cmd grabado; el caller decide sync (preview/export).
+    // reuseCmd: command buffer ya reseteado y en estado "recording" (vía
+    // VulkanContext::resetOneShot) que el caller quiere reciclar en vez de
+    // pedir uno nuevo -- ver Engine::freeCmdPool_. VK_NULL_HANDLE (default)
+    // preserva el comportamiento anterior: asigna uno nuevo internamente.
+    VkCommandBuffer render(const Timeline& tl, TimeUs t, DescriptorPool& pool,
+                           SourceProvider& provider,
+                           VkCommandBuffer reuseCmd = VK_NULL_HANDLE);
+
+    GpuImage& target() { return finalTarget_; }
+    uint32_t width() const { return w_; }
+    uint32_t height() const { return h_; }
+    Compositor& compositor() { return compositor_; }
+    // Desenfoque de movimiento de las capas que lo activan: obturador (µs,
+    // 180° = media duración de fotograma) y muestras (vista previa 6, exportar 16).
+    void setMotionBlur(TimeUs shutterUs, int samples) { mbShutter_ = shutterUs; mbSamples_ = samples; }
+    // Solo (After Effects): si la lista no está vacía, solo se dibujan esas capas.
+    void setSolo(std::vector<uint32_t> ids) { solo_ = std::move(ids); }
+    // Color de fondo de la composición (premultiplicado al limpiar). a = 0: transparente.
+    void setBackground(float r, float g, float b, float a) { bg_[0] = r; bg_[1] = g; bg_[2] = b; bg_[3] = a; }
+    float aspect() const { return w_ ? float(h_) / float(w_) : 1.f; }      // alto/ancho: el giro va en píxeles reales
+
+private:
+    VulkanContext* ctx_ = nullptr;
+    Compositor compositor_;
+    // Pool persistente para decodificar hasta 5 capas concurrentes sin crear
+    // hilos del OS por frame (ver core/util/thread_pool.h).
+    ThreadPool decodePool_;
+    GpuImage pingA_, pingB_, fxFinal_, finalTarget_;
+    // Sets de scratch dedicados para hasta 5 clips de video simultáneos
+    // (fondo + PiPs concurrentes + transiciones). Permite aplicar cadenas de FX
+    // independientes a 5 clips en el mismo frame sin aliasing de texturas.
+    GpuImage pingA2_, pingB2_, fxFinal2_;
+    GpuImage pingA3_, pingB3_, fxFinal3_;
+    GpuImage pingA4_, pingB4_, fxFinal4_;
+    GpuImage pingA5_, pingB5_, fxFinal5_;
+    // Fase C: scratch dedicado para materializar el frame de la capa-máscara
+    // (Clip::maskClipId) y el resultado de modularla contra la capa actual.
+    // Separado de pingA2_/pingB2_/fxFinal2_ para no aliasear con el segundo
+    // set de transición si algún día coinciden en el mismo frame.
+    // maskScratch_: frame materializado (RGBA8) del CLIP-MÁSCARA. layerNorm_:
+    // copia RGBA8 normalizada de la capa que se está modulando (necesaria
+    // porque MaskCompositeEffect samplea con su propio sampler regular — no
+    // puede leer directo la imagen ycbcr del decoder si el clip no tiene
+    // fxChain). maskBlendOut_: resultado final, el que reemplaza a layerView.
+    GpuImage maskScratch_, layerNorm_, maskBlendOut_;
+    std::unique_ptr<EffectNode> matteFx_;   // ESCRITORIO: mate de seguimiento (matte_composite)
+    // ESCRITORIO: varias capas con mate en el mismo instante: la 1.ª usa
+    // maskBlendOut_, las demás estas (se crean al necesitarlas).
+    std::vector<GpuImage> matteOuts_;
+    // ESCRITORIO: modos de fusión avanzados por shader (blend_composite).
+    std::unique_ptr<EffectNode> blendFx_;
+    GpuImage blendLayer_, blendOut_;
+    VkImageUsageFlags usage_ = 0;
+    TimeUs mbShutter_ = 20'000;
+    int mbSamples_ = 8;
+    std::vector<uint32_t> solo_;
+    float bg_[4] = {0.f, 0.f, 0.f, 0.f};
+    std::vector<GpuImage> mbOuts_;                 // una por capa desenfocada en el mismo instante
+    void compositeVideoLayers(VkCommandBuffer cmd, DescriptorPool& pool);
+    std::unique_ptr<EffectNode> maskFx_; // MaskCompositeEffect, un solo dueño para todo el renderer
+    // FIX B4: scratch EXCLUSIVO para el canal de ajuste (Effects/ColorAdjust).
+    // Antes se reutilizaban pingA_/pingB_ del ping-pong de FX de capa — si
+    // había un clip PiP con efectos Y un canal de ajuste activos en el mismo
+    // frame, el ping-pong de la capa PiP escribía en pingA_/pingB_ mientras
+    // el canal de ajuste (que corre DESPUÉS del composite, en el mismo cmd)
+    // leía esas mismas imágenes ya modificadas. El resultado: la salida del
+    // canal de ajuste mezclaba contenido del PiP con la imagen de ajuste
+    // (corrupción visual sutil, especialmente visible con blur + color_grade).
+    // adjA_/adjB_ son únicos para el canal de ajuste: no hay aliasing posible.
+    GpuImage adjA_, adjB_;
+    uint32_t w_ = 0, h_ = 0;
+
+    std::vector<LayerInput> layers_; // capas de video
+    std::vector<LayerInput> textLayers_; // capas de texto / subtítulos
+    bool hasValidFrame_ = false;
+};
+
+} // namespace dcore

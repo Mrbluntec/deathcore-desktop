@@ -1,0 +1,614 @@
+// ESCRITORIO: operaciones de edición trasladadas de engine.cpp (Android).
+// Los comentarios "Android:" señalan dónde y por qué se apartan del original.
+#include "edit_session.h"
+#include "../render/effects/effect_registry.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+
+namespace dcore {
+
+static constexpr TimeUs kMinClipDurUs = 100'000;      // igual que engine.cpp
+static constexpr TimeUs kImageSourceDuration = 24LL * 3600 * 1'000'000; // imágenes: sin límite práctico
+
+EditSession::EditSession(VulkanContext* ctx, DurationFn sourceDuration)
+    : ctx_(ctx), duration_(std::move(sourceDuration)) {}
+
+// ── búsqueda (engine.cpp: findClip / findClipAnyTrack) ──────────────────
+static Clip* findMut(const Timeline& tl, ClipId id, TrackId* outTrack = nullptr, bool* outIsAudio = nullptr) {
+    auto& v = tl.videoTracks();
+    for (size_t t = 0; t < v.size(); ++t)
+        if (auto* c = v[t]->find(id)) { if (outTrack) *outTrack = TrackId(t); if (outIsAudio) *outIsAudio = false; return c; }
+    auto& a = tl.audioTracks();
+    for (size_t t = 0; t < a.size(); ++t)
+        if (auto* c = a[t]->find(id)) { if (outTrack) *outTrack = TrackId(t); if (outIsAudio) *outIsAudio = true; return c; }
+    return nullptr;
+}
+
+const Clip* EditSession::findClip(const Timeline& tl, ClipId id, TrackId* track, bool* isAudio) {
+    return findMut(tl, id, track, isAudio);
+}
+
+ClipId EditSession::nextId(const Timeline& tl) const { return tl.nextClipId(); }
+
+TimeUs EditSession::sourceDuration(const Clip& c) const {
+    if (c.sourceType != SourceType::Video) return kImageSourceDuration;
+    return duration_ ? duration_(c.sourceId) : 0;
+}
+
+// ── subtítulos que siguen al clip principal (engine.cpp, sin cambios) ───
+static std::vector<ClipId> captionsOverlapping(const Timeline& tl, TimeUs s, TimeUs e) {
+    std::vector<ClipId> ids;
+    for (auto& track : tl.videoTracks()) {
+        if (track->type() != TrackType::Text) continue;
+        for (auto& c : track->clips_)
+            if (c->text.isCaption && c->end() > s && c->start < e) ids.push_back(c->id);
+    }
+    return ids;
+}
+
+static void retargetCaptionsForClipChange(Timeline& tl, TimeUs oldStart, TimeUs oldEnd,
+                                          TimeUs newStart, TimeUs newEnd,
+                                          const std::vector<ClipId>* only = nullptr) {
+    if (oldEnd <= oldStart || newEnd <= newStart) return;
+    const long double oldDur = static_cast<long double>(oldEnd - oldStart);
+    const long double newDur = static_cast<long double>(newEnd - newStart);
+    for (auto& track : tl.videoTracks()) {
+        if (track->type() != TrackType::Text) continue;
+        for (auto& c : track->clips_) {
+            if (!c->text.isCaption) continue;
+            if (only && std::find(only->begin(), only->end(), c->id) == only->end()) continue;
+            const TimeUs capStart = c->start, capEnd = c->end();
+            if (capEnd <= oldStart || capStart >= oldEnd) continue;
+            auto remap = [&](TimeUs t) -> TimeUs {
+                long double ratio = (static_cast<long double>(t) - oldStart) / oldDur;
+                long double mapped = static_cast<long double>(newStart) + ratio * newDur;
+                if (mapped < newStart) mapped = static_cast<long double>(newStart);
+                if (mapped > newEnd) mapped = static_cast<long double>(newEnd);
+                return static_cast<TimeUs>(std::llround(mapped));
+            };
+            TimeUs ns = remap(capStart), ne = remap(capEnd);
+            if (ne <= ns) ne = ns + 1;
+            if (ne > newEnd) { ne = newEnd; if (ns >= ne) ns = ne - 1; }
+            if (ns != capStart) c->moveTo(ns);
+            c->duration = ne - ns;
+        }
+    }
+}
+
+// Primera colocación válida hacia adelante sin solapar (engine.cpp, sin cambios).
+static void clampNoOverlap(Track& tk, TimeUs& ns, TimeUs& dur) {
+    for (int guard = 0; guard < 256; ++guard) {
+        auto it = std::lower_bound(tk.clips_.begin(), tk.clips_.end(), ns,
+            [](const std::unique_ptr<Clip>& a, TimeUs v){ return a->start < v; });
+        if (it != tk.clips_.begin()) {
+            TimeUs lo = (*(it - 1))->end();
+            if (ns < lo) { ns = lo; continue; }
+        }
+        if (it != tk.clips_.end() && ns + dur > (*it)->start) {
+            TimeUs gap = (*it)->start - ns;
+            if (gap >= kMinClipDurUs) { dur = gap; break; }
+            ns = (*it)->end(); continue;
+        }
+        break;
+    }
+}
+
+static void insertSorted(Track& tk, std::unique_ptr<Clip> c) {
+    const TimeUs s = c->start;
+    auto it = std::lower_bound(tk.clips_.begin(), tk.clips_.end(), s,
+        [](const std::unique_ptr<Clip>& a, TimeUs v){ return a->start < v; });
+    tk.clips_.insert(it, std::move(c));
+}
+
+// ── construir ─────────────────────────────────────────────────────────
+ClipId EditSession::addVideoClip(SourceId src, TrackId track, TimeUs start, TimeUs in, TimeUs dur) {
+    const TimeUs total = duration_ ? duration_(src) : 0;
+    if (total <= 0) return 0;
+    const TimeUs clampedIn = std::clamp<TimeUs>(in, 0, total);
+    const TimeUs clampedDur = dur > 0 ? std::min(dur, total - clampedIn) : total - clampedIn;
+    if (clampedDur <= 0) return 0;
+    ClipId id = 0;
+    store_.editTrackedIf([&](Timeline& tl) -> bool {
+        // Pista 0 = fondo (Main); las superposiciones son Secondary (engine.cpp, FIX PiP congelado).
+        while (tl.videoTracks().size() <= track)
+            tl.addVideoTrack(tl.videoTracks().empty() ? TrackType::Main : TrackType::Secondary);
+        auto c = std::make_unique<Clip>();
+        c->id = nextId(tl);
+        c->sourceId = src;
+        c->sourceType = SourceType::Video;
+        c->start = std::max<TimeUs>(0, start);
+        c->in = clampedIn;
+        c->duration = clampedDur;
+        c->timeMap.setConstant(1.0);
+        if (track > 0) {                                  // superposición al 18 % (engine.cpp)
+            c->sx.setKey(0, 0.18f, Interp::Linear);
+            c->sy.setKey(0, 0.18f, Interp::Linear);
+        }
+        if (Clip* added = tl.addClip(track, std::move(c))) id = added->id;
+        return id != 0;
+    });
+    return id;
+}
+
+ClipId EditSession::addImageClip(SourceId src, TrackId track, TimeUs start, TimeUs dur) {
+    if (dur <= 0) return 0;
+    ClipId id = 0;
+    store_.editTrackedIf([&](Timeline& tl) -> bool {
+        while (tl.videoTracks().size() <= track)
+            tl.addVideoTrack(tl.videoTracks().empty() ? TrackType::Main : TrackType::Secondary);
+        auto c = std::make_unique<Clip>();
+        c->id = nextId(tl);
+        c->sourceId = src;
+        c->sourceType = SourceType::Image;
+        c->start = std::max<TimeUs>(0, start);
+        c->duration = dur;
+        if (Clip* added = tl.addClip(track, std::move(c))) id = added->id;
+        return id != 0;
+    });
+    return id;
+}
+
+ClipId EditSession::addAudioClip(SourceId src, TrackId track, TimeUs start, TimeUs in, TimeUs dur) {
+    const TimeUs total = duration_ ? duration_(src) : 0;
+    if (total <= 0) return 0;
+    const TimeUs clampedIn = std::clamp<TimeUs>(in, 0, total);
+    const TimeUs clampedDur = dur > 0 ? std::min(dur, total - clampedIn) : total - clampedIn;
+    if (clampedDur <= 0) return 0;
+    ClipId id = 0;
+    store_.editTrackedIf([&](Timeline& tl) -> bool {
+        while (tl.audioTracks().size() <= track) tl.addAudioTrack();
+        auto c = std::make_unique<Clip>();
+        c->id = nextId(tl);
+        c->sourceId = src;
+        c->sourceType = SourceType::Video;     // el mezclador lee su audio igual que el de un video
+        c->start = std::max<TimeUs>(0, start);
+        c->in = clampedIn;
+        c->duration = clampedDur;
+        c->timeMap.setConstant(1.0);
+        if (Clip* added = tl.addClip(track, std::move(c), /*isAudioTrack=*/true)) id = added->id;
+        return id != 0;
+    });
+    return id;
+}
+
+bool EditSession::edit(const std::function<bool(Timeline&)>& fn) {
+    bool changed = false;
+    store_.editTrackedIf([&](Timeline& tl) -> bool { changed = fn(tl); return changed; });
+    return changed;
+}
+
+Clip* EditSession::findClipMut(Timeline& tl, ClipId id, TrackId* track, bool* isAudio) { return findMut(tl, id, track, isAudio); }
+
+ClipId EditSession::appendVideoClip(SourceId src) {
+    auto snap = store_.snapshot();
+    const TimeUs end = snap->videoTracks().empty() ? 0 : snap->videoTracks()[0]->duration();
+    return addVideoClip(src, 0, end);
+}
+
+void EditSession::reset(std::unique_ptr<Timeline> tl) {
+    gesture_ = false;
+    store_.reset(std::shared_ptr<const Timeline>(std::move(tl)));
+}
+
+// ── editar ────────────────────────────────────────────────────────────
+bool EditSession::removeClip(ClipId id, bool ripple) {
+    bool removed = false;
+    store_.editTrackedIf([&](Timeline& tl) -> bool {
+        for (size_t t = 0; t < tl.videoTracks().size() && !removed; ++t) removed = tl.removeClip(TrackId(t), id, ripple);
+        for (size_t t = 0; t < tl.audioTracks().size() && !removed; ++t) removed = tl.removeClip(TrackId(t), id, ripple, true);
+        return removed;
+    });
+    // Android: aquí también liberaba el decodificador si la fuente quedaba sin
+    // uso. En escritorio la fuente sigue registrada (la biblioteca la conserva).
+    return removed;
+}
+
+ClipId EditSession::splitClipAt(ClipId id, TimeUs t) {
+    ClipId right = 0;
+    store_.editTrackedIf([&](Timeline& tl) -> bool {
+        if (Clip* r = tl.splitClipAt(id, t)) right = r->id;
+        return right != 0;
+    });
+    return right;
+}
+
+ClipId EditSession::duplicateClip(ClipId id) {
+    ClipId out = 0;
+    store_.editTrackedIf([&](Timeline& tl) -> bool {
+        TrackId tId; bool isAudio = false;
+        Clip* src = findMut(tl, id, &tId, &isAudio);
+        if (!src || isAudio) return false;
+        auto copy = src->deepCopy();
+        copy->id = nextId(tl);
+        copy->moveTo(src->end());                  // Android: start = end() sin mover keyframes; aquí viajan con la copia
+        copy->transitionOutType = 0;
+        copy->transitionOutDurationUs = 0;
+        copy->transitionInLeadUs = 0;
+        if (Clip* added = tl.addClip(tId, std::move(copy))) out = added->id;
+        return out != 0;
+    });
+    return out;
+}
+
+void EditSession::trimClip(ClipId clipId, bool leftEdge, TimeUs newBoundary) {
+    store_.editTrackedIf([&](Timeline& tl) -> bool {
+        TrackId tId; bool isAudio = false;
+        Clip* c = findMut(tl, clipId, &tId, &isAudio);
+        if (!c) return false;
+        Track* tk = (isAudio ? tl.audioTracks() : tl.videoTracks())[tId].get();
+        int idx = -1;
+        for (size_t i = 0; i < tk->clips_.size(); ++i) if (tk->clips_[i]->id == clipId) { idx = int(i); break; }
+        if (idx < 0) return false;
+
+        const bool captionParent = !isAudio && tk->type() == TrackType::Main;
+        const TimeUs oldStart = c->start, oldEnd = c->end();
+        const auto linked = captionParent ? captionsOverlapping(tl, oldStart, oldEnd) : std::vector<ClipId>{};
+        if (!tl.trimClip(clipId, leftEdge, newBoundary, sourceDuration(*c))) return false;
+        if (captionParent) retargetCaptionsForClipChange(tl, oldStart, oldEnd, c->start, c->end(), &linked);
+
+        // Transiciones: nunca más largas que el clip (engine.cpp, sin cambios).
+        if (c->transitionOutDurationUs > c->duration) {
+            c->transitionOutDurationUs = c->duration;
+            if (c->transitionOutDurationUs <= 0) c->transitionOutType = 0;
+        }
+        if (c->transitionOutType != 0 && idx + 1 < int(tk->clips_.size())) {
+            Clip* nextIn = tk->clips_[idx + 1].get();
+            if (nextIn->start == c->end()) nextIn->transitionInLeadUs = c->transitionAlign ? 0 : c->transitionOutDurationUs;
+        }
+        if (idx > 0) {
+            Clip* prev = tk->clips_[idx - 1].get();
+            if (prev->transitionOutType != 0 && prev->end() == c->start && prev->transitionOutDurationUs > c->duration) {
+                prev->transitionOutDurationUs = c->duration;
+                c->transitionInLeadUs = prev->transitionAlign ? 0 : prev->transitionOutDurationUs;
+                if (prev->transitionOutDurationUs <= 0) prev->transitionOutType = 0;
+            }
+        }
+        // Android: aquí marcaba needsReseek_ para su decodificador. VideoSource
+        // de escritorio ya busca solo cuando el instante pedido salta.
+        return true;
+    });
+}
+
+void EditSession::moveClip(ClipId clipId, TimeUs newStart) {
+    store_.editTrackedIf([&](Timeline& tl) -> bool {
+        TrackId tId; bool isAudio = false;
+        Clip* c = findMut(tl, clipId, &tId, &isAudio);
+        if (!c) return false;
+        Track* tk = (isAudio ? tl.audioTracks() : tl.videoTracks())[tId].get();
+        const bool captionParent = !isAudio && tk->type() == TrackType::Main;
+        const TimeUs oldStart = c->start, oldEnd = c->end();
+        auto self = tk->remove(clipId);
+        if (!self) return false;
+        TimeUs ns = std::max<TimeUs>(newStart, 0), fitDur = self->duration;
+        if (tk->type() == TrackType::Main || tk->type() == TrackType::Secondary) clampNoOverlap(*tk, ns, fitDur);
+        const bool changed = ns != oldStart || fitDur != oldEnd - oldStart;
+        self->duration = fitDur;
+        self->moveTo(ns);
+        insertSorted(*tk, std::move(self));
+        tk->refreshTransitions();
+        if (captionParent && changed) retargetCaptionsForClipChange(tl, oldStart, oldEnd, ns, ns + fitDur);
+        return changed;
+    });
+}
+
+int EditSession::moveClipToTrack(ClipId clipId, TrackId target) {
+    int result = -1;
+    store_.editTrackedIf([&](Timeline& tl) -> bool {
+        TrackId srcTrack; bool isAudio = false;
+        Clip* c = findMut(tl, clipId, &srcTrack, &isAudio);
+        if (!c) return false;
+        if (isAudio) {
+            while (target >= tl.audioTracks().size()) tl.addAudioTrack();
+        } else {
+            const TrackType srcType = tl.videoTracks()[srcTrack]->type();
+            const TrackType newType = target == 0 ? TrackType::Main
+                                    : srcType == TrackType::Main ? TrackType::Secondary : srcType;
+            while (target >= tl.videoTracks().size()) tl.addVideoTrack(newType);
+        }
+        if (srcTrack == target) { result = int(target); return false; }
+        auto& tracks = isAudio ? tl.audioTracks() : tl.videoTracks();
+        Track& dst = *tracks[target];
+        TimeUs ns = c->start, fitDur = c->duration;
+        clampNoOverlap(dst, ns, fitDur);
+        auto self = tracks[srcTrack]->remove(clipId);
+        if (!self) return false;
+        self->duration = fitDur;
+        self->moveTo(ns);
+        insertSorted(dst, std::move(self));
+        result = int(target);
+        return true;
+    });
+    return result;
+}
+
+void EditSession::moveClipsBy(std::vector<ClipId> ids, TimeUs delta) {
+    if (ids.empty() || delta == 0) return;
+    store_.editTrackedIf([&](Timeline& tl) -> bool {
+        auto inSet = [&](ClipId id) { return std::find(ids.begin(), ids.end(), id) != ids.end(); };
+        std::vector<std::pair<TimeUs, TimeUs>> mainRanges;
+        for (auto& t : tl.videoTracks()) if (t->type() == TrackType::Main)
+            for (auto& c : t->clips_) if (inSet(c->id)) mainRanges.push_back({c->start, c->end()});
+        if (!mainRanges.empty())
+            for (auto& t : tl.videoTracks()) if (t->type() == TrackType::Text)
+                for (auto& c : t->clips_)
+                    if (c->text.isCaption && !inSet(c->id))
+                        for (auto& r : mainRanges)
+                            if (c->start >= r.first && c->end() <= r.second) { ids.push_back(c->id); break; }
+        TimeUs d = delta;
+        bool any = false;
+        for (auto* tracks : {&tl.videoTracks(), &tl.audioTracks()}) for (auto& t : *tracks)
+            for (auto& m : t->clips_) {
+                if (!inSet(m->id)) continue;
+                any = true;
+                if (d < 0) d = std::max(d, -m->start);
+                for (auto& n : t->clips_) {
+                    if (inSet(n->id)) continue;
+                    if (d > 0 && n->start >= m->end()) d = std::min(d, n->start - m->end());
+                    if (d < 0 && n->end() <= m->start) d = std::max(d, n->end() - m->start);
+                }
+            }
+        if (!any || d == 0) return false;
+        for (auto* tracks : {&tl.videoTracks(), &tl.audioTracks()}) for (auto& t : *tracks) {
+            bool touched = false;
+            for (auto& c : t->clips_) if (inSet(c->id)) { c->moveTo(c->start + d); touched = true; }
+            if (!touched) continue;
+            std::stable_sort(t->clips_.begin(), t->clips_.end(), [](const auto& a, const auto& b) { return a->start < b->start; });
+            t->refreshTransitions();
+        }
+        return true;
+    });
+}
+
+bool EditSession::addEffect(ClipId id, const std::string& name) {
+    if (!ctx_) return false;
+    bool ok = false;
+    store_.editTrackedIf([&](Timeline& tl) -> bool {
+        if (Clip* c = findMut(tl, id)) {
+            auto fx = EffectRegistry::create(name, *ctx_);
+            if (fx && fx->isValid()) { c->fxChain.push_back(std::move(fx)); ok = true; }
+        }
+        return ok;
+    });
+    return ok;
+}
+
+bool EditSession::removeEffectAt(ClipId id, size_t index) {
+    // Android quitaba por nombre (todas las copias); aquí por posición, para
+    // poder apilar dos veces el mismo efecto y quitar solo uno.
+    bool ok = false;
+    store_.editTrackedIf([&](Timeline& tl) -> bool {
+        if (Clip* c = findMut(tl, id); c && index < c->fxChain.size()) {
+            c->fxChain.erase(c->fxChain.begin() + std::ptrdiff_t(index));
+            ok = true;
+        }
+        return ok;
+    });
+    return ok;
+}
+
+void EditSession::setTransition(ClipId aId, ClipId bId, int type, TimeUs durUs, int align) {
+    store_.editTrackedIf([&](Timeline& tl) -> bool {
+        Clip* a = findMut(tl, aId);
+        Clip* b = findMut(tl, bId);
+        if (!a || !b || b->start != a->end()) return false;
+        const TimeUs dur = std::min({durUs, a->duration, b->duration});
+        if (dur <= 0 || type <= 0) return false;
+        // align: 1 centrada en el corte, 0 al final de A, -1 la que ya tenía
+        // (una transición nueva nace centrada, como en Premiere y DaVinci).
+        if (align >= 0) a->transitionAlign = uint8_t(align ? 1 : 0);
+        else if (a->transitionOutType == 0) a->transitionAlign = 1;
+        a->transitionOutType = type;
+        a->transitionOutDurationUs = dur;
+        b->transitionInLeadUs = a->transitionAlign ? 0 : dur;
+        a->opacity.setKeys({});
+        b->opacity.setKeys({});
+        return true;
+    });
+}
+
+void EditSession::clearTransition(ClipId aId, ClipId bId) {
+    store_.editTrackedIf([&](Timeline& tl) -> bool {
+        Clip* a = findMut(tl, aId);
+        Clip* b = findMut(tl, bId);
+        if (!a || a->transitionOutType == 0) return false;
+        a->transitionOutType = 0; a->transitionOutDurationUs = 0; a->transitionAlign = 0; a->opacity.setKeys({});
+        if (b) { b->transitionInLeadUs = 0; b->opacity.setKeys({}); }
+        return true;
+    });
+}
+
+void EditSession::setClipSpeed(ClipId clipId, double speed) {
+    if (!std::isfinite(speed) || speed < .25 || speed > 8) return;
+    auto snap = store_.snapshot();
+    const Clip* clip = findClip(*snap, clipId);
+    if (!clip || clip->sourceType != SourceType::Video) return;
+    const TimeUs srcDur = sourceDuration(*clip);
+    if (srcDur <= 0) return;
+    store_.editTrackedIf([&](Timeline& tl) -> bool {
+        TrackId tId; bool isAudio = false;
+        Clip* before = findMut(tl, clipId, &tId, &isAudio);
+        const bool captionParent = before && !isAudio && tl.videoTracks()[tId]->type() == TrackType::Main;
+        const TimeUs oldStart = before ? before->start : 0, oldEnd = before ? before->end() : 0;
+        const auto linked = captionParent ? captionsOverlapping(tl, oldStart, oldEnd) : std::vector<ClipId>{};
+        if (!tl.setClipSpeed(clipId, speed, srcDur)) return false;
+        if (captionParent)
+            if (Clip* after = findMut(tl, clipId))
+                retargetCaptionsForClipChange(tl, oldStart, oldEnd, after->start, after->end(), &linked);
+        return true;
+    });
+}
+
+void EditSession::setClipHidden(ClipId id, bool hidden) {
+    store_.editTrackedIf([&](Timeline& tl) -> bool {
+        Clip* c = findMut(tl, id);
+        if (!c || c->hidden == hidden) return false;
+        c->hidden = hidden;
+        return true;
+    });
+}
+
+void EditSession::setClipOpacity(ClipId id, float opacity) {
+    store_.editTrackedIf([&](Timeline& tl) -> bool {
+        Clip* c = findMut(tl, id);
+        if (!c) return false;
+        c->opacity.setKey(0, std::clamp(opacity, 0.f, 1.f), Interp::Linear);
+        return true;
+    });
+}
+
+void EditSession::setTrackMuted(TrackId track, bool muted, bool isAudio) {
+    store_.editTrackedIf([&](Timeline& tl) -> bool {
+        Track* t = tl.findTrackMut(isAudio, track);
+        if (!t || t->muted == muted) return false;
+        t->muted = muted;
+        return true;
+    });
+}
+
+void EditSession::setTrackLocked(TrackId track, bool locked, bool isAudio) {
+    store_.editTrackedIf([&](Timeline& tl) -> bool {
+        Track* t = tl.findTrackMut(isAudio, track);
+        if (!t || t->locked == locked) return false;
+        t->locked = locked;
+        return true;
+    });
+}
+
+// ── propiedades animables ─────────────────────────────────────────────
+bool EditSession::isAnimated(const Property<float>& p) {
+    const auto& k = p.keys();
+    return k.size() >= 2 || (k.size() == 1 && k.front().t != 0);
+}
+
+// Fuente única de verdad para nombre → Property<float>* (ver declaración en
+// edit_session.h). El estudio la reutiliza: antes había un switch copiado en
+// setKeyAt, otro en la gráfica y otro en Easy Ease, y el audio añadido aquí
+// quedaba mudo en esas rutas.
+std::vector<Property<float>*> EditSession::resolveAnimProps(Clip& c, int fxIndex, const std::string& prop) {
+    if (fxIndex >= 0) {
+        if (size_t(fxIndex) >= c.fxChain.size()) return {};
+        auto& params = c.fxChain[size_t(fxIndex)]->params();
+        auto it = params.find(prop);
+        return it == params.end() ? std::vector<Property<float>*>{} : std::vector<Property<float>*>{it->second};
+    }
+    if (prop == "opacity")  return {&c.opacity};
+    if (prop == "scale")    return {&c.sx, &c.sy};
+    if (prop == "scale_x")  return {&c.sx};
+    if (prop == "scale_y")  return {&c.sy};
+    if (prop == "pos_x")    return {&c.px};
+    if (prop == "pos_y")    return {&c.py};
+    if (prop == "rotation") return {&c.rot};
+    if (prop == "anchor_x") return {&c.ax};
+    if (prop == "anchor_y") return {&c.ay};
+    // Audio de escritorio: mismas Property<float> del clip que ya mezcla
+    // AudioMixer y guarda project_io. Nombres idénticos a los de Android
+    // (Engine::resolveAnimProp) para que proyectos, asistente y registro de
+    // órdenes signifiquen lo mismo en ambas plataformas.
+    if (prop == "volume")       return {&c.volume};
+    if (prop == "eq_low")       return {&c.eqLowDb};
+    if (prop == "eq_mid")       return {&c.eqMidDb};
+    if (prop == "eq_high")      return {&c.eqHighDb};
+    if (prop == "pitch")        return {&c.pitchSemitones};
+    if (prop == "reverb_room") return {&c.reverbRoomSize};
+    if (prop == "reverb_wet")  return {&c.reverbWetDry};
+    if (prop == "gate_amount") return {&c.noiseGateAmount};
+    if (prop == "fade_in")     return {&c.audioFadeInMs};
+    if (prop == "fade_out")    return {&c.audioFadeOutMs};
+    return {};
+}
+
+// Todas las propiedades animables del clip (visual + audio) para prop "*":
+// F9 «suavizar todos los keyframes» y «A todas» del inspector alcanzan también
+// a las claves de audio, no solo a las visuales.
+std::vector<Property<float>*> EditSession::allAnimProps(Clip& c) {
+    return {&c.px, &c.py, &c.sx, &c.sy, &c.rot, &c.opacity,
+            &c.volume, &c.eqLowDb, &c.eqMidDb, &c.eqHighDb, &c.pitchSemitones,
+            &c.reverbRoomSize, &c.reverbWetDry, &c.noiseGateAmount,
+            &c.audioFadeInMs, &c.audioFadeOutMs};
+}
+
+// Variante de lectura: mismos miembros, const (el modelo QML solo mira las
+// claves, no las toca).
+std::vector<const Property<float>*> EditSession::allAnimProps(const Clip& c) {
+    return {&c.px, &c.py, &c.sx, &c.sy, &c.rot, &c.opacity,
+            &c.volume, &c.eqLowDb, &c.eqMidDb, &c.eqHighDb, &c.pitchSemitones,
+            &c.reverbRoomSize, &c.reverbWetDry, &c.noiseGateAmount,
+            &c.audioFadeInMs, &c.audioFadeOutMs};
+}
+
+static const Property<float>::Key* keyAt(const Property<float>& p, TimeUs at) {
+    for (auto& k : p.keys()) if (std::llabs(k.t - at) <= EditSession::kKeyTolerance) return &k;
+    return nullptr;
+}
+
+bool EditSession::setProperty(ClipId id, int fxIndex, const std::string& prop, float value, TimeUs at) {
+    if (!std::isfinite(value)) return false;
+    return store_.editTrackedIf([&](Timeline& tl) -> bool {
+        Clip* c = findMut(tl, id);
+        if (!c) return false;
+        auto props = resolveAnimProps(*c, fxIndex, prop);
+        if (props.empty()) return false;
+        for (auto* p : props) {
+            if (isAnimated(*p)) {
+                const auto* k = keyAt(*p, at);
+                p->setKey(k ? k->t : at, value, k ? k->mode : Interp::Linear);
+            } else {
+                p->setKeys({{0, value, Interp::Linear}});
+            }
+        }
+        return true;
+    });
+}
+
+bool EditSession::toggleKeyframe(ClipId id, int fxIndex, const std::string& prop, TimeUs at) {
+    return store_.editTrackedIf([&](Timeline& tl) -> bool {
+        Clip* c = findMut(tl, id);
+        if (!c) return false;
+        auto props = resolveAnimProps(*c, fxIndex, prop);
+        if (props.empty()) return false;
+        // Una clave en t = 0 significa "valor fijo": si el cabezal está ahí, se
+        // pone la clave 1 µs después para que la propiedad quede animada.
+        const TimeUs t = at == 0 ? 1 : at;
+        const bool removing = isAnimated(*props.front()) && keyAt(*props.front(), at);
+        for (auto* p : props) {
+            if (removing) {
+                if (const auto* k = keyAt(*p, at)) p->removeKey(k->t);
+            } else {
+                const float v = p->evaluate(at);
+                if (!isAnimated(*p)) p->setKeys({{t, v, Interp::Linear}});
+                else p->setKey(t, v, Interp::Linear);
+            }
+        }
+        return true;
+    });
+}
+
+bool EditSession::resetProperty(ClipId id, int fxIndex, const std::string& prop) {
+    return store_.editTrackedIf([&](Timeline& tl) -> bool {
+        Clip* c = findMut(tl, id);
+        if (!c) return false;
+        auto props = resolveAnimProps(*c, fxIndex, prop);
+        if (props.empty()) return false;
+        for (auto* p : props) p->setKeys({});
+        return true;
+    });
+}
+
+// ── gestos e historial ────────────────────────────────────────────────
+bool EditSession::beginGesture() {
+    if (gesture_) return false;
+    gesture_ = store_.beginPreview();
+    return gesture_;
+}
+
+void EditSession::endGesture(bool commit) {
+    if (!gesture_) return;
+    store_.finishPreview(commit);
+    gesture_ = false;
+}
+
+bool EditSession::undo() { if (gesture_) endGesture(true); return store_.undo(); }
+bool EditSession::redo() { if (gesture_) endGesture(true); return store_.redo(); }
+
+} // namespace dcore

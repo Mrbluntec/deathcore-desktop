@@ -1,0 +1,43 @@
+// ESCRITORIO · Estudio: FORMAS animadas (capas de forma de After Effects, en
+// fácil): rectángulo, elipse, línea, estrella, polígono y flecha, con relleno,
+// contorno y "Dibujar trazo" (Trim Paths): el contorno se dibuja al entrar y
+// se borra al salir. Se pintan en cada fotograma como fuente generada.
+// El estilo va dentro del clip (Clip::text.bitmapPath = "shape:{json}"),
+// igual que los títulos: deshacer, duplicar y guardar lo llevan solos.
+#pragma once
+#include "text_render.h"
+#include <QColor>
+#include <QString>
+#include <QVariantMap>
+
+namespace dcore::studio {
+
+struct ShapeStyle {
+    QString type = QStringLiteral("rect");   // rect · ellipse · line · star · polygon · arrow
+    double w = 0.6, h = 0.35;                 // tamaño en fracciones del lado corto del lienzo
+    double radius = 0.12;                     // esquinas redondeadas (fracción del lado menor)
+    int points = 5;                           // estrella y polígono
+    double inner = 0.45;                      // radio interior de la estrella
+    bool fill = true;
+    QColor fillColor = QColor(52, 229, 160);
+    bool stroke = false;
+    QColor strokeColor = QColor(255, 255, 255);
+    double strokeWidth = 10;                  // px sobre el lado corto de 1080
+    QString draw = QStringLiteral("none");    // none · in · inout  (Dibujar trazo)
+    double drawIn = 0.8, drawOut = 0.5;       // s
+    double clipDur = 3.0;                     // s; lo pone el motor
+    AnimSpec anim{QStringLiteral("pop"), QStringLiteral("fade"), 0.5, 0.35, QStringLiteral("none"), 1.0};
+
+    QVariantMap toMap() const;
+    static ShapeStyle fromMap(const QVariantMap& m, const ShapeStyle& base);
+    static ShapeStyle fromMap(const QVariantMap& m);
+    std::string toClipString() const;                     // "shape:{json}"
+    static bool fromClip(const Clip& c, ShapeStyle* out);
+};
+
+// Fotograma de la forma en t (s desde el inicio del clip), w×h, RGBA8 premultiplicado. Reentrante.
+bool renderShapeFrame(const ShapeStyle& s, double t, int w, int h, uint8_t* rgba);
+// Caja de la forma en 0..1 del lienzo (para la máscara de "Escribir", que aquí no se usa).
+QRectF shapeBounds(const ShapeStyle& s, int w, int h);
+
+} // namespace dcore::studio

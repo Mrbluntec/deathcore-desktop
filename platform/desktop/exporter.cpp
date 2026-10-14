@@ -1,0 +1,402 @@
+#include "exporter.h"
+#include "../../core/audio/audio_mixer.h"
+#include <android/log.h>
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+extern "C" {
+#include <libavcodec/avcodec.h>
+#include <libavformat/avformat.h>
+#include <libavutil/channel_layout.h>
+#include <libavutil/opt.h>
+#include <libswresample/swresample.h>
+#include <libswscale/swscale.h>
+}
+
+#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "DeathCore", __VA_ARGS__)
+#define LOGW(...) __android_log_print(ANDROID_LOG_WARN, "DeathCore", __VA_ARGS__)
+
+namespace dcore::desktop {
+
+namespace {
+constexpr int kAudioRate = 48000;
+constexpr size_t kQueueFrames = 6;          // fotogramas dibujados esperando al codificador
+constexpr TimeUs kAudioLeadUs = 2'000'000;  // ventaja máxima del audio sobre el video
+
+std::string avErr(int e) { char b[AV_ERROR_MAX_STRING_SIZE] = {0}; av_strerror(e, b, sizeof b); return b; }
+
+// Formatos que admite un codificador (FFmpeg ≥ 7.1).
+template <typename T>
+std::vector<T> supported(const AVCodec* c, AVCodecConfig what) {
+    const void* list = nullptr; int n = 0;
+    std::vector<T> out;
+    if (avcodec_get_supported_config(nullptr, c, what, 0, &list, &n) >= 0 && list)
+        for (int i = 0; i < n; ++i) out.push_back(static_cast<const T*>(list)[i]);
+    return out;
+}
+} // namespace
+
+int64_t exportBitrate(const ExportSettings& s) {
+    // Bits por píxel y fotograma: normal / alta / máxima. HEVC rinde lo mismo con ~35 % menos.
+    static const double bpp[3] = {0.07, 0.12, 0.20};
+    double b = double(s.width) * s.height * std::max(1.0, s.fps) * bpp[std::clamp(s.quality, 0, 2)];
+    if (s.hevc) b *= 0.65;
+    return int64_t(std::clamp(b, 1.5e6, 300e6));
+}
+
+struct Exporter::Impl {
+    AVFormatContext* oc = nullptr;
+    AVCodecContext* venc = nullptr;
+    AVCodecContext* aenc = nullptr;
+    AVStream* vst = nullptr;
+    AVStream* ast = nullptr;
+    SwsContext* sws = nullptr;
+    SwrContext* swr = nullptr;
+    AVFrame* vframe = nullptr;
+    AVFrame* aframe = nullptr;
+    AVPacket* vpkt = nullptr;
+    AVPacket* apkt = nullptr;
+    bool headerWritten = false;
+};
+
+Exporter::~Exporter() { cancel(); }
+
+TimeUs Exporter::frameTime(int64_t i) const {
+    return s_.startUs + TimeUs(std::llround(double(i) * 1e6 / s_.fps));
+}
+
+void Exporter::fail(const std::string& why) {
+    if (!failed_.exchange(true)) { error_ = why; LOGW("exportar: %s", why.c_str()); }
+    qCv_.notify_all();
+    progressCv_.notify_all();
+}
+
+bool Exporter::begin(const ExportSettings& s, std::shared_ptr<const Timeline> tl, PathLookup paths, std::string* error) {
+    s_ = s;
+    s_.width &= ~1u; s_.height &= ~1u;
+    tl_ = std::move(tl);
+    paths_ = std::move(paths);
+    auto bad = [&](const std::string& why) { if (error) *error = why; close(true); return false; };
+    if (!tl_ || s_.endUs <= s_.startUs || s_.fps <= 0 || s_.width < 16 || s_.height < 16) return bad("ajustes de exportación inválidos");
+    total_ = std::max<int64_t>(1, int64_t(std::llround(double(s_.endUs - s_.startUs) * s_.fps / 1e6)));
+
+    d_ = new Impl;
+    int r = avformat_alloc_output_context2(&d_->oc, nullptr, nullptr, s_.path.c_str());
+    if (r < 0 || !d_->oc) return bad("no se reconoce el formato de " + s_.path);
+
+    // ── video ─────────────────────────────────────────────────────────
+    const char* const h264[] = {
+#if defined(__APPLE__)
+        "h264_videotoolbox",
+#elif defined(_WIN32)
+        "h264_nvenc", "h264_qsv", "h264_amf", "h264_mf",
+#endif
+#if !defined(DCORE_FFMPEG_LGPL)
+        "libx264",          // solo en compilaciones de desarrollo (FFmpeg GPL)
+#endif
+        nullptr};
+    const char* const hevc[] = {
+#if defined(__APPLE__)
+        "hevc_videotoolbox",
+#elif defined(_WIN32)
+        "hevc_nvenc", "hevc_qsv", "hevc_amf", "hevc_mf",
+#endif
+#if !defined(DCORE_FFMPEG_LGPL)
+        "libx265",          // solo en compilaciones de desarrollo (FFmpeg GPL)
+#endif
+        nullptr};
+    const AVRational fr = av_d2q(s_.fps, 100000);
+    const int64_t bitrate = exportBitrate(s_);
+    for (const char* const* name = s_.hevc ? hevc : h264; *name && !d_->venc; ++name) {
+        const AVCodec* c = avcodec_find_encoder_by_name(*name);
+        if (!c) continue;
+        AVCodecContext* ctx = avcodec_alloc_context3(c);
+        ctx->width = int(s_.width); ctx->height = int(s_.height);
+        ctx->time_base = av_inv_q(fr);
+        ctx->framerate = fr;
+        const auto fmts = supported<AVPixelFormat>(c, AV_CODEC_CONFIG_PIX_FORMAT);
+        ctx->pix_fmt = fmts.empty() || std::find(fmts.begin(), fmts.end(), AV_PIX_FMT_NV12) != fmts.end()
+                     ? AV_PIX_FMT_NV12 : AV_PIX_FMT_YUV420P;
+        ctx->bit_rate = bitrate;
+        ctx->rc_max_rate = bitrate * 3 / 2;
+        ctx->rc_buffer_size = int(std::min<int64_t>(INT32_MAX, bitrate * 2));
+        ctx->gop_size = std::max(1, int(std::lround(s_.fps * 2)));   // un fotograma clave cada 2 s
+        ctx->color_primaries = AVCOL_PRI_BT709;
+        ctx->color_trc = AVCOL_TRC_BT709;
+        ctx->colorspace = AVCOL_SPC_BT709;
+        ctx->color_range = AVCOL_RANGE_MPEG;
+        ctx->thread_count = 0;
+        if (d_->oc->oformat->flags & AVFMT_GLOBALHEADER) ctx->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
+        AVDictionary* opts = nullptr;
+        const std::string n = *name;
+        if (n.find("videotoolbox") != std::string::npos) {
+            av_dict_set(&opts, "allow_sw", "1", 0);       // si el hardware está ocupado, no fallar
+            av_dict_set(&opts, "realtime", "0", 0);
+            av_dict_set(&opts, "prio_speed", "0", 0);
+            if (!s_.hevc) av_dict_set(&opts, "profile", "high", 0);
+        } else if (n == "libx264" || n == "libx265") {
+            av_dict_set(&opts, "preset", s_.quality >= 2 ? "slow" : "medium", 0);
+        }
+        if ((r = avcodec_open2(ctx, c, &opts)) == 0) { d_->venc = ctx; videoEncName_ = n; }
+        else { LOGW("exportar: %s no abrió (%s), se prueba otro", *name, avErr(r).c_str()); avcodec_free_context(&ctx); }
+        av_dict_free(&opts);
+    }
+    if (!d_->venc) return bad(std::string("no hay codificador ") + (s_.hevc ? "HEVC" : "H.264") + " disponible");
+    d_->vst = avformat_new_stream(d_->oc, nullptr);
+    avcodec_parameters_from_context(d_->vst->codecpar, d_->venc);
+    d_->vst->time_base = d_->venc->time_base;
+    d_->vst->avg_frame_rate = fr;
+    if (s_.hevc) d_->vst->codecpar->codec_tag = MKTAG('h', 'v', 'c', '1');   // lo exige QuickTime / iPhone
+
+    // Color: RGBA de la GPU → NV12/YUV420P BT.709 rango de video, en varios hilos.
+    d_->sws = sws_alloc_context();
+    av_opt_set_int(d_->sws, "srcw", s_.width, 0);
+    av_opt_set_int(d_->sws, "srch", s_.height, 0);
+    av_opt_set_int(d_->sws, "src_format", AV_PIX_FMT_RGBA, 0);
+    av_opt_set_int(d_->sws, "dstw", s_.width, 0);
+    av_opt_set_int(d_->sws, "dsth", s_.height, 0);
+    av_opt_set_int(d_->sws, "dst_format", d_->venc->pix_fmt, 0);
+    av_opt_set_int(d_->sws, "sws_flags", SWS_BILINEAR | SWS_ACCURATE_RND, 0);
+    av_opt_set_int(d_->sws, "threads", std::clamp<int>(int(std::thread::hardware_concurrency()) / 2, 1, 8), 0);
+    if (sws_init_context(d_->sws, nullptr, nullptr) < 0) return bad("no se pudo preparar la conversión de color");
+    sws_setColorspaceDetails(d_->sws, sws_getCoefficients(SWS_CS_ITU709), 1,
+                             sws_getCoefficients(SWS_CS_ITU709), 0, 0, 1 << 16, 1 << 16);
+    d_->vframe = av_frame_alloc();
+    d_->vframe->format = d_->venc->pix_fmt;
+    d_->vframe->width = int(s_.width);
+    d_->vframe->height = int(s_.height);
+    d_->vframe->color_range = AVCOL_RANGE_MPEG;
+    d_->vframe->colorspace = AVCOL_SPC_BT709;
+    d_->vframe->color_primaries = AVCOL_PRI_BT709;
+    d_->vframe->color_trc = AVCOL_TRC_BT709;
+    if (av_frame_get_buffer(d_->vframe, 0) < 0) return bad("sin memoria para el fotograma");
+    d_->vpkt = av_packet_alloc();
+
+    // ── audio ─────────────────────────────────────────────────────────
+    if (s_.audio) {
+        for (const char* name : {
+#if defined(__APPLE__)
+                 "aac_at",          // AudioToolbox: el AAC de Apple, mejor que el interno
+#endif
+                 "aac"}) {
+            const AVCodec* c = avcodec_find_encoder_by_name(name);
+            if (!c) continue;
+            AVCodecContext* ctx = avcodec_alloc_context3(c);
+            ctx->sample_rate = kAudioRate;
+            AVChannelLayout stereo = AV_CHANNEL_LAYOUT_STEREO;
+            av_channel_layout_copy(&ctx->ch_layout, &stereo);
+            const auto sfs = supported<AVSampleFormat>(c, AV_CODEC_CONFIG_SAMPLE_FORMAT);
+            ctx->sample_fmt = sfs.empty() ? AV_SAMPLE_FMT_FLTP : sfs.front();
+            for (AVSampleFormat f : sfs) if (f == AV_SAMPLE_FMT_FLTP || f == AV_SAMPLE_FMT_FLT) { ctx->sample_fmt = f; break; }
+            ctx->bit_rate = s_.quality >= 2 ? 320000 : 192000;
+            ctx->time_base = AVRational{1, kAudioRate};
+            if (d_->oc->oformat->flags & AVFMT_GLOBALHEADER) ctx->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
+            if ((r = avcodec_open2(ctx, c, nullptr)) == 0) { d_->aenc = ctx; audioEncName_ = name; break; }
+            LOGW("exportar: %s no abrió (%s)", name, avErr(r).c_str());
+            avcodec_free_context(&ctx);
+        }
+        if (!d_->aenc) return bad("no hay codificador AAC disponible");
+        d_->ast = avformat_new_stream(d_->oc, nullptr);
+        avcodec_parameters_from_context(d_->ast->codecpar, d_->aenc);
+        d_->ast->time_base = d_->aenc->time_base;
+        const AVChannelLayout stereo = AV_CHANNEL_LAYOUT_STEREO;
+        if (swr_alloc_set_opts2(&d_->swr, &d_->aenc->ch_layout, d_->aenc->sample_fmt, kAudioRate,
+                                &stereo, AV_SAMPLE_FMT_FLT, kAudioRate, 0, nullptr) < 0 || swr_init(d_->swr) < 0)
+            return bad("no se pudo preparar el audio");
+        d_->aframe = av_frame_alloc();
+        d_->aframe->format = d_->aenc->sample_fmt;
+        av_channel_layout_copy(&d_->aframe->ch_layout, &d_->aenc->ch_layout);
+        d_->aframe->sample_rate = kAudioRate;
+        d_->aframe->nb_samples = d_->aenc->frame_size > 0 ? d_->aenc->frame_size : 1024;
+        if (av_frame_get_buffer(d_->aframe, 0) < 0) return bad("sin memoria para el audio");
+        d_->apkt = av_packet_alloc();
+    }
+
+    // ── archivo ───────────────────────────────────────────────────────
+    if (!(d_->oc->oformat->flags & AVFMT_NOFILE) && (r = avio_open(&d_->oc->pb, s_.path.c_str(), AVIO_FLAG_WRITE)) < 0)
+        return bad("no se pudo crear " + s_.path + ": " + avErr(r));
+    AVDictionary* mux = nullptr;
+    av_dict_set(&mux, "movflags", "+faststart", 0);   // el índice al principio: se reproduce mientras descarga
+    r = avformat_write_header(d_->oc, &mux);
+    av_dict_free(&mux);
+    if (r < 0) return bad("no se pudo escribir la cabecera: " + avErr(r));
+    d_->headerWritten = true;
+
+    const size_t frameBytes = size_t(s_.width) * s_.height * 4;
+    for (size_t i = 0; i < kQueueFrames + 2; ++i) {
+        buffers_.push_back(std::make_unique<std::vector<uint8_t>>(frameBytes));
+        free_.push_back(buffers_.back().get());
+    }
+    LOGI("exportar: %ux%u %.3f fps, %lld fotogramas, %s %.1f Mb/s%s%s → %s", s_.width, s_.height, s_.fps,
+         (long long)total_, videoEncName_.c_str(), double(bitrate) / 1e6, d_->aenc ? ", audio " : "",
+         d_->aenc ? audioEncName_.c_str() : "", s_.path.c_str());
+    videoThread_ = std::thread([this] { videoLoop(); });
+    if (d_->aenc) audioThread_ = std::thread([this] { audioLoop(); });
+    return true;
+}
+
+std::vector<uint8_t>* Exporter::acquire() {
+    std::unique_lock lk(qMtx_);
+    qCv_.wait(lk, [this] { return !free_.empty() || cancel_ || failed_; });
+    if (cancel_ || failed_) return nullptr;
+    auto* b = free_.front();
+    free_.pop_front();
+    return b;
+}
+
+void Exporter::submit(std::vector<uint8_t>* frame) {
+    { std::lock_guard lk(qMtx_); ready_.push_back(frame); }
+    qCv_.notify_all();
+}
+
+// ── hilo de video: color + codificador + mux ───────────────────────────
+void Exporter::videoLoop() {
+    int64_t index = 0;
+    auto drain = [&](bool flush) {
+        if (flush) avcodec_send_frame(d_->venc, nullptr);
+        for (;;) {
+            const int r = avcodec_receive_packet(d_->venc, d_->vpkt);
+            if (r == AVERROR(EAGAIN) || r == AVERROR_EOF) return;
+            if (r < 0) { fail("el codificador de video falló: " + avErr(r)); return; }
+            av_packet_rescale_ts(d_->vpkt, d_->venc->time_base, d_->vst->time_base);
+            d_->vpkt->stream_index = d_->vst->index;
+            std::lock_guard mk(muxMtx_);
+            const int w = av_interleaved_write_frame(d_->oc, d_->vpkt);
+            if (w < 0) { fail("no se pudo escribir el video: " + avErr(w)); return; }
+        }
+    };
+    for (;;) {
+        std::vector<uint8_t>* buf = nullptr;
+        {
+            std::unique_lock lk(qMtx_);
+            qCv_.wait(lk, [this] { return !ready_.empty() || inputDone_ || cancel_ || failed_; });
+            if (cancel_ || failed_) return;
+            if (ready_.empty() && inputDone_) break;
+            buf = ready_.front();
+            ready_.pop_front();
+        }
+        const uint8_t* src[4] = {buf->data(), nullptr, nullptr, nullptr};
+        const int srcStride[4] = {int(s_.width) * 4, 0, 0, 0};
+        if (av_frame_make_writable(d_->vframe) < 0 ||
+            sws_scale(d_->sws, src, srcStride, 0, int(s_.height), d_->vframe->data, d_->vframe->linesize) != int(s_.height)) {
+            fail("falló la conversión de color");
+            return;
+        }
+        { std::lock_guard lk(qMtx_); free_.push_back(buf); }   // el búfer vuelve al dibujo cuanto antes
+        qCv_.notify_all();
+        d_->vframe->pts = index++;
+        const int r = avcodec_send_frame(d_->venc, d_->vframe);
+        if (r < 0) { fail("el codificador rechazó un fotograma: " + avErr(r)); return; }
+        drain(false);
+        if (failed_) return;
+        encoded_.store(index);
+        progressCv_.notify_all();
+    }
+    drain(true);
+    encoded_.store(total_);
+    progressCv_.notify_all();
+}
+
+// ── hilo de audio: mezcla del núcleo + AAC ─────────────────────────────
+void Exporter::audioLoop() {
+    AudioMixer mixer;
+    mixer.setSynchronousOpen(true);   // sin silencios mientras abre: aquí se puede esperar
+    mixer.setPathLookup(paths_);
+    const int n = d_->aframe->nb_samples;
+    const int64_t totalSamples = (s_.endUs - s_.startUs) * kAudioRate / 1'000'000;
+    std::vector<float> mix;
+    int64_t done = 0;
+    auto drain = [&](bool flush) {
+        if (flush) avcodec_send_frame(d_->aenc, nullptr);
+        for (;;) {
+            const int r = avcodec_receive_packet(d_->aenc, d_->apkt);
+            if (r == AVERROR(EAGAIN) || r == AVERROR_EOF) return;
+            if (r < 0) { fail("el codificador de audio falló: " + avErr(r)); return; }
+            av_packet_rescale_ts(d_->apkt, d_->aenc->time_base, d_->ast->time_base);
+            d_->apkt->stream_index = d_->ast->index;
+            std::lock_guard mk(muxMtx_);
+            const int w = av_interleaved_write_frame(d_->oc, d_->apkt);
+            if (w < 0) { fail("no se pudo escribir el audio: " + avErr(w)); return; }
+        }
+    };
+    while (done < totalSamples) {
+        const TimeUs at = s_.startUs + done * 1'000'000 / kAudioRate;
+        {   // Que el audio no se adelante demasiado: el mux tendría que guardarlo todo.
+            std::unique_lock lk(qMtx_);
+            progressCv_.wait_for(lk, std::chrono::milliseconds(50), [&] {
+                return cancel_ || failed_ || frameTime(encoded_.load()) + kAudioLeadUs >= at || encoded_.load() >= total_;
+            });
+            if (cancel_ || failed_) return;
+            if (frameTime(encoded_.load()) + kAudioLeadUs < at && encoded_.load() < total_) continue;
+        }
+        mixer.updateActiveClips(*tl_, at);
+        mixer.renderInto(*tl_, mix, size_t(n), at, kAudioRate);
+        const int64_t valid = std::min<int64_t>(n, totalSamples - done);
+        std::fill(mix.begin() + ptrdiff_t(valid * 2), mix.end(), 0.f);   // el último bloque, completado con silencio
+        if (av_frame_make_writable(d_->aframe) < 0) { fail("sin memoria para el audio"); return; }
+        const uint8_t* in[1] = {reinterpret_cast<const uint8_t*>(mix.data())};
+        if (swr_convert(d_->swr, d_->aframe->data, n, in, n) < 0) { fail("falló la conversión de audio"); return; }
+        d_->aframe->pts = done;
+        const int r = avcodec_send_frame(d_->aenc, d_->aframe);
+        if (r < 0) { fail("el codificador de audio rechazó un bloque: " + avErr(r)); return; }
+        drain(false);
+        if (failed_) return;
+        done += n;
+        audioUs_.store(std::min<TimeUs>(s_.endUs - s_.startUs, done * 1'000'000 / kAudioRate));
+    }
+    drain(true);
+}
+
+bool Exporter::finish(std::string* error) {
+    { std::lock_guard lk(qMtx_); inputDone_ = true; }
+    qCv_.notify_all();
+    if (videoThread_.joinable()) videoThread_.join();
+    progressCv_.notify_all();
+    if (audioThread_.joinable()) audioThread_.join();
+    bool ok = !failed_ && !cancel_;
+    if (ok && d_ && d_->headerWritten) {
+        std::lock_guard mk(muxMtx_);
+        const int r = av_write_trailer(d_->oc);
+        if (r < 0) { error_ = "no se pudo cerrar el archivo: " + avErr(r); ok = false; }
+        d_->headerWritten = false;
+    }
+    if (!ok && error) *error = error_.empty() ? std::string("exportación cancelada") : error_;
+    close(!ok);
+    return ok;
+}
+
+void Exporter::cancel() {
+    if (!d_) return;
+    cancel_ = true;
+    qCv_.notify_all();
+    progressCv_.notify_all();
+    if (videoThread_.joinable()) videoThread_.join();
+    if (audioThread_.joinable()) audioThread_.join();
+    close(true);
+}
+
+int64_t Exporter::bytesWritten() const {
+    return d_ && d_->oc && d_->oc->pb ? avio_tell(d_->oc->pb) : 0;
+}
+
+void Exporter::close(bool removeFile) {
+    if (!d_) return;
+    if (d_->oc) {
+        if (d_->oc->pb && !(d_->oc->oformat->flags & AVFMT_NOFILE)) avio_closep(&d_->oc->pb);
+        avformat_free_context(d_->oc);
+    }
+    avcodec_free_context(&d_->venc);
+    avcodec_free_context(&d_->aenc);
+    sws_freeContext(d_->sws);
+    swr_free(&d_->swr);
+    av_frame_free(&d_->vframe);
+    av_frame_free(&d_->aframe);
+    av_packet_free(&d_->vpkt);
+    av_packet_free(&d_->apkt);
+    delete d_;
+    d_ = nullptr;
+    if (removeFile && !s_.path.empty()) std::remove(s_.path.c_str());
+}
+
+} // namespace dcore::desktop

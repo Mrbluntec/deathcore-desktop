@@ -1,0 +1,100 @@
+// ESCRITORIO: exportar la línea de tiempo a un archivo de video (MP4/MOV).
+//
+// Tubería en paralelo, cada etapa en su hilo:
+//   dibujo (GPU, hilo del motor) → [cola] → color + codificador de video → mux
+//   mezclador de audio (núcleo, AudioMixer) → codificador AAC          ↗
+// y por debajo, los hilos de precarga de la DecodePipeline leyendo video por
+// delante. El hilo del motor solo dibuja: pide un búfer libre con acquire(),
+// lee la GPU dentro y lo entrega con submit(); si el codificador va atrasado,
+// acquire() espera (contrapresión) y la memoria no crece.
+//
+// Codificador por hardware cuando existe (VideoToolbox en macOS; Media
+// Foundation, NVENC, QSV o AMF en Windows) y libx264/libx265 si no.
+#pragma once
+#include "../../core/timeline/timeline.h"
+#include <atomic>
+#include <condition_variable>
+#include <deque>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace dcore::desktop {
+
+struct ExportSettings {
+    std::string path;                     // .mp4 o .mov
+    uint32_t width = 1920, height = 1080; // pares
+    double fps = 30;
+    bool hevc = false;                    // false = H.264 (máxima compatibilidad)
+    int quality = 1;                      // 0 normal · 1 alta · 2 máxima
+    bool audio = true;
+    TimeUs startUs = 0, endUs = 0;        // tramo [inicio, fin) de la línea de tiempo
+};
+
+// Bits por segundo que se pedirán al codificador para esos ajustes.
+int64_t exportBitrate(const ExportSettings& s);
+
+class Exporter {
+public:
+    using PathLookup = std::function<std::string(SourceId)>;
+
+    Exporter() = default;
+    ~Exporter();
+    Exporter(const Exporter&) = delete;
+    Exporter& operator=(const Exporter&) = delete;
+
+    // Abre el archivo y los codificadores, y arranca los hilos de video y audio.
+    bool begin(const ExportSettings& s, std::shared_ptr<const Timeline> tl, PathLookup paths, std::string* error);
+
+    int64_t totalFrames() const { return total_; }
+    TimeUs frameTime(int64_t i) const;    // instante de la línea de tiempo del fotograma i
+
+    // Búfer RGBA (w*h*4, premultiplicado) para el siguiente fotograma, en orden.
+    // Espera si el codificador lleva demasiados por delante. nullptr = cancelado o error.
+    std::vector<uint8_t>* acquire();
+    void submit(std::vector<uint8_t>* frame);
+
+    // Cierra: espera a video y audio, vacía los codificadores y escribe el índice.
+    bool finish(std::string* error);
+    // Aborta y borra el archivo a medias.
+    void cancel();
+
+    int64_t encodedFrames() const { return encoded_.load(); }
+    TimeUs audioDoneUs() const { return audioUs_.load(); }
+    bool failed() const { return failed_.load(); }
+    const std::string& videoEncoderName() const { return videoEncName_; }
+    const std::string& audioEncoderName() const { return audioEncName_; }
+    int64_t bytesWritten() const;
+
+private:
+    struct Impl;
+    void videoLoop();
+    void audioLoop();
+    void fail(const std::string& why);
+    void close(bool removeFile);
+
+    ExportSettings s_;
+    std::shared_ptr<const Timeline> tl_;
+    PathLookup paths_;
+    Impl* d_ = nullptr;
+    int64_t total_ = 0;
+    std::string videoEncName_, audioEncName_, error_;
+
+    std::mutex qMtx_;
+    std::condition_variable qCv_;
+    std::deque<std::vector<uint8_t>*> ready_, free_;
+    std::vector<std::unique_ptr<std::vector<uint8_t>>> buffers_;
+    bool inputDone_ = false;
+
+    std::mutex muxMtx_;
+    std::condition_variable progressCv_;   // el audio no se adelanta más de 2 s al video
+    std::atomic<int64_t> encoded_{0};
+    std::atomic<TimeUs> audioUs_{0};
+    std::atomic<bool> cancel_{false}, failed_{false};
+    std::thread videoThread_, audioThread_;
+};
+
+} // namespace dcore::desktop

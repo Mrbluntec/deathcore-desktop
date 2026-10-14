@@ -1,0 +1,873 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
+import DeathcoreStudio
+
+// Línea de tiempo en modo CAPAS (After Effects): una fila por capa, la de
+// arriba tapa a las de abajo. A la izquierda los interruptores de cada capa
+// (ojo, solo, candado), su número y nombre, y las columnas Fusión, Padre y
+// Máscara; el triángulo despliega Transformar con sus claves. A la derecha la
+// barra de la capa (mover, recortar los extremos) y sus claves.
+// Atajos AE: [ ] llevan el inicio/fin al cabezal, Alt+[ Alt+] recortan,
+// Ctrl+Mayús+D divide, P S R T A muestran una propiedad, U las animadas,
+// J/K elemento anterior/siguiente (claves, marcadores, extremos), I/O entrada
+// y salida de la capa, B/N inicio y fin del área de trabajo, ⇧8 marcador,
+// ⌘] ⌘[ ⇧⌘] ⇧⌘[ orden de apilado, ⌘A todas, Esc ninguna, ⌫ borra la
+// selección (claves si hay claves elegidas), RePág/AvPág fotograma.
+// Gestión como en AE: selección múltiple (⇧ rango, ⌘ alterna) que se mueve
+// junta, imán a cabezal/área/marcadores/bordes/claves (⇧ lo invierte),
+// área de trabajo y marcadores en la regla, claves seleccionables (F9).
+Rectangle {
+    id: lt
+    property int selectedClipId: 0
+    property real pps: 50                     // píxeles por segundo (zoom de la línea de tiempo)
+    property bool snapping: true
+    property var selection: []                // selección múltiple compartida con la vista de pistas
+    signal selectClip(int clipId)
+    signal openMenu(var clip, real x, real y)
+    signal setSelection(var ids)
+    color: Theme.surface0
+
+    component Switch: AbstractButton {
+        property string glyph
+        property bool on: false
+        property color onColor: Theme.text1
+        implicitWidth: 20; implicitHeight: 20
+        contentItem: Text { text: parent.glyph; color: parent.on ? parent.onColor : Theme.text4; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; font.pixelSize: 12 }
+        background: Rectangle { radius: 3; color: parent.hovered ? Theme.surface3 : "transparent" }
+        ToolTip.visible: hovered; ToolTip.delay: 500
+    }
+    component Col: ComboBox {
+        implicitWidth: 80; implicitHeight: 20
+        indicator: null
+        font { family: Theme.sans; pixelSize: 10 }
+        background: Rectangle { radius: 3; color: Theme.surface2; border.color: Theme.line }
+        contentItem: Text { leftPadding: 4; text: parent.displayText; color: Theme.text2; verticalAlignment: Text.AlignVCenter; font: parent.font; elide: Text.ElideRight }
+    }
+
+    readonly property int leftW: 480
+    readonly property int rowH: 30
+    readonly property int propH: 24
+    readonly property int rulerH: 38
+    property var expanded: ({})               // clipId → "all" | nombre de propiedad | "anim"
+    property var solo: []                     // ids en solo
+    function setExpanded(id, v) { const e = Object.assign({}, expanded); if (v) e[id] = v; else delete e[id]; expanded = e }
+    function toggleSolo(id) {
+        const s = solo.slice(); const i = s.indexOf(id)
+        if (i >= 0) s.splice(i, 1); else s.push(id)
+        solo = s; Studio.setSolo(s)
+    }
+
+    // capas: pistas de video de arriba (frente) a abajo; luego el audio
+    readonly property var layers: {
+        const out = []
+        const v = Studio.tracks.filter(t => !t.isAudio).sort((a, b) => b.index - a.index)
+        let n = 1
+        for (const t of v) for (const c of t.clips) out.push({ clip: c, track: t, num: n++ })
+        for (const t of Studio.tracks.filter(t => t.isAudio)) for (const c of t.clips) out.push({ clip: c, track: t, num: n++, audio: true })
+        return out
+    }
+    readonly property var allProps: [
+        { p: "anchor_x", key: "A", t: qsTr("Anclaje X") }, { p: "anchor_y", key: "A", t: qsTr("Anclaje Y") },
+        { p: "pos_x", key: "P", t: qsTr("Posición X") }, { p: "pos_y", key: "P", t: qsTr("Posición Y") },
+        { p: "scale_x", key: "S", t: qsTr("Escala") }, { p: "rotation", key: "R", t: qsTr("Giro") },
+        { p: "opacity", key: "T", t: qsTr("Opacidad") }
+    ]
+    function propsFor(clip) {
+        const e = expanded[clip.id]
+        if (!e) return []
+        return allProps.filter(x => e === "all" || x.key === e || (e === "anim" && clip.props[x.p] && clip.props[x.p].keys.length > 0))
+    }
+    function uiValue(p, v) {
+        if (p === "pos_x" || p === "anchor_x") return (v * Studio.frameWidth / 2).toFixed(0)
+        if (p === "pos_y" || p === "anchor_y") return (v * Studio.frameHeight / 2).toFixed(0)
+        if (p === "rotation") return (v * 180 / Math.PI).toFixed(1) + "°"
+        return (v * 100).toFixed(0) + "%"
+    }
+    function stepFor(p) {          // cuánto cambia el valor por píxel arrastrado
+        if (p === "pos_x" || p === "anchor_x") return 2 / Studio.frameWidth
+        if (p === "pos_y" || p === "anchor_y") return 2 / Studio.frameHeight
+        if (p === "rotation") return Math.PI / 180
+        return 0.005
+    }
+    function xOf(us) { return us / 1e6 * pps }
+    function usOf(x) { return Math.max(0, x / pps * 1e6) }
+    readonly property var selected: { Studio.tracks; return Project.find(selectedClipId) }
+    readonly property real frameUs: 1e6 / Math.max(1, Studio.fps)
+
+    // ── selección múltiple ───────────────────────────────────────────
+    property int anchorId: 0
+    readonly property var selIds: selection.length > 0 ? selection : (selectedClipId > 0 ? [selectedClipId] : [])
+    function isSel(id) { return selIds.indexOf(id) >= 0 }
+    function clickLayer(id, mods) {
+        keySel = []
+        const ids = layers.map(x => x.clip.id)
+        if ((mods & Qt.ShiftModifier) && (anchorId > 0 || selectedClipId > 0)) {
+            const a = ids.indexOf(anchorId > 0 ? anchorId : selectedClipId), b = ids.indexOf(id)
+            if (a >= 0 && b >= 0) { setSelection(ids.slice(Math.min(a, b), Math.max(a, b) + 1)); selectClip(id); return }
+        }
+        if (mods & (Qt.ControlModifier | Qt.MetaModifier)) {
+            const s = selIds.slice(); const i = s.indexOf(id)
+            if (i >= 0) s.splice(i, 1); else s.push(id)
+            setSelection(s.length > 1 ? s : [])
+            selectClip(i >= 0 ? (s.length ? s[s.length - 1] : 0) : id)
+            anchorId = id
+            return
+        }
+        anchorId = id
+        setSelection([])
+        selectClip(id)
+    }
+    function clearSelection() { keySel = []; setSelection([]); selectClip(0); anchorId = 0 }
+    function groupFor(id) {
+        const ids = isSel(id) ? selIds : [id]
+        return layers.filter(x => ids.indexOf(x.clip.id) >= 0 && !(x.track && x.track.locked)).map(x => ({ id: x.clip.id, s: x.clip.start, d: x.clip.duration }))
+    }
+    function deleteSelection() {
+        if (keySel.length) { removeSelectedKeys(); return }
+        const ids = selIds.slice()
+        if (!ids.length) return
+        Studio.beginGesture()
+        for (const id of ids) Studio.removeClip(id, false)
+        Studio.endGesture(true)
+        clearSelection()
+    }
+    // orden de apilado de la capa principal (como ⌘] ⌘[ en AE)
+    function restack(delta, toEnd) {
+        const vids = layers.filter(x => !x.audio)
+        const i = vids.findIndex(x => x.clip.id === selectedClipId)
+        if (i < 0) return
+        const j = toEnd ? (delta < 0 ? 0 : vids.length - 1) : Math.max(0, Math.min(vids.length - 1, i + delta))
+        if (j !== i) Studio.moveLayer(vids[i].track.index, vids[j].track.index)
+    }
+
+    // ── área de trabajo y marcadores ────────────────────────────────
+    readonly property bool hasWork: Studio.workEnd > 0
+    readonly property real wS: hasWork ? Studio.workStart : 0
+    readonly property real wE: hasWork ? Studio.workEnd : Studio.duration
+    function setWork(a, b) {
+        a = Math.max(0, Math.min(a, Studio.duration)); b = Math.max(0, Math.min(b, Studio.duration))
+        if (b - a < frameUs) return
+        if (a <= 0 && b >= Studio.duration - 1) Studio.setWorkArea(0, 0); else Studio.setWorkArea(a, b)
+    }
+    function addMarker(t, name) {
+        const m = (Studio.markers || []).slice()
+        if (m.some(x => Math.abs(x.t - t) < frameUs / 2)) return
+        m.push({ t: t, name: name || "" })
+        Studio.setMarkers(m)
+    }
+    function editMarker(i, t, name) {
+        const m = (Studio.markers || []).map(x => ({ t: x.t, name: x.name }))
+        if (i < 0 || i >= m.length) return
+        if (t === null) m.splice(i, 1); else { m[i].t = Math.max(0, t); if (name !== undefined) m[i].name = name }
+        Studio.setMarkers(m)
+    }
+
+    // ── imán ─────────────────────────────────────────────────────────
+    property real snapLine: -1                // µs del último ajuste (línea guía), -1 = ninguno
+    // skip: tiempos a ignorar (la posición de partida de lo que se arrastra, para
+    // que no se quede «pegado» a sí mismo); "playhead" en skip quita el cabezal
+    function snapTargets(excl, skip) {
+        skip = skip || []
+        const t = [0, Studio.duration]
+        if (skip.indexOf("playhead") < 0) t.push(Studio.position)
+        if (hasWork) t.push(Studio.workStart, Studio.workEnd)
+        for (const m of (Studio.markers || [])) t.push(m.t)
+        for (const x of layers) {
+            if (excl.indexOf(x.clip.id) >= 0) continue
+            t.push(x.clip.start, x.clip.start + x.clip.duration)
+        }
+        if (selected && selected.clip && excl.indexOf(selected.clip.id) < 0) for (const k of (selected.clip.keyframes || [])) t.push(k)
+        return t.filter(c => !skip.some(s => typeof s === "number" && Math.abs(s - c) < 1))
+    }
+    function snapOn(invert) { return snapping !== !!invert }
+    function snapTime(t, excl, invert, skip) {
+        snapLine = -1
+        if (!snapOn(invert)) return t
+        const thr = 8 / pps * 1e6
+        let best = t, bd = thr
+        for (const c of snapTargets(excl, skip)) { const d = Math.abs(c - t); if (d < bd) { bd = d; best = c } }
+        if (best !== t) snapLine = best
+        return best
+    }
+    function snapDelta(edges, dt, excl, invert, skip) {
+        snapLine = -1
+        if (!snapOn(invert)) return dt
+        const thr = 8 / pps * 1e6
+        const tg = snapTargets(excl, skip)
+        let bestAdj = 0, bd = thr, line = -1
+        for (const e of edges) for (const c of tg) {
+            const d = c - (e + dt)
+            if (Math.abs(d) < bd) { bd = Math.abs(d); bestAdj = d; line = c }
+        }
+        snapLine = line
+        return dt + bestAdj
+    }
+
+    // ── claves seleccionadas (para moverlas juntas, F9, borrar) ──────
+    property var keySel: []                   // [{ cid, p, t }]
+    property real keyDragDx: 0                // desplazamiento (px) mientras se arrastran
+    function kprop(p) { return p === "scale_x" ? "scale" : p }
+    function isKeySel(cid, p, t) { return keySel.some(k => k.cid === cid && k.p === p && Math.abs(k.t - t) < 1) }
+    function clickKey(cid, p, t, mods) {
+        const k = { cid: cid, p: p, t: t }
+        if (mods & (Qt.ShiftModifier | Qt.ControlModifier | Qt.MetaModifier)) {
+            const s = keySel.filter(x => !(x.cid === cid && x.p === p && Math.abs(x.t - t) < 1))
+            if (s.length === keySel.length) s.push(k)
+            keySel = s
+        } else if (!isKeySel(cid, p, t)) keySel = [k]
+    }
+    function moveSelectedKeys(dt) {
+        if (!keySel.length || Math.abs(dt) < 1) return
+        const ks = keySel.slice().sort((a, b) => dt > 0 ? b.t - a.t : a.t - b.t)   // sin pisarse entre ellas
+        Studio.beginGesture()
+        for (const k of ks) Studio.editKey(k.cid, kprop(k.p), k.t, Math.max(0, k.t + dt), NaN, false)
+        Studio.endGesture(true)
+        keySel = keySel.map(k => ({ cid: k.cid, p: k.p, t: Math.max(0, k.t + dt) }))
+    }
+    function removeSelectedKeys() {
+        Studio.beginGesture()
+        for (const k of keySel) Studio.editKey(k.cid, kprop(k.p), k.t, k.t, NaN, true)
+        Studio.endGesture(true)
+        keySel = []
+    }
+    function interpKeys(list, mode) {
+        Studio.beginGesture()
+        for (const k of list) Studio.setKeyInterpAt(k.cid, kprop(k.p), mode, k.t)
+        Studio.endGesture(true)
+    }
+    function easeSelectedKeys() { if (!keySel.length) return false; interpKeys(keySel, 2); return true }
+
+    // ── navegación (J/K): claves, marcadores, área y extremos de capa ─
+    function navTargets() {
+        const t = []
+        const sel = layers.filter(x => isSel(x.clip.id))
+        for (const x of (sel.length ? sel : layers)) {
+            t.push(x.clip.start, x.clip.start + x.clip.duration)
+            for (const k of (x.clip.keyframes || [])) t.push(k)
+        }
+        for (const m of (Studio.markers || [])) t.push(m.t)
+        if (hasWork) t.push(Studio.workStart, Studio.workEnd)
+        return t.sort((a, b) => a - b)
+    }
+
+    // ── atajos de After Effects ──────────────────────────────────────
+    function withSel(f) { if (selected && selected.clip) f(selected.clip) }
+    Shortcut { enabled: lt.visible; sequence: "["; onActivated: lt.withSel(c => { Studio.beginGesture(); Studio.moveClip(c.id, Studio.position); Studio.endGesture(true) }) }
+    Shortcut { enabled: lt.visible; sequence: "]"; onActivated: lt.withSel(c => { Studio.beginGesture(); Studio.moveClip(c.id, Math.max(0, Studio.position - c.duration)); Studio.endGesture(true) }) }
+    Shortcut { enabled: lt.visible; sequence: "Alt+["; onActivated: lt.withSel(c => { Studio.beginGesture(); Studio.trimClip(c.id, true, Studio.position); Studio.endGesture(true) }) }
+    Shortcut { enabled: lt.visible; sequence: "Alt+]"; onActivated: lt.withSel(c => { Studio.beginGesture(); Studio.trimClip(c.id, false, Studio.position); Studio.endGesture(true) }) }
+    Shortcut { enabled: lt.visible; sequence: "Ctrl+Shift+D"; onActivated: lt.withSel(c => Studio.split(c.id)) }
+    Shortcut { enabled: lt.visible; sequence: "P"; onActivated: lt.withSel(c => lt.setExpanded(c.id, lt.expanded[c.id] === "P" ? "" : "P")) }
+    Shortcut { enabled: lt.visible; sequence: "S"; onActivated: lt.withSel(c => lt.setExpanded(c.id, lt.expanded[c.id] === "S" ? "" : "S")) }
+    Shortcut { enabled: lt.visible; sequence: "R"; onActivated: lt.withSel(c => lt.setExpanded(c.id, lt.expanded[c.id] === "R" ? "" : "R")) }
+    Shortcut { enabled: lt.visible; sequence: "T"; onActivated: lt.withSel(c => lt.setExpanded(c.id, lt.expanded[c.id] === "T" ? "" : "T")) }
+    Shortcut { enabled: lt.visible; sequence: "A"; onActivated: lt.withSel(c => lt.setExpanded(c.id, lt.expanded[c.id] === "A" ? "" : "A")) }
+    Shortcut { enabled: lt.visible; sequence: "U"; onActivated: lt.withSel(c => lt.setExpanded(c.id, lt.expanded[c.id] === "anim" ? "" : "anim")) }
+    Shortcut {
+        enabled: lt.visible
+        sequence: "J"
+        onActivated: { const k = lt.navTargets().filter(t => t < Studio.position - 1000); if (k.length) Studio.seek(k[k.length - 1]) }
+    }
+    Shortcut {
+        enabled: lt.visible
+        sequence: "K"
+        onActivated: { const k = lt.navTargets().filter(t => t > Studio.position + 1000 && t < Studio.duration); if (k.length) Studio.seek(k[0]) }
+    }
+    Shortcut { enabled: lt.visible; sequence: "I"; onActivated: lt.withSel(c => Studio.seek(c.start)) }
+    Shortcut { enabled: lt.visible; sequence: "O"; onActivated: lt.withSel(c => Studio.seek(Math.max(c.start, c.start + c.duration - lt.frameUs))) }
+    Shortcut { enabled: lt.visible; sequence: "PgUp"; onActivated: Studio.stepFrames(-1) }
+    Shortcut { enabled: lt.visible; sequence: "PgDown"; onActivated: Studio.stepFrames(1) }
+    Shortcut { enabled: lt.visible; sequence: "Shift+PgUp"; onActivated: Studio.stepFrames(-10) }
+    Shortcut { enabled: lt.visible; sequence: "Shift+PgDown"; onActivated: Studio.stepFrames(10) }
+    Shortcut { enabled: lt.visible; sequence: "B"; onActivated: lt.setWork(Studio.position, lt.wE) }
+    Shortcut { enabled: lt.visible; sequence: "N"; onActivated: lt.setWork(lt.wS, Studio.position) }
+    Shortcut { enabled: lt.visible; sequence: "*"; onActivated: lt.addMarker(Studio.position, "") }
+    Shortcut { enabled: lt.visible; sequence: "Ctrl+A"; onActivated: { lt.keySel = []; const ids = lt.layers.map(x => x.clip.id); lt.setSelection(ids.length > 1 ? ids : []); if (ids.length) lt.selectClip(ids[0]) } }
+    Shortcut { enabled: lt.visible; sequence: "Escape"; onActivated: { if (lt.keySel.length) lt.keySel = []; else if (lt.selIds.length === 0 && Studio.compPath.length > 1) Studio.closeComp(1); else lt.clearSelection() } }
+    Shortcut { enabled: lt.visible && (lt.selIds.length > 0 || lt.keySel.length > 0); sequences: ["Backspace", "Delete"]; onActivated: lt.deleteSelection() }
+    Shortcut { enabled: lt.visible; sequence: "Ctrl+]"; onActivated: lt.restack(-1, false) }
+    Shortcut { enabled: lt.visible; sequence: "Ctrl+["; onActivated: lt.restack(1, false) }
+    Shortcut { enabled: lt.visible; sequence: "Ctrl+}"; onActivated: lt.restack(-1, true) }
+    Shortcut { enabled: lt.visible; sequence: "Ctrl+{"; onActivated: lt.restack(1, true) }
+
+    Flickable {
+        id: flick
+        anchors.fill: parent
+        clip: true
+        contentWidth: lt.leftW + Math.max(width - lt.leftW, lt.xOf(Studio.duration) + 200)
+        contentHeight: lt.rulerH + col.implicitHeight + 40
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar {}
+        ScrollBar.horizontal: ScrollBar {}
+
+        // filas
+        Column {
+            id: col
+            y: lt.rulerH
+            width: flick.contentWidth
+            // Modelo por CUENTA, no por la lista: el motor publica en cada paso de un
+            // arrastre y una lista nueva destruiría el delegado (y su MouseArea) a
+            // mitad del gesto → onCanceled → el gesto se deshacía. Con la cuenta
+            // estable los delegados viven y leen sus datos al día.
+            Repeater {
+                model: lt.layers.length
+                delegate: Column {
+                    id: lyr
+                    required property int index
+                    readonly property var modelData: lt.layers[index] || ({ clip: null, track: ({ index: 0, locked: false, isAudio: false }), num: 0, audio: false })
+                    readonly property var c: modelData && modelData.clip ? modelData.clip : ({ id: -1, start: 0, duration: 0, props: ({}), keyframes: [], name: "" })
+                    readonly property bool sel: lt.isSel(c.id)
+                    readonly property bool primary: c.id === lt.selectedClipId
+                    readonly property bool locked: !!modelData && !!modelData.track && !!modelData.track.locked
+                    width: col.width
+
+                    // ── fila de la capa ──
+                    Item {
+                        width: parent.width
+                        height: lt.rowH
+                        Rectangle { anchors.fill: parent; color: lyr.sel ? Qt.rgba(0.2, 0.9, 0.63, 0.07) : (lyr.index % 2 ? Theme.surface0 : Theme.surface1) }
+                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
+                        // clic en el hueco: en la columna = elegir la capa; en el tiempo = quitar la selección
+                        MouseArea {
+                            anchors.fill: parent
+                            onPressed: (m) => {
+                                if (m.x < flick.contentX + lt.leftW) lt.clickLayer(lyr.c.id, m.modifiers)
+                                else if (!(m.modifiers & (Qt.ShiftModifier | Qt.ControlModifier | Qt.MetaModifier))) lt.clearSelection()
+                            }
+                        }
+                        // barra de la capa (a la derecha)
+                        Rectangle {
+                            id: bar
+                            x: lt.leftW + lt.xOf(dragMa.moved ? dragMa.ns : lyr.c.start)
+                            width: Math.max(4, lt.xOf(dragMa.moved ? dragMa.nd : lyr.c.duration))
+                            y: 4; height: lt.rowH - 8
+                            radius: 4
+                            color: lyr.c.kind === "text" ? "#5a4417" : lyr.c.kind === "shape" ? "#0f3d3a" : lyr.c.kind === "comp" ? "#3d2a66"
+                                 : lyr.c.kind === "audio" ? "#173a5c" : "#22406b"
+                            opacity: lyr.c.hidden ? 0.4 : 1
+                            border { width: lyr.primary ? 2 : (lyr.sel ? 1.5 : 1); color: lyr.sel ? Theme.interactive : Qt.rgba(1, 1, 1, 0.12) }
+                            Text {
+                                anchors { left: parent.left; leftMargin: 6; verticalCenter: parent.verticalCenter; right: parent.right; rightMargin: 4 }
+                                text: lyr.c.kind === "text" && lyr.c.text ? lyr.c.text.text.split("\n")[0] : lyr.c.name
+                                elide: Text.ElideRight
+                                color: Theme.text1
+                                font { family: Theme.sans; pixelSize: 10; weight: Font.DemiBold }
+                            }
+                            Repeater {
+                                model: (lyr.c.keyframes || []).map(k => k - lyr.c.start)   // relativas al inicio de la capa
+                                delegate: Rectangle {
+                                    required property real modelData
+                                    x: lt.xOf(modelData) - 3; y: 14
+                                    width: 6; height: 6; rotation: 45; color: Theme.snap
+                                }
+                            }
+                            MouseArea {
+                                id: dragMa
+                                anchors.fill: parent
+                                enabled: !lyr.locked
+                                preventStealing: true          // si el Flickable roba el arrastre, el gesto se cancela y el movimiento se pierde
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                hoverEnabled: true
+                                cursorShape: mode === "" ? (mouseX < 7 || mouseX > width - 7 ? Qt.SizeHorCursor : Qt.OpenHandCursor) : Qt.ClosedHandCursor
+                                property string mode: ""
+                                property bool moved: false
+                                property bool collapse: false
+                                property var group: []
+                                property real gx: 0
+                                property real s0: 0
+                                property real e0: 0
+                                property real ns: 0
+                                property real nd: 0
+                                onPressed: (m) => {
+                                    if (m.button === Qt.RightButton) {
+                                        if (!lt.isSel(lyr.c.id)) lt.clickLayer(lyr.c.id, 0)
+                                        const p = mapToItem(lt, m.x, m.y); lt.openMenu(lyr.c, p.x, p.y); return
+                                    }
+                                    collapse = false
+                                    if (m.modifiers & (Qt.ShiftModifier | Qt.ControlModifier | Qt.MetaModifier)) lt.clickLayer(lyr.c.id, m.modifiers)
+                                    else if (!lt.isSel(lyr.c.id)) lt.clickLayer(lyr.c.id, 0)
+                                    else { collapse = lt.selIds.length > 1; lt.keySel = []; lt.selectClip(lyr.c.id) }
+                                    gx = mapToItem(flick.contentItem, m.x, 0).x
+                                    mode = m.x < 7 ? "left" : (m.x > width - 7 ? "right" : "move")
+                                    moved = false
+                                    s0 = lyr.c.start; e0 = lyr.c.start + lyr.c.duration
+                                    ns = s0; nd = e0 - s0
+                                    group = mode === "move" ? lt.groupFor(lyr.c.id) : []
+                                }
+                                onPositionChanged: (m) => {
+                                    if (mode === "") return
+                                    const dx = mapToItem(flick.contentItem, m.x, 0).x - gx
+                                    if (!moved) { if (Math.abs(dx) < 3) return; moved = true; Studio.beginGesture() }
+                                    let dt = dx / lt.pps * 1e6
+                                    const inv = !!(m.modifiers & Qt.ShiftModifier)
+                                    if (mode === "move") {
+                                        const edges = []
+                                        for (const g of group) edges.push(g.s, g.s + g.d)
+                                        dt = lt.snapDelta(edges, dt, group.map(g => g.id), inv)
+                                        dt = Math.max(-Math.min(...group.map(g => g.s)), dt)
+                                        for (const g of group) Studio.moveClip(g.id, g.s + dt)
+                                        ns = s0 + dt; nd = e0 - s0
+                                    } else if (mode === "left") {
+                                        const b = Math.min(e0 - 40000, Math.max(0, lt.snapTime(s0 + dt, [lyr.c.id], inv)))
+                                        ns = b; nd = e0 - b; Studio.trimClip(lyr.c.id, true, b)
+                                    } else {
+                                        const b = Math.max(s0 + 40000, lt.snapTime(e0 + dt, [lyr.c.id], inv))
+                                        ns = s0; nd = b - s0; Studio.trimClip(lyr.c.id, false, b)
+                                    }
+                                }
+                                onReleased: {
+                                    if (moved) Studio.endGesture(true)
+                                    else if (collapse) lt.clickLayer(lyr.c.id, 0)
+                                    mode = ""; moved = false; lt.snapLine = -1
+                                }
+                                onCanceled: { if (moved) Studio.endGesture(false); mode = ""; moved = false; lt.snapLine = -1 }
+                            }
+                        }
+                        // columna izquierda fija (sigue al desplazamiento horizontal)
+                        Rectangle {
+                            x: flick.contentX
+                            width: lt.leftW; height: parent.height
+                            color: lyr.sel ? "#14211c" : Theme.surface0
+                            Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.lineStrong }
+                            RowLayout {
+                                anchors { fill: parent; leftMargin: 4; rightMargin: 6 }
+                                spacing: 2
+                                Switch {
+                                    visible: !lyr.modelData.audio
+                                    glyph: "◉"; on: !lyr.c.hidden
+                                    ToolTip.text: qsTr("Ver u ocultar la capa")
+                                    onClicked: Studio.setClipHidden(lyr.c.id, !lyr.c.hidden)
+                                }
+                                Switch {
+                                    visible: !lyr.modelData.audio
+                                    glyph: "●"; on: lt.solo.indexOf(lyr.c.id) >= 0; onColor: Theme.snap
+                                    ToolTip.text: qsTr("Solo: ver solo esta capa (y las demás en solo)")
+                                    onClicked: lt.toggleSolo(lyr.c.id)
+                                }
+                                Switch {
+                                    glyph: lyr.locked ? "🔒" : "🔓"; on: lyr.locked
+                                    ToolTip.text: qsTr("Bloquear la capa")
+                                    onClicked: Studio.setTrackLocked(lyr.modelData.track.index, !!lyr.modelData.track.isAudio, !lyr.locked)
+                                }
+                                // triángulo: desplegar Transformar
+                                Switch {
+                                    visible: !lyr.modelData.audio
+                                    glyph: lt.expanded[lyr.c.id] ? "▾" : "▸"; on: true
+                                    ToolTip.text: qsTr("Propiedades (P S R T A · U = animadas)")
+                                    onClicked: lt.setExpanded(lyr.c.id, lt.expanded[lyr.c.id] ? "" : "all")
+                                }
+                                // número (arrastrar = cambiar el orden de apilado)
+                                Rectangle {
+                                    implicitWidth: 24; implicitHeight: 18; radius: 3
+                                    color: reorder.pressed ? Theme.interactiveTint : Theme.surface2
+                                    Text { anchors.centerIn: parent; text: lyr.modelData.num; color: Theme.text2; font { family: Theme.mono; pixelSize: 10 } }
+                                    MouseArea {
+                                        id: reorder
+                                        anchors.fill: parent
+                                        enabled: !lyr.modelData.audio
+                                        cursorShape: Qt.SizeVerCursor
+                                        preventStealing: true
+                                        property real y0: 0
+                                        onPressed: (m) => { y0 = mapToItem(col, 0, m.y).y }
+                                        onReleased: (m) => {
+                                            const y = mapToItem(col, 0, m.y).y
+                                            const steps = Math.round((y - y0) / lt.rowH)
+                                            if (steps === 0) return
+                                            // bajar en la lista = bajar en el apilado (índice de pista menor)
+                                            const vids = lt.layers.filter(x => !x.audio)
+                                            const i = vids.findIndex(x => x.clip.id === lyr.c.id)
+                                            const j = Math.max(0, Math.min(vids.length - 1, i + steps))
+                                            if (i >= 0 && j !== i) Studio.moveLayer(lyr.modelData.track.index, vids[j].track.index)
+                                        }
+                                    }
+                                    ToolTip.visible: reorder.containsMouse; ToolTip.text: qsTr("Arrastre arriba o abajo para cambiar el orden")
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: lyr.c.kind === "text" && lyr.c.text ? lyr.c.text.text.split("\n")[0] : lyr.c.name
+                                    elide: Text.ElideRight
+                                    color: lyr.sel ? Theme.interactive : Theme.text1
+                                    font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.DemiBold }
+                                    MouseArea { anchors.fill: parent; onPressed: (m) => lt.clickLayer(lyr.c.id, m.modifiers) }
+                                }
+                                Col {
+                                    visible: !lyr.modelData.audio
+                                    model: [qsTr("Normal"), qsTr("Sumar"), qsTr("Multiplicar"), qsTr("Pantalla"), qsTr("Oscurecer"), qsTr("Aclarar"), qsTr("Superponer"),
+                                            qsTr("Luz fuerte"), qsTr("Luz suave"), qsTr("Sobreexp."), qsTr("Subexp."), qsTr("Diferencia"), qsTr("Exclusión")]
+                                    currentIndex: lyr.c.blend || 0
+                                    onActivated: (i) => Studio.setBlendMode(lyr.c.id, i)
+                                    ToolTip.visible: hovered; ToolTip.text: qsTr("Modo de fusión")
+                                }
+                                Col {
+                                    id: parentCol
+                                    visible: !lyr.modelData.audio
+                                    readonly property var others: [{ id: 0, n: qsTr("Ninguno") }].concat(lt.layers.filter(x => !x.audio && x.clip.id !== lyr.c.id).map(x => ({ id: x.clip.id, n: x.num + ". " + (x.clip.kind === "text" && x.clip.text ? x.clip.text.text.split("\n")[0] : x.clip.name) })))
+                                    model: others.map(o => o.n)
+                                    currentIndex: Math.max(0, others.findIndex(o => o.id === (lyr.c.parent || 0)))
+                                    onActivated: (i) => Studio.setParentClip(lyr.c.id, others[i].id)
+                                    ToolTip.visible: hovered; ToolTip.text: qsTr("Padre («Seguir a»)")
+                                }
+                                Col {
+                                    visible: !lyr.modelData.audio
+                                    enabled: Project.layerAbove(lyr.c.id) > 0 || !!lyr.c.matte
+                                    model: [qsTr("Sin mate"), qsTr("Alfa"), qsTr("Alfa inv."), qsTr("Luma"), qsTr("Luma inv.")]
+                                    currentIndex: lyr.c.matte ? lyr.c.matte.mode : 0
+                                    onActivated: (i) => Studio.setTrackMatte(lyr.c.id, i, 0)
+                                    ToolTip.visible: hovered; ToolTip.text: qsTr("Mate con la capa de arriba")
+                                }
+                            }
+                        }
+                    }
+
+                    // ── propiedades desplegadas ──
+                    Repeater {
+                        id: propRep
+                        readonly property var list: !lyr.modelData || lyr.modelData.audio ? [] : lt.propsFor(lyr.c).map(x => Object.assign({ pd: lyr.c.props[x.p], cid: lyr.c.id, locked: lyr.locked }, x))
+                        model: list.length
+                        delegate: Item {
+                            id: prow
+                            required property int index
+                            readonly property var modelData: propRep.list[index] || ({ p: "", t: "", pd: null, cid: 0, locked: true })
+                            readonly property var pd: modelData ? modelData.pd : null
+                            readonly property real value: Project.evaluate(pd, Studio.position)
+                            readonly property bool keyHere: Project.keyAt(pd, Studio.position)
+                            width: col.width
+                            height: lt.propH
+                            Rectangle { anchors.fill: parent; color: Theme.ink }
+                            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
+                            // claves de esta propiedad (arrastrar = mover en el tiempo)
+                            Repeater {
+                                model: prow.pd ? prow.pd.keys : []
+                                delegate: Rectangle {
+                                    id: kd
+                                    required property var modelData
+                                    readonly property bool ksel: lt.isKeySel(prow.modelData.cid, prow.modelData.p, modelData[0])
+                                    x: lt.leftW + lt.xOf(modelData[0]) + (ksel ? lt.keyDragDx : 0) - 5
+                                    y: (lt.propH - 10) / 2
+                                    width: 10; height: 10; rotation: 45
+                                    color: ksel ? Theme.interactive : km.containsMouse ? Theme.text1 : (modelData[2] === 1 ? Theme.text3 : Theme.snap)
+                                    border { width: ksel ? 2 : 1; color: ksel ? "white" : Theme.ink }
+                                    MouseArea {
+                                        id: km
+                                        anchors.fill: parent; anchors.margins: -4
+                                        hoverEnabled: true
+                                        enabled: !prow.modelData.locked
+                                        preventStealing: true
+                                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                        property real x0: 0
+                                        property bool moved: false
+                                        onPressed: (m) => {
+                                            const t = kd.modelData[0]
+                                            if (m.button === Qt.RightButton) {
+                                                if (!kd.ksel) lt.keySel = [{ cid: prow.modelData.cid, p: prow.modelData.p, t: t }]
+                                                keyMenu.mode = kd.modelData[2]; keyMenu.popup(); return
+                                            }
+                                            lt.clickKey(prow.modelData.cid, prow.modelData.p, t, m.modifiers)
+                                            x0 = mapToItem(col, m.x, 0).x; moved = false; lt.keyDragDx = 0
+                                            Studio.seek(t)
+                                        }
+                                        onPositionChanged: (m) => {
+                                            if (!pressed || !kd.ksel) return
+                                            let dx = mapToItem(col, m.x, 0).x - x0
+                                            if (!moved && Math.abs(dx) < 3) return
+                                            moved = true
+                                            const t = kd.modelData[0]
+                                            const st = lt.snapTime(t + dx / lt.pps * 1e6, [], !!(m.modifiers & Qt.ShiftModifier), [t, "playhead"])
+                                            lt.keyDragDx = lt.xOf(st - t)
+                                        }
+                                        onReleased: (m) => {
+                                            if (m.button !== Qt.LeftButton) return
+                                            if (moved) lt.moveSelectedKeys(lt.keyDragDx / lt.pps * 1e6)
+                                            lt.keyDragDx = 0; moved = false; lt.snapLine = -1
+                                        }
+                                        onCanceled: { lt.keyDragDx = 0; moved = false; lt.snapLine = -1 }
+                                        onDoubleClicked: { lt.keySel = []; Studio.editKey(prow.modelData.cid, lt.kprop(prow.modelData.p), kd.modelData[0], kd.modelData[0], NaN, true) }
+                                    }
+                                    ToolTip.visible: km.containsMouse && !km.pressed; ToolTip.text: qsTr("Clic = elegir (⇧/⌘ varias) · arrastrar = mover · doble clic = quitar · clic derecho = curva · F9 Easy Ease")
+                                }
+                            }
+                            // izquierda: cronómetro, nombre y valor (arrastrable como en AE)
+                            Rectangle {
+                                x: flick.contentX
+                                width: lt.leftW; height: parent.height
+                                color: Theme.surface0
+                                Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.lineStrong }
+                                RowLayout {
+                                    anchors { fill: parent; leftMargin: 70; rightMargin: 10 }
+                                    spacing: 6
+                                    AbstractButton {
+                                        implicitWidth: 18; implicitHeight: 18
+                                        enabled: !prow.modelData.locked
+                                        contentItem: Text { text: prow.keyHere ? "◆" : "◇"; color: prow.pd && prow.pd.keys.length ? Theme.snap : Theme.text4; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; font.pixelSize: 12 }
+                                        background: null
+                                        onClicked: Studio.toggleKeyframe(prow.modelData.cid, -1, prow.modelData.p === "scale_x" ? "scale" : prow.modelData.p)
+                                        ToolTip.visible: hovered; ToolTip.text: prow.keyHere ? qsTr("Quitar clave aquí") : qsTr("Poner clave en el cabezal")
+                                    }
+                                    Text { Layout.preferredWidth: 90; text: prow.modelData.t; color: Theme.text2; font { family: Theme.sans; pixelSize: 11 } }
+                                    Text {
+                                        id: valTxt
+                                        Layout.fillWidth: true
+                                        text: lt.uiValue(prow.modelData.p, prow.value)
+                                        color: "#5fb4ff"
+                                        font { family: Theme.mono; pixelSize: 11; underline: scrub.containsMouse }
+                                        MouseArea {
+                                            id: scrub
+                                            anchors.fill: parent
+                                            enabled: !prow.modelData.locked
+                                            hoverEnabled: true
+                                            cursorShape: Qt.SizeHorCursor
+                                            preventStealing: true
+                                            property real x0: 0
+                                            property real v0: 0
+                                            onPressed: (m) => { x0 = m.x; v0 = prow.value; Studio.beginGesture() }
+                                            onPositionChanged: (m) => {
+                                                if (!pressed) return
+                                                const k = (m.modifiers & Qt.ShiftModifier) ? 10 : ((m.modifiers & Qt.ControlModifier) ? 0.1 : 1)
+                                                Studio.setProperty(prow.modelData.cid, -1, prow.modelData.p === "scale_x" ? "scale" : prow.modelData.p, v0 + (m.x - x0) * lt.stepFor(prow.modelData.p) * k)
+                                            }
+                                            onReleased: Studio.endGesture(true)
+                                            onCanceled: Studio.endGesture(true)
+                                        }
+                                        ToolTip.visible: scrub.containsMouse && !scrub.pressed; ToolTip.text: qsTr("Arrastrar para cambiar (⇧ ×10 · Ctrl fino)")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // fuera del área de trabajo: atenuado
+        Rectangle {
+            readonly property real x0: Math.max(lt.leftW, flick.contentX + lt.leftW)
+            visible: lt.hasWork && width > 0
+            x: x0; y: flick.contentY + lt.rulerH
+            width: Math.max(0, lt.leftW + lt.xOf(lt.wS) - x0); height: flick.height - lt.rulerH
+            color: "black"; opacity: 0.28; z: 4
+        }
+        Rectangle {
+            readonly property real x0: Math.max(lt.leftW + lt.xOf(lt.wE), flick.contentX + lt.leftW)
+            visible: lt.hasWork && width > 0
+            x: x0; y: flick.contentY + lt.rulerH
+            width: Math.max(0, flick.contentWidth - x0); height: flick.height - lt.rulerH
+            color: "black"; opacity: 0.28; z: 4
+        }
+        // líneas de los marcadores
+        Repeater {
+            model: Studio.markers || []
+            delegate: Rectangle {
+                required property var modelData
+                visible: lt.leftW + lt.xOf(modelData.t) >= flick.contentX + lt.leftW
+                x: lt.leftW + lt.xOf(modelData.t); y: flick.contentY + lt.rulerH
+                width: 1; height: flick.height - lt.rulerH
+                color: "#7fb2ff"; opacity: 0.35; z: 4
+            }
+        }
+        // guía del imán
+        Rectangle {
+            visible: lt.snapLine >= 0
+            x: lt.leftW + lt.xOf(lt.snapLine); y: flick.contentY
+            width: 1; height: flick.height
+            color: "#ffd34d"; z: 7
+        }
+        // cabezal
+        Rectangle {
+            x: lt.leftW + lt.xOf(Studio.position)
+            y: flick.contentY
+            width: 1; height: flick.height
+            color: Theme.snap
+            z: 5
+        }
+        // regla (fija arriba)
+        Rectangle {
+            id: ruler
+            y: flick.contentY
+            z: 6
+            width: flick.contentWidth; height: lt.rulerH
+            color: Theme.surface1
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.lineStrong }
+            readonly property real step: { const s = [0.5, 1, 2, 5, 10, 15, 30, 60]; for (const x of s) if (x * lt.pps >= 70) return x; return 120 }
+            Repeater {
+                model: Math.max(0, Math.floor((ruler.width - lt.leftW) / lt.pps / ruler.step) + 1)
+                delegate: Item {
+                    required property int index
+                    x: lt.leftW + index * ruler.step * lt.pps
+                    Rectangle { width: 1; height: 7; y: lt.rulerH - 7; color: Theme.lineStrong }
+                    Text { x: 3; y: 5; text: ruler.step < 1 ? (index * ruler.step).toFixed(1) + " s" : Studio.timecode(index * ruler.step * 1e6).slice(3, 8); color: Theme.text3; font { family: Theme.mono; pixelSize: 9 } }
+                }
+            }
+            MouseArea {
+                x: lt.leftW; width: parent.width - lt.leftW; height: parent.height
+                preventStealing: true
+                onPressed: (m) => Studio.seek(lt.usOf(m.x))
+                onPositionChanged: (m) => { if (pressed) Studio.seek((m.modifiers & Qt.ShiftModifier) ? lt.snapTime(lt.usOf(m.x), [], !lt.snapping, ["playhead"]) : lt.usOf(m.x)) }   // ⇧ = ajustar, como en AE
+                onReleased: lt.snapLine = -1
+            }
+            // área de trabajo: arrastrar los extremos o el centro; doble clic = toda la composición
+            Rectangle {
+                id: workBar
+                property real dS: lt.wS
+                property real dE: lt.wE
+                x: lt.leftW + lt.xOf(wa.pressed ? dS : lt.wS)
+                width: Math.max(6, lt.xOf((wa.pressed ? dE : lt.wE) - (wa.pressed ? dS : lt.wS)))
+                y: lt.rulerH - 10; height: 7; radius: 3
+                color: lt.hasWork ? Theme.interactive : Theme.text4
+                opacity: lt.hasWork ? 0.7 : 0.35
+                Rectangle { width: 3; height: parent.height + 4; y: -2; radius: 1; color: Theme.text1 }
+                Rectangle { anchors.right: parent.right; width: 3; height: parent.height + 4; y: -2; radius: 1; color: Theme.text1 }
+                MouseArea {
+                    id: wa
+                    anchors { fill: parent; topMargin: -4; bottomMargin: -3; leftMargin: -4; rightMargin: -4 }
+                    hoverEnabled: true
+                    preventStealing: true
+                    cursorShape: mode === "" ? (mouseX < 8 || mouseX > width - 8 ? Qt.SizeHorCursor : Qt.OpenHandCursor) : Qt.ClosedHandCursor
+                    property string mode: ""
+                    property real gx: 0
+                    onPressed: (m) => {
+                        gx = mapToItem(ruler, m.x, 0).x
+                        workBar.dS = lt.wS; workBar.dE = lt.wE
+                        mode = m.x < 8 ? "left" : (m.x > width - 8 ? "right" : "move")
+                    }
+                    onPositionChanged: (m) => {
+                        if (!pressed) return
+                        const dt = (mapToItem(ruler, m.x, 0).x - gx) / lt.pps * 1e6
+                        const inv = !!(m.modifiers & Qt.ShiftModifier)
+                        if (mode === "left") workBar.dS = Math.max(0, Math.min(lt.wE - lt.frameUs, lt.snapTime(lt.wS + dt, [], inv, [lt.wS])))
+                        else if (mode === "right") workBar.dE = Math.min(Studio.duration, Math.max(lt.wS + lt.frameUs, lt.snapTime(lt.wE + dt, [], inv, [lt.wE])))
+                        else {
+                            const len = lt.wE - lt.wS
+                            let d = lt.snapDelta([lt.wS, lt.wE], dt, [], inv, [lt.wS, lt.wE])
+                            d = Math.max(-lt.wS, Math.min(Studio.duration - lt.wE, d))
+                            workBar.dS = lt.wS + d; workBar.dE = workBar.dS + len
+                        }
+                    }
+                    onReleased: { if (mode !== "") lt.setWork(workBar.dS, workBar.dE); mode = ""; lt.snapLine = -1 }
+                    onDoubleClicked: Studio.setWorkArea(0, 0)
+                }
+                ToolTip.visible: wa.containsMouse && !wa.pressed
+                ToolTip.text: qsTr("Área de trabajo %1 – %2 · B/N en el cabezal · doble clic = toda").arg(Studio.timecode(lt.wS)).arg(Studio.timecode(lt.wE))
+            }
+            // marcadores de la composición
+            Repeater {
+                model: Studio.markers || []
+                delegate: Item {
+                    id: mk
+                    required property var modelData
+                    required property int index
+                    property real dragT: modelData.t
+                    x: lt.leftW + lt.xOf(mma.pressed ? dragT : modelData.t)
+                    y: 14
+                    Rectangle {
+                        x: -5; width: 10; height: 9; radius: 2
+                        color: mma.containsMouse || mma.pressed ? Theme.text1 : "#7fb2ff"
+                        Rectangle { anchors.horizontalCenter: parent.horizontalCenter; y: 6; width: 6; height: 6; rotation: 45; color: parent.color }
+                    }
+                    Text {
+                        x: 8; y: -2
+                        text: mk.modelData.name || ""
+                        color: Theme.text2
+                        font { family: Theme.sans; pixelSize: 9 }
+                    }
+                    MouseArea {
+                        id: mma
+                        x: -7; y: -2; width: 14; height: 16
+                        hoverEnabled: true
+                        preventStealing: true
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        property real gx: 0
+                        property bool moved: false
+                        onPressed: (m) => {
+                            if (m.button === Qt.RightButton) { markerMenu.idx = mk.index; markerMenu.popup(); return }
+                            gx = mapToItem(ruler, m.x, 0).x; moved = false; mk.dragT = mk.modelData.t
+                        }
+                        onPositionChanged: (m) => {
+                            if (!pressed) return
+                            const dx = mapToItem(ruler, m.x, 0).x - gx
+                            if (!moved && Math.abs(dx) < 3) return
+                            moved = true
+                            mk.dragT = Math.max(0, lt.snapTime(mk.modelData.t + dx / lt.pps * 1e6, [], !!(m.modifiers & Qt.ShiftModifier), [mk.modelData.t]))
+                        }
+                        onReleased: (m) => {
+                            if (m.button !== Qt.LeftButton) return
+                            if (moved) lt.editMarker(mk.index, mk.dragT); else Studio.seek(mk.modelData.t)
+                            moved = false; lt.snapLine = -1
+                        }
+                        onDoubleClicked: markerName.openFor(mk.index)
+                    }
+                    ToolTip.visible: mma.containsMouse && !mma.pressed
+                    ToolTip.text: (mk.modelData.name ? mk.modelData.name + " · " : "") + Studio.timecode(mk.modelData.t) + qsTr(" · doble clic = nombre · clic derecho = quitar")
+                }
+            }
+            // esquina: título de las columnas
+            Rectangle {
+                x: flick.contentX
+                width: lt.leftW; height: parent.height
+                color: Theme.surface1
+                Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.lineStrong }
+                Text {
+                    anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
+                    text: lt.selIds.length > 1 ? qsTr("◉  ●  🔒  ▸   #   Capa   ·  %1 elegidas").arg(lt.selIds.length) : qsTr("◉  ●  🔒  ▸   #   Capa")
+                    color: Theme.text3
+                    font { family: Theme.sans; pixelSize: 10 }
+                }
+            }
+        }
+    }
+
+    // menú de una clave: curva de interpolación (para todas las elegidas)
+    Menu {
+        id: keyMenu
+        property int mode: 0
+        Repeater {
+            model: [qsTr("Lineal"), qsTr("Mantener"), qsTr("Easy Ease (F9)"), qsTr("Acelerar"), qsTr("Frenar"), qsTr("Pasarse"), qsTr("Muelle"), qsTr("Rebote")]
+            MenuItem {
+                required property string modelData
+                required property int index
+                text: modelData
+                checkable: true
+                checked: keyMenu.mode === index
+                onTriggered: { checked = Qt.binding(() => keyMenu.mode === index); lt.interpKeys(lt.keySel, index) }
+            }
+        }
+        MenuSeparator {}
+        MenuItem { text: lt.keySel.length > 1 ? qsTr("Quitar %1 claves").arg(lt.keySel.length) : qsTr("Quitar clave"); onTriggered: lt.removeSelectedKeys() }
+    }
+    Menu {
+        id: markerMenu
+        property int idx: -1
+        MenuItem { text: qsTr("Ir al marcador"); onTriggered: { const m = Studio.markers[markerMenu.idx]; if (m) Studio.seek(m.t) } }
+        MenuItem { text: qsTr("Nombre…"); onTriggered: markerName.openFor(markerMenu.idx) }
+        MenuItem { text: qsTr("Área de trabajo hasta el siguiente"); onTriggered: {
+            const ms = (Studio.markers || []).map(x => x.t).sort((a, b) => a - b); const m = Studio.markers[markerMenu.idx]
+            if (!m) return
+            const nx = ms.find(t => t > m.t + 1)
+            lt.setWork(m.t, nx !== undefined ? nx : Studio.duration)
+        } }
+        MenuSeparator {}
+        MenuItem { text: qsTr("Quitar"); onTriggered: lt.editMarker(markerMenu.idx, null) }
+        MenuItem { text: qsTr("Quitar todos"); onTriggered: Studio.setMarkers([]) }
+    }
+    Popup {
+        id: markerName
+        property int idx: -1
+        function openFor(i) {
+            const m = Studio.markers[i]; if (!m) return
+            idx = i; nameField.text = m.name || ""
+            x = Math.min(lt.width - 240, Math.max(8, lt.leftW + lt.xOf(m.t) - flick.contentX - 110)); y = lt.rulerH + 4
+            open(); nameField.forceActiveFocus(); nameField.selectAll()
+        }
+        width: 220; padding: 8
+        background: Rectangle { radius: 6; color: Theme.surface2; border.color: Theme.lineStrong }
+        contentItem: TextField {
+            id: nameField
+            placeholderText: qsTr("Nombre del marcador")
+            color: Theme.text1
+            font { family: Theme.sans; pixelSize: 12 }
+            background: Rectangle { radius: 4; color: Theme.ink; border.color: Theme.interactive }
+            onAccepted: { const m = Studio.markers[markerName.idx]; if (m) lt.editMarker(markerName.idx, m.t, text.trim()); markerName.close() }
+            Keys.onEscapePressed: markerName.close()
+        }
+    }
+}

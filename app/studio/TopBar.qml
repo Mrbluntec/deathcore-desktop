@@ -1,0 +1,218 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
+import DeathcoreStudio
+
+// Barra superior: marca y proyecto · deshacer · espacios de trabajo · formato · Exportar.
+Rectangle {
+    id: bar
+    signal exportRequested()
+    signal compositionRequested()
+    signal helpRequested()
+    signal assistantRequested()
+    property bool assistantOpen: false
+    property int workspace: 0
+
+    color: Theme.surface0
+    implicitHeight: Theme.topBarHeight
+
+    Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: Theme.line }
+
+    RowLayout {
+        anchors { fill: parent; leftMargin: Theme.s4; rightMargin: Theme.s3 }
+        spacing: Theme.s3
+
+        Rectangle {
+            Layout.preferredWidth: 26
+            Layout.preferredHeight: 26
+            radius: 7
+            color: Theme.interactive
+            Accessible.ignored: true
+            Text { anchors.centerIn: parent; text: "D"; color: Theme.ink; font { family: Theme.sans; pixelSize: 14; weight: Font.ExtraBold } }
+        }
+        ColumnLayout {
+            spacing: 0
+            Text { text: Studio.projectName; color: Theme.text1; font { family: Theme.sans; pixelSize: Theme.fontBase; weight: Font.Bold } }
+            Text {
+                // Estado del archivo: lo que importa al trabajar. El del motor va en la barra de estado.
+                text: !Studio.engineReady ? (Studio.error ? qsTr("Motor detenido") : qsTr("Iniciando motor…"))
+                    : Studio.modified ? (Studio.projectPath ? qsTr("Cambios sin guardar") : qsTr("Sin guardar · ⌘S"))
+                    : Studio.savedAt > 0 ? qsTr("Guardado %1").arg(new Date(Studio.savedAt).toLocaleTimeString(Qt.locale(), Locale.ShortFormat))
+                    : qsTr("Proyecto nuevo")
+                color: Studio.error ? Theme.danger : Studio.modified ? Theme.snap : Theme.text3
+                font { family: Theme.sans; pixelSize: Theme.fontMeta }
+            }
+        }
+        Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 24; color: Theme.lineStrong }
+        IconButton { name: "undo"; tip: qsTr("Deshacer (⌘Z)"); size: 32; enabled: Studio.canUndo; onClicked: Studio.undo() }
+        IconButton { name: "redo"; tip: qsTr("Rehacer (⇧⌘Z)"); size: 32; enabled: Studio.canRedo; onClicked: Studio.redo() }
+
+        Item { Layout.fillWidth: true }
+
+        Row {
+            id: tabs
+            spacing: 2
+            Accessible.role: Accessible.PageTabList
+            Repeater {
+                model: [qsTr("Editar"), qsTr("Color"), qsTr("Audio"), qsTr("Subtítulos")]
+                delegate: Rectangle {
+                    id: tab
+                    required property string modelData
+                    required property int index
+                    readonly property bool current: bar.workspace === index
+                    width: label.implicitWidth + 24
+                    height: 30
+                    radius: Theme.radiusControl
+                    color: current ? Theme.surface3 : (ma.containsMouse ? Theme.surface2 : "transparent")
+                    border.width: tab.activeFocus ? 2 : 0
+                    border.color: Theme.interactive
+                    activeFocusOnTab: true
+                    Accessible.role: Accessible.PageTab
+                    Accessible.name: modelData
+                    Accessible.selected: current
+                    Keys.onSpacePressed: bar.workspace = index
+                    Text {
+                        id: label
+                        anchors.centerIn: parent
+                        text: tab.modelData
+                        color: tab.current ? Theme.text1 : Theme.text3
+                        font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: tab.current ? Font.Bold : Font.DemiBold }
+                    }
+                    MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true; onClicked: bar.workspace = tab.index }
+                }
+            }
+        }
+
+        Item { Layout.fillWidth: true }
+
+        // Formato del lienzo: clic para cambiar la proporción del proyecto.
+        AbstractButton {
+            id: fmtBtn
+            readonly property var formats: [
+                { label: "16:9", w: 1280, h: 720, use: qsTr("YouTube, TV, comerciales") },
+                { label: "9:16", w: 720, h: 1280, use: qsTr("Reels, TikTok, Shorts") },
+                { label: "1:1", w: 960, h: 960, use: qsTr("Publicación cuadrada") },
+                { label: "4:5", w: 864, h: 1080, use: qsTr("Feed de Instagram") }
+            ]
+            readonly property string current: {
+                for (const f of formats) if (f.w * Studio.frameHeight === f.h * Studio.frameWidth) return f.label
+                return Studio.frameWidth + ":" + Studio.frameHeight
+            }
+            Layout.preferredHeight: 28
+            Layout.preferredWidth: fmt.implicitWidth + 36
+            leftPadding: 10
+            focusPolicy: Qt.StrongFocus
+            Accessible.name: qsTr("Formato del lienzo: %1").arg(current)
+            ToolTip.visible: hovered && !fmtMenu.visible
+            ToolTip.delay: 500
+            ToolTip.text: qsTr("Cambiar la proporción del proyecto")
+            onClicked: fmtMenu.open()
+            contentItem: Row {
+                spacing: 6
+                Text {
+                    id: fmt
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qsTr("%1 · %2×%3 · %4").arg(fmtBtn.current).arg(Studio.frameWidth).arg(Studio.frameHeight).arg(Math.round(Studio.fps))
+                    color: fmtBtn.hovered ? Theme.text1 : Theme.text2
+                    font { family: Theme.mono; pixelSize: Theme.fontMeta }
+                }
+                Text { anchors.verticalCenter: parent.verticalCenter; text: "▾"; color: Theme.text3; font.pixelSize: 9 }
+            }
+            background: Rectangle {
+                radius: Theme.radiusControl
+                color: fmtBtn.hovered ? Theme.surface2 : Theme.surface1
+                border.width: fmtBtn.visualFocus ? 2 : 1
+                border.color: fmtBtn.visualFocus ? Theme.interactive : Theme.line
+            }
+            Popup {
+                id: fmtMenu
+                y: parent.height + 6
+                x: parent.width - width
+                width: 260
+                padding: 6
+                background: Rectangle { radius: 10; color: Theme.surface1; border.color: Theme.lineStrong }
+                contentItem: Column {
+                    spacing: 2
+                    Repeater {
+                        model: fmtBtn.formats
+                        delegate: AbstractButton {
+                            id: opt
+                            required property var modelData
+                            readonly property bool active: fmtBtn.current === modelData.label
+                            width: 248
+                            height: 40
+                            focusPolicy: Qt.StrongFocus
+                            Accessible.name: modelData.label + ", " + modelData.use
+                            onClicked: { fmtMenu.close(); if (!active) Studio.setCanvas(modelData.w, modelData.h) }
+                            contentItem: RowLayout {
+                                spacing: 10
+                                // la silueta de la proporción
+                                Item {
+                                    Layout.preferredWidth: 26; Layout.preferredHeight: 26
+                                    Rectangle {
+                                        anchors.centerIn: parent
+                                        width: opt.modelData.w >= opt.modelData.h ? 22 : 22 * opt.modelData.w / opt.modelData.h
+                                        height: opt.modelData.h >= opt.modelData.w ? 22 : 22 * opt.modelData.h / opt.modelData.w
+                                        radius: 3
+                                        color: "transparent"
+                                        border.width: 1.5
+                                        border.color: opt.active ? Theme.interactive : Theme.text3
+                                    }
+                                }
+                                Column {
+                                    Layout.fillWidth: true
+                                    Text { text: opt.modelData.label; color: opt.active ? Theme.interactive : Theme.text1; font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: Font.Bold } }
+                                    Text { text: opt.modelData.use; color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
+                                }
+                                Text { visible: opt.active; text: "✓"; color: Theme.interactive; font.pixelSize: 12 }
+                            }
+                            background: Rectangle {
+                                radius: 7
+                                color: opt.hovered ? Theme.surface2 : "transparent"
+                                border.width: opt.visualFocus ? 2 : 0
+                                border.color: Theme.interactive
+                            }
+                        }
+                    }
+                    Rectangle { width: 248; height: 1; color: Theme.line }
+                    AbstractButton {
+                        id: compOpt
+                        width: 248; height: 34
+                        onClicked: { fmtMenu.close(); bar.compositionRequested() }
+                        contentItem: RowLayout {
+                            spacing: 10
+                            Text { text: "⚙"; color: Theme.text2; font.pixelSize: 14; Layout.preferredWidth: 26; horizontalAlignment: Text.AlignHCenter }
+                            Text { Layout.fillWidth: true; text: qsTr("Ajustes de composición…"); color: Theme.text1; font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: Font.Bold } }
+                            Text { text: "⌃⌥K"; color: Theme.text3; font { family: Theme.mono; pixelSize: 10 } }
+                        }
+                        background: Rectangle { radius: 7; color: compOpt.hovered ? Theme.surface2 : "transparent" }
+                    }
+                }
+            }
+        }
+        IconButton { name: "help"; tip: qsTr("Atajos de teclado (?)"); size: 32; onClicked: bar.helpRequested() }
+        AbstractButton {
+            id: aiBtn
+            implicitHeight: 32
+            implicitWidth: aiRow.implicitWidth + 24
+            focusPolicy: Qt.StrongFocus
+            onClicked: bar.assistantRequested()
+            Accessible.name: qsTr("Asistente de IA")
+            ToolTip.visible: hovered; ToolTip.delay: 500
+            ToolTip.text: Assistant.ready ? qsTr("Asistente de IA (⌘J): describa la idea y la hace en el proyecto") : qsTr("Asistente de IA (⌘J): configure su proveedor")
+            contentItem: Row {
+                id: aiRow
+                spacing: 6
+                Text { anchors.verticalCenter: parent.verticalCenter; text: "✦"; color: "#c9b2ff"; font.pixelSize: 13 }
+                Text { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Asistente"); color: Theme.text1; font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: Font.DemiBold } }
+                Rectangle { visible: Assistant.busy; anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; radius: 3; color: "#b9a0ff" }
+            }
+            background: Rectangle {
+                radius: Theme.radiusControl
+                color: bar.assistantOpen ? "#2a2147" : (aiBtn.hovered ? Theme.surface3 : Theme.surface2)
+                border { width: aiBtn.visualFocus ? 2 : 1; color: bar.assistantOpen ? "#8b5cf6" : Theme.lineStrong }
+            }
+        }
+        TextButton { kind: "primary"; text: qsTr("Exportar"); onClicked: bar.exportRequested() }
+    }
+}
