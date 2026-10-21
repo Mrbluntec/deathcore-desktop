@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <fstream>
+#include <functional>
 
 namespace dcore::lottie {
 
@@ -65,14 +66,19 @@ Interp interpFromLottie(const Value* keyframe, bool isHold) {
 }
 
 // Una propiedad de Lottie ("k") → las claves de nuestra Property.
-// staticVal: el valor cuando no hay animación. times: el origen de tiempos
-// (el "in" de la capa) en segundos.
-void lottieToProperty(const Value* k, Property<float>& prop, double frameToSec, double layerStartSec) {
+//
+// `map` convierte el valor de Lottie (un array [x, y] o un número) al
+// valor de nuestra propiedad (que es escalar: px, py, sx… van por separado).
+//
+// Los tiempos de Lottie son LOCALES a la capa (en fotogramas, contados desde
+// su "st"), no absolutos: es lo que dice el formato y lo que hacen After
+// Effects y LottieFiles. Por eso se resta el arranque de la capa.
+void lottieToProperty(const Value* k, Property<float>& prop, double layerStartSec, double fps,
+                      double layerStFrames, const std::function<float(const Value&)>& map) {
     if (!k) return;
     if (k->type == Value::Type::Arr && !k->arr.empty()) {
         // Valor estático: puede ser un número o un array [x, y].
-        const Value& v = k->arr[0];
-        prop.setKey(TimeUs(std::llround(layerStartSec * 1e6)), float(v.asNum()));
+        prop.setKey(TimeUs(std::llround(layerStartSec * 1e6)), map(k->arr[0]));
         return;
     }
     if (k->type != Value::Type::Obj) return;
@@ -80,17 +86,12 @@ void lottieToProperty(const Value* k, Property<float>& prop, double frameToSec, 
     if (!keys || keys->type != Value::Type::Arr) return;
     for (const Value& kf : keys->arr) {
         const double t = kf.find("t") ? kf.find("t")->asNum() : 0.0;
-        double value = 0.0;
         const Value* s = kf.find("s");
-        if (s && s->type == Value::Type::Arr && !s->arr.empty()) value = s->arr[0].asNum();
-        else if (s && s->type == Value::Type::Num) value = s->asNum();
-        else {
-            const Value* e = kf.find("e");
-            if (e && e->type == Value::Type::Arr && !e->arr.empty()) value = e->arr[0].asNum();
-        }
+        if (!s) continue;
         const bool hold = kf.find("h") && kf.find("h")->asNum() != 0;
         const Interp mode = interpFromLottie(&kf, hold);
-        prop.setKey(TimeUs(std::llround((layerStartSec + t * frameToSec) * 1e6)), float(value), mode);
+        const double local = (t - layerStFrames) / (fps > 0 ? fps : 30.0);
+        prop.setKey(TimeUs(std::llround((layerStartSec + local) * 1e6)), map(*s), mode);
     }
 }
 
@@ -185,59 +186,43 @@ ImportResult importLottie(const std::string& jsonText, const ImportOptions& opt)
             clip->duration = TimeUs(std::llround(frameToSec(lOp - lIp, fps) * 1e6));
             clip->in = 0;
 
-            // Transformación.
+            // Transformación (con sus keyframes: una animación importada tiene
+            // que seguir animándose, no quedarse en su primer valor).
+            const double lSt = L.find("st") ? L.find("st")->asNum(lIp) : lIp;
+            const double startSec = double(clip->start) / 1e6;
             const Value* ks = L.find("ks");
             if (ks) {
-                const Value* p = ks->find("p");
-                if (p) {
-                    double x = 0, y = 0;
-                    if (p->type == Value::Type::Obj) {
-                        const Value* k = p->find("k");
-                        if (k && k->type == Value::Type::Arr && !k->arr.empty()) {
-                            const Value& v = k->arr[0];
-                            if (v.type == Value::Type::Arr && v.arr.size() >= 2) { x = v.arr[0].asNum(); y = v.arr[1].asNum(); }
-                        }
-                    } else if (p->type == Value::Type::Arr && p->arr.size() >= 2) {
-                        x = p->arr[0].asNum(); y = p->arr[1].asNum();
-                    }
-                    // Lottie: origen arriba-izquierda, en píxeles. Nosotros:
-                    // offset NDC (-1..1) con el centro en 0.
-                    clip->px.setKey(clip->start, float(x / double(w) * 2.0 - 1.0));
-                    clip->py.setKey(clip->start, float(y / double(h) * 2.0 - 1.0));
+                auto component = [](const Value& v, int i) -> double {
+                    if (v.type == Value::Type::Arr) return (i < int(v.arr.size())) ? v.arr[size_t(i)].asNum() : 0.0;
+                    if (i == 0) return v.asNum();
+                    return 0.0;
+                };
+                // Lottie: origen arriba-izquierda, en píxeles. Nosotros:
+                // offset NDC (-1..1) con el centro en 0.
+                if (const Value* p = ks->find("p"))
+                    lottieToProperty(p, clip->px, startSec, fps, lSt, [&](const Value& v) {
+                        return float(component(v, 0) / double(w) * 2.0 - 1.0);
+                    });
+                if (const Value* p = ks->find("p"))
+                    lottieToProperty(p, clip->py, startSec, fps, lSt, [&](const Value& v) {
+                        return float(component(v, 1) / double(h) * 2.0 - 1.0);
+                    });
+                if (const Value* sc = ks->find("s")) {
+                    lottieToProperty(sc, clip->sx, startSec, fps, lSt, [&](const Value& v) {
+                        return float(component(v, 0) / 100.0);
+                    });
+                    lottieToProperty(sc, clip->sy, startSec, fps, lSt, [&](const Value& v) {
+                        return float(component(v, 1) / 100.0);
+                    });
                 }
-                const Value* s = ks->find("s");
-                if (s) {
-                    double sx = 100, sy = 100;
-                    if (s->type == Value::Type::Obj) {
-                        const Value* k = s->find("k");
-                        if (k && k->type == Value::Type::Arr && !k->arr.empty()) {
-                            const Value& v = k->arr[0];
-                            if (v.type == Value::Type::Arr && v.arr.size() >= 2) { sx = v.arr[0].asNum(); sy = v.arr[1].asNum(); }
-                        }
-                    } else if (s->type == Value::Type::Arr && s->arr.size() >= 2) {
-                        sx = s->arr[0].asNum(); sy = s->arr[1].asNum();
-                    }
-                    clip->sx.setKey(clip->start, float(sx / 100.0));
-                    clip->sy.setKey(clip->start, float(sy / 100.0));
-                }
-                const Value* r = ks->find("r");
-                if (r) {
-                    double rot = 0;
-                    if (r->type == Value::Type::Obj) {
-                        const Value* k = r->find("k");
-                        if (k && k->type == Value::Type::Arr && !k->arr.empty()) rot = k->arr[0].asNum();
-                    } else if (r->type == Value::Type::Num) rot = r->asNum();
-                    clip->rot.setKey(clip->start, float(rot * M_PI / 180.0));
-                }
-                const Value* o = ks->find("o");
-                if (o) {
-                    double op2 = 100;
-                    if (o->type == Value::Type::Obj) {
-                        const Value* k = o->find("k");
-                        if (k && k->type == Value::Type::Arr && !k->arr.empty()) op2 = k->arr[0].asNum();
-                    } else if (o->type == Value::Type::Num) op2 = o->asNum();
-                    clip->opacity.setKey(clip->start, float(op2 / 100.0));
-                }
+                if (const Value* r = ks->find("r"))
+                    lottieToProperty(r, clip->rot, startSec, fps, lSt, [&](const Value& v) {
+                        return float(component(v, 0) * M_PI / 180.0);
+                    });
+                if (const Value* o = ks->find("o"))
+                    lottieToProperty(o, clip->opacity, startSec, fps, lSt, [&](const Value& v) {
+                        return float(component(v, 0) / 100.0);
+                    });
             }
 
             // Contenido de la capa.

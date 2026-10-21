@@ -180,6 +180,50 @@ int main() {
         }
     }
 
+    // ── La importación conserva la ANIMACIÓN de la transformación ─────
+    {
+        Timeline at;
+        const TrackId tr = at.addVideoTrack(TrackType::Text);
+        auto c = std::make_unique<Clip>();
+        c->id = 1;
+        c->sourceType = SourceType::Text;
+        c->start = 0;
+        c->duration = 2'000'000;
+        c->text.text = "Animada";
+        // Posición y opacidad animadas: al importar tienen que seguir animadas.
+        c->px.setKey(0, -0.5f);
+        c->px.setKey(1'000'000, 0.5f, Interp::EaseInOut);
+        c->opacity.setKey(0, 0.f);
+        c->opacity.setKey(1'000'000, 1.f);
+        at.addClip(tr, std::move(c), false, false);
+
+        lottie::ExportOptions eo;
+        eo.width = 1920; eo.height = 1080; eo.fps = 30;
+        const lottie::ExportResult ex = lottie::exportTimeline(at, eo);
+        check(ex.ok(), "la composición animada se exporta");
+
+        lottie::ImportOptions io;
+        const lottie::ImportResult im = lottie::importLottie(ex.json, io);
+        check(im.ok(), "la composición animada se importa");
+        if (im.timeline) {
+            const Clip* found = nullptr;
+            for (const auto& t : im.timeline->videoTracks())
+                for (const auto& cc : t->clips_) found = cc.get();
+            check(found != nullptr, "la capa importada existe");
+            if (found) {
+                check(found->px.keys().size() == 2, "la posición vuelve con sus 2 keyframes (" +
+                      std::to_string(found->px.keys().size()) + ")");
+                check(found->opacity.keys().size() == 2, "la opacidad vuelve con sus 2 keyframes");
+                // El tiempo de la segunda clave debe caer dentro del clip.
+                if (found->px.keys().size() == 2) {
+                    const TimeUs t2 = found->px.keys()[1].t;
+                    check(t2 > 900'000 && t2 < 1'100'000,
+                          "la segunda clave cae a ~1 s (" + std::to_string(t2) + " µs)");
+                }
+            }
+        }
+    }
+
     // ── Importar un archivo que no es Lottie avisa, no revienta ───────
     {
         lottie::ImportOptions iopt;

@@ -67,7 +67,7 @@ Value vec3(double a, double b, double c) { Value v = Value::makeArr(); v.push(Va
 double frameOf(TimeUs t, double fps) { return double(t) / 1e6 * fps; }
 
 // Una propiedad animable → el bloque "k" de Lottie.
-Value propertyToLottie(const Property<float>& p, double fps,
+Value propertyToLottie(const Property<float>& p, double fps, double layerStartSec,
                         std::vector<std::string>& warnings, const char* what) {
     const auto& keys = p.keys();
     if (keys.empty()) {
@@ -81,7 +81,9 @@ Value propertyToLottie(const Property<float>& p, double fps,
     Value arr = Value::makeArr();
     for (size_t i = 0; i < keys.size(); ++i) {
         Value kf = Value::makeObj();
-        kf.set("t", Value::makeNum(frameOf(keys[i].t, fps)));
+        // Los tiempos de Lottie son LOCALES a la capa (en fotogramas desde su
+        // "st"), no absolutos: es lo que dice el formato.
+        kf.set("t", Value::makeNum(frameOf(keys[i].t, fps) - layerStartSec * fps));
         Value s = Value::makeArr();
         s.push(Value::makeNum(keys[i].value));
         kf.set("s", std::move(s));
@@ -160,6 +162,7 @@ ExportResult exportTimeline(const Timeline& tl, const ExportOptions& opt) {
             // escala y ancla; nosotros tenemos un offset único).
             {
                 const double W = double(opt.width), H = double(opt.height);
+                const double layerStartSec = double(c.start) / 1e6;
                 const double cx = W / 2.0 + c.px.evaluate(c.start) * W / 2.0;
                 const double cy = H / 2.0 + c.py.evaluate(c.start) * H / 2.0;
                 const double ax = c.ax.evaluate(c.start) * W / 2.0;
@@ -179,10 +182,10 @@ ExportResult exportTimeline(const Timeline& tl, const ExportOptions& opt) {
                 if (animated) {
                     // Con animación, cada componente es su propia lista de
                     // keyframes dentro de un array multidimensional.
-                    ks.set("p", propertyToLottie(c.px, fps, res.warnings, "posición"));
-                    ks.set("s", propertyToLottie(c.sx, fps, res.warnings, "escala"));
-                    ks.set("r", propertyToLottie(c.rot, fps, res.warnings, "giro"));
-                    ks.set("o", propertyToLottie(c.opacity, fps, res.warnings, "opacidad"));
+                    ks.set("p", propertyToLottie(c.px, fps, layerStartSec, res.warnings, "posición"));
+                    ks.set("s", propertyToLottie(c.sx, fps, layerStartSec, res.warnings, "escala"));
+                    ks.set("r", propertyToLottie(c.rot, fps, layerStartSec, res.warnings, "giro"));
+                    ks.set("o", propertyToLottie(c.opacity, fps, layerStartSec, res.warnings, "opacidad"));
                 }
                 layer.set("ks", std::move(ks));
             }
