@@ -274,8 +274,15 @@ bool Exporter::begin(const ExportSettings& s, std::shared_ptr<const Timeline> tl
     const AVRational fr = av_d2q(s_.fps, 100000);
     const int64_t bitrate = exportBitrate(s_);
     // ProRes: el estándar de entrega en motion graphics (con alfa).
-    const char* const prores[] = {"prores_ks", "prores_aw", "prores_2", nullptr};
-    const char* const* encoders = (s.format == "prores") ? prores : (s_.hevc ? hevc : h264);
+    // El codificador de Apple (VideoToolbox) es el de hardware: va primero ✓
+    // (el de software, prores_ks, solo si la máquina no lo trae).
+    const char* const prores[] = {"prores_videotoolbox", "prores_ks", "prores_aw", "prores_2", nullptr};
+    // ProRes 422 (10 bits, sin alfa): lo puede hacer el codificador POR
+    // HARDWARE de Apple ✓ (el 4444 con alfa necesita un CVPixelBuffer ✗).
+    const char* const prores422[] = {"prores_videotoolbox", "prores_ks", "prores_2", nullptr};
+    const char* const* encoders = (s.format == "prores") ? prores
+                              : (s.format == "prores422") ? prores422
+                              : (s_.hevc ? hevc : h264);
     for (const char* const* name = encoders; *name && !d_->venc; ++name) {
         const AVCodec* c = avcodec_find_encoder_by_name(*name);
         if (!c) continue;
@@ -284,7 +291,11 @@ bool Exporter::begin(const ExportSettings& s, std::shared_ptr<const Timeline> tl
         ctx->time_base = av_inv_q(fr);
         ctx->framerate = fr;
         const auto fmts = supported<AVPixelFormat>(c, AV_CODEC_CONFIG_PIX_FORMAT);
-        if (s.format == "prores") {
+        if (s.format == "prores422") {
+            // ProRes 422: 10 bits, 4:2:2, sin alfa (el codificador de
+            // hardware de Apple lo hace en la GPU ✓).
+            ctx->pix_fmt = AV_PIX_FMT_P210LE;
+        } else if (s.format == "prores") {
             // ProRes 4444 con canal alfa (yuva444p10le) si el codificador lo
             // admite; si no, 444 sin alfa (yuv444p10le).
             ctx->pix_fmt = std::find(fmts.begin(), fmts.end(), AV_PIX_FMT_YUVA444P10LE) != fmts.end()
@@ -298,9 +309,15 @@ bool Exporter::begin(const ExportSettings& s, std::shared_ptr<const Timeline> tl
             for (auto f : fmts) fmtsList += std::string(av_pix_fmt_desc_get(f)->name) + " ";
             LOGI("exportar: %s admite [%s]", c->name, fmtsList.c_str());
         }
-        ctx->bit_rate = bitrate;
-        ctx->rc_max_rate = bitrate * 3 / 2;
-        ctx->rc_buffer_size = int(std::min<int64_t>(INT32_MAX, bitrate * 2));
+        // El ProRes por hardware (VideoToolbox) calcula su propio bitrate a
+        // partir del perfil: si se le pone uno fijo, no abre ("Invalid
+        // argument"). Los H.264/HEVC sí lo necesitan.
+        const bool vtProres = std::string(c->name) == "prores_videotoolbox";
+        if (!vtProres) {
+            ctx->bit_rate = bitrate;
+            ctx->rc_max_rate = bitrate * 3 / 2;
+            ctx->rc_buffer_size = int(std::min<int64_t>(INT32_MAX, bitrate * 2));
+        }
         ctx->gop_size = std::max(1, int(std::lround(s_.fps * 2)));   // un fotograma clave cada 2 s
         ctx->color_primaries = AVCOL_PRI_BT709;
         ctx->color_trc = AVCOL_TRC_BT709;
@@ -314,7 +331,10 @@ bool Exporter::begin(const ExportSettings& s, std::shared_ptr<const Timeline> tl
             av_dict_set(&opts, "allow_sw", "1", 0);       // si el hardware está ocupado, no fallar
             av_dict_set(&opts, "realtime", "0", 0);
             av_dict_set(&opts, "prio_speed", "0", 0);
-            if (!s_.hevc) av_dict_set(&opts, "profile", "high", 0);
+            // El perfil "high" es del H.264: el ProRes tiene los suyos
+            // (422, 4444…) y si se le pasa uno ajeno no abre ✗.
+            const bool proresFmt = s_.format == "prores" || s_.format == "prores422";
+            if (!s_.hevc && !proresFmt) av_dict_set(&opts, "profile", "high", 0);
         } else if (n == "libx264" || n == "libx265") {
             av_dict_set(&opts, "preset", s_.quality >= 2 ? "slow" : "medium", 0);
         }

@@ -43,7 +43,7 @@ Popup {
     readonly property bool isSequence: format === "png"
     readonly property string path: isSequence
         ? folder + "/" + baseName
-        : folder + "/" + baseName + (format === "prores" ? ".mov" : ".mp4")
+        : folder + "/" + baseName + (format === "prores" || format === "prores422" ? ".mov" : ".mp4")
     readonly property double seconds: (workOnly && hasWork ? Studio.workEnd - Studio.workStart : Studio.duration) / 1e6
     readonly property double estBytes: format === "png"
         ? res.w * res.h * 4 * fps * seconds            // PNG sin comprimir (aprox.)
@@ -197,7 +197,8 @@ Popup {
                     }
                 }
                 Text {
-                    text: dlg.isSequence ? qsTr("(carpeta)") : (dlg.format === "prores" ? ".mov" : ".mp4")
+                    text: dlg.isSequence ? qsTr("(carpeta)")
+                        : (dlg.format === "prores" || dlg.format === "prores422" ? ".mov" : ".mp4")
                     color: Theme.text3; font { family: Theme.mono; pixelSize: Theme.fontSmall }
                 }
                 TextButton { kind: "secondary"; text: qsTr("Carpeta…"); onClicked: folderDialog.open() }
@@ -256,6 +257,7 @@ Popup {
                     Layout.fillWidth: true
                     spacing: Theme.s2
                     Choice { text: "ProRes 4444"; sub: qsTr("con alfa, para composición"); checked: dlg.format === "prores"; onClicked: dlg.format = "prores" }
+                    Choice { text: "ProRes 422"; sub: qsTr("10 bits, por hardware"); checked: dlg.format === "prores422"; onClicked: dlg.format = "prores422" }
                     Choice { text: qsTr("Secuencia PNG"); sub: qsTr("una imagen por fotograma"); checked: dlg.format === "png"; onClicked: dlg.format = "png" }
                 }
             }

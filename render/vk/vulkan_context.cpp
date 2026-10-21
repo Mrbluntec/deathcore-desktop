@@ -312,6 +312,19 @@ bool VulkanContext::pickDevice() {
     std::vector<VkPhysicalDevice> gpus(n);
     vkEnumeratePhysicalDevices(instance_, &n, gpus.data());
 
+    // Se elige la MEJOR GPU de la máquina, no la primera: en un equipo con
+    // gráfica integrada y otra dedicada, hay que usar la dedicada ✓ (si no,
+    // el compositor y la exportación irían por la lenta sin avisar).
+    // Puntos: gráfica dedicada > integrada, luego más memoria de vídeo, luego
+    // la versión de API más alta ✓.
+    struct Candidate {
+        VkPhysicalDevice device = VK_NULL_HANDLE;
+        VkPhysicalDeviceProperties props{};
+        uint32_t family = 0;
+        uint32_t score = 0;
+        uint64_t memory = 0;
+    };
+    std::vector<Candidate> found;
     for (auto g : gpus) {
         // exige graphics+compute en una familia y 1.3 en el device
         VkPhysicalDeviceProperties p;
@@ -324,15 +337,35 @@ bool VulkanContext::pickDevice() {
         vkGetPhysicalDeviceQueueFamilyProperties(g, &qn, qp.data());
         for (uint32_t i = 0; i < qn; ++i) {
             constexpr VkQueueFlags need = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT;
-            if ((qp[i].queueFlags & need) == need) {
-                gpu_ = g;
-                gfxFamily_ = i;
-                gpuProps_ = p; // ver gpuProperties() en el header
-                return true;
-            }
+            if ((qp[i].queueFlags & need) != need) continue;
+            Candidate c;
+            c.device = g;
+            c.props = p;
+            c.family = i;
+            // El tipo de dispositivo: la dedicada gana ✓.
+            const bool discrete = p.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
+            c.score = (discrete ? 1000u : 0u) + (p.apiVersion & 0xFFFFu);
+            // La memoria de vídeo: un criterio más (MB).
+            VkPhysicalDeviceMemoryProperties mp{};
+            vkGetPhysicalDeviceMemoryProperties(g, &mp);
+            for (uint32_t m = 0; m < mp.memoryHeapCount; ++m)
+                if (mp.memoryHeaps[m].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT)
+                    c.memory = std::max(c.memory, uint64_t(mp.memoryHeaps[m].size));
+            found.push_back(c);
+            break;
         }
     }
-    return false;
+    if (found.empty()) return false;
+    const auto best = std::max_element(found.begin(), found.end(), [](const Candidate& a, const Candidate& b) {
+        if (a.score != b.score) return a.score < b.score;
+        return a.memory < b.memory;
+    });
+    gpu_ = best->device;
+    gfxFamily_ = best->family;
+    gpuProps_ = best->props;
+    if (found.size() > 1)
+        LOGI("hay %zu GPUs en la máquina; se usa la mejor: %s", found.size(), gpuProps_.deviceName);
+    return true;
 }
 
 uint32_t VulkanContext::findMemoryType(uint32_t typeBits,

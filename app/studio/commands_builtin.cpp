@@ -878,7 +878,7 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
            "Exporta el proyecto completo en la carpeta de exportación (1080 en el lado corto). Formatos: h264, hevc, prores (ProRes 4444 con alfa) o png (secuencia de imágenes).",
            {P("quality", "string", "calidad", false, {"normal", "alta", "maxima"}), P("name", "string", "nombre del archivo, sin extensión"),
             P("work_area", "boolean", "solo el área de trabajo (si hay una)"),
-            P("format", "string", "formato", false, {"h264", "hevc", "prores", "png"})},
+            P("format", "string", "formato", false, {"h264", "hevc", "prores", "prores422", "png"})},
            false, true, false, false,
            [s](const QVariantMap& a) {
                if (s->exporting()) return Commands::fail(QObject::tr("Ya hay una exportación en curso."));
@@ -891,7 +891,9 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                const QString fmt = a.value("format", "h264").toString();
                const bool sequence = fmt == QLatin1String("png");
                // ProRes va en .mov; la secuencia de PNG es una carpeta.
-               const QString ext = sequence ? QString() : (fmt == QLatin1String("prores") ? QStringLiteral(".mov") : QStringLiteral(".mp4"));
+               const QString ext = sequence ? QString()
+                                   : ((fmt == QLatin1String("prores") || fmt == QLatin1String("prores422"))
+                                          ? QStringLiteral(".mov") : QStringLiteral(".mp4"));
                const QString path = QDir(s->defaultExportFolder()).filePath(name + ext);
                const QString q = a.value("quality", "alta").toString();
                s->startExport({{"path", path}, {"width", W}, {"height", H}, {"fps", s->fps()},
