@@ -21,6 +21,9 @@ bool DesktopRenderer::init(VulkanContext& ctx, const std::string& assetsDir, uin
 bool DesktopRenderer::initShared(VulkanContext& ctx, const std::string& assetsDir, uint32_t w, uint32_t h,
                                  DesktopRenderer& from) {
     if (!from.ready_) return false;
+    // El espacio de trabajo se hereda (si el visor compone en flotante, la
+    // exportacion tambien: si no, el HDR se perderia al exportar).
+    renderer_.setFloatWorkspace(from.renderer_.floatWorkspace());
     sources_ = from.sources_;
     generators_ = from.generators_;
     pipeline_ = from.pipeline_;
