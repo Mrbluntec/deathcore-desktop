@@ -386,6 +386,52 @@ int main() {
         check(maxX > 1200 && maxX < 1300, "el ancho de la forma es el mismo (" + std::to_string(maxX) + ")");
     }
 
+    // ── Repetidor y esquinas redondeadas ───────────────────────────────
+    {
+        // Un grupo con un rectángulo y un repetidor de 3 copias con giro.
+        const char* doc = R"JSON({
+            "v":"5.7.4","fr":30,"ip":0,"op":60,"w":1920,"h":1080,
+            "layers":[{"ty":4,"nm":"Formas","ip":0,"op":60,
+             "ks":{"a":{"k":[0,0]},"p":{"k":[0,0]},"s":{"k":[100,100]},"r":{"k":0},"o":{"k":100}},
+             "shapes":[{"ty":"gr","it":[
+               {"ty":"rp","c":{"k":3},"o":{"k":0},
+                "tr":{"p":{"k":[100,0]},"a":{"k":[0,0]},"s":{"k":[100,100]},"r":{"k":0},"o":{"k":100}}},
+               {"ty":"fl","c":{"k":[0,1,0]},"o":{"k":100}},
+               {"ty":"rc","p":{"k":[0,0]},"s":{"k":[100,100]},"r":{"k":0}}
+             ]}]}]})JSON";
+        lottie::ImportOptions io;
+        size_t vertices = 0;
+        io.makeShape = [&](const lottie::ShapeSet& set, uint32_t w, uint32_t h) -> uint32_t {
+            for (const auto& d : set.draws) vertices = std::max(vertices, d.path.vertices.size());
+            return 9;
+        };
+        const lottie::ImportResult im = lottie::importLottie(doc, io);
+        check(im.layers == 1, "la capa con repetidor se importa");
+        // El rectángulo tiene 4 vértices; con 3 copias, 12.
+        check(vertices == 12, "el repetidor hace 3 copias del trazado (" + std::to_string(vertices) + " vértices)");
+    }
+    {
+        // Las esquinas redondeadas sustituyen cada vértice por dos.
+        const char* doc = R"JSON({
+            "v":"5.7.4","fr":30,"ip":0,"op":60,"w":1920,"h":1080,
+            "layers":[{"ty":4,"nm":"Formas","ip":0,"op":60,
+             "ks":{"a":{"k":[0,0]},"p":{"k":[0,0]},"s":{"k":[100,100]},"r":{"k":0},"o":{"k":100}},
+             "shapes":[{"ty":"gr","it":[
+               {"ty":"rd","r":{"k":20}},
+               {"ty":"fl","c":{"k":[0,0,1]},"o":{"k":100}},
+               {"ty":"rc","p":{"k":[0,0]},"s":{"k":[200,200]},"r":{"k":0}}
+             ]}]}]})JSON";
+        lottie::ImportOptions io;
+        size_t vertices = 0;
+        io.makeShape = [&](const lottie::ShapeSet& set, uint32_t w, uint32_t h) -> uint32_t {
+            for (const auto& d : set.draws) vertices = std::max(vertices, d.path.vertices.size());
+            return 10;
+        };
+        const lottie::ImportResult im = lottie::importLottie(doc, io);
+        check(im.layers == 1, "la capa con esquinas redondeadas se importa");
+        check(vertices == 8, "las esquinas redondeadas duplican los vértices (" + std::to_string(vertices) + ")");
+    }
+
     if (g_fail) {
         std::cerr << "dcore_lottie_tests: " << g_fail << " fallos de " << g_checks << " comprobaciones\n";
         return 1;

@@ -173,11 +173,96 @@ ShapePath rectOf(const Value& item, bool ellipse) {
     return out;
 }
 
+
+// Un modificador de grupo (recorte de trazados, repetidor, esquinas
+// redondeadas). Se aplica a los trazados que vienen DESPUÉS en la lista, que
+// es como After Effects los exporta (el modificador va arriba en el grupo).
+struct Modifier {
+    enum class Kind { Repeater, Trim, RoundCorners };
+    Kind kind = Kind::Repeater;
+    // Repetidor
+    int count = 1;
+    double offsetDeg = 0;
+    Xf transform;              // la transformada de cada copia
+    // Recorte de trazados
+    double trimStart = 0, trimEnd = 100, trimOffsetDeg = 0;
+    // Esquinas redondeadas
+    double radius = 0;
+};
+
 struct Style {
     bool hasFill = false, hasStroke = false;
     uint32_t fillColor = 0, strokeColor = 0;
     float fillOpacity = 1.f, strokeOpacity = 1.f, strokeWidth = 1.f;
 };
+
+
+// El repetidor: copia el trazado N veces, cada copia con su transformada
+// (posición, giro y escala relativas al original).
+void applyRepeater(ShapePath& path, const Modifier& mod) {
+    if (mod.count <= 1) return;
+    const ShapePath original = path;
+    path.vertices.clear();
+    for (int n = 0; n < mod.count; ++n) {
+        // Cada copia gira `offset` grados más que la anterior.
+        Xf xf = mod.transform;
+        if (n > 0) {
+            const double extra = mod.offsetDeg * n;
+            xf.rot += extra;
+            // Y se acumula la posición de la transformada del repetidor.
+            const double a = extra * M_PI / 180.0;
+            xf.x += float(std::cos(a) * mod.transform.x - std::sin(a) * mod.transform.y);
+            xf.y += float(std::sin(a) * mod.transform.x + std::cos(a) * mod.transform.y);
+        }
+        for (ShapeVertex v : original.vertices) {
+            xf.apply(v.x, v.y);
+            path.vertices.push_back(v);
+        }
+    }
+}
+
+// Las esquinas redondeadas: cada vértice se sustituye por un arco del radio
+// indicado (a lo largo de los segmentos vecinos).
+void applyRoundCorners(ShapePath& path, double radius) {
+    if (radius <= 0.5 || path.vertices.size() < 3) return;
+    const size_t n = path.vertices.size();
+    const bool closed = path.vertices[0].closed;
+    ShapePath out;
+    // Se trabaja sobre el polígono de control (los puntos de la curva), que
+    // es lo que hacen la mayoría de las implementaciones.
+    auto segLen = [](const ShapeVertex& a, const ShapeVertex& b) {
+        const float dx = b.x - a.x, dy = b.y - a.y;
+        return std::sqrt(dx * dx + dy * dy);
+    };
+    for (size_t i = 0; i < n; ++i) {
+        const ShapeVertex& cur = path.vertices[i];
+        const ShapeVertex& prev = path.vertices[(i + n - 1) % n];
+        const ShapeVertex& next = path.vertices[(i + 1) % n];
+        const float l1 = segLen(prev, cur), l2 = segLen(cur, next);
+        // Si el radio no cabe en los segmentos, se deja el vértice como está.
+        if (l1 < 1.f || l2 < 1.f || radius * 2 > l1 + l2) {
+            out.vertices.push_back(cur);
+            continue;
+        }
+        const float r = float(std::min(radius, std::min(l1, l2) * 0.5));
+        const float t1 = std::min(1.f, r / l1), t2 = std::min(1.f, r / l2);
+        ShapeVertex a = cur;   // punto de entrada del arco
+        a.x = cur.x + (prev.x - cur.x) * t1;
+        a.y = cur.y + (prev.y - cur.y) * t1;
+        ShapeVertex b = cur;   // punto de salida del arco
+        b.x = cur.x + (next.x - cur.x) * t2;
+        b.y = cur.y + (next.y - cur.y) * t2;
+        // El arco se aproxima con una curva cuadrática con el vértice como
+        // punto de control: el resultado visual es el de un redondeo.
+        a.outX = (cur.x - a.x) * 0.55f; a.outY = (cur.y - a.y) * 0.55f;
+        b.inX = (cur.x - b.x) * 0.55f;  b.inY = (cur.y - b.y) * 0.55f;
+        a.closed = cur.closed;
+        out.vertices.push_back(a);
+        out.vertices.push_back(b);
+    }
+    if (!out.vertices.empty()) out.vertices[0].closed = closed;
+    path = std::move(out);
+}
 
 void collect(const Value& items, const Xf& parent, Style style, ShapeSet& out) {
     // En Lottie (igual que en After Effects) un relleno o un trazo se aplica
@@ -188,6 +273,10 @@ void collect(const Value& items, const Xf& parent, Style style, ShapeSet& out) {
     // Por eso el estilo vigente se guarda con cada trazado en el momento en
     // que aparece, y no se aplica al final a todo el grupo.
     std::vector<std::pair<ShapePath, Style>> paths;
+    std::vector<std::vector<Modifier>> pathMods;
+    // Los modificadores que se han visto hasta ahora: se aplican a los
+    // trazados que vienen después (como en After Effects).
+    std::vector<Modifier> mods;
 
     for (const Value& item : items.arr) {
         if (item.type != Value::Type::Obj) continue;
@@ -228,13 +317,40 @@ void collect(const Value& items, const Xf& parent, Style style, ShapeSet& out) {
         }
         if (kind == "sh") {
             paths.emplace_back(pathOf(item), style);
+            pathMods.emplace_back(mods);
             continue;
         }
         if (kind == "rc" || kind == "el") {
             paths.emplace_back(rectOf(item, kind == "el"), style);
+            pathMods.emplace_back(mods);
             continue;
         }
-        if (kind == "tm" || kind == "rp" || kind == "mm" || kind == "rd" || kind == "gs" || kind == "gf" ||
+        if (kind == "rp") {
+            // Repetidor: cada copia del trazado, con su transformada.
+            Modifier m;
+            m.kind = Modifier::Kind::Repeater;
+            m.count = int(propValue(item.find("c"), 1));
+            m.offsetDeg = propValue(item.find("o"), 0);
+            if (const Value* tr = item.find("tr")) m.transform = transformOf(*tr);
+            mods.push_back(m);
+            continue;
+        }
+        if (kind == "rd") {
+            // Esquinas redondeadas.
+            Modifier m;
+            m.kind = Modifier::Kind::RoundCorners;
+            m.radius = propValue(item.find("r"), 0);
+            mods.push_back(m);
+            continue;
+        }
+        if (kind == "tm") {
+            // Recorte de trazados ("escribir en"): hace falta la longitud del
+            // trazado, que aquí no se calcula → se avisa y se dibuja entero.
+            out.hasUnsupported = true;
+            if (out.unsupportedName.empty()) out.unsupportedName = "tm";
+            continue;
+        }
+        if (kind == "mm" || kind == "gs" || kind == "gf" ||
             kind == "pb" || kind == "op" || kind == "tw" || kind == "zz") {
             out.hasUnsupported = true;
             if (out.unsupportedName.empty()) out.unsupportedName = kind;
@@ -243,7 +359,15 @@ void collect(const Value& items, const Xf& parent, Style style, ShapeSet& out) {
     }
 
     // Cada trazado se pinta con el estilo que tenía cuando apareció.
-    for (auto& [p, st] : paths) {
+    for (size_t pi = 0; pi < paths.size(); ++pi) {
+        auto& [p, st] = paths[pi];
+        // Los modificadores de ese trazado (los que había cuando apareció).
+        if (pi < pathMods.size()) {
+            for (const Modifier& m : pathMods[pi]) {
+                if (m.kind == Modifier::Kind::Repeater) applyRepeater(p, m);
+                else if (m.kind == Modifier::Kind::RoundCorners) applyRoundCorners(p, m.radius);
+            }
+        }
         for (ShapeVertex& v : p.vertices) parent.apply(v.x, v.y);
         if (st.hasFill) {
             ShapeDraw d;
