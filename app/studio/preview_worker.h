@@ -231,6 +231,9 @@ private:
     std::vector<ClipboardItem> clipboard_;      // copiar/pegar clips (con efectos y claves)
     std::map<SourceId, QRectF> textUv_;         // caja del texto (0..1) de cada imagen de título: manijas del visor
     std::vector<SourceId> compStack_;
+    double adaptiveScale_ = 1.0;   // factor de la vista previa adaptativa
+    double avgFrameMs_ = 0.0;      // media móvil del tiempo de fotograma
+    int64_t lastQualityChange_ = 0; // para no cambiar de resolución cada fotograma
     std::map<SourceId, qint64> tabPos_;           // cabezal de cada pestaña (0 = proyecto)            // precomposiciones abiertas, de fuera a dentro
     std::unique_ptr<EditSession> makeSession();
     static QVariantList describeBehaviors(const Clip& c);
@@ -304,6 +307,12 @@ private:
     void applyBackground();
     void applyPreviewSize();
     void resizePreview(int w, int h);
+    // Ajusta la resolución INTERNA de la vista previa según lo que tarda cada
+    // fotograma: si no llega al ritmo del proyecto, la baja (a la mitad o a un
+    // cuarto) y, cuando sobra margen, la vuelve a subir. Es lo que hace que
+    // un 4K con efectos se pueda ver a velocidad de reproducción.
+    void updateAdaptiveQuality(double frameMs);
+    double adaptiveScale() const { return adaptiveScale_; }
     std::vector<uint32_t> solo_;
     void explodeToLayers();
     bool scopesOn_ = false;

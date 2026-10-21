@@ -605,6 +605,7 @@ void PreviewWorker::renderAt(qint64 us) {
               .arg(secs(us)).arg(ms, 0, 'f', 1).arg(prepMs, 0, 'f', 1).arg(shortcutPending_).arg(after.decoded - before.decoded).arg(after.seeks - before.seeks));
     }
     noteFrameTime(ms, us, before, renderer_->pipelineStats(), *snap);
+    updateAdaptiveQuality(ms);
     maybeScopes(img);
     emit frameReady(img, us, ms, qint64(std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now().time_since_epoch()).count()));
 }
@@ -1619,6 +1620,40 @@ void PreviewWorker::dropComps() {
     for (auto& [id, comp] : comps_) if (comp.session) comp.session->destroy();
     comps_.clear();
     emitCompState();
+}
+
+// ── resolución adaptativa de la vista previa ────────────────────────────
+// Si el fotograma tarda más que el presupuesto (1/cadencia), la vista previa
+// se dibuja más pequeña: a la mitad o a un cuarto. Cuando sobra margen, se
+// vuelve a subir. Con eso, un 4K con efectos se ve a la velocidad de
+// reproducción en vez de ir a trompicones.
+//
+// Es una degradación SOLO de la vista previa: el lienzo de la composición y la
+// exportación no se tocan (el vídeo exportado es siempre a resolución
+// completa).
+void PreviewWorker::updateAdaptiveQuality(double frameMs) {
+    if (!renderer_ || exporter_ || frameMs <= 0) return;
+    avgFrameMs_ = avgFrameMs_ <= 0 ? frameMs : (avgFrameMs_ * 0.85 + frameMs * 0.15);
+
+    const double fps = std::max(1.0, double(fps_));
+    const double budget = 1000.0 / fps;                 // ms por fotograma
+    const int64_t now = clock_.nsecsElapsed() / 1000;   // µs
+    if (now - lastQualityChange_ < 500'000) return;     // no cambiar más de una vez cada 0,5 s
+
+    if (avgFrameMs_ > budget * 1.15 && adaptiveScale_ > 0.26) {
+        adaptiveScale_ = std::max(0.25, adaptiveScale_ * 0.5);
+    } else if (avgFrameMs_ < budget * 0.55 && adaptiveScale_ < 1.0) {
+        adaptiveScale_ = std::min(1.0, adaptiveScale_ * 2.0);
+    } else {
+        return;
+    }
+    lastQualityChange_ = now;
+    const double measured = avgFrameMs_;
+    avgFrameMs_ = 0;   // la media anterior ya no describe el nuevo tamaño
+    applyPreviewSize();
+    logAt(AppLog::Info, "Motor",
+          QStringLiteral("Vista previa al %1% (el fotograma tardaba %2 ms de un presupuesto de %3)")
+              .arg(int(adaptiveScale_ * 100)).arg(measured, 0, 'f', 1).arg(budget, 0, 'f', 1));
 }
 
 // ── tamaño de la vista previa (la composición está en preview_worker_comp.cpp) ──

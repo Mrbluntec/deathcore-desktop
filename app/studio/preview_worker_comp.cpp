@@ -76,6 +76,7 @@ void PreviewWorker::applyPreviewSize() {
     double s = 1.0;
     if (previewRes_ == 0) s = std::min(1.0, 1280.0 / double(std::max(compW_, compH_)));
     else s = 1.0 / double(previewRes_);
+    s *= adaptiveScale_;   // el ajuste automático va por encima del que eligió la persona
     resizePreview(even(compW_ * s), even(compH_ * s));
     emit canvasChanged(compW_, compH_, int(w_), int(h_));
 }
