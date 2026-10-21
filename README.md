@@ -34,7 +34,7 @@ cmake --build build -j 8
 ctest --test-dir build --output-on-failure
 ```
 
-Resultado esperado: `100% tests passed, 0 tests failed out of 13` (núcleo 122, JSON 43,
+Resultado esperado: `100% tests passed, 0 tests failed out of 15` (núcleo 122, JSON 43,
 pool de hilos 8, edición 82, lector de video 1777, un fotograma real dibujado en la
 GPU con las capas de validación, la paridad de 30 modos de fusión con el shader real,
 el DSP de audio, el Lottie (exportar e importar), la interfaz por `--action`, el protocolo
@@ -404,6 +404,7 @@ delante del **proceso** que lo rodea. Lo que se corrigió en esta ronda:
 | **Curvas compartidas entre motor e interfaz** | `core/timeline/curves.h` | Las curvas de easing y el Catmull-Rom de las curvas de color estaban **copiados en QML**: si el motor cambiaba una fórmula, la vista previa seguía mostrando la antigua, en silencio. Ahora la pide al motor. |
 | **El recorte de trazados de Lottie** (`tm`) | `core/interchange/path_trim.cpp`, `core/interchange/lottie_shapes.cpp` | El «escribir en» de After Effects: el rango va en porcentajes de la **longitud real** del trazado, así que hay que medir la curva (no la polilínea de control) y cortarla en el punto exacto. Ahora se hace, con De Casteljau, y el rango que da la vuelta se dibuja en dos trozos. |
 | **Las formas cerradas de Lottie se dibujaban abiertas** | `core/serialize/json.h`, `core/interchange/lottie_shapes.cpp` | El campo «c» (cerrado) de un trazado es un **booleano** en JSON, y `asNum()` devolvía 0 para un booleano: toda forma cerrada perdía su último tramo (el rectángulo se dibujaba con tres lados, sin cerrar). Ahora un booleano se lee como número. |
+| **Los degradados de Lottie** (`gf`/`gs`) | `core/interchange/lottie_shapes.cpp`, `app/studio/preview_worker.cpp` | Un relleno con degradado no se admitía: la forma salía **sin relleno** (solo se avisaba). Ahora se importan el relleno y el trazo con degradado, lineales y radiales, con sus paradas de color. |
 | **Regresión golden que falla** | `tools/golden.sh` | 60 casos por hash exacto de píxeles, en CTest. |
 | **CI + capas + formato** | `.github/workflows/ci.yml`, `tools/check_layers.py` | El núcleo no puede depender de la GPU sin que se note. |
 | **Licencias y oferta de fuente** | `licenses/` | El paquete se distribuye con LGPL, avisos de terceros y oferta de fuente. |
@@ -428,10 +429,11 @@ de commits, con su porqué):
 
 Lo que **queda**:
 
-- **Lottie**: la **fusión de caminos** (`mm`, operaciones booleanas) y los
-  **degradados** (`gf`/`gs`) no están. Se avisa y la forma se dibuja sin ellos.
+- **Lottie**: la **fusión de caminos** (`mm`, operaciones booleanas: unión,
+  resta, intersección) no está. Se avisa y la forma se dibuja sin ella.
   El **recorte de trazados** (`tm`, el efecto de «escribir en») **sí**: se mide
   la longitud real de la curva y se corta en el punto exacto (`core/interchange/path_trim.cpp`).
+  Los **degradados** (`gf`/`gs`, lineales y radiales) **también**.
 - **El espacio de trabajo es de 8 bits**: el HDR se ve bien pero las altas
   luces se recortan. El margen HDR real necesita texturas flotantes en todo el
   compositor: 2-3 semanas y tocar los 60+ shaders.

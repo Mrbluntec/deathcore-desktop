@@ -80,6 +80,48 @@ uint32_t colorOf(const Value* k) {
     return (q(r) << 16) | (q(g) << 8) | q(b);
 }
 
+// El degradado de un "gf"/"gs": sus paradas de color y sus puntos.
+// El formato de Lottie: "g": {"p":<n_paradas, "k": {"a":0, "k":[pos, r, g, b, ...]}}
+// (la opacidad de cada parada va aparte, en "a"/"s" de cada parada).
+Gradient gradientOf(const Value& item) {
+    Gradient g;
+    const Value* gr = item.find("g");
+    if (!gr) return g;
+    // El tipo: 1 = lineal, 2 = radial.
+    const double type = propValue(item.find("t"), 1);
+    g.kind = (type == 2) ? Gradient::Kind::Radial : Gradient::Kind::Linear;
+    g.opacity = float(propValue(item.find("o"), 100.0) / 100.0);
+    // Las paradas.
+    const Value* k = gr->find("k");
+    const Value* raw = propRaw(k);
+    if (raw && raw->type == Value::Type::Arr) {
+        // Los colores van en un array PLANO de grupos de 4: posición, r, g, b
+        // (0..1 por canal, como en el resto de Lottie).
+        for (size_t i = 0; i + 3 < raw->arr.size(); i += 4) {
+            GradientStop st;
+            st.pos = float(raw->arr[i].asNum(0));
+            auto ch = [&](size_t k) {
+                return uint32_t(std::clamp(raw->arr[i + k].asNum(0), 0.0, 1.0) * 255.0 + 0.5);
+            };
+            st.color = (ch(1) << 16) | (ch(2) << 8) | ch(3);
+            g.stops.push_back(st);
+        }
+    }
+    // Los puntos: "s" (empiece) y "e" (fin). En un degradado radial, "s" es
+    // el centro y "e" el radio (en la x).
+    auto pointOf = [&](const char* key, float& x, float& y) {
+        const Value* p = item.find(key);
+        const Value* r = p ? propRaw(p) : nullptr;
+        if (r && r->type == Value::Type::Arr && r->arr.size() >= 2) {
+            x = float(r->arr[0].asNum(0));
+            y = float(r->arr[1].asNum(0));
+        }
+    };
+    pointOf("s", g.x0, g.y0);
+    pointOf("e", g.x1, g.y1);
+    return g;
+}
+
 Xf transformOf(const Value& item) {
     Xf x;
     if (const Value* p = item.find("p")) {
@@ -195,6 +237,9 @@ struct Style {
     bool hasFill = false, hasStroke = false;
     uint32_t fillColor = 0, strokeColor = 0;
     float fillOpacity = 1.f, strokeOpacity = 1.f, strokeWidth = 1.f;
+    // Si hay degradado, sustituye al color plano del relleno o del trazo.
+    bool hasFillGradient = false, hasStrokeGradient = false;
+    Gradient fillGradient, strokeGradient;
 };
 
 
@@ -316,6 +361,23 @@ void collect(const Value& items, const Xf& parent, Style style, ShapeSet& out) {
             style.strokeWidth = float(propValue(item.find("w"), 1.0));
             continue;
         }
+        if (kind == "gf") {
+            // Relleno con degradado.
+            style.hasFill = true;
+            style.hasFillGradient = true;
+            style.fillGradient = gradientOf(item);
+            style.fillOpacity = style.fillGradient.opacity;
+            continue;
+        }
+        if (kind == "gs") {
+            // Trazo con degradado.
+            style.hasStroke = true;
+            style.hasStrokeGradient = true;
+            style.strokeGradient = gradientOf(item);
+            style.strokeOpacity = style.strokeGradient.opacity;
+            style.strokeWidth = float(propValue(item.find("w"), 1.0));
+            continue;
+        }
         if (kind == "sh") {
             paths.emplace_back(pathOf(item), style);
             pathMods.emplace_back(mods);
@@ -356,8 +418,7 @@ void collect(const Value& items, const Xf& parent, Style style, ShapeSet& out) {
             mods.push_back(m);
             continue;
         }
-        if (kind == "mm" || kind == "gs" || kind == "gf" ||
-            kind == "pb" || kind == "op" || kind == "tw" || kind == "zz") {
+        if (kind == "mm" || kind == "pb" || kind == "op" || kind == "tw" || kind == "zz") {
             out.hasUnsupported = true;
             if (out.unsupportedName.empty()) out.unsupportedName = kind;
             continue;
@@ -387,10 +448,16 @@ void collect(const Value& items, const Xf& parent, Style style, ShapeSet& out) {
         for (ShapeVertex& v : p.vertices) parent.apply(v.x, v.y);
         if (st.hasFill) {
             ShapeDraw d;
-            d.kind = ShapeDraw::Kind::Fill;
+            d.kind = st.hasFillGradient ? ShapeDraw::Kind::GradientFill : ShapeDraw::Kind::Fill;
             d.path = p;
             d.color = st.fillColor;
             d.opacity = st.fillOpacity;
+            if (st.hasFillGradient) {
+                d.gradient = st.fillGradient;
+                // Los puntos del degradado viven en el espacio de la capa.
+                parent.apply(d.gradient.x0, d.gradient.y0);
+                parent.apply(d.gradient.x1, d.gradient.y1);
+            }
             out.draws.push_back(std::move(d));
         }
         if (st.hasStroke) {
@@ -403,11 +470,16 @@ void collect(const Value& items, const Xf& parent, Style style, ShapeSet& out) {
             else pieces.push_back(p);
             for (ShapePath& piece : pieces) {
                 ShapeDraw d;
-                d.kind = ShapeDraw::Kind::Stroke;
+                d.kind = st.hasStrokeGradient ? ShapeDraw::Kind::GradientStroke : ShapeDraw::Kind::Stroke;
                 d.path = std::move(piece);
                 d.color = st.strokeColor;
                 d.opacity = st.strokeOpacity;
                 d.strokeWidth = st.strokeWidth;
+                if (st.hasStrokeGradient) {
+                    d.gradient = st.strokeGradient;
+                    parent.apply(d.gradient.x0, d.gradient.y0);
+                    parent.apply(d.gradient.x1, d.gradient.y1);
+                }
                 out.draws.push_back(std::move(d));
             }
         }

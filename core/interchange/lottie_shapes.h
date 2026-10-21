@@ -33,14 +33,33 @@ struct ShapePath {
     std::vector<ShapeVertex> vertices;
 };
 
+// Una parada de un degradado: la posición (0..1) y el color.
+struct GradientStop {
+    float pos = 0.f;
+    uint32_t color = 0x000000;   // 0xRRGGBB
+};
+
+// Un degradado: el tipo (lineal o radial) y sus puntos (en el espacio de la
+// capa). El relleno y el trazo de Lottie pueden usar un degradado en vez de
+// un color plano.
+struct Gradient {
+    enum class Kind { Linear, Radial };
+    Kind kind = Kind::Linear;
+    std::vector<GradientStop> stops;
+    float x0 = 0, y0 = 0;   // el punto de inicio (o el centro, si es radial)
+    float x1 = 0, y1 = 0;   // el punto final (o el radio, si es radial)
+    float opacity = 1.f;
+};
+
 // Una operación de dibujo.
 struct ShapeDraw {
-    enum class Kind { Fill, Stroke };
+    enum class Kind { Fill, Stroke, GradientFill, GradientStroke };
     Kind kind = Kind::Fill;
     ShapePath path;
     uint32_t color = 0x000000;   // 0xRRGGBB
     float opacity = 1.f;          // 0..1
     float strokeWidth = 1.f;      // solo para Stroke
+    Gradient gradient;            // solo para los degradados
 };
 
 // El resultado de convertir un árbol de formas.

@@ -544,6 +544,78 @@ int main() {
         check(strokeLen > 180 && strokeLen < 220, "el trazo recortado mide la mitad del cuadrado (" + std::to_string(strokeLen) + ")");
     }
 
+
+    // ── Degradados ────────────────────────────────────────────────────
+    {
+        // Un rectángulo con relleno de degradado lineal: rojo -> azul.
+        const char* doc = R"JSON({
+            "v":"5.7.4","fr":30,"ip":0,"op":60,"w":400,"h":400,
+            "layers":[{"ty":4,"nm":"Degradado","ip":0,"op":60,
+             "ks":{"a":{"k":[0,0]},"p":{"k":[0,0]},"s":{"k":[100,100]},"r":{"k":0},"o":{"k":100}},
+             "shapes":[{"ty":"gr","it":[
+               {"ty":"gf","t":1,"o":{"k":100},
+                "s":{"k":[0,0,0]},"e":{"k":[200,0,0]},
+                "g":{"p":2,"k":{"a":0,"k":[0,1,0,0, 1,0,0,1]}}},
+               {"ty":"rc","p":{"k":[100,100]},"s":{"k":[200,200]},"r":{"k":0}}
+             ]}]}]})JSON";
+        lottie::ImportOptions io;
+        int grads = 0, plainFills = 0;
+        lottie::Gradient seen;
+        io.makeShape = [&](const lottie::ShapeSet& set, uint32_t w, uint32_t h) -> uint32_t {
+            for (const auto& d : set.draws) {
+                if (d.kind == lottie::ShapeDraw::Kind::GradientFill) { ++grads; seen = d.gradient; }
+                else if (d.kind == lottie::ShapeDraw::Kind::Fill) ++plainFills;
+            }
+            return 11;
+        };
+        const lottie::ImportResult im = lottie::importLottie(std::string(doc), io);
+        check(im.layers == 1, "la capa con degradado se importa");
+        check(grads == 1, "el relleno con degradado se reconoce");
+        check(plainFills == 0, "el degradado sustituye al color plano");
+        check(seen.stops.size() == 2, "el degradado tiene sus dos paradas (" + std::to_string(seen.stops.size()) + ")");
+        if (seen.stops.size() == 2) {
+            check(seen.stops[0].color == 0xFF0000, "la primera parada es roja");
+            check(seen.stops[1].color == 0x0000FF, "la segunda parada es azul");
+            checkNear(seen.stops[0].pos, 0.0, 0.01, "la primera parada está en 0");
+            checkNear(seen.stops[1].pos, 1.0, 0.01, "la segunda parada está en 1");
+        }
+        check(seen.kind == lottie::Gradient::Kind::Linear, "el degradado es lineal");
+        checkNear(seen.x0, 0.0, 0.5, "el degradado empieza en x=0");
+        checkNear(seen.x1, 200.0, 0.5, "el degradado termina en x=200");
+    }
+
+
+    {
+        // El trazo también puede usar un degradado ("gs").
+        const char* doc = R"JSON({
+            "v":"5.7.4","fr":30,"ip":0,"op":60,"w":400,"h":400,
+            "layers":[{"ty":4,"nm":"Trazo degradado","ip":0,"op":60,
+             "ks":{"a":{"k":[0,0]},"p":{"k":[0,0]},"s":{"k":[100,100]},"r":{"k":0},"o":{"k":100}},
+             "shapes":[{"ty":"gr","it":[
+               {"ty":"gs","t":2,"o":{"k":100},"w":{"k":8},
+                "s":{"k":[100,100,0]},"e":{"k":[100,200,0]},
+                "g":{"p":2,"k":{"a":0,"k":[0,0,1,0, 1,1,1,0]}}},
+               {"ty":"sh","ks":{"k":{"c":true,
+                 "v":[[0,0],[200,0],[200,200],[0,200]],
+                 "i":[[0,0],[0,0],[0,0],[0,0]],"o":[[0,0],[0,0],[0,0],[0,0]]}}}
+             ]}]}]})JSON";
+        lottie::ImportOptions io;
+        int gradStrokes = 0;
+        bool radial = false;
+        io.makeShape = [&](const lottie::ShapeSet& set, uint32_t w, uint32_t h) -> uint32_t {
+            for (const auto& d : set.draws)
+                if (d.kind == lottie::ShapeDraw::Kind::GradientStroke) {
+                    ++gradStrokes;
+                    radial = d.gradient.kind == lottie::Gradient::Kind::Radial;
+                }
+            return 12;
+        };
+        const lottie::ImportResult im = lottie::importLottie(std::string(doc), io);
+        check(im.layers == 1, "la capa con trazo degradado se importa");
+        check(gradStrokes == 1, "el trazo con degradado se reconoce");
+        check(radial, "el degradado radial se reconoce");
+    }
+
     if (g_fail) {
         std::cerr << "dcore_lottie_tests: " << g_fail << " fallos de " << g_checks << " comprobaciones\n";
         return 1;

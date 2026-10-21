@@ -1120,14 +1120,32 @@ void PreviewWorker::startLottieImport(const QString& path) {
             }
             if (v[0].closed) path.closeSubpath();
             const QColor c(int((d.color >> 16) & 0xFF), int((d.color >> 8) & 0xFF), int(d.color & 0xFF));
-            if (d.kind == lottie::ShapeDraw::Kind::Fill) {
+            // El degradado: lineal o radial, con sus paradas de color.
+            const bool grad = d.kind == lottie::ShapeDraw::Kind::GradientFill ||
+                              d.kind == lottie::ShapeDraw::Kind::GradientStroke;
+            QBrush brush(c, Qt::SolidPattern);
+            if (grad && !d.gradient.stops.empty()) {
+                const auto& g = d.gradient;
+                QGradient* qg = (g.kind == lottie::Gradient::Kind::Radial)
+                    ? static_cast<QGradient*>(new QRadialGradient(QPointF(g.x0, g.y0), qMax(1.0, qAbs(g.x1 - g.x0))))
+                    : static_cast<QGradient*>(new QLinearGradient(QPointF(g.x0, g.y0), QPointF(g.x1, g.y1)));
+                for (const auto& st : g.stops)
+                    qg->setColorAt(std::clamp(st.pos, 0.f, 1.f),
+                                   QColor(int((st.color >> 16) & 0xFF), int((st.color >> 8) & 0xFF), int(st.color & 0xFF)));
+                brush = QBrush(*qg);
+                delete qg;
+            }
+            if (d.kind == lottie::ShapeDraw::Kind::Fill || d.kind == lottie::ShapeDraw::Kind::GradientFill) {
                 p.setPen(Qt::NoPen);
-                p.setBrush(QBrush(c, Qt::SolidPattern));
+                p.setBrush(brush);
                 p.setOpacity(d.opacity);
                 p.drawPath(path);
             } else {
                 p.setBrush(Qt::NoBrush);
-                p.setPen(QPen(c, d.strokeWidth));
+                QPen pen(brush, d.strokeWidth);
+                pen.setCapStyle(Qt::RoundCap);
+                pen.setJoinStyle(Qt::RoundJoin);
+                p.setPen(pen);
                 p.setOpacity(d.opacity);
                 p.drawPath(path);
             }
