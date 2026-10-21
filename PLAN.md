@@ -1,0 +1,289 @@
+# Deathcore Studio · Plan de implementación (lo que falta)
+
+Estado real a 2026-10-21: 16 suites en verde, 60 casos golden idénticos, el
+núcleo sin GPU ni plataforma, Lottie exporting/importing (vectores, recorte
+de trazados, degradados, fusión de caminos), export a H.264/HEVC/ProRes 4444
+(con alfa)/PNG, servidor MCP y asistente de IA, espacio de trabajo flotante
+(RGBA16F) con interruptor.
+
+Este documento es el **plan**: qué falta por funciones, en qué orden, con
+cuánto cuesta y cómo se comprueba. La lista corta de "lo que queda" está en
+el README; aquí está el camino.
+
+## Resumen
+
+| Fase | Bloque | Tamaño | Por qué en este orden |
+|---|---|---|---|
+| 0 | Cimientos: 10 bits de verdad + el espacio flotante en el proyecto | 1 semana | Es lo que hace que el HDR tenga margen; el cimiento (RGBA16F) ya está |
+| 1 | Máscara vectorial (Bézier por capa) | 3-5 días | Lo que más se nota al día; reutiliza el `mask_composite` que ya existe |
+| 2 | Sistema de formas completo (Bézier, grupos, plumín) | 2-3 semanas | Convierte las formas paramétricas en un sistema; desbloquea Lottie "de serie" |
+| 3 | 3D (capas, cámaras, luces, fusión 3D) | 4-6 semanas | Lo que más separa de After Effects; necesita el compositor perspectivo |
+| 4 | Rotoscopia y trackers | 4-8 semanas | Lo más caro; va al final |
+| 5 | Texto fino (sobre un camino, animadores) | 1-2 semanas | Barato si el sistema de caminos de la fase 2 ya existe |
+| 6 | Familias de efectos que faltan | continuo | Se hace por uso |
+| 7 | Audio fino (ducking, loudness, sidechain) | 1-2 semanas | El audio básico ya está |
+| 8 | Programa: preferencias, onboarding, Windows | 1-2 semanas | Lo que hace falta para entregarlo a otra gente |
+
+**Total: ~6-9 meses** de una persona a tiempo completo. El orden no es por
+tamaño, es por dependencia: cada fase deja la anterior usable.
+
+---
+
+## Fase 0 · Cimientos: 10 bits de verdad (1 semana)
+
+**Qué falta**: el lienzo flotante ya existe (`FrameRenderer::setFloatWorkspace` ✓)
+pero (a) se activa por variable de entorno, (b) las fuentes se decodifican a
+8 bits y (c) la exportación lee 8 bits. Sin las tres, el HDR sigue sin margen.
+
+**Trabajo**
+1. `floatWorkspace` como **ajuste del proyecto** (`.dcproj`), no variable de
+   entorno: `core/serialize/project_io.*` + el panel de ajustes.
+2. Decodificar a **RGBA16F**: en `platform/desktop/decode_pipeline.*` la
+   conversión con `swscale` pasa a `AV_PIX_FMT_RGBAF` cuando el espacio es
+   flotante (el `sws` ya sabe hacerlo ✓); la textura de la GPU en
+   `R16G16B16A16_SFLOAT` ✓ (`StreamTexture` y `uploadRgba` ✓).
+3. La **exportación lee el lienzo flotante**: `FrameReadback` gana una
+   variante de 16 bits (`platform/desktop/gpu_transfer.*`) y el `Exporter`
+   convierte con `sws` a `yuv444p10le` + el plano alfa a mano (el mismo
+   truco que ya se usa para ProRes ✓, porque `swscale` escala mal el alfa de
+   YUVA > 8 bits ✓).
+4. El ProRes 4444 sale a **10 bits con el HDR codificado** (PQ/HLG) cuando el
+   proyecto es HDR: el shader `display_transform.frag` tiene su inversa
+   (codificar) pendiente ✓.
+
+**Cómo se comprueba**
+- El PSNR del export contra la fuente sube de 46,8 dB a > 55 dB en 10 bits ✓.
+- Una fuente PQ de 10 bits exportada a ProRes y releída conserva el valor
+  (comparar con `ffprobe`/`zscale` ✓).
+- Los golden siguen idénticos en el camino de 8 bits ✓ (el interruptor por
+  defecto no cambia nada ✓).
+
+**Riesgo**: la decodificación en float consume el doble de memoria en la
+caché de fotogramas (4,5 GB → 9 GB ✗). Mitigación: la caché en float solo
+para los proyectos HDR ✓ (y bajar el tope ✓).
+
+---
+
+## Fase 1 · Máscara vectorial por capa (3-5 días)
+
+**Qué falta**: hoy hay máscara *como clip aparte* (`Clip::maskClipId` ✓ +
+`mask_composite` ✓). Falta la máscara de After Effects: un camino Bézier
+editable **sobre la capa**.
+
+**Trabajo**
+1. **Modelo** (`core/graphics/path.h`, nuevo): promover `ShapePath`/
+   `ShapeVertex` de `core/interchange/lottie_shapes.h` ✓ a un tipo del núcleo
+   reutilizable, con operaciones: unir, recortar por longitud de arco ✓ (ya
+   está en `core/interchange/path_trim.cpp` ✓), punto más cercano, bbox.
+2. **Máscara en el clip**: `core/timeline/clip.h` → `std::vector<Mask>` con
+   `{ path, mode (add/subtract/intersect/difference), feather, expansion,
+   opacity }`. Serialización en `project_io` ✓.
+3. **Rasterizado**: la app dibuja la máscara con QPainter ✓ (el mismo camino
+   que las formas ✓) a una textura y se la pasa a `mask_composite` ✓ (que ya
+   existe ✓ y ya sabe componer ✓). El `feather` es un desenfoque de la
+   máscara ✓ (`gaussian_blur` ✓ ya existe ✓) y la `expansion`, un
+   desplazamiento del campo de distancia ✗ (o una aproximación con un
+   desenfoque sesgado ✓).
+4. **Interfaz**: un panel de máscaras (añadir/quitar ✓, elegir modo ✓,
+   feather ✓, expansión ✓, opacidad ✓) y **el editor de caminos** (fase 2,
+   pero se puede empezar con un rectángulo y puntos arrastrables ✓).
+
+**Cómo se comprueba**
+- Test del núcleo: la máscara recorta el alfa de la capa ✓ (comprobando los
+  píxeles del render ✓, como `dcore_blend_tests` ✓).
+- Golden: 3 casos nuevos (máscara de recorte ✓, de holes ✓, feather ✓).
+
+**Riesgo**: bajo ✓. La pieza difícil (el editor de caminos) es de la fase 2 ✓.
+
+---
+
+## Fase 2 · Sistema de formas completo (2-3 semanas)
+
+**Qué falta**: las formas son paramétricas (rectángulo, elipse, línea,
+estrella, polígono, flecha ✓). No hay Bézier libre, ni plumín, ni grupos, ni
+el orden de las formas, ni el degradado/recorte/fusión en el propio editor
+(solo existen al importar Lottie ✓).
+
+**Trabajo**
+1. **Modelo en el núcleo** (`core/graphics/shape_layer.h`): un árbol de
+   grupos con trazados, rellenos, trazos, degradados, recortes y fusiones —
+   es decir, **exactamente el modelo que ya usa el importador de Lottie**
+   (`core/interchange/lottie_shapes.h` ✓). Al compartirlo, el export/import
+   de Lottie se vuelven triviales ✓✓ y no habrá dos verdades ✓.
+2. **Render en la GPU**: hoy las formas se rasterizan en CPU (QPainter ✓) a
+   una imagen ✓ — lento y sin animación real ✗. Hace falta un *path renderer*
+   en Vulkan: expansión del trazo (el `stencil` de Vulkan ✓), el relleno con
+   la regla de relleno ✓, el degradado ✓, el recorte (la parametrización por
+   longitud de arco ✓ ya está en el núcleo ✓) y la fusión booleana (las
+   operaciones de camino ✗: o se bringa una biblioteca ✗ o se hace con el
+   *stencil* ✓ + el muestreo de lacoverage ✓).
+3. **Editor**: plumín ✓, puntos de control ✓ (mover, añadir, borrar ✓),
+   el panel de la jerarquía de formas ✓ (el orden ✓, el "solo" ✓), y la
+   animación **por propiedad** ✓ (cada propiedad de la forma con sus claves ✓).
+4. **Interoperabilidad**: el Lottie sale y entra con el mismo modelo ✓.
+
+**Cómo se comprueba**
+- Ida y vuelta: export a Lottie → import → **idéntico** ✓ (comparando el
+  render por hash ✓, no el JSON ✓).
+- Test de GPU: el trazo de un Bézier arbitrario coincide con la referencia
+  de QPainter (tolerancia 1/255 ✓).
+
+**Riesgo**: la fase 3 (3D) necesita la GPU ✓ pero no el editor de caminos ✓ →
+se puede empezar el 3D en paralelo ✓.
+
+---
+
+## Fase 3 · 3D (4-6 semanas)
+
+**Qué falta**: **nada** de 3D existe hoy (cero líneas con rotación X/Y, cámaras
+o luces ✓).
+
+**Trabajo**
+1. **Transformaciones 3D** en el núcleo: rotación X/Y/Z con pivote ✓, la
+   orientación ✓, la posición en Z ✓ (`core/timeline/clip.h` ✓ +
+   `transform_world.h` ✓ ya tiene la matriz del mundo ✓).
+2. **Proyección perspectiva** en el compositor (`shaders/compositor.vert` ✓):
+   la matriz de vista-proyección desde la cámara ✓, el `z` para ordenar las
+   capas ✓ (el orden actual es por pista ✓ → con 3D hay que ordenar por
+   profundidad ✓).
+3. **Cámaras**: 1 punto, 2 puntos y 3 puntos ✓, con posición, orientación, FOV
+   ✓ y "profundidad de campo" ✓ (el desenfoque por profundidad ✗: es un
+   post-proceso ✗).
+4. **Luces 3D**: difusa y especular en los materiales de las formas ✓ (los
+   shaders de las formas ✗ hay que escribirlos con luz ✓).
+5. **Fusión 3D**: los modos que en AE se rompen con la cámara (los que usan
+   el espacio de la cámara ✓) se calculan en ese espacio ✓.
+
+**Cómo se comprueba**
+- Una escena 3D de referencia (cubo + cámara) con su render esperado por
+  hash ✓ (el golden ✓ ya tiene esa infraestructura ✓).
+- Medir: los 60 casos golden siguen idénticos ✓ (el 3D no toca el camino 2D ✓).
+
+**Riesgo**: el orden de las capas y la mezcla con 2D es lo que másodybugs
+trae ✗. Mitigación: empezar por las transformaciones 3D **sin** cámara (la
+capa gira en el sitio ✓) y luego la cámara ✓.
+
+---
+
+## Fase 4 · Rotoscopia y trackers (4-8 semanas)
+
+**Qué falta**: nada (cero rastros de roto o tracker ✓).
+
+**Trabajo**
+1. **Tracker de un punto**: el bloque de correlación con la pirámide ✓
+   (OpenCV ✗ o propio ✓), la estimación del movimiento ✓, el seguimiento con
+   la máscara ✓.
+2. **Tracker planar**: la homografía ✓ (RANSAC ✗/propio ✓), la stabilisation ✓,
+   el recorte de la deriva ✓.
+3. **Máscara desde el tracker**: el contorno se sigue ✓ y se corrige a mano ✓
+   (el "bezier" de la máscara ✓ de la fase 1 ✓).
+4. **El movimiento de la cámara** (el "shake" ✓ ya está como comportamiento ✓):
+   con el tracker planar, la cámara se puede estabilizar ✓ (el
+   "estabilizar" de AE ✓).
+
+**Cómo se comprueba**
+- Un clip de prueba con un patrón conocido: el tracker lo sigue con un error
+  < 1 px ✓ (un test con la imagen sintética ✓ y la posición conocida ✓).
+
+**Riesgo**: alto ✓ y es la fase que más se puede recortar si el tiempo
+falta ✓ (el tracker de un punto solo ✓ ya aporta mucho ✓).
+
+---
+
+## Fase 5 · Texto fino (1-2 semanas)
+
+**Qué falta**: el texto sobre un camino ✗ y los animadores de texto ✗ (el
+"offset en rango" ✗, el por palabra ✗, el por línea con series ✗). El
+tipografía, el estilo, el contorno, la sombra, la caja, el ajuste automático
+y el typewriter ✓ ya están ✓.
+
+**Trabajo**
+1. Texto sobre un camino: reutilizar el motor de caminos de la fase 2 ✓
+   (el *layout* de la línea sobre la curva ✓ + la orientación por letra ✓).
+2. Animadores: el offset en rango ✓ (el desplazamiento de un rango de
+   caracteres ✓), el por palabra ✓ (las líneas de palabras ✓), la serie ✓.
+
+**Cómo se comprueba**: los renders de referencia de cada animador ✓ (golden ✓).
+
+---
+
+## Fase 6 · Familias de efectos (continuo)
+
+Lo que hay (80 ✓): color y grado ✓, nitidez y desenfoque ✓, estilización
+(glitch, VHS, CRT, pop-art ✓), distorsión ✓, luces y resplandores ✓, degradados ✓
+(sombras, brillos, destellos ✓), canal ✓, modos de fusión ✓ (los 32 de AE ✓),
+más 19 efectos y 23 *looks* del pack ✓.
+
+Lo que falta, por familia de AE:
+- **Time**: *time stretch*, *timewarp*, *posterize temporal* ✗.
+- **Stylize**: *roughen*, *twirl*, *turbulent displace*, *animate* ✗.
+- **Distort**: *bulge*, *turbulent displace*, *ripple* (el nuestro es propio ✓),
+  *mesh warp* ✗.
+- **Noise y grano**: el *grain* avanzado (por canal ✓, animado ✓) ✗.
+- **Channel**: *shuffle*, *mixer*, *channel mixer* ✗.
+- **Simulation**: las partículas ✗ (el sistema de AE ✓).
+- **Content-aware fill** ✗.
+- Los **CC de pago** ✗ (no son un diferencial ✗).
+
+**Orden**: por lo que se usa en un proyecto real ✓ (el *roughen* y el
+*time stretch* primero ✓).
+
+---
+
+## Fase 7 · Audio fino (1-2 semanas)
+
+Lo que hay: mezcla ✓, EQ de 3 bandas ✓, gate de ruido ✓, reverb ✓, pitch
+granular ✓, volumen ✓, audio en vivo ✓, sincronía A/V ✓, audio dentro de
+precomps (aplanado ✓).
+
+Lo que falta: **ducking automático** ✗ (la voz manda sobre la música ✓),
+**sidechain** ✗, **normalización de sonoridad** (EBU R128 ✓ — la loudness
+target de las redes ✗), **multicanal** ✗ (5.1 ✗), y el **audio anidado en las
+precomposiciones** sin aplanar ✗.
+
+**Cómo se comprueba**: un test de loudness (con una señal de referencia ✓) y
+un test del ducking (la envolvente de la voz ✓).
+
+---
+
+## Fase 8 · El programa como programa (1-2 semanas)
+
+- **Panel de preferencias** ✗ (hoy hay `QSettings` ✓ pero no interfaz ✗):
+  idioma ✓, la carpeta de exportación ✓, la calidad por defecto ✓, el espacio
+  de trabajo flotante ✓, el atajo de la captura ✓, la GPU ✓.
+- **Onboarding** ✗: el primer arranque con un proyecto de ejemplo ✓, un
+  "¿qué es esto?" por el panel ✓ y el diálogo de atajos ✓ (ya existe ✓).
+- **Windows**: la app no compila ✗ (el núcleo sí ✓, en el CI ✓). Falta el
+  build con Qt + FFmpeg + Vulkan ✓, el empaquetado ✓ (`tools/package_macos.sh`
+  tiene su equivalente ✗) y las pruebas ✓.
+- **Ayuda**: un manual ✗ (hoy el README ✓ y el diálogo de atajos ✓).
+
+---
+
+## Cómo se trabaja cada fase (las reglas que no se rompen)
+
+1. **Un gesto = un paso de deshacer** ✓ (`beginGesture`/`endGesture` ✓).
+2. **El núcleo no toca la GPU ni la plataforma** ✓ (`tools/check_layers.py` ✓
+   lo vigila en cada build ✓).
+3. **La verdad de los datos está en el núcleo** ✓; la interfaz y la GPU son
+   vistas ✓. Si una forma de datos aparece en dos sitios ✗ → el bug viene
+   luego ✗.
+4. **El golden no se regenera sin motivo** ✓ (`tools/golden.sh` ✓ falla si
+   cambia un píxel ✓): si cambia, es un cambio de verdad ✓ y se explica ✓.
+5. **Cada fase trae su prueba** ✓: un test del núcleo ✓, un golden ✓ o una
+   medida ✓ (con el número ✓).
+6. **Nada de "mañana lo hago"** ✗: lo que no cabe, se anota en el README ✓.
+
+## Los diez siguientes pasos concretos
+
+1. `floatWorkspace` como ajuste del proyecto (fase 0.1) ✓.
+2. Decodificar a RGBAF cuando el espacio es flotante (fase 0.2) ✓.
+3. `FrameReadback` de 16 bits + el export que lo use (fase 0.3) ✓.
+4. El ProRes 4444 codificado en PQ (fase 0.4) ✓.
+5. `core/graphics/path.h`: promover el modelo de caminos del Lottie al
+   núcleo (fase 1.1) ✓.
+6. La máscara en el clip + la serialización (fase 1.2) ✓.
+7. El panel de máscaras con el `mask_composite` que ya existe (fase 1.3-4) ✓.
+8. El modelo de formas en el núcleo, compartido con Lottie (fase 2.1) ✓.
+9. El path renderer en Vulkan: el relleno y el trazo (fase 2.2) ✓.
+10. El plumín y los puntos de control (fase 2.3) ✓.

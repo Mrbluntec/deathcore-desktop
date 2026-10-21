@@ -436,7 +436,8 @@ de commits, con su porqué):
   intersección y exclusión), el repetidor (`rp`) y las esquinas redondeadas
   (`rd`).
 
-Lo que **queda** (y por qué no está):
+Lo que **queda** (y por qué no está). El plan paso a paso de todo esto
+está en **[PLAN.md](PLAN.md)** ✓.
 
 - **El espacio de trabajo sigue siendo de 8 bits por defecto**: el lienzo
   flotante (RGBA16F) **ya está implementado** (`FrameRenderer::setFloatWorkspace` ✓,
