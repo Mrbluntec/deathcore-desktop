@@ -1494,6 +1494,38 @@ private:
     VkSampler maskSampler_ = VK_NULL_HANDLE;
 };
 
+
+// ESCRITORIO · Pasado de display (HDR → pantalla). Ver
+// shaders/display_transform.frag.
+//
+// El lienzo de trabajo guarda los valores ENCABEZADOS de la fuente. Para sRGB
+// eso es lo que se muestra; para una fuente PQ (ST 2084) o HLG (BT.2100), no:
+// se veía lavada. Este efecto deshace la curva, mapea los tonos y vuelve a
+// codificar a sRGB.
+//
+// El lienzo es de 8 bits, así que esto NO da margen HDR real: arregla el
+// COLOR, no el rango dinámico. El espacio de trabajo flotante es la fase 4.
+class DisplayTransformEffect : public GpuEffectNode {
+public:
+    Property<float> transfer{0.f};    // 0 sRGB · 1 PQ · 2 HLG
+    Property<float> whitePoint{4.f};   // del mapeo de tonos
+    Property<float> exposure{0.f};     // stops
+
+    explicit DisplayTransformEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/display_transform.frag.spv",
+             sizeof(float) * 3, "display_transform");
+        addParam("transfer", &transfer);
+        addParam("whitePoint", &whitePoint);
+        addParam("exposure", &exposure);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        float* p = static_cast<float*>(out);
+        p[0] = transfer.evaluate(t);
+        p[1] = whitePoint.evaluate(t);
+        p[2] = exposure.evaluate(t);
+    }
+};
+
 class MaskCompositeEffect : public GpuEffectNode {
 public:
     explicit MaskCompositeEffect(VulkanContext& ctx) {
@@ -1645,6 +1677,8 @@ void registerCatalog([[maybe_unused]] VulkanContext& ctx) {
     // Máscara paramétrica: SÍ se agrega vía addEffectToClip (Kotlin pasa
     // "mask_shape" en setClipMask) — a diferencia de mask_composite.
     EffectRegistry::reg("mask_shape", [](VulkanContext& c){ return std::make_unique<MaskShapeEffect>(c); });
+    // El pasado de display lo instancia el dibujante, no el usuario.
+    EffectRegistry::reg("display_transform", [](VulkanContext& c){ return std::make_unique<DisplayTransformEffect>(c); });
 }
 
 // La fábrica que ve el núcleo: crea el efecto con GPU a partir de su tipo.

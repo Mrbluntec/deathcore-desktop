@@ -231,6 +231,21 @@ SourceId PreviewWorker::registerVideo(const QString& path, QString* why) {
     return id;
 }
 
+// La curva de transferencia del proyecto: la del primer video con PQ o HLG
+// (si todos son sRGB, no hay transformación que hacer y el proyecto se ve
+// exactamente como antes).
+//   1 = BT.709/sRGB · 16 = PQ (ST 2084) · 18 = HLG (BT.2100)
+int PreviewWorker::projectTransfer() const {
+    for (const auto& [id, src] : sources_) {
+        if (src.kind != QLatin1String("video") && src.kind != QLatin1String("audio")) continue;
+        const VideoInfo* vi = renderer_->videoInfo(id);
+        if (!vi) continue;
+        if (vi->colorTrc == 16) return 1;   // PQ
+        if (vi->colorTrc == 18) return 2;   // HLG
+    }
+    return 0;
+}
+
 // ── publicar el estado ────────────────────────────────────────────────
 void PreviewWorker::publish() {
     if (!session_) return;
@@ -243,6 +258,17 @@ void PreviewWorker::publish() {
     if (fixedFps_ > 0) fps_ = fixedFps_;
     renderer_->setMotionBlur(TimeUs(0.5e6 / std::max(1.0, double(fps_))), 6);   // obturador de 180°
     if (position_ >= duration_) position_ = duration_ - 1;
+    // La curva del proyecto: con PQ/HLG, el lienzo se convierte al espacio
+    // de la pantalla antes de mostrarlo (si no, se ve lavado).
+    const int trc = projectTransfer();
+    renderer_->setDisplayTransfer(trc);
+    if (trc != lastTransfer_) {
+        lastTransfer_ = trc;
+        logAt(AppLog::Info, "Color",
+              trc == 1 ? QStringLiteral("El proyecto es PQ (HDR): la imagen se convierte al espacio de la pantalla.")
+                       : trc == 2 ? QStringLiteral("El proyecto es HLG (HDR): la imagen se convierte al espacio de la pantalla.")
+                                  : QStringLiteral("El proyecto es sRGB/BT.709: sin conversión de color."));
+    }
     if (audio_) {
         audio_->setTimeline(flattenForAudio(snap));   // con el sonido de dentro de las precomposiciones
         std::map<SourceId, std::string> paths;
@@ -1158,6 +1184,9 @@ void PreviewWorker::startExport(const QVariantMap& m) {
 
     // Dibujante de exportación: otro tamaño, mismas fuentes y misma caché que el visor.
     exportRenderer_ = std::make_unique<DesktopRenderer>();
+    // El export también necesita la transformación de display si el proyecto
+    // es HDR: el archivo sale en BT.709 (SDR), como siempre.
+    exportRenderer_->setDisplayTransfer(projectTransfer());
     if (!exportRenderer_->initShared(*ctx_, assets_.toStdString(), s.width, s.height, *renderer_))
         return failNow(tr("la GPU no pudo preparar el dibujo a %1×%2").arg(s.width).arg(s.height));
     exportRenderer_->setMotionBlur(TimeUs(0.5e6 / s.fps), 16);   // 180°, calidad de entrega

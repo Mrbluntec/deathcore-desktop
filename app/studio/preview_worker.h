@@ -181,6 +181,9 @@ private:
     struct Source { QString name; QString kind; qint64 durationUs = 0; QString detail; QString path; };
 
     void tick();
+    // Curva de transferencia del proyecto (0 = sRGB, 1 = PQ, 2 = HLG).
+    int projectTransfer() const;
+    int lastTransfer_ = -1;        // para avisar solo cuando cambia
     void emitFileState();
     void setupAutosave();
     void autosave();

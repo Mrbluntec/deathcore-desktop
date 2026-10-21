@@ -25,6 +25,10 @@ struct VideoInfo {
     double fps = 0;
     std::string codec;
     bool hardware = false;            // true si se está decodificando por hardware
+    // Curva de transferencia: 1 = BT.709/sRGB · 16 = PQ (SMPTE ST 2084) ·
+    // 18 = HLG (BT.2100). Con PQ o HLG hay que deshacer la curva antes de
+    // mostrar el fotograma (si no, se ve lavado).
+    int colorTrc = 1;
 };
 
 // Vista de un fotograma decodificado. Los punteros son válidos hasta la

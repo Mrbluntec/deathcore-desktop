@@ -35,7 +35,9 @@ find_program(GLSLC glslc
 
 # Todos los shaders del proyecto, sin lista escrita a mano: si se añade un
 # .frag nuevo, se compila solo.
-file(GLOB DCORE_SHADER_FILES
+# CONFIGURE_DEPENDS: si se añade un shader nuevo, CMake vuelve a configurar
+# solo (sin esto, el .spv no se generaba hasta reconfigurar a mano).
+file(GLOB DCORE_SHADER_FILES CONFIGURE_DEPENDS
      "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.vert"
      "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.frag")
 list(SORT DCORE_SHADER_FILES)

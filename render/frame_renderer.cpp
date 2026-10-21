@@ -68,7 +68,10 @@ bool FrameRenderer::init(VulkanContext& ctx, uint32_t w, uint32_t h,
         blendOut_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
     }
     maskFx_ = EffectRegistry::create("mask_composite", ctx);
-    matteFx_ = EffectRegistry::create("matte_composite", ctx);   // opcional: sin él, se usa el modo de Android
+    matteFx_ = EffectRegistry::create("matte_composite", ctx);
+    // El pasado de display (HDR → pantalla). Solo se usa si el proyecto es
+    // PQ/HLG; para sRGB no se toca nada.
+    displayFx_ = EffectRegistry::create("display_transform", ctx);   // opcional: sin él, se usa el modo de Android
     // FIX B4: crear scratch dedicados para el canal de ajuste (Effects/ColorAdjust)
     adjA_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
     adjB_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
@@ -516,6 +519,25 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
         compositor_.composite(cmd, textLayers_, finalTarget_, pool, false);
     }
 
+    // 4. Pasado de display (HDR → pantalla).
+    // El lienzo de trabajo guarda los valores ENCABEZADOS de la fuente. Para
+    // sRGB eso ya es lo que se muestra; para PQ (ST 2084) u HLG (BT.2100) no:
+    // se veía lavado. Aquí se deshace la curva, se mapean los tonos y se
+    // vuelve a codificar a sRGB. Para sRGB no se hace nada (el proyecto sale
+    // idéntico a como salía antes).
+    displayActive_ = displayTrc_ > 0 && displayFx_ && displayFx_->isValid();
+    if (displayActive_) {
+        if (!displayTarget_.image)
+            displayTarget_ = GpuImage::create(*ctx_, w_, h_, VK_FORMAT_R8G8B8A8_UNORM, usage_);
+        if (displayTarget_.image) {
+            displayFx_->params().at("transfer")->setKeys({{0, float(displayTrc_), Interp::Linear}});
+            finalTarget_.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+            displayFx_->apply(cmd, finalTarget_, displayTarget_, pool, 0);
+        } else {
+            displayActive_ = false;
+        }
+    }
+
     return cmd;
 }
 
@@ -558,12 +580,15 @@ void FrameRenderer::compositeVideoLayers(VkCommandBuffer cmd, DescriptorPool& po
         compositor_.convert(cmd, blendOut_.view, compositor_.regularSampler(), w_, h_, finalTarget_, pool);
     }
     if (!run.empty()) compositor_.composite(cmd, run, finalTarget_, pool, false);
+
 }
 
 void FrameRenderer::destroy() {
     decodePool_.stop();
     compositor_.destroy();
     hasValidFrame_ = false;
+    displayFx_.reset();
+    displayTarget_.destroy();
     pingA_.destroy(); pingB_.destroy(); fxFinal_.destroy(); finalTarget_.destroy();
     pingA2_.destroy(); pingB2_.destroy(); fxFinal2_.destroy();
     pingA3_.destroy(); pingB3_.destroy(); fxFinal3_.destroy();

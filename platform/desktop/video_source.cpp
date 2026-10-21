@@ -153,6 +153,12 @@ struct VideoSource::Impl {
             }
             view.colorMatrix = matrix;
             view.fullRange = range == 1;
+            // La curva de transferencia se lee del fotograma (puede cambiar
+            // dentro del mismo archivo).
+            if (f->color_trc == AVCOL_TRC_SMPTE2084 || f->color_trc == AVCOL_TRC_ARIB_STD_B67 ||
+                f->color_trc == AVCOL_TRC_BT709 || f->color_trc == AVCOL_TRC_IEC61966_2_1 ||
+                f->color_trc == AVCOL_TRC_BT2020_10)
+                info.colorTrc = f->color_trc;
             return true;
         }
         if (!sws || swsW != f->width || swsH != f->height || swsFmt != pf || swsCsp != csp || swsRange != range) {
@@ -260,6 +266,13 @@ bool VideoSource::open(const std::string& path, bool allowHardware, std::string*
     d.info.width = uint32_t(d.dec->width);
     d.info.height = uint32_t(d.dec->height);
     d.info.codec = codec->name;
+    // La curva de transferencia, desde la propia pista (no desde un fotograma:
+    // esto se consulta al ABRIR el archivo, antes del primer fotograma). Con
+    // PQ o HLG hay que deshacer la curva antes de mostrar la imagen.
+    if (d.dec->color_trc == AVCOL_TRC_SMPTE2084 || d.dec->color_trc == AVCOL_TRC_ARIB_STD_B67 ||
+        d.dec->color_trc == AVCOL_TRC_BT709 || d.dec->color_trc == AVCOL_TRC_IEC61966_2_1 ||
+        d.dec->color_trc == AVCOL_TRC_BT2020_10)
+        d.info.colorTrc = d.dec->color_trc;
     const AVRational fr = av_guess_frame_rate(d.fmt, st, nullptr);
     d.info.fps = fr.num > 0 && fr.den > 0 ? av_q2d(fr) : 0;
     d.frameDur = fr.num > 0 && fr.den > 0 ? av_rescale_q(1, av_inv_q(fr), st->time_base) : 1;

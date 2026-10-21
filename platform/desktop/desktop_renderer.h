@@ -50,6 +50,9 @@ public:
     void setMotionBlur(TimeUs shutterUs, int samples) { renderer_.setMotionBlur(shutterUs, samples); }
     void setSolo(std::vector<uint32_t> ids) { renderer_.setSolo(std::move(ids)); }
     void setBackground(float r, float g, float b, float a) { renderer_.setBackground(r, g, b, a); }
+    // Curva de transferencia del proyecto (0 = sRGB, 1 = PQ, 2 = HLG): con PQ
+    // o HLG el lienzo se convierte al espacio de la pantalla al mostrarlo.
+    void setDisplayTransfer(int transfer) { renderer_.setDisplayTransfer(transfer); }
     void setNested(NestedTest isNested, NestedRender render) { isNested_ = std::move(isNested); nestedRender_ = std::move(render); }
 
     // Fuentes GENERADAS (títulos animados letra a letra, formas): la app da

@@ -281,6 +281,16 @@ if(DCORE_BUILD_TESTS)
     dcore_warnings(dcore_audio_fx_tests)
     add_test(NAME dcore_audio_fx_tests COMMAND dcore_audio_fx_tests)
 
+    # Conversión de color (HDR → pantalla): las constantes de la curva PQ
+    # tienen una aritmática fácil de equivocar, y el error sale en negro o
+    # lavado sin que nada falle. La prueba lee las constantes del shader.
+    add_executable(dcore_color_tests tests/color_tests.cpp)
+    target_link_libraries(dcore_color_tests PRIVATE dcore_core)
+    dcore_warnings(dcore_color_tests)
+    add_test(NAME dcore_color_tests COMMAND dcore_color_tests)
+    set_tests_properties(dcore_color_tests PROPERTIES
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+
     # Exportación a Lottie: el documento tiene que ser JSON válido y con la
     # forma que espera un reproductor de Lottie.
     add_executable(dcore_lottie_tests tests/lottie_tests.cpp)

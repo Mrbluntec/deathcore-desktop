@@ -45,10 +45,22 @@ public:
                            SourceProvider& provider,
                            VkCommandBuffer reuseCmd = VK_NULL_HANDLE);
 
-    GpuImage& target() { return finalTarget_; }
+    // El lienzo que hay que mostrar: el de trabajo, o el pasado por el
+    //|display transform| si el proyecto es HDR (PQ/HLG).
+    GpuImage& target() { return displayActive_ ? displayTarget_ : finalTarget_; }
+    // Curva de transferencia del proyecto (0 = sRGB/BT.709, 1 = PQ, 2 = HLG).
+    // Con PQ o HLG, el lienzo se convierte al espacio de la pantalla antes de
+    // mostrarlo o exportarlo (si no, se ve lavado).
+    void setDisplayTransfer(int transfer) { displayTrc_ = transfer; }
+    int displayTransfer() const { return displayTrc_; }
     uint32_t width() const { return w_; }
     uint32_t height() const { return h_; }
     Compositor& compositor() { return compositor_; }
+    // Efecto del pasado de display (nulo si no hace falta).
+    std::unique_ptr<GpuEffectNode> displayFx_;
+    GpuImage displayTarget_;
+    int displayTrc_ = 0;
+    bool displayActive_ = false;
     // Desenfoque de movimiento de las capas que lo activan: obturador (µs,
     // 180° = media duración de fotograma) y muestras (vista previa 6, exportar 16).
     void setMotionBlur(TimeUs shutterUs, int samples) { mbShutter_ = shutterUs; mbSamples_ = samples; }
