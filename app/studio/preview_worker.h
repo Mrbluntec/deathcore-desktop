@@ -152,6 +152,7 @@ public slots:
     void saveProject(const QString& path);
     void openProject(const QString& path, bool recovered);
     void setCanvas(int w, int h);                       // proporción (lado corto 1080)
+    void setFloatWorkspace(bool on);                    // RGBA16F (HDR con margen)
     void setComposition(const QVariantMap& m);          // ajustes de composición (preview_worker_comp.cpp)
     void cancelExport();
 
@@ -304,6 +305,7 @@ private:
     QVariantList markers_;
     void emitTimelineMeta();
     int previewRes_ = 0;                       // 0 auto · 1 completa · 2 mitad · 3 tercio · 4 cuarto
+    bool floatWorkspace_ = false;              // el lienzo de trabajo en RGBA16F (HDR con margen)
     QVariantMap compositionInfo() const;
     void applyBackground();
     void applyPreviewSize();

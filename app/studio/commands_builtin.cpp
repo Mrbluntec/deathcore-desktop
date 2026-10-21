@@ -707,6 +707,14 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                                     {"note", QStringLiteral("Se aplica al reiniciar la aplicación.")}});
            }});
 
+    R.add({"set_float_workspace", "Espacio de trabajo flotante", "Proyecto",
+           "Activa o desactiva el espacio de trabajo flotante (RGBA16F): el lienzo de trabajo guarda valores por encima de 1.0, así el video HDR conserva sus altas luces en vez de recortarlas.",
+           {P("on", "boolean", "activado")},
+           false, true, false, false,
+           [s](const QVariantMap& a) {
+               s->setFloatWorkspace(a.value("on").toBool());
+               return Commands::ok({{"floatWorkspace", s->floatWorkspace()}});
+           }});
     R.add({"set_canvas", "Formato del lienzo", "Proyecto", "Cambia el formato: 16:9 (YouTube, TV), 9:16 (Reels, TikTok, Shorts), 1:1, 4:5 (feed).",
            {P("format", "string", "formato", true, {"16:9", "9:16", "1:1", "4:5"})}, true, true, true, false,
            [s](const QVariantMap& a) {

@@ -401,6 +401,12 @@ double StudioController::evalCurve(const QVariantList& points, double x) const {
 }
 
 void StudioController::setCanvas(int w, int h) { emit reqSetCanvas(w, h); }
+void StudioController::setFloatWorkspace(bool on) {
+    if (floatWorkspace_ == on) return;
+    floatWorkspace_ = on;
+    emit floatWorkspaceChanged();
+    emit reqSetComposition(QVariantMap{{"floatWorkspace", on}});
+}
 void StudioController::setComposition(const QVariantMap& m) { emit reqSetComposition(m); }
 
 void StudioController::startExport(const QVariantMap& s) { if (!exporting_) emit reqStartExport(s); }

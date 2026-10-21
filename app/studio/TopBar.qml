@@ -133,6 +133,28 @@ Rectangle {
                 background: Rectangle { radius: 10; color: Theme.surface1; border.color: Theme.lineStrong }
                 contentItem: Column {
                     spacing: 2
+                    // El espacio de trabajo flotante (HDR con margen real).
+                    Rectangle { Layout.fillWidth: true; height: 1; color: Theme.line; Layout.topMargin: 6; Layout.bottomMargin: 6 }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 4
+                        Layout.rightMargin: 4
+                        Column {
+                            Layout.fillWidth: true
+                            Text { text: qsTr("Espacio de trabajo flotante"); color: Theme.text1; font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: Font.Bold } }
+                            Text {
+                                text: qsTr("RGBA16F: las altas luces no se recortan. Para video HDR.")
+                                color: Theme.text3
+                                font { family: Theme.sans; pixelSize: Theme.fontMeta }
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+                        AppSwitch {
+                            checked: Studio.floatWorkspace
+                            onToggled: Studio.setFloatWorkspace(checked)
+                            Accessible.name: qsTr("Espacio de trabajo flotante")
+                        }
+                    }
                     Repeater {
                         model: fmtBtn.formats
                         delegate: AbstractButton {

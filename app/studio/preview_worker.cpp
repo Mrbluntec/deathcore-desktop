@@ -1600,6 +1600,7 @@ bool PreviewWorker::writeProject(const QString& path, QString* error) {
     if (fixedDurUs_ > 0) app.set("compDur", json::Value::makeNum(double(fixedDurUs_)));
     if (bgColor_.alpha()) app.set("compBg", json::Value::makeStr(bgColor_.name(QColor::HexArgb).toStdString()));
     if (previewRes_) app.set("previewRes", json::Value::makeNum(previewRes_));
+    if (floatWorkspace_) app.set("floatWorkspace", json::Value::makeNum(1));
     if (workEnd_ > 0) { json::Value wa = json::Value::makeArr(); wa.push(json::Value::makeNum(double(workStart_))); wa.push(json::Value::makeNum(double(workEnd_))); app.set("workArea", std::move(wa)); }
     if (!markers_.isEmpty()) {
         json::Value mk = json::Value::makeArr();
@@ -1731,6 +1732,7 @@ void PreviewWorker::openProject(const QString& path, bool recovered) {
         comp["durationUs"] = app->find("compDur") ? qlonglong(app->find("compDur")->asNum()) : 0LL;
         comp["background"] = app->find("compBg") ? QString::fromStdString(app->find("compBg")->asStr()) : QString();
         comp["preview"] = app->find("previewRes") ? int(app->find("previewRes")->asNum()) : 0;
+        comp["floatWorkspace"] = app->find("floatWorkspace") && app->find("floatWorkspace")->asNum() != 0;
         workStart_ = workEnd_ = 0; markers_.clear();
         if (auto* wa = app->find("workArea"); wa && wa->type == json::Value::Type::Arr && wa->arr.size() >= 2) { workStart_ = qint64(wa->arr[0].asNum()); workEnd_ = qint64(wa->arr[1].asNum()); }
         if (auto* mk = app->find("markers"); mk && mk->type == json::Value::Type::Arr)

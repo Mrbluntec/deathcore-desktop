@@ -38,6 +38,17 @@ void PreviewWorker::setCanvas(int w, int h) {
     setComposition(m);
 }
 
+// El espacio de trabajo flotante (RGBA16F). Cambia el FORMATO de las
+// imágenes del compositor, así que hay que rehacer el dibujante.
+void PreviewWorker::setFloatWorkspace(bool on) {
+    if (floatWorkspace_ == on) return;
+    floatWorkspace_ = on;
+    if (renderer_) renderer_->setFloatWorkspace(on);
+    settingsDirty_ = true; settingsAutosaved_ = false;
+    logAt(AppLog::Info, "Proyecto", QStringLiteral("Espacio de trabajo: %1").arg(on ? QStringLiteral("flotante (RGBA16F, HDR con margen)")
+                                                                                  : QStringLiteral("8 bits")));
+}
+
 void PreviewWorker::setComposition(const QVariantMap& m) {
     const int W = m.contains("width") ? std::clamp(m.value("width").toInt(), 16, 8192) & ~1 : compW_;
     const int H = m.contains("height") ? std::clamp(m.value("height").toInt(), 16, 8192) & ~1 : compH_;
@@ -49,6 +60,9 @@ void PreviewWorker::setComposition(const QVariantMap& m) {
         if (!bgColor_.isValid()) bgColor_ = QColor(0, 0, 0, 0);
     }
     if (m.contains("preview")) previewRes_ = std::clamp(m.value("preview").toInt(), 0, 4);
+    // El espacio de trabajo flotante (RGBA16F): cambia el formato de las
+    // imágenes del compositor, así que el dibujante se rehace.
+    if (m.contains("floatWorkspace")) setFloatWorkspace(m.value("floatWorkspace").toBool());
     compW_ = W; compH_ = H;
     setExpressionCanvas(compW_, compH_);
     applyBackground();

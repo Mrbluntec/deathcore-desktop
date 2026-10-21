@@ -416,6 +416,11 @@ bool DesktopRenderer::wait(uint64_t value) {
 
 bool DesktopRenderer::resize(uint32_t w, uint32_t h) {
     if (!ready_ || (w == renderer_.width() && h == renderer_.height())) return ready_;
+    return recreate(w, h);
+}
+
+// Rehace el dibujante (con el formato del lienzo que haya ahora mismo).
+bool DesktopRenderer::recreate(uint32_t w, uint32_t h) {
     vkDeviceWaitIdle(ctx_->device());
     reclaim(false);
     // Los programas del compositor ligados a samplers YCbCr se rehacen solos.
@@ -429,6 +434,12 @@ bool DesktopRenderer::resize(uint32_t w, uint32_t h) {
         return false;
     }
     return true;
+}
+
+void DesktopRenderer::setFloatWorkspace(bool on) {
+    if (renderer_.floatWorkspace() == on) return;
+    renderer_.setFloatWorkspace(on);
+    if (ready_) recreate(renderer_.width(), renderer_.height());
 }
 
 void DesktopRenderer::shutdown() {

@@ -32,6 +32,11 @@ public:
     // Cambia el tamaño del lienzo (otra proporción del proyecto): rehace solo
     // las imágenes de dibujo; fuentes, caché y texturas de clips se conservan.
     bool resize(uint32_t w, uint32_t h);
+    bool recreate(uint32_t w, uint32_t h);
+    // El espacio de trabajo flotante (RGBA16F): cambia el FORMATO de las
+    // imágenes del compositor, así que hay que rehacer el dibujante.
+    void setFloatWorkspace(bool on);
+    bool floatWorkspace() const { return renderer_.floatWorkspace(); }
 
     // Registra una imagen RGBA8 (premultiplicada, fila superior primero) como
     // fuente. El id devuelto va en Clip::sourceId. 0 = error.

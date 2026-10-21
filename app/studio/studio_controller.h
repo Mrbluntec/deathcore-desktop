@@ -57,6 +57,9 @@ class StudioController : public QObject {
     Q_PROPERTY(QString exportEncoder READ exportEncoder NOTIFY exportChanged)
     Q_PROPERTY(QVariantMap composition READ composition NOTIFY compositionChanged)
     Q_PROPERTY(int frameWidth READ frameWidth NOTIFY canvasChanged)
+    // El espacio de trabajo flotante (RGBA16F): el lienzo de trabajo guarda
+    // valores por encima de 1.0, así el HDR tiene margen real.
+    Q_PROPERTY(bool floatWorkspace READ floatWorkspace NOTIFY floatWorkspaceChanged)
     Q_PROPERTY(int frameHeight READ frameHeight NOTIFY canvasChanged)
 
 public:
@@ -236,6 +239,8 @@ public:
     Q_INVOKABLE bool saveProject();                       // false = no tiene archivo aún: pedir "Guardar como"
     Q_INVOKABLE void saveProjectAs(const QUrl& url);
     Q_INVOKABLE void setCanvas(int w, int h);
+    Q_INVOKABLE void setFloatWorkspace(bool on);
+    bool floatWorkspace() const { return floatWorkspace_; }
     // ajustes de composición (After Effects): width, height, fps (0 auto), durationUs (0 auto), background ("" = transparente), preview (0 auto…4)
     Q_INVOKABLE void setComposition(const QVariantMap& settings);
     QVariantMap composition() const { return composition_; }
@@ -280,6 +285,7 @@ signals:
     void fileChanged();
     void compChanged();
     void canvasChanged();
+    void floatWorkspaceChanged();
     void compositionChanged();
     void projectSaved(bool ok, const QString& path, const QString& message);
     void projectOpened(bool ok, const QString& path, const QString& message);
@@ -386,6 +392,7 @@ private:
     QString engineInfo_, error_;
     qint64 position_ = 0, duration_ = 0;
     double fps_ = 30, renderMs_ = 0;
+    bool floatWorkspace_ = false;
     QVariantList tracks_, media_;
     QStringList effectNames_;
     QVariantMap thumbVersions_;
