@@ -4,11 +4,13 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <type_traits>
 
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
 #include <libavutil/channel_layout.h>
+#include <libavutil/mem.h>
 #include <libavutil/opt.h>
 #include <libswresample/swresample.h>
 #include <libswscale/swscale.h>
@@ -122,6 +124,19 @@ bool Exporter::begin(const ExportSettings& s, std::shared_ptr<const Timeline> tl
     tmpPath_ = s_.path + ".parcial";
     int r = avformat_alloc_output_context2(&d_->oc, nullptr, nullptr, s_.path.c_str());
     if (r < 0 || !d_->oc) return bad("no se reconoce el formato de " + s_.path);
+    // El muxer puede reabrir el archivo al final (el MP4 con faststart
+    // reescribe el mdat para dejar el moov al principio): tiene que hacerlo
+    // sobre el TEMPORAL, no sobre la ruta final (que todavía no existe).
+    //
+    // OJO: AVFormatContext::url es un char* en FFmpeg 8 (un char[1024] antes),
+    // así que hay que liberar la memoria y duplicar la cadena; con un array
+    // sería un snprintf. Se hace con if constexpr para las dos versiones.
+    if constexpr (std::is_array_v<decltype(d_->oc->url)>) {
+        std::snprintf(d_->oc->url, sizeof(d_->oc->url), "%s", tmpPath_.c_str());
+    } else {
+        av_free(d_->oc->url);
+        d_->oc->url = av_strdup(tmpPath_.c_str());
+    }
 
     // ── video ─────────────────────────────────────────────────────────
     const char* const h264[] = {
