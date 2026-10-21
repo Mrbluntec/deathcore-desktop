@@ -407,33 +407,42 @@ delante del **proceso** que lo rodea. Lo que se corrigió en esta ronda:
 
 ### Deuda que queda documentada, no escondida
 
-- El **núcleo todavía depende de la GPU**: `core/timeline/clip.h` incluye
-  `render/vk/effect_node.h` y `engine/edit_session.cpp` incluye el registro de
-  efectos. Lo que hace falta es una interfaz de fábrica de efectos que viva en
-  `core`, con la implementación Vulkan en `render`. Mientras tanto,
-  `tools/check_layers.py` lo comprueba en cada build y **no deja crecer la
-  deuda**.
-- La **matemática del motor sigue duplicada en QML** en las *poses de
-  animación* (`AnimationPanel.qml` frente a `text_render.cpp`) y en las poses
-  por letra (`LettersPanel.qml` frente a `text_letters.cpp`): si el motor
-  cambia, la vista previa puede divergir en silencio. Las curvas de easing y
-  el Catmull-Rom ya están resueltos (las pide al motor). Es el refactor que
-  falta: hay que extraer las claves de animación del motor y que QML evalúe
-  esas mismas claves.
-- **Lottie solo cubre un parte**: texto, imagen y sólida con sus
-  transformaciones. Faltan las formas vectoriales (`ty 4`), las sólidas
-  (`ty 1`), las precomposiciones (`ty 0`), las máscaras y los matte; y del
-  lado de After Effects siguen faltando 3D, máscaras con pluma variable y
-  rotoscopia. Ese es el trabajo grande que queda para competir de verdad.
-- **El modo capas ya es alcanzable con el teclado** (Tab + flechas + Intro),
-  pero los puntos clave y los tiradores de canvas siguen siendo solo de
-  ratón.
-- `TimelinePanel.qml` y `LayerTimeline.qml` implementan la misma línea de tiempo
-  dos veces (~1.700 líneas donde bastarían ~900).
-- El historial de deshacer guarda **100 copias profundas** del proyecto, y cada
-  copia vuelve a hornear la LUT de curvas en una imagen de GPU nueva.
-- `DecodePipeline::evictIfNeeded` ordena el mapa LRU entero en **cada
-  fotograma decodificado**.
-- La exportación **no es reanudable** y escribe directamente sobre la ruta
-  final: una caída a mitad deja un archivo truncado con nombre de producto terminado.
+Lo que **sí** está resuelto y conviene tener presente (está en el historial
+de commits, con su porqué):
 
+- El núcleo ya no depende de la GPU ni de la plataforma (los efectos se
+  separaron en datos y GPU, con una fábrica abstracta en medio).
+- La matemática del motor no está duplicada en QML: las curvas, las poses de
+  animación y las de los formularios de color las calcula el motor.
+- El historial de deshacer está acotado por memoria y las LUT se comparten
+  entre clones.
+- La caché de fotogramas se expulsa en O(1).
+- La exportación es atómica (escribe aparte y renombra).
+- El HDR (PQ/HLG) se ve bien: la curva de la pista se lee, se deshace y se
+  mapean los tonos.
+- Lottie exporta e importa texto, imagen, sólidas, formas vectoriales,
+  precomposiciones (aplanadas) y la animación de la transformación.
+
+Lo que **queda**:
+
+- **Lottie**: el **recorte de trazados** (`tm`, el efecto de «escribir en»)
+  necesita la longitud del trazado (parametrización por longitud de arco) y no
+  está; la **fusión de caminos** (`mm`, operaciones booleanas) y los
+  **degradados** (`gf`/`gs`) tampoco. Se avisa y la forma se dibuja sin ellos.
+- **El espacio de trabajo es de 8 bits**: el HDR se ve bien pero las altas
+  luces se recortan. El margen HDR real necesita texturas flotantes en todo el
+  compositor: 2-3 semanas y tocar los 60+ shaders.
+- **El preview copia cada fotograma a la CPU** (33 MB por fotograma a 4K). La
+  vista previa adaptativa lo mitiga; el arreglo de fondo es un swapchain
+  sobre el handle nativo de la ventana.
+- **El pipeline de render es síncrono** (cada fotograma espera a la GPU).
+  Poner varios fotogramas en vuelo es lo que lo mejoraría; cambiar la espera
+  sola es una regresión (medido: 232 → 66 fps a 4K).
+- **Windows nunca se compiló**: el código tiene las ramas, pero no hay build
+  ni prueba.
+- **3D, máscaras vectoriales, rotoscopia y trackers**: no están. Son los que
+  separan un editor de motion graphics de uno de vídeo.
+- `TimelinePanel.qml` y `LayerTimeline.qml` implementan la misma línea de
+  tiempo dos veces (~1.700 líneas donde bastarían ~900).
+- Los puntos clave y los tiradores de canvas siguen siendo solo de ratón
+  (el modo capas ya se recorre con el teclado).
