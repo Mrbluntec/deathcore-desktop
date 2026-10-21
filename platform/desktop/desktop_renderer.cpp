@@ -21,12 +21,11 @@ bool DesktopRenderer::init(VulkanContext& ctx, const std::string& assetsDir, uin
 bool DesktopRenderer::initShared(VulkanContext& ctx, const std::string& assetsDir, uint32_t w, uint32_t h,
                                  DesktopRenderer& from) {
     if (!from.ready_) return false;
-    // OJO: la exportación NO hereda el espacio de trabajo flotante. En
-    // MoltenVK, exportar con el lienzo flotante se queda colgado (la lectura
-    // del lienzo a la CPU no termina; con las capas de validación no sale
-    // ningún error, así que parece un cuelgue del driver). La exportación
-    // sigue por la vía de 8 bits, que es la de siempre.
-    renderer_.setFloatWorkspace(false);
+    // El espacio de trabajo se hereda: los dos dibujantes (el visor y el de
+    // exportación) comparten el contexto de Vulkan, y el formato del lienzo
+    // vive ahí: si difieren, los programas compilados para un formato se
+    // usan con el otro (y la GPU se cuelga).
+    renderer_.setFloatWorkspace(from.renderer_.floatWorkspace());
     sources_ = from.sources_;
     generators_ = from.generators_;
     pipeline_ = from.pipeline_;

@@ -1474,6 +1474,10 @@ void PreviewWorker::startExport(const QVariantMap& m) {
     // MoltenVK, la lectura del lienzo flotante a la CPU no termina (ni con
     // las capas de validación aparece un error, así que parece un cuelgue
     // del driver). Mejor avisar que colgarse.
+    // El espacio de trabajo con margen todavía no se puede exportar: en
+    // MoltenVK, el hilo del codificador se queda bloqueado esperando el
+    // mutex de la cola (con las capas de validación no sale ningún error, así
+    // que parece un cuelgue del driver). Mejor avisar que colgarse.
     if (floatWorkspace_)
         return failNow(tr("el espacio de trabajo flotante todavía no se puede exportar (quítalo en el menú del lienzo)"));
     QDir().mkpath(QFileInfo(path).absolutePath());

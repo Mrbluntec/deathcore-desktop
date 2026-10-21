@@ -1,4 +1,5 @@
 #include "exporter.h"
+#include <cstdio>
 #include "core/util/alpha.h"
 #include "png_write.h"
 #include "../../core/audio/audio_mixer.h"

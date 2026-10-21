@@ -446,10 +446,12 @@ está en **[PLAN.md](PLAN.md)** ✓.
   **16 bits por canal** ✓ (una fuente de 10 bits no se recorta a 8 por el
   camino ✓). En SDR da **exactamente los mismos píxeles** que el camino de 8
   bits (hash ✓).
-  Lo que falta: la **exportación** en ese modo (en MoltenVK, leer una imagen
-  de 16 bits a la CPU se queda colgada ✗ — con la validación no sale ningún
-  error ✗ — así que con el espacio flotante la exportación avisa y no sale,
-  en vez de colgarse ✓). La vía que falta está escrita: el destino de display
+  Lo que falta: la **exportación** en ese modo — está localizada ✓: el hilo
+  del codificador del exportador se queda bloqueado esperando el mutex de la
+  cola de fotogramas ✗ (con las capas de validación no sale ningún error ✗,
+  así que no es un uso inválido de Vulkan ✗). Con el espacio flotante, la
+  exportación **avisa y no sale** en vez de colgarse ✓; la normal sigue por
+  la vía de 8 bits ✓. La vía que falta está escrita: el destino de display
   en 16 bits ✓ y la conversión a YUV a mano ✓ (`swscale` se rompe con un
   origen de 16 bits ✓). Detalle en **[PLAN.md](PLAN.md)** ✓.
 - **El preview copia cada fotograma a la CPU** (33 MB por fotograma a 4K). La

@@ -1,0 +1,18 @@
+make[1]: *** [CMakeFiles/generate_qmlls_build_ini_file.dir/all] Broken pipe: 13
+make[1]: *** Waiting for unfinished jobs....
+make[1]: *** [CMakeFiles/generate_qmlls_build_ini_file.dir/all] Broken pipe: 13
+make[1]: *** Waiting for unfinished jobs....
+make[1]: *** [CMakeFiles/dcore_shaders.dir/all] Broken pipe: 13
+make[1]: *** [CMakeFiles/dcore_shaders.dir/all] Broken pipe: 13
+make[1]: *** [app/studio/CMakeFiles/dcore_studio_copy_qml.dir/all] Broken pipe: 13
+make[1]: *** [app/studio/CMakeFiles/dcore_studio_copy_qml.dir/all] Broken pipe: 13
+make[1]: *** [CMakeFiles/dcore_studio_ui_tests.dir/all] Broken pipe: 13
+make[1]: *** [CMakeFiles/dcore_studio_ui_tests.dir/all] Broken pipe: 13
+make[1]: *** [CMakeFiles/dcore_shape_tests.dir/all] Broken pipe: 13
+make[1]: *** [CMakeFiles/dcore_shape_tests.dir/all] Broken pipe: 13
+make[1]: *** [app/studio/CMakeFiles/dcore_studio_qmlimportscan.dir/all] Broken pipe: 13
+make[1]: *** [app/studio/CMakeFiles/dcore_studio_qmlimportscan.dir/all] Broken pipe: 13
+make[1]: *** [CMakeFiles/dcore_core.dir/all] Broken pipe: 13
+make[1]: *** [CMakeFiles/dcore_core.dir/all] Broken pipe: 13
+make: *** [all] Error 2
+make: *** [all] Error 2
