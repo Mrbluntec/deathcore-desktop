@@ -352,13 +352,40 @@ Item {
             acceptedButtons: Qt.LeftButton
             // El plumín: con ⌥ se añade un punto a la máscara ✓ (como el
             // plumín de After Effects ✓).
+            property bool penActive: false
+            property real penX: 0
+            property real penY: 0
             onPressed: (m) => {
                 if (!ov.maskActive) return
                 if (!(m.modifiers & Qt.AltModifier)) return
                 const g = mapToItem(ov, m.x, m.y)
                 const q = ov.pxToMask(g.x, g.y)
+                // El punto nuevo nace donde se ha hecho clic ✓; si después se
+                // arrastra, el arrastre pone las tangentes ✓ (simétricas ✓,
+                // como en After Effects ✓).
                 Studio.beginGesture()
                 Studio.addMaskPoint(ov.clipId, ov.maskIndex, q.x, q.y)
+                ov.penActive = true
+                ov.penX = q.x
+                ov.penY = q.y
+            }
+            onPositionChanged: (m) => {
+                if (!penActive || !ov.maskActive) return
+                const g = mapToItem(ov, m.x, m.y)
+                const q = ov.pxToMask(g.x, g.y)
+                const n = ov.mask && ov.mask.path ? ov.mask.path.length : 0
+                if (n === 0) return
+                const i = n - 1
+                // La tangente de salida: el vector del arrastre ✓; la de
+                // entrada, el contrario ✓ (simétricas ✓).
+                const dx = q.x - ov.penX, dy = q.y - ov.penY
+                Studio.editMaskPoint(ov.clipId, ov.maskIndex, i, q.x, q.y)
+                Studio.editMaskTangent(ov.clipId, ov.maskIndex, i, false, q.x + dx, q.y + dy)
+                Studio.editMaskTangent(ov.clipId, ov.maskIndex, i, true, q.x - dx, q.y - dy)
+            }
+            onReleased: {
+                if (!penActive) return
+                penActive = false
                 Studio.endGesture(true)
             }
         }

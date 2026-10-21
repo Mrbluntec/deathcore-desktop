@@ -130,10 +130,11 @@ editable **sobre la capa**.
 7. Las **tangentes Bézier** ✓: cada punto tiene su tangente de entrada y
    de salida ✓, con tiradores en el lienzo ✓ (se mueven arrastrando ✓) y
    órdenes para hacerlo desde la IA o los agentes ✓ (`edit_mask_tangent` ✓).
-   **Lo que sigue faltando**: el **plumín que crea curvas** (que al añadir
-   un punto con arrastre ponga las tangentes ✓ — el de After Effects ✓) y el
-   **path renderer en la GPU** ✓ (fase 2.2 ✓: hoy las formas y las
-   máscaras se rasterizan en CPU ✗).
+8. El **plumín que crea curvas** ✓: al añadir un punto con ⌥ y arrastrar, el
+   arrastre pone las dos tangentes (simétricas ✓, como en After Effects ✓).
+   **Lo que sigue faltando**: el **path renderer en la GPU** ✓ (fase 2.2 ✓:
+   hoy las formas y las máscaras se rasterizan en CPU ✗) y el **Bézier con
+   nodos de curva** (aún no hay tiradores de nodo ✗, solo de tangente ✓).
 
 ## Fase 2 · Sistema de formas completo (2-3 semanas)
 
