@@ -76,7 +76,7 @@ tamaño, es por dependencia: cada fase deja la anterior usable.
 
 ---
 
-## Fase 1 · Máscara vectorial (hecha a medias) por capa (3-5 días)
+## Fase 1 · Máscara vectorial por capa (3-5 días) — **hecha a medias**
 
 **Qué falta**: hoy hay máscara *como clip aparte* (`Clip::maskClipId` ✓ +
 `mask_composite` ✓). Falta la máscara de After Effects: un camino Bézier
@@ -108,6 +108,25 @@ editable **sobre la capa**.
 **Riesgo**: bajo ✓. La pieza difícil (el editor de caminos) es de la fase 2 ✓.
 
 ---
+
+**Lo que se hizo** ✓
+1. `core/graphics/path.h` ✓: el camino del núcleo (el mismo que el
+   importador de Lottie ✓, para no tener dos verdades ✓) con su longitud y su
+   recorte por longitud de arco ✓.
+2. `Clip::masks` ✓ (camino, modo, difuminado, engorde, opacidad, inversión ✓)
+   con su serialización en el `.dcproj` ✓.
+3. `app/studio/mask_render.cpp` ✓: el rasterizado del camino (QPainter ✓,
+   con el difuminado por desenfoque ✓ y el engorde por nivel ✓).
+4. El compositor recorta el alfa de la capa con la máscara ✓ (el efecto
+   `mask_composite` ✓, que ya existía para el mate ✓, ahora con el modo y la
+   opacidad en push constants ✓ y leyendo el ALFA de la máscara ✓).
+5. El panel del inspector ✓ y las órdenes `add_mask` / `set_mask` /
+   `remove_mask` ✓ (para la IA y los agentes ✓).
+
+**Lo que falta** ✗
+6. El **editor de caminos** (el plumín y los puntos de control ✓): de momento
+   la máscara es un rectángulo ✓ (la mitad del lienzo ✓, como en After
+   Effects ✓). Va con la fase 2 ✓ (el motor de caminos y el plumín ✓).
 
 ## Fase 2 · Sistema de formas completo (2-3 semanas)
 
