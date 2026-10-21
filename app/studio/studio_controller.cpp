@@ -405,6 +405,21 @@ void StudioController::startLottieExport(const QString& path) { emit reqStartLot
 
 void StudioController::startLottieImport(const QString& path) { emit reqStartLottieImport(path); }
 
+QVariantMap StudioController::animationPose(quint32 clipId, const QString& style, double phase,
+                                            int mode, double cycleSec, double amt) {
+    // El motor vive en otro hilo y no espera a la interfaz: se le puede
+    // pedir de forma síncrona sin riesgo de interbloqueo.
+    QVariantMap out;
+    auto* W = worker_;
+    if (!W) return out;
+    const bool ok = QMetaObject::invokeMethod(W, "animationPose", Qt::BlockingQueuedConnection,
+                                              Q_RETURN_ARG(QVariantMap, out),
+                                              Q_ARG(quint32, clipId), Q_ARG(QString, style),
+                                              Q_ARG(double, phase), Q_ARG(int, mode),
+                                              Q_ARG(double, cycleSec), Q_ARG(double, amt));
+    return ok ? out : QVariantMap{};
+}
+
 void StudioController::lottieImported(bool ok, const QString& path, const QString& message,
                                      int layers, const QStringList& warnings) {
     if (ok) {

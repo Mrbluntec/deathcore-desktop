@@ -97,84 +97,36 @@ ColumnLayout {
         return anim.animIn === st.m.animIn && anim.animOut === st.m.animOut && anim.loop === st.m.loop
     }
 
-    // ── el mismo movimiento que applyAnimation (text_render.cpp) ──────────
-    // Devuelve la pose relativa a la de reposo: x/y en fracción del lienzo,
-    // escala, giro en grados, opacidad y fracción revelada (Escribir).
-    function clamp01(v) { return Math.max(0, Math.min(1, v)) }
-    function poseIn(id, f) {
-        const E = Project.ease, o = clamp01(f), eo = E(4, f)
-        switch (id) {
-        case "fade": return { o: o }
-        case "rise": return { y: 0.05 * (1 - eo), s: 0.94 + 0.06 * eo, o: clamp01(f / 0.7) }
-        case "pop": return { s: 0.3 + 0.7 * E(5, f), o: clamp01(f / 0.4) }
-        case "stamp": return { s: 2.2 - 1.2 * E(5, f), o: clamp01(f / 0.3) }
-        case "elastic": return { s: 0.2 + 0.8 * E(6, f), o: clamp01(f / 0.25) }
-        case "slide_up": return { y: 0.14 * (1 - eo), o: o }
-        case "slide_down": return { y: -0.14 * (1 - eo), o: o }
-        case "slide_left": return { x: 0.3 * (1 - eo), o: o }
-        case "slide_right": return { x: -0.3 * (1 - eo), o: o }
-        case "zoom": return { s: 1.4 - 0.4 * eo, o: o }
-        case "drop": return { y: -0.35 * (1 - E(7, f)), o: clamp01(f / 0.25) }
-        case "flip": return { sx: 0.02 + 0.98 * E(5, f), o: clamp01(f / 0.3) }
-        case "spin": return { r: -180 * (1 - eo), s: 0.2 + 0.8 * eo, o: o }
-        case "typewriter": return { rev: f }
-        default: return {}
-        }
+    // ── el movimiento, LO CALCULA EL MOTOR ─────────────────────────────
+    // Antes estas fórmulas estaban COPIADAS aquí: si el motor cambiaba un
+    // estilo, la miniatura seguía enseñando el viejo, en silencio. Ahora se
+    // le pide la pose al motor (que aplica la animación a una copia del clip
+    // y la evalúa), así que la miniatura y el render no pueden discrepar.
+    //
+    // mode: 0 = entrada · 1 = salida · 2 = bucle continuo.
+    function poseOf(style, phase, mode, amt) {
+        if (!ap.clipId || !style) return ({})
+        const p = Studio.animationPose(ap.clipId, style, phase, mode, ap.cycle, amt === undefined ? 1 : amt)
+        return p && p.s !== undefined ? p : ({})
     }
-    function poseOut(id, f) {
-        const E = Project.ease, ei = E(3, f), o = 1 - ei
-        switch (id) {
-        case "fade": return { o: o }
-        case "rise": return { y: -0.05 * ei, s: 1 - 0.04 * ei, o: o }
-        case "pop": case "elastic": return { s: 1 - 0.8 * ei, o: f < 0.5 ? 1 : 1 - E(3, (f - 0.5) / 0.5) }
-        case "slide_up": return { y: -0.14 * ei, o: o }
-        case "slide_down": return { y: 0.14 * ei, o: o }
-        case "slide_left": return { x: -0.3 * ei, o: o }
-        case "slide_right": return { x: 0.3 * ei, o: o }
-        case "zoom": return { s: 1 + 0.4 * ei, o: o }
-        case "drop": return { y: 0.4 * ei, o: o }
-        case "flip": return { sx: 1 - 0.98 * ei, o: f < 0.6 ? 1 : 1 - E(3, (f - 0.6) / 0.4) }
-        case "spin": return { r: 180 * ei, s: 1 - 0.8 * ei, o: o }
-        case "typewriter": return { rev: 1 - f }
-        default: return {}
-        }
-    }
-    // τ en segundos; en las miniaturas se exagera la amplitud (×2,5) para
-    // que un temblor de 2 % del lienzo se lea en 90 px.
-    function poseLoop(id, tau, amt) {
-        const g = 2.5 * amt, sin2 = v => Math.pow(Math.sin(v), 2)
-        switch (id) {
-        case "wiggle": return { x: 0.02 * g * Math.sin(tau * 11) * Math.cos(tau * 7), y: 0.02 * g * Math.sin(tau * 13 + 1), r: 1.4 * g * Math.sin(tau * 9) }
-        case "pulse": return { s: 1 + 0.06 * g * sin2(Math.PI * tau * 2) }
-        case "float": return { y: -0.02 * g * sin2(Math.PI * tau / 2) }
-        case "breathe": { const k = sin2(Math.PI * tau / 2.4); return { s: 1 + 0.025 * g * k, o: 1 - 0.12 * Math.min(amt, 2) * k } }
-        case "swing": return { r: 3.4 * g * Math.sin(Math.PI * tau / 0.6) }
-        case "kenburns": { const k = (tau % 3) / 3; return { s: 1 + 0.12 * g * k, x: -0.04 * g * k } }
-        case "spin": return { r: 90 * amt * tau }
-        default: return {}
-        }
-    }
+    function poseIn(id, f) { return poseOf(id, f, 0) }
+    function poseOut(id, f) { return poseOf(id, f, 1) }
+    function poseLoop(id, tau, amt) { return poseOf(id, tau, 2, amt) }
 
-    // Reloj común de todas las miniaturas (un solo temporizador): ciclo de
-    // 2,4 s. Solo corre con el panel a la vista.
-    readonly property real cycle: 2.4
-    property real clock: 0
-    NumberAnimation on clock {
-        from: 0; to: 1; duration: ap.cycle * 1000
-        loops: Animation.Infinite
-        running: ap.visible && ap.clipId > 0
-    }
+    function clamp01(v) { return Math.max(0, Math.min(1, v)) }
+    // El recorrido vivo: el estilo que la persona tiene puesto se mueve
+    // durante el ciclo; los demás se muestran quietos.
     function liveFor(group, id, amt) {
         const t = clock * cycle
         if (group === "loop") return poseLoop(id, t, amt)
         const isCur = !!anim && (group === "in" ? anim.animIn : anim.animOut) === id
         const d = Math.min(1.6, isCur ? (group === "in" ? anim.inDur : anim.outDur) : (group === "in" ? 0.6 : 0.45))
-        if (group === "in") return t < 0.25 ? { o: 0, rev: 0 } : poseIn(id, clamp01((t - 0.25) / d))
+        if (group === "in") return t < 0.25 ? { o: 0 } : poseIn(id, clamp01((t - 0.25) / d))
         const s0 = cycle - 0.35 - d
-        return t > cycle - 0.35 ? { o: 0, rev: 0 } : poseOut(id, clamp01((t - s0) / d))
+        return t > cycle - 0.35 ? { o: 0 } : poseOut(id, clamp01((t - s0) / d))
     }
-    // Estela "piel de cebolla" (como el trazado de movimiento de AE): dos
-    // poses del recorrido, la más lejana más tenue.
+    // Estela "piel de cebolla" (como el trazado de movimiento de AE): dos poses
+    // del recorrido, la más lejana más tenue.
     function ghostFor(group, id, k) {
         if (group === "in") return poseIn(id, k === 0 ? 0.02 : 0.3)
         if (group === "out") return poseOut(id, k === 0 ? 0.98 : 0.7)

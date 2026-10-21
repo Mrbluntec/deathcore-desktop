@@ -85,6 +85,13 @@ public slots:
     void startLottieExport(const QString& path);
     // Importar una animación Lottie (.json) al proyecto actual.
     void startLottieImport(const QString& path);
+    // La pose de un estilo de animación, TAL COMO la va a dibujar el motor:
+    // se aplica la animación a una copia del clip y se evalúa en el instante
+    // pedido. Así la vista previa y el render no pueden discrepar (antes las
+    // fórmulas estaban duplicadas en QML).
+    // mode: 0 = entrada · 1 = salida · 2 = bucle continuo.
+    QVariantMap animationPose(quint32 clipId, const QString& style, double phase,
+                              int mode, double cycleSec, double amt);
     // medios de cualquier tipo, títulos y animación
     void importMedia(const QString& path);
     void addText();

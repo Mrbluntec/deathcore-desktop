@@ -1027,6 +1027,48 @@ SourceId PreviewWorker::registerImageFile(const QString& path, QString* why) {
     return id;
 }
 
+// La pose de un estilo de animación, calculada por el MOTOR (no por el QML):
+// se aplica la animación a una copia del clip y se evalúa en el instante
+// pedido. Es la misma función que usa el render, así que la miniatura de la
+// interfaz y el resultado dibujado no pueden discrepar.
+QVariantMap PreviewWorker::animationPose(quint32 clipId, const QString& style, double phase,
+                                         int mode, double cycleSec, double amt) {
+    QVariantMap out;
+    if (!session_ || style.isEmpty()) return out;
+    auto snap = session_->snapshot();
+    const Clip* c = EditSession::findClip(*snap, clipId);
+    if (!c) return out;
+
+    // Una copia del clip con la duración del tramo que se está previsualizando:
+    // así la fase (0..1) mapea directo a los tiempos de las claves.
+    auto copy = c->deepCopy();
+    const double dur = (mode == 2 && cycleSec > 0.05) ? cycleSec : 1.0;
+    copy->start = 0;
+    copy->duration = TimeUs(std::llround(dur * 1e6));
+    copy->timeMap.setConstant(1.0);
+
+    AnimSpec spec;
+    if (mode == 1) { spec.out = style; spec.outDur = dur; }
+    else if (mode == 2) { spec.loop = style; spec.loopAmt = amt; }
+    else { spec.in = style; spec.inDur = dur; }
+
+    // applyAnimation() no usa el contexto de Vulkan (la "máquina de escribir"
+    // es una máscara que se aplica en el dibujado del texto).
+    applyAnimation(*copy, spec, nullptr, QRectF(), 0);
+
+    const TimeUs t = TimeUs(std::llround(std::clamp(phase, 0.0, 1.0) * dur * 1e6));
+    const float px = copy->px.evaluate(t), py = copy->py.evaluate(t);
+    const float sx = copy->sx.evaluate(t), sy = copy->sy.evaluate(t);
+    const float rot = copy->rot.evaluate(t), op = copy->opacity.evaluate(t);
+    // El motor trabaja en NDC (-1..1) y el QML en fracción del lienzo.
+    out["x"] = double(px) * 0.5;
+    out["y"] = double(py) * 0.5;
+    out["s"] = double(sx);
+    out["r"] = double(rot) * 180.0 / M_PI;
+    out["o"] = double(op);
+    return out;
+}
+
 // Importar una animación Lottie: el documento se convierte en capas del
 // proyecto actual (cada capa de Lottie es una pista, como en el modo capas).
 void PreviewWorker::startLottieImport(const QString& path) {

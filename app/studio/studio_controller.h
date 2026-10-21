@@ -152,6 +152,10 @@ public:
     Q_INVOKABLE void startLottieExport(const QString& path);
     // Importar una animación Lottie (.json) al proyecto actual.
     Q_INVOKABLE void startLottieImport(const QString& path);
+    // La pose de un estilo de animación, calculada por el motor.
+    // mode: 0 = entrada · 1 = salida · 2 = bucle continuo.
+    Q_INVOKABLE QVariantMap animationPose(quint32 clipId, const QString& style, double phase,
+                                           int mode, double cycleSec, double amt);
     void lottieExported(bool ok, const QString& path, const QString& message, int layers, const QStringList& warnings);
     void lottieImported(bool ok, const QString& path, const QString& message, int layers, const QStringList& warnings);
     Q_INVOKABLE void cancelExport();
