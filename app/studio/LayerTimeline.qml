@@ -757,23 +757,17 @@ Rectangle {
             z: 5
         }
         // regla (fija arriba)
-        Rectangle {
+        TimelineRuler {
             id: ruler
             y: flick.contentY
             z: 6
             width: flick.contentWidth; height: lt.rulerH
             color: Theme.surface1
-            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.lineStrong }
-            readonly property real step: { const s = [0.5, 1, 2, 5, 10, 15, 30, 60]; for (const x of s) if (x * lt.pps >= 70) return x; return 120 }
-            Repeater {
-                model: Math.max(0, Math.floor((ruler.width - lt.leftW) / lt.pps / ruler.step) + 1)
-                delegate: Item {
-                    required property int index
-                    x: lt.leftW + index * ruler.step * lt.pps
-                    Rectangle { width: 1; height: 7; y: lt.rulerH - 7; color: Theme.lineStrong }
-                    Text { x: 3; y: 5; text: ruler.step < 1 ? (index * ruler.step).toFixed(1) + " s" : Studio.timecode(index * ruler.step * 1e6).slice(3, 8); color: Theme.text3; font { family: Theme.mono; pixelSize: 9 } }
-                }
-            }
+            lineColor: Theme.lineStrong
+            pps: lt.pps
+            leftW: lt.leftW
+            rulerH: lt.rulerH
+            timeFormat: "tc"
             MouseArea {
                 x: lt.leftW; width: parent.width - lt.leftW; height: parent.height
                 preventStealing: true

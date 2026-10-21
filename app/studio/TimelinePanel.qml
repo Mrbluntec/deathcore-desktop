@@ -472,39 +472,14 @@ Rectangle {
                 }
 
                 // regla
-                Rectangle {
+                TimelineRuler {
                     id: ruler
                     y: scroller.contentY                   // fija arriba al desplazar a lo alto
                     z: 3
                     width: scroller.contentWidth
                     height: tl.rulerHeight
-                    color: Theme.surface0
-                    Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: Theme.line }
-                    readonly property real step: {
-                        const steps = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300]
-                        for (const s of steps) if (s * tl.pps >= 70) return s
-                        return 600
-                    }
-                    Repeater {
-                        model: Math.floor(tl.usOf(ruler.width) / 1e6 / ruler.step) + 1
-                        delegate: Item {
-                            required property int index
-                            readonly property real sec: index * ruler.step
-                            x: tl.xOf(sec * 1e6)
-                            height: ruler.height
-                            Rectangle { width: 1; height: 8; y: ruler.height - 8; color: Theme.lineStrong }
-                            Text {
-                                x: 4; y: 6
-                                text: {
-                                    const s = Math.floor(parent.sec)
-                                    const pad = n => (n < 10 ? "0" : "") + n
-                                    return pad(Math.floor(s / 60)) + ":" + pad(s % 60) + (parent.sec % 1 ? ".5" : "")
-                                }
-                                color: Theme.text3
-                                font { family: Theme.mono; pixelSize: 10 }
-                            }
-                        }
-                    }
+                    pps: tl.pps
+                    timeFormat: "mmss"
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.IBeamCursor

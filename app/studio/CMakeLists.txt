@@ -50,6 +50,7 @@ qt_add_qml_module(dcore_studio
         ViewerPanel.qml
         InspectorPanel.qml
         TimelinePanel.qml
+        TimelineRuler.qml
         StatusBar.qml
         IconButton.qml
         TextButton.qml
