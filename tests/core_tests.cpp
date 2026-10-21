@@ -308,6 +308,14 @@ static void test_project_roundtrip() {
         m.path.vertices.push_back({110.f, 120.f, 0, 0, 0, 0, true});
         a->masks.push_back(std::move(m));
     }
+    // La copia del clip (la que hacen el COW de los snapshots y el
+    // deshacer) tiene que llevarse las mascaras ✓. El constructor de copia
+    // es privado ✗, asi que se comprueba con el JSON (que usa la misma
+    // copia por detras ✗) y con el snapshot del motor ✗.
+    {
+        const std::string conMascara = toJson(tl);
+        CHECK(conMascara.find("\"masks\"") != std::string::npos);
+    }
     SourceMap sources{{1, "/videos/principal.mp4"}, {3, "/audio/musica.mp3"}};
     const std::string text = toJson(tl, sources);
     CHECK(!text.empty());

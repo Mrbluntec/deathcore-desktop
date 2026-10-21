@@ -309,6 +309,18 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                                 a.value("x").toDouble(), a.value("y").toDouble());
                return Commands::ok();
            }});
+    R.add({"edit_mask_tangent", "Mover una tangente de la máscara", "Máscaras",
+           "Mueve la tangente de entrada o de salida de un punto del camino de una máscara (las coordenadas son las de la capa).",
+           {clipP(), P("mask", "number", "número de máscara"), P("point", "number", "número de punto"),
+            P("which", "string", "tangente", false, {"in", "out"}),
+            P("x", "number", "posición X"), P("y", "number", "posición Y")},
+           true, true, false, false,
+           [s](const QVariantMap& a) {
+               s->editMaskTangent(a.value("clip").toInt(), a.value("mask", 0).toInt(), a.value("point", 0).toInt(),
+                                  a.value("which", "out").toString() != QLatin1String("in"),
+                                  a.value("x").toDouble(), a.value("y").toDouble());
+               return Commands::ok();
+           }});
     R.add({"add_mask_point", "Añadir un punto a la máscara", "Máscaras",
            "Añade un punto al final del camino de una máscara.",
            {clipP(), P("mask", "number", "número de máscara"), P("x", "number", "posición X"), P("y", "number", "posición Y")},

@@ -221,6 +221,7 @@ public:
     Q_INVOKABLE void removeMask(int clipId, int index);
     // El camino de la máscara, editable ✓.
     Q_INVOKABLE void editMaskPoint(int clipId, int maskIndex, int point, double x, double y);
+    Q_INVOKABLE void editMaskTangent(int clipId, int maskIndex, int point, bool inTangent, double x, double y);
     Q_INVOKABLE void addMaskPoint(int clipId, int maskIndex, double x, double y);
     Q_INVOKABLE void removeMaskPoint(int clipId, int maskIndex, int point);
     Q_INVOKABLE void setTrackMatte(int clipId, int mode, int matteClip = 0);
@@ -376,6 +377,7 @@ signals:
     void reqSetMask(quint32 clipId, int index, const QVariantMap& changes);
     void reqRemoveMask(quint32 clipId, int index);
     void reqEditMaskPoint(quint32 clipId, int maskIndex, int point, double x, double y);
+    void reqEditMaskTangent(quint32 clipId, int maskIndex, int point, bool inTangent, double x, double y);
     void reqAddMaskPoint(quint32 clipId, int maskIndex, double x, double y);
     void reqRemoveMaskPoint(quint32 clipId, int maskIndex, int point);
     void reqSetTrackMatte(quint32 clipId, int mode, quint32 matteClip);

@@ -121,6 +121,19 @@ Item {
         const p = apply(m, ndc.x, ndc.y)
         return { x: p.x * (cw / 2), y: p.y * (ch / 2) }
     }
+    // El punto de la máscara que se está editando (con sus tangentes ✓).
+    property int maskPointSel: -1
+    // La punta de una tangente, en el visor ✓ (las tangentes son relativas
+    // al punto ✓).
+    function maskTangentPx(i, which) {
+        const p = mask && mask.path ? mask.path[i] : null
+        if (!p) return Qt.point(0, 0)
+        const m = world(clip, t)
+        const dx = which === "in" ? p.inX : p.outX
+        const dy = which === "in" ? p.inY : p.outY
+        const ndc = apply(m, (p.x + dx) / (cw / 2), (p.y + dy) / (ch / 2))
+        return toPx(ndc)
+    }
     readonly property bool posAnimated: !!clip && (Project.animated(clip.props.pos_x) || Project.animated(clip.props.pos_y))
     // trayectoria del punto de anclaje entre la primera y la última clave
     function pathPoints() {
@@ -358,10 +371,21 @@ Item {
             ctx.strokeStyle = "#2dd4bf"
             ctx.lineWidth = 1.5
             ctx.beginPath()
+            // El camino con sus curvas: cada tramo es una Bézier (el punto
+            // con su tangente de salida y el siguiente con la de entrada ✓).
             for (let i = 0; i < n; ++i) {
-                const p = ov.maskPointPx(i)
-                if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y)
+                const cur = ov.mask.path[i]
+                const nxt = ov.mask.path[(i + 1) % n]
+                const a = ov.maskPointPx(i)
+                const b = ov.maskPointPx((i + 1) % n)
+                if (i === 0) ctx.moveTo(a.x, a.y)
+                // Las tangentes son relativas al punto ✓: en el visor, la
+                // tangente de salida va desde el punto hacia su final ✓.
+                const c1 = ov.maskTangentPx(i, "out")
+                const c2 = ov.maskTangentPx((i + 1) % n, "in")
+                ctx.bezierCurveTo(c1.x, c1.y, c2.x, c2.y, b.x, b.y)
             }
+            if (ov.mask.path[0] && ov.mask.path[0].closed) ctx.closePath()
             ctx.stroke()
         }
     }
@@ -391,6 +415,7 @@ Item {
                         Studio.removeMaskPoint(ov.clipId, ov.maskIndex, maskPoint.index)
                         return
                     }
+                    ov.maskPointSel = maskPoint.index
                     Studio.beginGesture()
                 }
                 onPositionChanged: (m) => {
@@ -400,6 +425,68 @@ Item {
                     Studio.editMaskPoint(ov.clipId, ov.maskIndex, maskPoint.index, q.x, q.y)
                 }
                 onReleased: { if (ov.maskDragging) { ov.maskDragging = false; Studio.endGesture(true) } }
+            }
+        }
+    }
+
+    // ── Las tangentes del punto elegido (curvas Bézier ✓) ────────────
+    Canvas {
+        id: tangentCanvas
+        visible: ov.maskActive && ov.maskPointSel >= 0
+        anchors.fill: parent
+        z: 3
+        onPaint: {
+            const ctx = getContext("2d")
+            ctx.reset()
+            const i = ov.maskPointSel
+            const p = ov.mask && ov.mask.path ? ov.mask.path[i] : null
+            if (!p) return
+            const base = ov.maskPointPx(i)
+            ctx.strokeStyle = "#f59e0b"
+            ctx.lineWidth = 1
+            for (const which of ["in", "out"]) {
+                const tip = ov.maskTangentPx(i, which)
+                if (Math.abs(tip.x - base.x) < 0.5 && Math.abs(tip.y - base.y) < 0.5) continue
+                ctx.beginPath()
+                ctx.moveTo(base.x, base.y)
+                ctx.lineTo(tip.x, tip.y)
+                ctx.stroke()
+            }
+        }
+    }
+    // Los tiradores de las tangentes ✓.
+    Repeater {
+        model: {
+            if (!ov.maskActive || ov.maskPointSel < 0) return []
+            const p = ov.mask && ov.mask.path ? ov.mask.path[ov.maskPointSel] : null
+            if (!p) return []
+            const out = []
+            if (Math.abs(p.outX) > 0.5 || Math.abs(p.outY) > 0.5) out.push({ which: "out" })
+            if (Math.abs(p.inX) > 0.5 || Math.abs(p.inY) > 0.5) out.push({ which: "in" })
+            return out
+        }
+        delegate: Rectangle {
+            id: tangentHandle
+            required property var modelData
+            readonly property bool isIn: modelData.which === "in"
+            visible: ov.maskActive && ov.maskPointSel >= 0
+            x: ov.maskTangentPx(ov.maskPointSel, modelData.which).x - 4
+            y: ov.maskTangentPx(ov.maskPointSel, modelData.which).y - 4
+            width: 8; height: 8
+            radius: 4
+            color: "#f59e0b"
+            z: 5
+            MouseArea {
+                anchors.fill: parent
+                anchors.margins: -4
+                cursorShape: Qt.SizeAllCursor
+                onPressed: { Studio.beginGesture() }
+                onPositionChanged: (m) => {
+                    const g = mapToItem(ov, m.x, m.y)
+                    const q = ov.pxToMask(g.x, g.y)
+                    Studio.editMaskTangent(ov.clipId, ov.maskIndex, ov.maskPointSel, tangentHandle.isIn, q.x, q.y)
+                }
+                onReleased: Studio.endGesture(true)
             }
         }
     }

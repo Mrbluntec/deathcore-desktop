@@ -379,6 +379,7 @@ private:
           sx(o.sx), sy(o.sy), rot(o.rot), ax(o.ax), ay(o.ay),
           parentId(o.parentId), motionBlur(o.motionBlur),
           behaviors(o.behaviors),
+          masks(o.masks),          // las máscaras vectoriales de la capa ✓
           transitionOutType(o.transitionOutType),
           transitionOutDurationUs(o.transitionOutDurationUs),
           transitionAlign(o.transitionAlign),

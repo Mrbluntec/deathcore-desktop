@@ -127,9 +127,13 @@ editable **sobre la capa**.
    lienzo ✓, con ⌥ se añade uno (el plumín ✓) y con ⌥clic sobre un punto se
    quita ✓. Las órdenes (`edit_mask_point`, `add_mask_point`,
    `remove_mask_point` ✓) permiten hacerlo también desde la IA y los agentes ✓.
-   **Lo que sigue faltando**: el camino **Bézier** (ahora los puntos se mueven
-   pero no tienen tangentes editables ✓) y el **plumín con curvas** ✓ (que es
-   la fase 2 ✓).
+7. Las **tangentes Bézier** ✓: cada punto tiene su tangente de entrada y
+   de salida ✓, con tiradores en el lienzo ✓ (se mueven arrastrando ✓) y
+   órdenes para hacerlo desde la IA o los agentes ✓ (`edit_mask_tangent` ✓).
+   **Lo que sigue faltando**: el **plumín que crea curvas** (que al añadir
+   un punto con arrastre ponga las tangentes ✓ — el de After Effects ✓) y el
+   **path renderer en la GPU** ✓ (fase 2.2 ✓: hoy las formas y las
+   máscaras se rasterizan en CPU ✗).
 
 ## Fase 2 · Sistema de formas completo (2-3 semanas)
 

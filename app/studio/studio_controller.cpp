@@ -89,6 +89,7 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
     connect(this, &StudioController::reqSetMask, W, &PreviewWorker::setMask);
     connect(this, &StudioController::reqRemoveMask, W, &PreviewWorker::removeMask);
     connect(this, &StudioController::reqEditMaskPoint, W, &PreviewWorker::editMaskPoint);
+    connect(this, &StudioController::reqEditMaskTangent, W, &PreviewWorker::editMaskTangent);
     connect(this, &StudioController::reqAddMaskPoint, W, &PreviewWorker::addMaskPoint);
     connect(this, &StudioController::reqRemoveMaskPoint, W, &PreviewWorker::removeMaskPoint);
     connect(this, &StudioController::reqSetTrackMatte, W, &PreviewWorker::setTrackMatte);
@@ -335,6 +336,7 @@ void StudioController::addMask(int clipId) { if (clipId > 0) emit reqAddMask(qui
 void StudioController::setMask(int clipId, int index, const QVariantMap& changes) { if (clipId > 0) emit reqSetMask(quint32(clipId), index, changes); }
 void StudioController::removeMask(int clipId, int index) { if (clipId > 0) emit reqRemoveMask(quint32(clipId), index); }
 void StudioController::editMaskPoint(int clipId, int maskIndex, int point, double x, double y) { if (clipId > 0) emit reqEditMaskPoint(quint32(clipId), maskIndex, point, x, y); }
+void StudioController::editMaskTangent(int clipId, int maskIndex, int point, bool inTangent, double x, double y) { if (clipId > 0) emit reqEditMaskTangent(quint32(clipId), maskIndex, point, inTangent, x, y); }
 void StudioController::addMaskPoint(int clipId, int maskIndex, double x, double y) { if (clipId > 0) emit reqAddMaskPoint(quint32(clipId), maskIndex, x, y); }
 void StudioController::removeMaskPoint(int clipId, int maskIndex, int point) { if (clipId > 0) emit reqRemoveMaskPoint(quint32(clipId), maskIndex, point); }
 void StudioController::activateComp(const QVariantList& path) { emit reqActivateComp(path); }

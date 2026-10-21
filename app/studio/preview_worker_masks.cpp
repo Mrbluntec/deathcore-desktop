@@ -67,6 +67,28 @@ void PreviewWorker::editMaskPoint(quint32 clipId, int maskIndex, int point, doub
     if (ok) publish();
 }
 
+// Mueve una tangente de un punto del camino (la de entrada o la de salida ✓).
+void PreviewWorker::editMaskTangent(quint32 clipId, int maskIndex, int point, bool inTangent, double x, double y) {
+    if (!session_) return;
+    bool ok = false;
+    session_->edit([&](Timeline& tl) {
+        Clip* c = EditSession::findClipMut(tl, clipId);
+        if (!c || maskIndex < 0 || size_t(maskIndex) >= c->masks.size()) return false;
+        Mask& m = c->masks[size_t(maskIndex)];
+        if (point < 0 || size_t(point) >= m.path.vertices.size()) return false;
+        PathVertex& v = m.path.vertices[size_t(point)];
+        // Las tangentes son RELATIVAS al punto ✓ (como en el modelo ✓).
+        if (inTangent) { v.inX = float(x - v.x); v.inY = float(y - v.y); }
+        else { v.outX = float(x - v.x); v.outY = float(y - v.y); }
+        ok = true;
+        return true;
+    });
+    if (ok) {
+        logEdit(QStringLiteral("Tangente de la máscara %1 (punto %2)").arg(maskIndex).arg(point));
+        publish();
+    }
+}
+
 // Añade un punto al camino de una máscara (al final ✓).
 void PreviewWorker::addMaskPoint(quint32 clipId, int maskIndex, double x, double y) {
     if (!session_) return;
