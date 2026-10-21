@@ -3770,6 +3770,32 @@
         <source>Como «Recortar trazados» de After Effects: el contorno se dibuja solo y el relleno aparece al cerrarse.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location filename="../ShapePanel.qml" line="130"/>
+        <location filename="../ShapePanel.qml" line="134"/>
+        <source>Recorte de trazados</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ShapePanel.qml" line="139"/>
+        <source>Inicio</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ShapePanel.qml" line="144"/>
+        <source>Fin</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ShapePanel.qml" line="149"/>
+        <source>Giro</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ShapePanel.qml" line="156"/>
+        <source>Como en After Effects: el recorte se mide sobre la longitud del trazado y solo afecta al contorno, no al relleno.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>ShortcutsDialog</name>
@@ -5764,13 +5790,13 @@
     </message>
     <message>
         <location filename="../preview_worker.cpp" line="152"/>
-        <location filename="../preview_worker.cpp" line="1501"/>
+        <location filename="../preview_worker.cpp" line="1519"/>
         <source>Carta de ajuste</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../preview_worker.cpp" line="152"/>
-        <location filename="../preview_worker.cpp" line="1501"/>
+        <location filename="../preview_worker.cpp" line="1519"/>
         <source>Generada · %1×%2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5781,13 +5807,13 @@
     </message>
     <message>
         <location filename="../preview_worker.cpp" line="165"/>
-        <location filename="../preview_worker.cpp" line="1507"/>
+        <location filename="../preview_worker.cpp" line="1525"/>
         <source>Insignia</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../preview_worker.cpp" line="165"/>
-        <location filename="../preview_worker.cpp" line="1507"/>
+        <location filename="../preview_worker.cpp" line="1525"/>
         <source>Generada · 640×360 · transparencia</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5901,114 +5927,114 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1147"/>
+        <location filename="../preview_worker.cpp" line="1165"/>
         <source>Formas</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1148"/>
+        <location filename="../preview_worker.cpp" line="1166"/>
         <source>Vectoriales · %1×%2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1157"/>
+        <location filename="../preview_worker.cpp" line="1175"/>
         <source>Sólida</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1158"/>
+        <location filename="../preview_worker.cpp" line="1176"/>
         <source>%1×%2 · %3,%4,%5</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1172"/>
+        <location filename="../preview_worker.cpp" line="1190"/>
         <source>No se pudo importar el archivo Lottie.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1196"/>
+        <location filename="../preview_worker.cpp" line="1214"/>
         <source>No se pudieron añadir las capas al proyecto.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1204"/>
+        <location filename="../preview_worker.cpp" line="1222"/>
         <source>%1 capas importadas de %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1212"/>
+        <location filename="../preview_worker.cpp" line="1230"/>
         <source>No hay proyecto que exportar.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1242"/>
+        <location filename="../preview_worker.cpp" line="1260"/>
         <source>No se pudo generar el documento Lottie.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1249"/>
+        <location filename="../preview_worker.cpp" line="1267"/>
         <source>No se pudo escribir %1: %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1254"/>
+        <location filename="../preview_worker.cpp" line="1272"/>
         <source>No se pudo guardar %1: %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1264"/>
+        <location filename="../preview_worker.cpp" line="1282"/>
         <source>%1 capas exportadas a %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1294"/>
+        <location filename="../preview_worker.cpp" line="1312"/>
         <source>falta el archivo de destino</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1303"/>
+        <location filename="../preview_worker.cpp" line="1321"/>
         <source>la GPU no pudo preparar el dibujo a %1×%2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1308"/>
+        <location filename="../preview_worker.cpp" line="1326"/>
         <source>sin memoria de GPU para leer los fotogramas</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1342"/>
-        <location filename="../preview_worker.cpp" line="1395"/>
+        <location filename="../preview_worker.cpp" line="1360"/>
+        <location filename="../preview_worker.cpp" line="1413"/>
         <source>cancelada</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1349"/>
+        <location filename="../preview_worker.cpp" line="1367"/>
         <source>la GPU no pudo dibujar el fotograma %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1389"/>
+        <location filename="../preview_worker.cpp" line="1407"/>
         <source>%1 · %2 en %3 s (%4× tiempo real)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1545"/>
+        <location filename="../preview_worker.cpp" line="1563"/>
         <source>el archivo no es un proyecto válido</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1614"/>
+        <location filename="../preview_worker.cpp" line="1632"/>
         <source>No se encuentra · %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1641"/>
-        <location filename="../preview_worker.cpp" line="1644"/>
+        <location filename="../preview_worker.cpp" line="1659"/>
+        <location filename="../preview_worker.cpp" line="1662"/>
         <source>Precomposición</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location filename="../preview_worker.cpp" line="1667"/>
+        <location filename="../preview_worker.cpp" line="1685"/>
         <source>Faltan %n archivo(s): %1</source>
         <translation type="unfinished">
             <numerusform></numerusform>
@@ -6016,7 +6042,7 @@
         </translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1722"/>
+        <location filename="../preview_worker.cpp" line="1740"/>
         <source>La GPU no pudo preparar un lienzo de %1×%2.</source>
         <translation type="unfinished"></translation>
     </message>

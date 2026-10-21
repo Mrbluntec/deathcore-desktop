@@ -14,7 +14,8 @@ static QString colorStr(const QColor& c) { return c.name(QColor::HexArgb); }
 QVariantMap ShapeStyle::toMap() const {
     QVariantMap m{{"type", type}, {"w", w}, {"h", h}, {"radius", radius}, {"points", points}, {"inner", inner},
                   {"fill", fill}, {"fillColor", colorStr(fillColor)}, {"stroke", stroke}, {"strokeColor", colorStr(strokeColor)},
-                  {"strokeWidth", strokeWidth}, {"draw", draw}, {"drawIn", drawIn}, {"drawOut", drawOut}, {"clipDur", clipDur}};
+                  {"strokeWidth", strokeWidth}, {"draw", draw}, {"drawIn", drawIn}, {"drawOut", drawOut}, {"clipDur", clipDur},
+                  {"trim", trim}, {"trimStart", trimStart}, {"trimEnd", trimEnd}, {"trimOffset", trimOffset}};
     m.insert(anim.toMap());
     return m;
 }
@@ -33,6 +34,8 @@ ShapeStyle ShapeStyle::fromMap(const QVariantMap& m, const ShapeStyle& b) {
     bo("fill", s.fill); col("fillColor", s.fillColor); bo("stroke", s.stroke); col("strokeColor", s.strokeColor);
     num("strokeWidth", s.strokeWidth, 0.5, 200); str("draw", s.draw); num("drawIn", s.drawIn, 0.05, 10); num("drawOut", s.drawOut, 0.05, 10);
     num("clipDur", s.clipDur, 0.05, 36000);
+    bo("trim", s.trim); num("trimStart", s.trimStart, 0, 1); num("trimEnd", s.trimEnd, 0, 1);
+    num("trimOffset", s.trimOffset, -360, 360);
     s.anim = AnimSpec::fromMap(m, s.anim);
     return s;
 }
@@ -141,6 +144,23 @@ bool renderShapeFrame(const ShapeStyle& s, double t, int w, int h, uint8_t* rgba
             if (o > 0) { a = easeIO(o); fillO = std::min(fillO, 1 - std::clamp(o * 2.5, 0.0, 1.0)); }
         }
     }
+    // Recorte de trazados (como en After Effects): el rango va entre el
+    // inicio y el fin (0..1 de la longitud) y gira alrededor del trazado con
+    // el desplazamiento, en grados. El recorte afecta al TRAZO, no al
+    // relleno (igual que en After Effects).
+    double trimA = 0, trimB = 1;
+    bool trimWrap = false;
+    if (s.trim) {
+        double a = std::clamp(s.trimStart, 0.0, 1.0);
+        double b = std::clamp(s.trimEnd, 0.0, 1.0);
+        if (b < a) std::swap(a, b);
+        const double shift = std::fmod(s.trimOffset, 360.0) / 360.0;
+        a += shift; b += shift;
+        a -= std::floor(a); b -= std::floor(b);
+        trimA = a; trimB = b;
+        trimWrap = b < a;      // el rango da la vuelta: son dos trozos
+    }
+
     QPainter p(&img);
     p.setRenderHint(QPainter::Antialiasing, true);
     if (s.fill && !isLine && fillO > 0) {
@@ -151,14 +171,24 @@ bool renderShapeFrame(const ShapeStyle& s, double t, int w, int h, uint8_t* rgba
         p.setOpacity(1);
     }
     // contorno; las líneas y flechas siempre son trazo (con el color de relleno si no hay contorno)
-    const bool strokeOn = s.stroke || isLine || (s.draw != QLatin1String("none"));
+    const bool strokeOn = s.stroke || isLine || (s.draw != QLatin1String("none")) || s.trim;
     if (strokeOn) {
         const QColor c = s.stroke ? s.strokeColor : s.fillColor;
         p.setPen(QPen(c, std::max(1.0, s.strokeWidth * k), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         p.setBrush(Qt::NoBrush);
-        // sin "Dibujar trazo" y con relleno, un contorno no pedido no se pinta
-        if (s.stroke || isLine || fillO < 1 || a > 0)
+        if (s.trim) {
+            // El recorte manda sobre el trazo: solo se ve la parte del
+            // rango (en dos trozos si el rango da la vuelta).
+            if (trimWrap) {
+                p.drawPath(trimmed(path, trimA, 1.0));
+                p.drawPath(trimmed(path, 0.0, trimB));
+            } else {
+                p.drawPath(trimmed(path, trimA, trimB));
+            }
+        } else if (s.stroke || isLine || fillO < 1 || a > 0) {
+            // sin "Dibujar trazo" y con relleno, un contorno no pedido no se pinta
             p.drawPath(a <= 0 && b >= 1 ? path : trimmed(path, a, b));
+        }
     }
     p.end();
     return true;

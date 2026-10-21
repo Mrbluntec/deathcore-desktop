@@ -25,6 +25,13 @@ struct ShapeStyle {
     double strokeWidth = 10;                  // px sobre el lado corto de 1080
     QString draw = QStringLiteral("none");    // none · in · inout  (Dibujar trazo)
     double drawIn = 0.8, drawOut = 0.5;       // s
+    // Recorte de trazados (como en After Effects): el trazo se recorta entre
+    // el inicio y el fin (0..1 de la longitud del trazado) y el rango se
+    // puede desplazar en GRADOS alrededor del trazado. El relleno NO se
+    // recorta (igual que en After Effects).
+    bool trim = false;
+    double trimStart = 0.0, trimEnd = 1.0;
+    double trimOffset = 0.0;                 // grados
     double clipDur = 3.0;                     // s; lo pone el motor
     AnimSpec anim{QStringLiteral("pop"), QStringLiteral("fade"), 0.5, 0.35, QStringLiteral("none"), 1.0};
 

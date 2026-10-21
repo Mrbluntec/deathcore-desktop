@@ -18,14 +18,14 @@ SRC_APP=$BUILD/app/studio/$APP_NAME
 APP=$DIST/$APP_NAME
 MVK_PREFIX=$(brew --prefix molten-vk)
 
-echo "[1/7] Compilando dcore_studio…"
+echo "[1/8] Compilando dcore_studio…"
 cmake --build $BUILD --target dcore_studio -j $(sysctl -n hw.ncpu)
 
-echo "[2/7] Copiando el paquete a dist/…"
+echo "[2/8] Copiando el paquete a dist/…"
 rm -rf $APP && mkdir -p $DIST
 ditto $SRC_APP $APP
 
-echo "[3/7] Shaders → Contents/Resources/shaders"
+echo "[3/8] Shaders → Contents/Resources/shaders"
 mkdir -p $APP/Contents/Resources
 # Se prefieren los shaders recién compilados por CMake (build/assets/shaders);
 # si no están, los versionados en el árbol de fuentes.
@@ -40,7 +40,7 @@ mkdir -p $APP/Contents/Resources/licenses
 rsync -a --exclude .DS_Store $ROOT/licenses/ $APP/Contents/Resources/licenses/
 echo "      licencias incluidas: $(ls $APP/Contents/Resources/licenses | tr '\n' ' ')"
 
-echo "[4/7] MoltenVK + manifiesto ICD"
+echo "[4/8] MoltenVK + manifiesto ICD"
 cp $MVK_PREFIX/lib/libMoltenVK.dylib $APP/Contents/Frameworks/
 chmod u+w $APP/Contents/Frameworks/libMoltenVK.dylib
 install_name_tool -id @rpath/libMoltenVK.dylib $APP/Contents/Frameworks/libMoltenVK.dylib 2>/dev/null
@@ -58,7 +58,7 @@ cat > $APP/Contents/Resources/vulkan/icd.d/MoltenVK_icd.json <<EOF
 }
 EOF
 
-echo "[5/7] macdeployqt (Qt, plugins QML, cargador de Vulkan)…"
+echo "[5/8] macdeployqt (Qt, plugins QML, cargador de Vulkan)…"
 macdeployqt $APP -qmldir=$ROOT/app/studio -always-overwrite 2>&1 | grep -vE "^Log: " || true
 # Qt Multimedia trae un backend basado en el FFmpeg de Homebrew (GPL). La app
 # solo usa QAudioSink, que cubre el backend nativo (AVFoundation/CoreAudio):
@@ -88,7 +88,7 @@ for lib in $APP/Contents/Frameworks/*.dylib(N); do
     fi
 done
 
-echo "[6/7] Comprobación y firma ad-hoc"
+echo "[6/8] Comprobación y firma ad-hoc"
 bad=0
 while IFS= read -r f; do
     if otool -L "$f" 2>/dev/null | tail -n +2 | grep -q "/opt/homebrew\|/usr/local"; then
@@ -118,7 +118,7 @@ while IFS= read -r f; do
 done < <(find $APP -type f \( -name "*.dylib" -o -perm -u+x \) -exec sh -c 'file "$1" | grep -q Mach-O && echo "$1"' _ {} \;)
 [[ $bad == 0 ]] || { echo "El paquete no es autónomo."; exit 1; }
 
-echo "[7/7] Licencias y avisos de terceros"
+echo "[7/8] Licencias y avisos de terceros"
 for req in COPYING.LGPLv2.1 THIRD_PARTY_NOTICES.md SOURCE_OFFER.md; do
     if [[ ! -f "$APP/Contents/Resources/licenses/$req" ]]; then
         echo "  ✗ falta la licencia $req (obligatoria: LGPL de FFmpeg y LGPLv3 de Qt)"
@@ -128,6 +128,27 @@ done
 echo "  ✓ licencias incluidas"
 codesign --force --deep --sign - $APP
 codesign --verify --deep --strict $APP
+
+# El paquete tiene que ANDAR: se arranca y se mira que dibuja. Un .app que no
+# arranca (o que arranca sin Vulkan) es peor que no empaquetar nada.
+echo "[8/8] Comprobación: el paquete arranca y dibuja"
+CHECK=$(mktemp -d)
+if QT_QPA_PLATFORM=offscreen "$APP/Contents/MacOS/Deathcore Studio" \
+        --capture "$CHECK/f.png" --capture-after 2500 >"$CHECK/log.txt" 2>&1 && [[ -s $CHECK/f.png ]]; then
+    if grep -q "Vulkan listo" "$CHECK/log.txt"; then
+        echo "  ✓ el paquete arranca, encuentra MoltenVK y dibuja"
+    else
+        echo "  ✗ el paquete arranca pero NO encuentra Vulkan:"
+        grep -iE "vulkan|moltenvk" "$CHECK/log.txt" | head -5
+        exit 1
+    fi
+else
+    echo "  ✗ el paquete no arranca o no dibuja:"
+    tail -12 "$CHECK/log.txt"
+    exit 1
+fi
+rm -rf "$CHECK"
+
 echo "✓ $APP ($(du -sh $APP | cut -f1))"
 
 if [[ ${1:-} == --dmg ]]; then

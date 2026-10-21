@@ -256,7 +256,7 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                    return Commands::ok({{"note", "El id de la forma nueva aparece en created_clips."}});
                }});
         CommandParam st2 = st; st2.required = true;
-        R.add({"set_shape_style", "Estilo de la forma", "Formas", "Cambia tamaño, colores, contorno o el trazo animado de una forma (también type).",
+        R.add({"set_shape_style", "Estilo de la forma", "Formas", "Cambia tamaño, colores, contorno, el trazo animado o el recorte de trazados de una forma (también type).",
                {clipP(), st2, P("type", "string", "cambiar de forma", false, {"rect", "ellipse", "line", "star", "polygon", "arrow"})},
                true, true, false, true,
                [s, clipOk, noClip](const QVariantMap& a) {

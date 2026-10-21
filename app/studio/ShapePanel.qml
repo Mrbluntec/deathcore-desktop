@@ -122,4 +122,39 @@ ColumnLayout {
         color: Theme.text4
         font { family: Theme.sans; pixelSize: Theme.fontMeta }
     }
+
+    // Recorte de trazados: el tramo del contorno que se ve, con su
+    // desplazamiento (en grados) alrededor del trazado.
+    RowLayout {
+        Layout.fillWidth: true
+        Lbl { Layout.fillWidth: true; text: qsTr("Recorte de trazados") }
+        AppSwitch {
+            checked: !!sp.shape && sp.shape.trim
+            onToggled: sp.set("trim", checked)
+            Accessible.name: qsTr("Recorte de trazados")
+        }
+    }
+    Slide {
+        visible: !!sp.shape && sp.shape.trim
+        label: qsTr("Inicio"); key: "trimStart"
+        value: sp.shape ? sp.shape.trimStart : 0; from: 0; to: 1; step: 0.01; suffix: " %"
+    }
+    Slide {
+        visible: !!sp.shape && sp.shape.trim
+        label: qsTr("Fin"); key: "trimEnd"
+        value: sp.shape ? sp.shape.trimEnd : 1; from: 0; to: 1; step: 0.01; suffix: " %"
+    }
+    Slide {
+        visible: !!sp.shape && sp.shape.trim
+        label: qsTr("Giro"); key: "trimOffset"
+        value: sp.shape ? sp.shape.trimOffset : 0; from: -180; to: 180; step: 1; suffix: "°"
+    }
+    Text {
+        visible: !!sp.shape && sp.shape.trim
+        Layout.fillWidth: true
+        wrapMode: Text.WordWrap
+        text: qsTr("Como en After Effects: el recorte se mide sobre la longitud del trazado y solo afecta al contorno, no al relleno.")
+        color: Theme.text4
+        font { family: Theme.sans; pixelSize: Theme.fontMeta }
+    }
 }
