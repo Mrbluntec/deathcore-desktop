@@ -616,6 +616,98 @@ int main() {
         check(radial, "el degradado radial se reconoce");
     }
 
+
+    // ── Fusión de caminos ("mm") ──────────────────────────────────────
+    {
+        // Dos cuadrados con una operación booleana.
+        const char* doc = R"JSON({
+            "v":"5.7.4","fr":30,"ip":0,"op":60,"w":400,"h":400,
+            "layers":[{"ty":4,"nm":"Fusion","ip":0,"op":60,
+             "ks":{"a":{"k":[0,0]},"p":{"k":[0,0]},"s":{"k":[100,100]},"r":{"k":0},"o":{"k":100}},
+             "shapes":[{"ty":"gr","it":[
+               {"ty":"mm","mm":1},
+               {"ty":"fl","c":{"k":[0,0,1]},"o":{"k":100}},
+               {"ty":"sh","ks":{"k":{"c":true,"v":[[0,0],[100,0],[100,100],[0,100]],"i":[[0,0],[0,0],[0,0],[0,0]],"o":[[0,0],[0,0],[0,0],[0,0]]}}},
+               {"ty":"sh","ks":{"k":{"c":true,"v":[[50,50],[150,50],[150,150],[50,150]],"i":[[0,0],[0,0],[0,0],[0,0]],"o":[[0,0],[0,0],[0,0],[0,0]]}}}
+             ]}]}]})JSON";
+        lottie::ImportOptions io;
+        int merges = 0;
+        lottie::ShapeDraw::MergeOp op = lottie::ShapeDraw::MergeOp::Add;
+        size_t operands = 0;
+        io.makeShape = [&](const lottie::ShapeSet& set, uint32_t w, uint32_t h) -> uint32_t {
+            for (const auto& d : set.draws)
+                if (d.kind == lottie::ShapeDraw::Kind::Merge) {
+                    ++merges;
+                    op = d.mergeOp;
+                    operands = d.operands.size();
+                }
+            return 13;
+        };
+        const lottie::ImportResult im = lottie::importLottie(std::string(doc), io);
+        check(im.layers == 1, "la capa con fusión de caminos se importa");
+        check(merges == 1, "la fusión se reconoce (" + std::to_string(merges) + ")");
+        check(operands == 2, "la fusión tiene sus dos operandos");
+        check(op == lottie::ShapeDraw::MergeOp::Add, "la operación es la unión");
+    }
+    {
+        // Las cuatro operaciones.
+        const char* ops[] = {"1", "2", "3", "4"};
+        const lottie::ShapeDraw::MergeOp esperados[] = {
+            lottie::ShapeDraw::MergeOp::Add, lottie::ShapeDraw::MergeOp::Subtract,
+            lottie::ShapeDraw::MergeOp::Intersect, lottie::ShapeDraw::MergeOp::Exclude};
+        for (int i = 0; i < 4; ++i) {
+            const std::string doc = std::string(R"JSON({
+            "v":"5.7.4","fr":30,"ip":0,"op":60,"w":400,"h":400,
+            "layers":[{"ty":4,"nm":"Fusion","ip":0,"op":60,
+             "ks":{"a":{"k":[0,0]},"p":{"k":[0,0]},"s":{"k":[100,100]},"r":{"k":0},"o":{"k":100}},
+             "shapes":[{"ty":"gr","it":[
+               {"ty":"mm","mm":)JSON") + ops[i] + R"JSON(},
+               {"ty":"fl","c":{"k":[0,0,1]},"o":{"k":100}},
+               {"ty":"sh","ks":{"k":{"c":true,"v":[[0,0],[100,0],[100,100],[0,100]],"i":[[0,0],[0,0],[0,0],[0,0]],"o":[[0,0],[0,0],[0,0],[0,0]]}}},
+               {"ty":"sh","ks":{"k":{"c":true,"v":[[50,50],[150,50],[150,150],[50,150]],"i":[[0,0],[0,0],[0,0],[0,0]],"o":[[0,0],[0,0],[0,0],[0,0]]}}}
+             ]}]}]})JSON";
+            lottie::ImportOptions io;
+            lottie::ShapeDraw::MergeOp op = lottie::ShapeDraw::MergeOp::Add;
+            bool found = false;
+            io.makeShape = [&](const lottie::ShapeSet& set, uint32_t w, uint32_t h) -> uint32_t {
+                for (const auto& d : set.draws)
+                    if (d.kind == lottie::ShapeDraw::Kind::Merge) { op = d.mergeOp; found = true; }
+                return 14;
+            };
+            lottie::importLottie(doc, io);
+            check(found, "la operación " + std::string(ops[i]) + " se reconoce");
+            check(op == esperados[i], "la operación " + std::string(ops[i]) + " es la correcta");
+        }
+    }
+
+
+    {
+        // La posición de la capa se hornea en el dibujo: también tiene que
+        // aplicarse a los operandos de la fusión (si no, la forma sale en
+        // la esquina de la composición).
+        const char* doc = R"JSON({
+            "v":"5.7.4","fr":30,"ip":0,"op":60,"w":400,"h":400,
+            "layers":[{"ty":4,"nm":"Fusion","ip":0,"op":60,
+             "ks":{"a":{"k":[0,0]},"p":{"k":[100,50]},"s":{"k":[100,100]},"r":{"k":0},"o":{"k":100}},
+             "shapes":[{"ty":"gr","it":[
+               {"ty":"mm","mm":1},
+               {"ty":"fl","c":{"k":[0,0,1]},"o":{"k":100}},
+               {"ty":"sh","ks":{"k":{"c":true,"v":[[0,0],[100,0],[100,100],[0,100]],"i":[[0,0],[0,0],[0,0],[0,0]],"o":[[0,0],[0,0],[0,0],[0,0]]}}},
+               {"ty":"sh","ks":{"k":{"c":true,"v":[[50,50],[150,50],[150,150],[50,150]],"i":[[0,0],[0,0],[0,0],[0,0]],"o":[[0,0],[0,0],[0,0],[0,0]]}}}
+             ]}]}]})JSON";
+        lottie::ImportOptions io;
+        float minX = 1e9f, minY = 1e9f;
+        io.makeShape = [&](const lottie::ShapeSet& set, uint32_t w, uint32_t h) -> uint32_t {
+            for (const auto& d : set.draws)
+                for (const auto& op : d.operands)
+                    for (const auto& v : op.vertices) { minX = std::min(minX, v.x); minY = std::min(minY, v.y); }
+            return 15;
+        };
+        lottie::importLottie(std::string(doc), io);
+        checkNear(minX, 100.0, 0.5, "la posición de la capa mueve los operandos de la fusión (x)");
+        checkNear(minY, 50.0, 0.5, "la posición de la capa mueve los operandos de la fusión (y)");
+    }
+
     if (g_fail) {
         std::cerr << "dcore_lottie_tests: " << g_fail << " fallos de " << g_checks << " comprobaciones\n";
         return 1;

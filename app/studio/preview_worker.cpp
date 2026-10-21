@@ -1107,7 +1107,78 @@ void PreviewWorker::startLottieImport(const QString& path) {
         img.fill(Qt::transparent);
         QPainter p(&img);
         p.setRenderHint(QPainter::Antialiasing, true);
+        // Un pincel de color plano.
+        auto solidBrush = [](uint32_t c) {
+            return QBrush(QColor(int((c >> 16) & 0xFF), int((c >> 8) & 0xFF), int(c & 0xFF)), Qt::SolidPattern);
+        };
+        // Un pincel de degradado (lineal o radial), con sus paradas.
+        auto gradientBrush = [](const lottie::Gradient& g) {
+            QBrush b{QColor(Qt::black)};
+            if (g.stops.empty()) return b;
+            QGradient* qg = (g.kind == lottie::Gradient::Kind::Radial)
+                ? static_cast<QGradient*>(new QRadialGradient(QPointF(g.x0, g.y0), qMax(1.0, qAbs(g.x1 - g.x0))))
+                : static_cast<QGradient*>(new QLinearGradient(QPointF(g.x0, g.y0), QPointF(g.x1, g.y1)));
+            for (const auto& st : g.stops)
+                qg->setColorAt(std::clamp(st.pos, 0.f, 1.f),
+                               QColor(int((st.color >> 16) & 0xFF), int((st.color >> 8) & 0xFF), int(st.color & 0xFF)));
+            b = QBrush(*qg);
+            delete qg;
+            return b;
+        };
+        // El trazado de una forma, como lo entiende QPainter.
+        auto toPainterPath = [](const lottie::ShapePath& sp) {
+            QPainterPath qp;
+            if (sp.vertices.empty()) return qp;
+            const auto& v = sp.vertices;
+            qp.moveTo(v[0].x, v[0].y);
+            for (size_t i = 1; i < v.size(); ++i) {
+                const auto& prev = v[i - 1];
+                const auto& cur = v[i];
+                qp.cubicTo(prev.x + prev.outX, prev.y + prev.outY,
+                          cur.x + cur.inX, cur.y + cur.inY, cur.x, cur.y);
+            }
+            if (v[0].closed) qp.closeSubpath();
+            return qp;
+        };
         for (const lottie::ShapeDraw& d : set.draws) {
+            // La fusión de caminos: la operación booleana entre los operandos
+            // (unión, resta, intersección o exclusión).
+            if (d.kind == lottie::ShapeDraw::Kind::Merge) {
+                if (d.operands.empty()) continue;
+                QPainterPath merged = toPainterPath(d.operands[0]);
+                for (size_t i = 1; i < d.operands.size(); ++i) {
+                    const QPainterPath op = toPainterPath(d.operands[i]);
+                    switch (d.mergeOp) {
+                        case lottie::ShapeDraw::MergeOp::Subtract: merged = merged.subtracted(op); break;
+                        case lottie::ShapeDraw::MergeOp::Intersect: merged = merged.intersected(op); break;
+                        case lottie::ShapeDraw::MergeOp::Exclude:
+                            // Exclusión: la unión menos la intersección.
+                            merged = merged.united(op).subtracted(merged.intersected(op));
+                            break;
+                        default: merged = merged.united(op); break;
+                    }
+                }
+                if (merged.isEmpty()) continue;
+                if (d.hasFill) {
+                    const QBrush br = d.hasGradient ? gradientBrush(d.gradient) : solidBrush(d.fillColor);
+                    p.setPen(Qt::NoPen);
+                    p.setBrush(br);
+                    p.setOpacity(d.fillOpacity);
+                    p.drawPath(merged);
+                    p.setOpacity(1);
+                }
+                if (d.hasStroke) {
+                    p.setBrush(Qt::NoBrush);
+                    QPen pen(solidBrush(d.strokeColor), std::max(1.0, double(d.strokeWidth)));
+                    pen.setCapStyle(Qt::RoundCap);
+                    pen.setJoinStyle(Qt::RoundJoin);
+                    p.setPen(pen);
+                    p.setOpacity(d.strokeOpacity);
+                    p.drawPath(merged);
+                    p.setOpacity(1);
+                }
+                continue;
+            }
             if (d.path.vertices.empty()) continue;
             QPainterPath path;
             const auto& v = d.path.vertices;
@@ -1119,22 +1190,9 @@ void PreviewWorker::startLottieImport(const QString& path) {
                             cur.x + cur.inX, cur.y + cur.inY, cur.x, cur.y);
             }
             if (v[0].closed) path.closeSubpath();
-            const QColor c(int((d.color >> 16) & 0xFF), int((d.color >> 8) & 0xFF), int(d.color & 0xFF));
-            // El degradado: lineal o radial, con sus paradas de color.
             const bool grad = d.kind == lottie::ShapeDraw::Kind::GradientFill ||
                               d.kind == lottie::ShapeDraw::Kind::GradientStroke;
-            QBrush brush(c, Qt::SolidPattern);
-            if (grad && !d.gradient.stops.empty()) {
-                const auto& g = d.gradient;
-                QGradient* qg = (g.kind == lottie::Gradient::Kind::Radial)
-                    ? static_cast<QGradient*>(new QRadialGradient(QPointF(g.x0, g.y0), qMax(1.0, qAbs(g.x1 - g.x0))))
-                    : static_cast<QGradient*>(new QLinearGradient(QPointF(g.x0, g.y0), QPointF(g.x1, g.y1)));
-                for (const auto& st : g.stops)
-                    qg->setColorAt(std::clamp(st.pos, 0.f, 1.f),
-                                   QColor(int((st.color >> 16) & 0xFF), int((st.color >> 8) & 0xFF), int(st.color & 0xFF)));
-                brush = QBrush(*qg);
-                delete qg;
-            }
+            const QBrush brush = grad ? gradientBrush(d.gradient) : solidBrush(d.color);
             if (d.kind == lottie::ShapeDraw::Kind::Fill || d.kind == lottie::ShapeDraw::Kind::GradientFill) {
                 p.setPen(Qt::NoPen);
                 p.setBrush(brush);

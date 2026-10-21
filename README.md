@@ -406,6 +406,7 @@ delante del **proceso** que lo rodea. Lo que se corrigió en esta ronda:
 | **Las formas cerradas de Lottie se dibujaban abiertas** | `core/serialize/json.h`, `core/interchange/lottie_shapes.cpp` | El campo «c» (cerrado) de un trazado es un **booleano** en JSON, y `asNum()` devolvía 0 para un booleano: toda forma cerrada perdía su último tramo (el rectángulo se dibujaba con tres lados, sin cerrar). Ahora un booleano se lee como número. |
 | **Los degradados de Lottie** (`gf`/`gs`) | `core/interchange/lottie_shapes.cpp`, `app/studio/preview_worker.cpp` | Un relleno con degradado no se admitía: la forma salía **sin relleno** (solo se avisaba). Ahora se importan el relleno y el trazo con degradado, lineales y radiales, con sus paradas de color. |
 | **Recorte de trazados en las formas** (como en After Effects) | `app/studio/shape_render.*`, `app/studio/ShapePanel.qml` | El «Dibujar trazo» era un automatismo (entrar, entrar y salir) y no se podía elegir **qué parte** del contorno se ve. Ahora hay un recorte de verdad: inicio, fin y desplazamiento en grados, medido sobre la longitud del trazado, que solo afecta al contorno (no al relleno), igual que en After Effects. |
+| **La fusión de caminos de Lottie** (`mm`) | `core/interchange/lottie_shapes.cpp`, `app/studio/preview_worker.cpp` | El «combinar trazados» de After Effects: unión, resta, intersección y exclusión. El núcleo lleva los operandos y la operación (no sabe de geometría) y quien dibuja hace la operación booleana. Al implementarlo salió un bug: al hornear la posición de la capa en el dibujo, solo se movía el trazado, no los operandos de la fusión, así que la forma salía en la esquina. |
 | **Regresión golden que falla** | `tools/golden.sh` | 60 casos por hash exacto de píxeles, en CTest. |
 | **CI + capas + formato** | `.github/workflows/ci.yml`, `tools/check_layers.py` | El núcleo no puede depender de la GPU sin que se note. |
 | **Licencias y oferta de fuente** | `licenses/` | El paquete se distribuye con LGPL, avisos de terceros y oferta de fuente. |
@@ -430,11 +431,12 @@ de commits, con su porqué):
 
 Lo que **queda**:
 
-- **Lottie**: la **fusión de caminos** (`mm`, operaciones booleanas: unión,
-  resta, intersección) no está. Se avisa y la forma se dibuja sin ella.
-  El **recorte de trazados** (`tm`, el efecto de «escribir en») **sí**: se mide
-  la longitud real de la curva y se corta en el punto exacto (`core/interchange/path_trim.cpp`).
-  Los **degradados** (`gf`/`gs`, lineales y radiales) **también**.
+- **Lottie**: están el **recorte de trazados** (`tm`, el efecto de «escribir
+  en»: se mide la longitud real de la curva y se corta en el punto exacto,
+  `core/interchange/path_trim.cpp`), los **degradados** (`gf`/`gs`, lineales y
+  radiales) y la **fusión de caminos** (`mm`: unión, resta, intersección y
+  exclusión, las mismas operaciones booleanas que el «combinar trazados» de
+  After Effects).
 - **El espacio de trabajo es de 8 bits**: el HDR se ve bien pero las altas
   luces se recortan. El margen HDR real necesita texturas flotantes en todo el
   compositor: 2-3 semanas y tocar los 60+ shaders.

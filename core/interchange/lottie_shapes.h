@@ -53,13 +53,24 @@ struct Gradient {
 
 // Una operación de dibujo.
 struct ShapeDraw {
-    enum class Kind { Fill, Stroke, GradientFill, GradientStroke };
+    enum class Kind { Fill, Stroke, GradientFill, GradientStroke, Merge };
     Kind kind = Kind::Fill;
     ShapePath path;
     uint32_t color = 0x000000;   // 0xRRGGBB
     float opacity = 1.f;          // 0..1
     float strokeWidth = 1.f;      // solo para Stroke
     Gradient gradient;            // solo para los degradados
+    // La fusión de caminos ("mm"): el resultado es la operación booleana
+    // entre los operandos. Las operaciones booleanas de verdad las hace
+    // quien dibuja (el núcleo no sabe de geometría), así que aquí solo se
+    // llevan los operandos y la operación.
+    enum class MergeOp { Add, Subtract, Intersect, Exclude };
+    MergeOp mergeOp = MergeOp::Add;
+    std::vector<ShapePath> operands;
+    bool hasFill = false, hasStroke = false;   // el resultado se rellena y/o se contorna
+    uint32_t fillColor = 0, strokeColor = 0;   // solo para Merge
+    float fillOpacity = 1.f, strokeOpacity = 1.f;
+    bool hasGradient = false;                  // el relleno es un degradado
 };
 
 // El resultado de convertir un árbol de formas.

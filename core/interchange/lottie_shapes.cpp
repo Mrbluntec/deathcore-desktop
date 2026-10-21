@@ -221,7 +221,7 @@ ShapePath rectOf(const Value& item, bool ellipse) {
 // redondeadas). Se aplica a los trazados que vienen DESPUÉS en la lista, que
 // es como After Effects los exporta (el modificador va arriba en el grupo).
 struct Modifier {
-    enum class Kind { Repeater, Trim, RoundCorners };
+    enum class Kind { Repeater, Trim, RoundCorners, Merge };
     Kind kind = Kind::Repeater;
     // Repetidor
     int count = 1;
@@ -231,6 +231,8 @@ struct Modifier {
     double trimStart = 0, trimEnd = 100, trimOffsetDeg = 0;
     // Esquinas redondeadas
     double radius = 0;
+    // Fusión de caminos (operación booleana)
+    int mergeOp = 1;   // 1 unión, 2 resta, 3 intersección, 4 exclusión
 };
 
 struct Style {
@@ -319,7 +321,11 @@ void collect(const Value& items, const Xf& parent, Style style, ShapeSet& out) {
     // Por eso el estilo vigente se guarda con cada trazado en el momento en
     // que aparece, y no se aplica al final a todo el grupo.
     std::vector<std::pair<ShapePath, Style>> paths;
-    std::vector<std::vector<Modifier>> pathMods;
+    // Cuántos modificadores había cuando apareció cada trazado. Con el
+    // número se sabe WHICH modificador es el de cada trazado (si no, todos
+    // los trazados posteriores heredarían la última fusión y no se podría
+    // saber dónde acaba un grupo y empieza el siguiente).
+    std::vector<size_t> pathMods;
     // Los modificadores que se han visto hasta ahora: se aplican a los
     // trazados que vienen después (como en After Effects).
     std::vector<Modifier> mods;
@@ -380,12 +386,12 @@ void collect(const Value& items, const Xf& parent, Style style, ShapeSet& out) {
         }
         if (kind == "sh") {
             paths.emplace_back(pathOf(item), style);
-            pathMods.emplace_back(mods);
+            pathMods.push_back(mods.size());
             continue;
         }
         if (kind == "rc" || kind == "el") {
             paths.emplace_back(rectOf(item, kind == "el"), style);
-            pathMods.emplace_back(mods);
+            pathMods.push_back(mods.size());
             continue;
         }
         if (kind == "rp") {
@@ -418,33 +424,98 @@ void collect(const Value& items, const Xf& parent, Style style, ShapeSet& out) {
             mods.push_back(m);
             continue;
         }
-        if (kind == "mm" || kind == "pb" || kind == "op" || kind == "tw" || kind == "zz") {
+        if (kind == "mm") {
+            // Fusión de caminos ("combinar trazados"): los trazados del
+            // grupo se combinan con una operación booleana.
+            Modifier m;
+            m.kind = Modifier::Kind::Merge;
+            m.mergeOp = int(propValue(item.find("mm"), 1));
+            mods.push_back(m);
+            continue;
+        }
+        if (kind == "pb" || kind == "op" || kind == "tw" || kind == "zz") {
             out.hasUnsupported = true;
             if (out.unsupportedName.empty()) out.unsupportedName = kind;
             continue;
         }
     }
 
+    // El modificador de fusión de un trazado: el ÚLTIMO de la lista (si no
+    // hay ninguno, -1). El índice es el que dice de qué grupo se trata.
+    auto mergeOf = [&](size_t i) -> long {
+        if (i >= pathMods.size()) return -1;
+        long found = -1;
+        for (size_t k = 0; k < pathMods[i]; ++k)
+            if (mods[k].kind == Modifier::Kind::Merge) found = long(k);
+        return found;
+    };
+    // Los otros modificadores (repetidor, esquinas redondeadas, recorte).
+    auto applyOthers = [&](ShapePath& p, size_t i, bool& hasTrim, double& trimStart, double& trimEnd, double& trimOffset) {
+        hasTrim = false;
+        if (i >= pathMods.size()) return;
+        for (size_t k = 0; k < pathMods[i]; ++k) {
+            const Modifier& m = mods[k];
+            if (m.kind == Modifier::Kind::Repeater) applyRepeater(p, m);
+            else if (m.kind == Modifier::Kind::RoundCorners) applyRoundCorners(p, m.radius);
+            else if (m.kind == Modifier::Kind::Trim) {
+                hasTrim = true;
+                trimStart = m.trimStart;
+                trimEnd = m.trimEnd;
+                trimOffset = m.trimOffsetDeg;
+            }
+        }
+    };
+
     // Cada trazado se pinta con el estilo que tenía cuando apareció.
     for (size_t pi = 0; pi < paths.size(); ++pi) {
+        // Un grupo de fusión: los trazados que vienen después (hasta el
+        // siguiente modificador de fusión) son los operandos de la operación
+        // booleana, y el resultado se pinta con el estilo del grupo.
+        const long mergeIdx = mergeOf(pi);
+        if (mergeIdx >= 0) {
+            const Modifier& merge = mods[size_t(mergeIdx)];
+            const Style& st = paths[pi].second;
+            std::vector<ShapePath> operands;
+            size_t pj = pi;
+            for (; pj < paths.size(); ++pj) {
+                // El grupo acaba cuando aparece OTRA fusión.
+                if (pj > pi && mergeOf(pj) != mergeIdx) break;
+                ShapePath p = paths[pj].first;
+                bool hasTrim = false;
+                double ts = 0, te = 0, to = 0;
+                applyOthers(p, pj, hasTrim, ts, te, to);
+                for (ShapeVertex& v : p.vertices) parent.apply(v.x, v.y);
+                operands.push_back(std::move(p));
+            }
+            ShapeDraw d;
+            d.kind = ShapeDraw::Kind::Merge;
+            switch (merge.mergeOp) {
+                case 2: d.mergeOp = ShapeDraw::MergeOp::Subtract; break;
+                case 3: d.mergeOp = ShapeDraw::MergeOp::Intersect; break;
+                case 4: d.mergeOp = ShapeDraw::MergeOp::Exclude; break;
+                default: d.mergeOp = ShapeDraw::MergeOp::Add; break;
+            }
+            d.operands = std::move(operands);
+            d.hasFill = st.hasFill;
+            d.hasStroke = st.hasStroke;
+            d.fillColor = st.fillColor;
+            d.strokeColor = st.strokeColor;
+            d.fillOpacity = st.fillOpacity;
+            d.strokeOpacity = st.strokeOpacity;
+            d.strokeWidth = st.strokeWidth;
+            d.hasGradient = st.hasFillGradient;
+            d.gradient = st.fillGradient;
+            out.draws.push_back(std::move(d));
+            pi = pj > pi ? pj - 1 : pi;
+            continue;
+        }
         auto& [p, st] = paths[pi];
         // Los modificadores de ese trazado (los que había cuando apareció).
         // El recorte se guarda aparte porque puede partir el trazado en dos
         // trozos y solo afecta al TRAZO (el relleno no se recorta).
         bool hasTrim = false;
         double trimStart = 0, trimEnd = 100, trimOffset = 0;
-        if (pi < pathMods.size()) {
-            for (const Modifier& m : pathMods[pi]) {
-                if (m.kind == Modifier::Kind::Repeater) applyRepeater(p, m);
-                else if (m.kind == Modifier::Kind::RoundCorners) applyRoundCorners(p, m.radius);
-                else if (m.kind == Modifier::Kind::Trim) {
-                    hasTrim = true;
-                    trimStart = m.trimStart;
-                    trimEnd = m.trimEnd;
-                    trimOffset = m.trimOffsetDeg;
-                }
-            }
-        }
+        applyOthers(p, pi, hasTrim, trimStart, trimEnd, trimOffset);
         for (ShapeVertex& v : p.vertices) parent.apply(v.x, v.y);
         if (st.hasFill) {
             ShapeDraw d;

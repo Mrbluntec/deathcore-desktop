@@ -423,8 +423,16 @@ ImportResult importLottie(const std::string& jsonText, const ImportOptions& opt)
                 // en una imagen del tamaño de la composición, la posición se
                 // aplica a los vértices y el clip se deja en el centro (si se
                 // aplicara también como desplazamiento, saldría dos veces).
-                for (auto& d : set.draws)
+                for (auto& d : set.draws) {
                     for (auto& v : d.path.vertices) { v.x += float(px); v.y += float(py); }
+                    // La fusión de caminos lleva sus operandos aparte: también
+                    // tienen que moverse con la capa.
+                    for (auto& op : d.operands)
+                        for (auto& v : op.vertices) { v.x += float(px); v.y += float(py); }
+                    // Y el degradado, que vive en el espacio de la capa.
+                    d.gradient.x0 += float(px); d.gradient.y0 += float(py);
+                    d.gradient.x1 += float(px); d.gradient.y1 += float(py);
+                }
                 const uint32_t src = opt.makeShape(set, uint32_t(std::max(1.0, double(w))), uint32_t(std::max(1.0, double(h))));
                 if (!src) {
                     res.warnings.push_back("No se pudieron dibujar las formas de una capa: se ha omitido.");
