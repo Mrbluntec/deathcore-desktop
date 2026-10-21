@@ -1,13 +1,18 @@
 #include "exporter.h"
+#include "core/util/alpha.h"
+#include "png_write.h"
 #include "../../core/audio/audio_mixer.h"
 #include <android/log.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
+#include <cstring>
 #include <type_traits>
 
 extern "C" {
 #include <libavcodec/avcodec.h>
+#include <libavutil/pixdesc.h>
 #include <libavformat/avformat.h>
 #include <libavutil/channel_layout.h>
 #include <libavutil/mem.h>
@@ -23,6 +28,7 @@ namespace dcore::desktop {
 
 namespace {
 constexpr int kAudioRate = 48000;
+
 constexpr size_t kQueueFrames = 6;          // fotogramas dibujados esperando al codificador
 constexpr TimeUs kAudioLeadUs = 2'000'000;  // ventaja máxima del audio sobre el video
 
@@ -87,6 +93,8 @@ struct Exporter::Impl {
     SwsContext* sws = nullptr;
     SwrContext* swr = nullptr;
     AVFrame* vframe = nullptr;
+    bool hasAlphaPlane = false;   // el codificador admite un cuarto plano (ProRes 4444)
+    int alphaMax = 1023;          // valor máximo del alfa según los bits del plano
     AVFrame* aframe = nullptr;
     AVPacket* vpkt = nullptr;
     AVPacket* apkt = nullptr;
@@ -102,6 +110,75 @@ TimeUs Exporter::frameTime(int64_t i) const {
     return s_.startUs + TimeUs(std::llround(double(i) * 1e6 / s_.fps));
 }
 
+
+// Secuencia de PNG: un archivo por fotograma en una carpeta. No hay video
+// (ni audio): es el formato para entregar a composición o a otro programa.
+bool Exporter::beginPngSequence(const ExportSettings& s, std::shared_ptr<const Timeline> tl,
+                                PathLookup paths, std::string* error) {
+    s_ = s;
+    s_.width &= ~1u; s_.height &= ~1u;
+    tl_ = std::move(tl);
+    paths_ = std::move(paths);
+    auto bad = [&](const std::string& why) { if (error) *error = why; return false; };
+    if (!tl_ || s_.endUs <= s_.startUs || s_.fps <= 0 || s_.width < 16 || s_.height < 16)
+        return bad("ajustes de exportación inválidos");
+    total_ = std::max<int64_t>(1, int64_t(std::llround(double(s_.endUs - s_.startUs) * s_.fps / 1e6)));
+
+    // La "ruta" es una carpeta: se crea (o se vacía) y dentro van los PNG.
+    folder_ = s_.path;
+    if (folder_.empty()) return bad("no se indicó la carpeta de la secuencia");
+    std::error_code ec;
+    std::filesystem::create_directories(folder_, ec);
+    if (ec) return bad("no se pudo crear la carpeta " + folder_ + ": " + ec.message());
+    for (const auto& e : std::filesystem::directory_iterator(folder_, ec)) {
+        const std::string name = e.path().filename().string();
+        if (name.size() > 4 && name.compare(name.size() - 4, 4, ".png") == 0)
+            std::filesystem::remove(e.path(), ec);
+    }
+
+    const size_t frameBytes = size_t(s_.width) * s_.height * 4;
+    for (size_t i = 0; i < kQueueFrames + 2; ++i) {
+        buffers_.push_back(std::make_unique<std::vector<uint8_t>>(frameBytes));
+        free_.push_back(buffers_.back().get());
+    }
+    LOGI("exportar: secuencia de PNG en %s (%lld fotogramas de %ux%u)", folder_.c_str(),
+         (long long)total_, s_.width, s_.height);
+    videoThread_ = std::thread([this] { pngLoop(); });
+    return true;
+}
+
+// El hilo de la secuencia: escribe un PNG por fotograma.
+void Exporter::pngLoop() {
+    int64_t index = 0;
+    for (;;) {
+        std::vector<uint8_t>* buf = nullptr;
+        {
+            std::unique_lock lk(qMtx_);
+            qCv_.wait(lk, [this] { return !ready_.empty() || inputDone_ || cancel_ || failed_; });
+            if (cancel_ || failed_) return;
+            if (ready_.empty() && inputDone_) break;
+            buf = ready_.front();
+            ready_.pop_front();
+        }
+        // Los PNG llevan alfa recta: el lienzo es premultiplicado.
+        dcore::core::unpremultiplyRGBA(buf->data(), buf->size() / 4);
+        char name[64];
+        std::snprintf(name, sizeof name, "/frame_%05lld.png", (long long)index);
+        const std::string path = folder_ + name;
+        if (!writePng(path.c_str(), buf->data(), s_.width, s_.height)) {
+            fail("no se pudo escribir " + path);
+            return;
+        }
+        { std::lock_guard lk(qMtx_); free_.push_back(buf); }
+        qCv_.notify_all();
+        ++index;
+        encoded_.store(index);
+        progressCv_.notify_all();
+    }
+    encoded_.store(total_);
+    progressCv_.notify_all();
+}
+
 void Exporter::fail(const std::string& why) {
     if (!failed_.exchange(true)) { error_ = why; LOGW("exportar: %s", why.c_str()); }
     qCv_.notify_all();
@@ -109,6 +186,7 @@ void Exporter::fail(const std::string& why) {
 }
 
 bool Exporter::begin(const ExportSettings& s, std::shared_ptr<const Timeline> tl, PathLookup paths, std::string* error) {
+    if (s.format == "png") return beginPngSequence(s, std::move(tl), std::move(paths), error);
     s_ = s;
     s_.width &= ~1u; s_.height &= ~1u;
     tl_ = std::move(tl);
@@ -161,7 +239,10 @@ bool Exporter::begin(const ExportSettings& s, std::shared_ptr<const Timeline> tl
         nullptr};
     const AVRational fr = av_d2q(s_.fps, 100000);
     const int64_t bitrate = exportBitrate(s_);
-    for (const char* const* name = s_.hevc ? hevc : h264; *name && !d_->venc; ++name) {
+    // ProRes: el estándar de entrega en motion graphics (con alfa).
+    const char* const prores[] = {"prores_ks", "prores_aw", "prores_2", nullptr};
+    const char* const* encoders = (s.format == "prores") ? prores : (s_.hevc ? hevc : h264);
+    for (const char* const* name = encoders; *name && !d_->venc; ++name) {
         const AVCodec* c = avcodec_find_encoder_by_name(*name);
         if (!c) continue;
         AVCodecContext* ctx = avcodec_alloc_context3(c);
@@ -169,8 +250,20 @@ bool Exporter::begin(const ExportSettings& s, std::shared_ptr<const Timeline> tl
         ctx->time_base = av_inv_q(fr);
         ctx->framerate = fr;
         const auto fmts = supported<AVPixelFormat>(c, AV_CODEC_CONFIG_PIX_FORMAT);
-        ctx->pix_fmt = fmts.empty() || std::find(fmts.begin(), fmts.end(), AV_PIX_FMT_NV12) != fmts.end()
-                     ? AV_PIX_FMT_NV12 : AV_PIX_FMT_YUV420P;
+        if (s.format == "prores") {
+            // ProRes 4444 con canal alfa (yuva444p10le) si el codificador lo
+            // admite; si no, 444 sin alfa (yuv444p10le).
+            ctx->pix_fmt = std::find(fmts.begin(), fmts.end(), AV_PIX_FMT_YUVA444P10LE) != fmts.end()
+                         ? AV_PIX_FMT_YUVA444P10LE : AV_PIX_FMT_YUV444P10LE;
+        } else {
+            ctx->pix_fmt = fmts.empty() || std::find(fmts.begin(), fmts.end(), AV_PIX_FMT_NV12) != fmts.end()
+                         ? AV_PIX_FMT_NV12 : AV_PIX_FMT_YUV420P;
+        }
+        if (getenv("DCORE_EXPORT_DEBUG")) {
+            std::string fmtsList;
+            for (auto f : fmts) fmtsList += std::string(av_pix_fmt_desc_get(f)->name) + " ";
+            LOGI("exportar: %s admite [%s]", c->name, fmtsList.c_str());
+        }
         ctx->bit_rate = bitrate;
         ctx->rc_max_rate = bitrate * 3 / 2;
         ctx->rc_buffer_size = int(std::min<int64_t>(INT32_MAX, bitrate * 2));
@@ -197,10 +290,24 @@ bool Exporter::begin(const ExportSettings& s, std::shared_ptr<const Timeline> tl
     }
     if (!d_->venc) return bad(std::string("no hay codificador ") + (s_.hevc ? "HEVC" : "H.264") + " disponible");
     d_->vst = avformat_new_stream(d_->oc, nullptr);
+    if (getenv("DCORE_EXPORT_DEBUG"))
+        LOGI("exportar: codificador %s, píxeles %s", d_->venc->codec ? d_->venc->codec->name : "?",
+             av_pix_fmt_desc_get(d_->venc->pix_fmt)->name);
     avcodec_parameters_from_context(d_->vst->codecpar, d_->venc);
     d_->vst->time_base = d_->venc->time_base;
     d_->vst->avg_frame_rate = fr;
     if (s_.hevc) d_->vst->codecpar->codec_tag = MKTAG('h', 'v', 'c', '1');   // lo exige QuickTime / iPhone
+
+    // ¿El formato del codificador tiene plano alfa (ProRes 4444)? Entonces
+    // hay dos cosas que hacer a mano, porque swscale no las hace bien:
+    //  - el fondo NO se compone (si no, la transparencia se pierde);
+    //  - el plano alfa se escribe a mano (swscale escala mal el alfa de
+    //    YUVA a más de 8 bits: 128/255 salía como 2/1023).
+    {
+        const AVPixFmtDescriptor* de = av_pix_fmt_desc_get(d_->venc->pix_fmt);
+        d_->hasAlphaPlane = de && de->nb_components == 4 && (de->flags & AV_PIX_FMT_FLAG_PLANAR);
+        d_->alphaMax = (d_->venc->pix_fmt == AV_PIX_FMT_YUVA444P12LE) ? 4095 : 1023;
+    }
 
     // Color: RGBA de la GPU → NV12/YUV420P BT.709 rango de video, en varios hilos.
     d_->sws = sws_alloc_context();
@@ -209,7 +316,13 @@ bool Exporter::begin(const ExportSettings& s, std::shared_ptr<const Timeline> tl
     av_opt_set_int(d_->sws, "src_format", AV_PIX_FMT_RGBA, 0);
     av_opt_set_int(d_->sws, "dstw", s_.width, 0);
     av_opt_set_int(d_->sws, "dsth", s_.height, 0);
-    av_opt_set_int(d_->sws, "dst_format", d_->venc->pix_fmt, 0);
+    // Con plano alfa, swscale convierte solo el color (el alfa va aparte):
+    // el destino de color es el mismo YUV 4:4:4 de 10/12 bits, sin el
+    // cuarto plano, que se escribe a mano.
+    enum AVPixelFormat colorFmt = d_->venc->pix_fmt;
+    if (d_->hasAlphaPlane)
+        colorFmt = (d_->venc->pix_fmt == AV_PIX_FMT_YUVA444P12LE) ? AV_PIX_FMT_YUV444P12LE : AV_PIX_FMT_YUV444P10LE;
+    av_opt_set_int(d_->sws, "dst_format", colorFmt, 0);
     av_opt_set_int(d_->sws, "sws_flags", SWS_BILINEAR | SWS_ACCURATE_RND, 0);
     av_opt_set_int(d_->sws, "threads", std::clamp<int>(int(std::thread::hardware_concurrency()) / 2, 1, 8), 0);
     if (sws_init_context(d_->sws, nullptr, nullptr) < 0) return bad("no se pudo preparar la conversión de color");
@@ -329,11 +442,16 @@ void Exporter::videoLoop() {
             buf = ready_.front();
             ready_.pop_front();
         }
+        // Si el destino tiene canal alfa, el lienzo premultiplicado se
+        // deshace antes de convertir (si no, el alfa va doblemente aplicado).
+        if (d_->hasAlphaPlane) dcore::core::unpremultiplyRGBA(buf->data(), buf->size() / 4);
         const uint8_t* src[4] = {buf->data(), nullptr, nullptr, nullptr};
         const int srcStride[4] = {int(s_.width) * 4, 0, 0, 0};
         // Composición sobre el fondo si el fotograma tiene transparencia.
+        // Con canal alfa NO se compone: el fondo se quedaría pegado al
+        // video y la transparencia se perdería.
         const size_t pixels = size_t(s_.width) * s_.height;
-        if (s_.background != 0 && !frameIsOpaque(buf->data(), pixels)) {
+        if (!d_->hasAlphaPlane && s_.background != 0 && !frameIsOpaque(buf->data(), pixels)) {
             if (d_->comp.size() != pixels * 4) d_->comp.resize(pixels * 4);
             compositeOverBackground(buf->data(), d_->comp.data(), pixels, s_.background);
             src[0] = d_->comp.data();
@@ -342,6 +460,20 @@ void Exporter::videoLoop() {
             sws_scale(d_->sws, src, srcStride, 0, int(s_.height), d_->vframe->data, d_->vframe->linesize) != int(s_.height)) {
             fail("falló la conversión de color");
             return;
+        }
+        // El plano alfa se escribe a mano: swscale no escala bien el alfa
+        // de los formatos YUVA de más de 8 bits.
+        if (d_->hasAlphaPlane) {
+            const uint8_t* rgba = src[0];
+            uint16_t* aPlane = reinterpret_cast<uint16_t*>(d_->vframe->data[3]);
+            const int aStride = d_->vframe->linesize[3] / 2;
+            const unsigned max = unsigned(d_->alphaMax);
+            for (uint32_t y = 0; y < s_.height; ++y) {
+                const uint8_t* row = rgba + size_t(y) * s_.width * 4;
+                uint16_t* aRow = aPlane + size_t(y) * aStride;
+                for (uint32_t x = 0; x < s_.width; ++x)
+                    aRow[x] = uint16_t((unsigned(row[x * 4 + 3]) * max + 127) / 255);
+            }
         }
         { std::lock_guard lk(qMtx_); free_.push_back(buf); }   // el búfer vuelve al dibujo cuanto antes
         qCv_.notify_all();

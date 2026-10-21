@@ -29,6 +29,9 @@ struct ExportSettings {
     uint32_t width = 1920, height = 1080; // pares
     double fps = 30;
     bool hevc = false;                    // false = H.264 (máxima compatibilidad)
+    // "prores" = ProRes 4444 (MOV, con alfa) · "png" = secuencia de PNG en una
+    // carpeta (sin audio). Vacío = H.264/HEVC según `hevc`.
+    std::string format;
     int quality = 1;                      // 0 normal · 1 alta · 2 máxima
     bool audio = true;
     TimeUs startUs = 0, endUs = 0;        // tramo [inicio, fin) de la línea de tiempo
@@ -78,6 +81,10 @@ public:
 private:
     struct Impl;
     void videoLoop();
+    // Secuencia de PNG (una imagen por fotograma, sin audio).
+    bool beginPngSequence(const ExportSettings& s, std::shared_ptr<const Timeline> tl, PathLookup paths, std::string* error);
+    void pngLoop();
+    std::string folder_;          // carpeta de la secuencia de PNG
     void audioLoop();
     void fail(const std::string& why);
     void close(bool removeFile);

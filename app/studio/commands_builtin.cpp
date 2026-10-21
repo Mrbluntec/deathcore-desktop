@@ -799,9 +799,10 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
            }});
 
     R.add({"export_video", "Exportar video", "Proyecto",
-           "Exporta el proyecto completo a MP4 en la carpeta de exportación (1080 en el lado corto, H.264). Solo cuando la persona lo pida.",
+           "Exporta el proyecto completo en la carpeta de exportación (1080 en el lado corto). Formatos: h264, hevc, prores (ProRes 4444 con alfa) o png (secuencia de imágenes).",
            {P("quality", "string", "calidad", false, {"normal", "alta", "maxima"}), P("name", "string", "nombre del archivo, sin extensión"),
-            P("work_area", "boolean", "solo el área de trabajo (si hay una)")},
+            P("work_area", "boolean", "solo el área de trabajo (si hay una)"),
+            P("format", "string", "formato", false, {"h264", "hevc", "prores", "png"})},
            false, true, false, false,
            [s](const QVariantMap& a) {
                if (s->exporting()) return Commands::fail(QObject::tr("Ya hay una exportación en curso."));
@@ -811,10 +812,15 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                QString name = a.value("name").toString().trimmed();
                if (name.isEmpty()) name = s->projectName() + QDateTime::currentDateTime().toString(QStringLiteral("_yyyyMMdd_HHmm"));
                name.replace(QRegularExpression(QStringLiteral("[/\\\\:]")), QStringLiteral("-"));
-               const QString path = QDir(s->defaultExportFolder()).filePath(name + QStringLiteral(".mp4"));
+               const QString fmt = a.value("format", "h264").toString();
+               const bool sequence = fmt == QLatin1String("png");
+               // ProRes va en .mov; la secuencia de PNG es una carpeta.
+               const QString ext = sequence ? QString() : (fmt == QLatin1String("prores") ? QStringLiteral(".mov") : QStringLiteral(".mp4"));
+               const QString path = QDir(s->defaultExportFolder()).filePath(name + ext);
                const QString q = a.value("quality", "alta").toString();
-               s->startExport({{"path", path}, {"width", W}, {"height", H}, {"fps", s->fps()}, {"hevc", false},
-                               {"quality", q == "normal" ? 0 : q == "maxima" ? 2 : 1}, {"audio", true},
+               s->startExport({{"path", path}, {"width", W}, {"height", H}, {"fps", s->fps()},
+                               {"hevc", fmt == QLatin1String("hevc")}, {"format", fmt},
+                               {"quality", q == "normal" ? 0 : q == "maxima" ? 2 : 1}, {"audio", !sequence},
                                {"start", a.value("work_area").toBool() && s->workEnd() > 0 ? s->workStart() : 0.0},
                                {"end", a.value("work_area").toBool() && s->workEnd() > 0 ? s->workEnd() : 0.0}});
                return Commands::ok({{"path", path}});

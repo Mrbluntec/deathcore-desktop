@@ -27,6 +27,8 @@ Popup {
     ]
     property int fps: 30
     property bool hevc: false
+    // "h264" · "hevc" · "prores" · "png" (secuencia de imágenes).
+    property string format: "h264"
     property int quality: 1
     property bool audio: true
     property bool workOnly: false            // solo el área de trabajo (modo capas)
@@ -35,9 +37,17 @@ Popup {
     property string name: Studio.projectName
 
     readonly property var res: resolutions[resIndex]
-    readonly property string path: folder + "/" + (name.trim().length ? name.trim() : "video") + ".mp4"
+    // La extensión depende del formato (ProRes va en .mov; la secuencia de
+    // PNG es una carpeta).
+    readonly property string baseName: name.trim().length ? name.trim() : "video"
+    readonly property bool isSequence: format === "png"
+    readonly property string path: isSequence
+        ? folder + "/" + baseName
+        : folder + "/" + baseName + (format === "prores" ? ".mov" : ".mp4")
     readonly property double seconds: (workOnly && hasWork ? Studio.workEnd - Studio.workStart : Studio.duration) / 1e6
-    readonly property double estBytes: (Studio.exportBitrate(res.w, res.h, fps, hevc, quality) + (audio ? (quality >= 2 ? 320000 : 192000) : 0)) * seconds / 8
+    readonly property double estBytes: format === "png"
+        ? res.w * res.h * 4 * fps * seconds            // PNG sin comprimir (aprox.)
+        : (Studio.exportBitrate(res.w, res.h, fps, hevc, quality) + (audio ? (quality >= 2 ? 320000 : 192000) : 0)) * seconds / 8
 
     function openSetup() {
         if (Studio.exporting) { phase = "running"; open(); return }
@@ -57,7 +67,7 @@ Popup {
     }
     function start() {
         phase = "running"
-        const m = { path: path, width: res.w, height: res.h, fps: fps, hevc: hevc, quality: quality, audio: audio }
+        const m = { path: path, width: res.w, height: res.h, fps: fps, hevc: hevc, format: format, quality: quality, audio: audio && !isSequence }
         if (workOnly && hasWork) { m.start = Studio.workStart; m.end = Studio.workEnd }
         Studio.startExport(m)
     }
@@ -186,7 +196,10 @@ Popup {
                         border.color: nameField.activeFocus ? Theme.interactive : Theme.line
                     }
                 }
-                Text { text: ".mp4"; color: Theme.text3; font { family: Theme.mono; pixelSize: Theme.fontSmall } }
+                Text {
+                    text: dlg.isSequence ? qsTr("(carpeta)") : (dlg.format === "prores" ? ".mov" : ".mp4")
+                    color: Theme.text3; font { family: Theme.mono; pixelSize: Theme.fontSmall }
+                }
                 TextButton { kind: "secondary"; text: qsTr("Carpeta…"); onClicked: folderDialog.open() }
             }
             Text {
@@ -230,11 +243,21 @@ Popup {
             }
 
             FieldLabel { text: qsTr("Formato") }
-            RowLayout {
+            ColumnLayout {
                 Layout.fillWidth: true
                 spacing: Theme.s2
-                Choice { text: "H.264"; sub: qsTr("se abre en todas partes"); checked: !dlg.hevc; onClicked: dlg.hevc = false }
-                Choice { text: "HEVC (H.265)"; sub: qsTr("un tercio más liviano"); checked: dlg.hevc; onClicked: dlg.hevc = true }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.s2
+                    Choice { text: "H.264"; sub: qsTr("se abre en todas partes"); checked: dlg.format === "h264"; onClicked: dlg.format = "h264" }
+                    Choice { text: "HEVC (H.265)"; sub: qsTr("un tercio más liviano"); checked: dlg.format === "hevc"; onClicked: dlg.format = "hevc" }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.s2
+                    Choice { text: "ProRes 4444"; sub: qsTr("con alfa, para composición"); checked: dlg.format === "prores"; onClicked: dlg.format = "prores" }
+                    Choice { text: qsTr("Secuencia PNG"); sub: qsTr("una imagen por fotograma"); checked: dlg.format === "png"; onClicked: dlg.format = "png" }
+                }
             }
 
             FieldLabel { text: qsTr("Calidad") }
@@ -258,9 +281,12 @@ Popup {
                 Layout.fillWidth: true
                 CheckBox {
                     id: audioBox
-                    checked: dlg.audio
+                    // Una secuencia de imágenes no lleva audio.
+                    enabled: !dlg.isSequence
+                    checked: dlg.audio && !dlg.isSequence
                     onToggled: dlg.audio = checked
-                    text: qsTr("Incluir audio (AAC)")
+                    text: dlg.isSequence ? qsTr("Una secuencia de imágenes no lleva audio")
+                                         : qsTr("Incluir audio (AAC)")
                     Accessible.name: text
                     indicator: Rectangle {
                         x: audioBox.leftPadding; anchors.verticalCenter: parent.verticalCenter
@@ -273,7 +299,7 @@ Popup {
                     contentItem: Text {
                         leftPadding: audioBox.indicator.width + 8
                         text: audioBox.text
-                        color: Theme.text1
+                        color: audioBox.enabled ? Theme.text1 : Theme.text3
                         verticalAlignment: Text.AlignVCenter
                         font { family: Theme.sans; pixelSize: Theme.fontSmall }
                     }

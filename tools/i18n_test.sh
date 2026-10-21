@@ -27,7 +27,7 @@ for lang in en es; do
         if grep -q "Idioma: $lang" "$d/studio.log" 2>/dev/null; then found=1; break; fi
     done
     if [[ $found -eq 1 ]]; then
-        printf "  \xe2\x9c\x97 el idioma \"%s\" se carga (traductor instalado)\n" "$lang"
+        printf "  \xe2\x9c\x93 el idioma \"%s\" se carga (traductor instalado)\n" "$lang"
     else
         printf "  x el idioma \"%s\" NO se cargo\n" "$lang"
         fail=$((fail + 1))

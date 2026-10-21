@@ -292,6 +292,13 @@ if(DCORE_BUILD_TESTS)
     set_tests_properties(dcore_color_tests PROPERTIES
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 
+    # Canal alfa: el compositor compone en premultiplicado y los formatos de
+    # entrega con transparencia (ProRes 4444, PNG) quieren alfa recta.
+    add_executable(dcore_alpha_tests tests/alpha_tests.cpp)
+    target_link_libraries(dcore_alpha_tests PRIVATE dcore_core)
+    dcore_warnings(dcore_alpha_tests)
+    add_test(NAME dcore_alpha_tests COMMAND dcore_alpha_tests)
+
     # Exportación a Lottie: el documento tiene que ser JSON válido y con la
     # forma que espera un reproductor de Lottie.
     add_executable(dcore_lottie_tests tests/lottie_tests.cpp)

@@ -1276,6 +1276,7 @@ void PreviewWorker::startExport(const QVariantMap& m) {
     s.height = uint32_t(std::max(16, m.value("height", 1080).toInt()));
     s.fps = std::max(1.0, m.value("fps", fps_).toDouble());
     s.hevc = m.value("hevc", false).toBool();
+    s.format = m.value("format", "").toString().toStdString();
     s.quality = m.value("quality", 1).toInt();
     s.audio = m.value("audio", true).toBool();
     exportTl_ = mainSession_->snapshot();   // siempre el proyecto entero, aunque haya una precomposición abierta

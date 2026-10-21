@@ -242,10 +242,14 @@ int main(int argc, char* argv[]) {
             else if (op == "track") studio.moveClipToTrack(a.value(1).toInt(), a.value(2).toInt());
             else if (op == "speed") studio.setClipSpeed(a.value(1).toInt(), num(2));
             else if (op == "export") {
-                // export:ruta:ancho:alto:fps:h264|hevc[:calidad[:noaudio]]
+                // export:ruta:ancho:alto:fps:h264|hevc|prores|png[:calidad[:noaudio]]
+                // (con "png" la ruta es una carpeta: una imagen por fotograma)
                 const QString path = QFileInfo(a.value(1)).absoluteFilePath();
+                const QString fmt = a.value(5);
                 studio.startExport(QVariantMap{{"path", path}, {"width", a.value(2).toInt()}, {"height", a.value(3).toInt()},
-                    {"fps", num(4)}, {"hevc", a.value(5) == "hevc"}, {"quality", a.size() > 6 ? a.value(6).toInt() : 1},
+                    {"fps", num(4)}, {"hevc", fmt == "hevc"},
+                    {"format", fmt == "prores" ? "prores" : (fmt == "png" ? "png" : "")},
+                    {"quality", a.size() > 6 ? a.value(6).toInt() : 1},
                     {"audio", a.value(7) != "noaudio"}});
             }
             else if (op == "exportdialog") {
