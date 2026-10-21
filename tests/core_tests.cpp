@@ -5,6 +5,7 @@
 #include "../core/resilience/timeline_store.h"
 #include "../core/resilience/project_io.h"
 #include "../render/effects/effect_registry.h"
+#include "../render/vk/effect_node.h"
 #include <cstdio>
 #include <functional>
 #include <string>
@@ -19,6 +20,13 @@ static const char* g_test = "";
 #define CHECK_EQ(a, b) do { ++g_checks; auto _a = (a); auto _b = (b); if (!(_a == _b)) { ++g_failed; \
     std::printf("    FALLO %s:%d  [%s]  %s == %s  (%lld vs %lld)\n", __FILE__, __LINE__, g_test, #a, #b, \
                 (long long)_a, (long long)_b); } } while (0)
+
+// La fábrica de efectos sin GPU (ver platform/null/effect_gpu_null.cpp): la
+// instalan las pruebas para ejercitar el mismo camino de creación que la
+// aplicación (en vez de cargar los efectos como desconocidos).
+namespace dcore {
+void installNullEffectFactory(VulkanContext& ctx);
+}
 
 static constexpr TimeUs S = 1'000'000; // un segundo
 
@@ -49,8 +57,8 @@ static const Clip* byId(const Timeline& tl, ClipId id) {
     return nullptr;
 }
 
-// Efecto de prueba: un parámetro animable, sin GPU.
-struct TestFx : EffectNode {
+// Efecto de prueba: un parámetro animable, sin GPU (usa el shim "GPU nula").
+struct TestFx : GpuEffectNode {
     Property<float> amount{0.f};
     explicit TestFx(VulkanContext& ctx) {
         init(ctx, "", "", sizeof(float), "test_fx");
@@ -277,6 +285,7 @@ static void test_effects_clone_and_move() {
 static void test_project_roundtrip() {
     VulkanContext ctx;
     EffectRegistry::reg("test_fx", [](VulkanContext& c) { return std::make_unique<TestFx>(c); });
+    installNullEffectFactory(ctx);
     Scene s; Timeline& tl = s.tl;
     tl.findTrackMut(false, s.main)->muted = true;
     tl.findTrackMut(true, 1)->muted = true;
@@ -290,7 +299,7 @@ static void test_project_roundtrip() {
     CHECK(!text.empty());
     SourceMap loadedSources;
     std::unique_ptr<Timeline> back;
-    try { back = fromJson(text, ctx, &loadedSources); }
+    try { back = fromJson(text, &loadedSources); }
     catch (const std::exception& e) { std::printf("    excepción: %s\n", e.what()); }
     CHECK(back != nullptr);
     if (!back) return;
@@ -321,6 +330,7 @@ static void test_project_roundtrip() {
 static void test_project_schema_and_unknown_effects() {
     VulkanContext ctx;
     EffectRegistry::reg("test_fx2", [](VulkanContext& c) { return std::make_unique<TestFx>(c); });
+    installNullEffectFactory(ctx);
     Scene s; Timeline& tl = s.tl;
     Clip* a = const_cast<Clip*>(byId(tl, s.a));
 
@@ -335,7 +345,7 @@ static void test_project_schema_and_unknown_effects() {
         if (p != std::string::npos) future.replace(p, 10, "\"schema\": 99");
         bool threw = false;
         std::string msg;
-        try { fromJson(future, ctx); }
+        try { fromJson(future); }
         catch (const std::exception& e) { threw = true; msg = e.what(); }
         CHECK(threw);
         CHECK(msg.find("más nueva") != std::string::npos);
@@ -356,7 +366,7 @@ static void test_project_schema_and_unknown_effects() {
             withUnknown.insert(arr + 1, ins);
             std::unique_ptr<Timeline> back;
             bool threw = false;
-            try { back = fromJson(withUnknown, ctx); }
+            try { back = fromJson(withUnknown); }
             catch (const std::exception& e) { threw = true; std::printf("    excepción: %s\n", e.what()); }
             CHECK(!threw);
             CHECK(back != nullptr);
@@ -412,7 +422,7 @@ static void test_behaviors() {
     const_cast<Track*>(tl.videoTracks()[0].get())->clips_.push_back(std::move(c));
     VulkanContext ctx;
     std::unique_ptr<Timeline> back;
-    try { back = fromJson(toJson(tl), ctx, nullptr); } catch (...) {}
+    try { back = fromJson(toJson(tl), nullptr); } catch (...) {}
     CHECK(back != nullptr);
     if (!back) return;
     const Clip& r = *back->videoTracks()[0]->clips_[0];

@@ -6,7 +6,7 @@
 
 namespace dcore {
 
-bool EffectNode::init(VulkanContext& ctx,
+bool GpuEffectNode::init(VulkanContext& ctx,
                       const char* vsAsset, const char* fsAsset,
                       size_t pushSize, const char* typeName,
                       uint32_t extraCombinedSamplers, const char* sharedProgramKey) {
@@ -89,7 +89,7 @@ bool EffectNode::init(VulkanContext& ctx,
     return true;
 }
 
-void EffectNode::fallbackCopy(VkCommandBuffer cmd, GpuImage& in, GpuImage& out) {
+void GpuEffectNode::fallbackCopy(VkCommandBuffer cmd, GpuImage& in, GpuImage& out) {
     in.transition(cmd, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
     out.transition(cmd, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
     VkImageCopy ic{};
@@ -100,7 +100,7 @@ void EffectNode::fallbackCopy(VkCommandBuffer cmd, GpuImage& in, GpuImage& out) 
                    out.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &ic);
 }
 
-void EffectNode::apply(VkCommandBuffer cmd, GpuImage& in, GpuImage& out,
+void GpuEffectNode::apply(VkCommandBuffer cmd, GpuImage& in, GpuImage& out,
                        DescriptorPool& pool, TimeUs t) {
     // Guard anti-crash: init() pudo fallar silencioso (SPIR-V ausente, OOM
     // del driver) — prog_ null → null deref en prog_->dsl. Degradar a
@@ -151,7 +151,7 @@ void EffectNode::apply(VkCommandBuffer cmd, GpuImage& in, GpuImage& out,
     vkCmdEndRendering(cmd);
 }
 
-void EffectNode::destroySharedPrograms(VulkanContext& ctx) {
+void GpuEffectNode::destroySharedPrograms(VulkanContext& ctx) {
     auto& cache = programCache();
     for (auto& [name, p] : cache) {
         if (p.pipeline) vkDestroyPipeline(ctx.device(), p.pipeline, nullptr);

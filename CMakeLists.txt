@@ -46,7 +46,7 @@ add_library(dcore_core STATIC
     core/interchange/lottie.cpp          # exportación a Lottie
     core/interchange/lottie_import.cpp   # importación a Lottie
     core/presets/preset_loader.cpp
-    render/vk/effect_node_data.cpp   # mitad de datos de EffectNode (sin llamadas Vulkan)
+    core/timeline/effect_node.cpp     # datos de los efectos (sin Vulkan: el núcleo no lo conoce)
     engine/edit_session.cpp          # mitad de edición del Engine (escritorio)
 )
 # Vulkan del sistema si existe (SDK de LunarG, Homebrew, etc.). Sin él, el
@@ -111,6 +111,7 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
         render/vk/pipeline_util.cpp
         render/vk/compositor.cpp
         render/vk/effect_node.cpp          # mitad GPU de EffectNode
+        render/vk/effect_node_data.cpp    # cache de pipelines y clonado
         render/vk/preview_surface.cpp
         render/effects/catalog.cpp
         render/effects/pro_pack.cpp

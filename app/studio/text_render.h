@@ -12,6 +12,12 @@
 #include <QString>
 #include <QVariantMap>
 
+namespace dcore {
+// El contexto de Vulkan solo se usa como puntero (para crear el efecto de
+// máscara); el núcleo ya no lo arrastra.
+class VulkanContext;
+}
+
 namespace dcore::studio {
 
 // Animación de un clip, al estilo de los "presets" de After Effects: entrada,

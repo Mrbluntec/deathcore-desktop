@@ -126,4 +126,9 @@ bool AudioDecoder::decodeUpTo(TimeUs targetUs, std::vector<int16_t>& out) {
     return true;
 }
 
+// Instala la fábrica que usa el mezclador del núcleo.
+void installAudioDecoderFactory() {
+    setAudioDecoderFactory([] { return std::unique_ptr<IAudioDecoder>(new AudioDecoder()); });
+}
+
 } // namespace dcore

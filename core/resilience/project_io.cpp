@@ -1,6 +1,6 @@
 #include "project_io.h"
+#include "../timeline/effect_factory.h"
 #include "../serialize/json.h"
-#include "../../render/effects/effect_registry.h"
 #include <algorithm>
 #include <cmath>
 #include <cerrno>
@@ -126,14 +126,23 @@ Value fxChainToJson(const std::vector<std::unique_ptr<EffectNode>>& chain) {
     return arr;
 }
 
-void jsonToFxChain(const Value* arr, VulkanContext& ctx,
+void jsonToFxChain(const Value* arr,
                     std::vector<std::unique_ptr<EffectNode>>& chain) {
     if (!arr || arr->type != Value::Type::Arr) return;
     for (auto& o : arr->arr) {
         auto* typeV = o.find("type");
         if (!typeV) continue;
-        auto node = EffectRegistry::create(typeV->asStr(), ctx);
-        if (!node) {
+        // El núcleo crea los efectos por la fábrica instalada (el lado del
+        // dibujo la pone al arrancar). Aquí ya no se sabe qué es Vulkan.
+        EffectFactory* factory = effectFactory();
+        std::unique_ptr<EffectNode> node;
+        if (factory) node = factory->create(typeV->asStr());
+        if (!node && !factory) {
+            // Sin fábrica (núcleo sin dibujo, p. ej. una herramienta de
+            // línea de comandos): no se puede crear el efecto, pero tampoco
+            // se pierde el proyecto: se conserva como desconocido.
+            node = std::make_unique<UnknownEffect>(typeV->asStr().c_str());
+        } else if (!node) {
             // Efecto que esta versión no conoce. Antes esto lanzaba y la
             // persona perdía el PROYECTO ENTERO por un efecto que no
             // reconocía. Ahora se conserva tal cual (patrón de EffectCraft):
@@ -272,7 +281,7 @@ Value clipToJson(const Clip& c) {
     return o;
 }
 
-std::unique_ptr<Clip> clipFromJson(const Value& o, VulkanContext& ctx) {
+std::unique_ptr<Clip> clipFromJson(const Value& o) {
     auto c = std::make_unique<Clip>();
     if (auto* v = o.find("id")) c->id = numToUs(v);
     if (auto* v = o.find("sourceId")) c->sourceId = numToUs(v);
@@ -338,7 +347,7 @@ std::unique_ptr<Clip> clipFromJson(const Value& o, VulkanContext& ctx) {
             if (!b.type.empty() && !b.target.empty()) c->behaviors.push_back(std::move(b));
         }
     }
-    jsonToFxChain(o.find("fx"), ctx, c->fxChain);
+    jsonToFxChain(o.find("fx"), c->fxChain);
     // FIX (auditoría): type absurdo (1e18 → int UB) cae al else final de
     // copy.frag, pero el cast directo desde double enorme ya es UB. Clamp
     // holgado (0..1000) que cubre el catálogo actual y futuro.
@@ -435,8 +444,7 @@ std::string toJson(const Timeline& tl, const SourceMap& sources) {
     return json::dump(root, /*pretty=*/true);
 }
 
-std::unique_ptr<Timeline> fromJson(const json::Value& rootIn, VulkanContext& ctx,
-                                   SourceMap* sourcesOut) {
+std::unique_ptr<Timeline> fromJson(const json::Value& rootIn, SourceMap* sourcesOut) {
     auto tl = std::make_unique<Timeline>();
 
     // ── versión del formato ───────────────────────────────────────────
@@ -504,7 +512,7 @@ std::unique_ptr<Timeline> fromJson(const json::Value& rootIn, VulkanContext& ctx
                 if (auto* t = tl->findTrackMut(false, tid)) t->locked = lv->asNum() != 0;
             if (auto* clips = trackVal.find("clips")) {
                 for (auto& clipVal : clips->arr)
-                    tl->addClip(tid, clipFromJson(clipVal, ctx), false, /*overwrite=*/false);
+                    tl->addClip(tid, clipFromJson(clipVal), false, /*overwrite=*/false);
             }
             // FIX (doble frame / negro post-transición en proyectos ya
             // guardados): transitionInLeadUs (ver Clip::frameAt) NO se
@@ -541,16 +549,15 @@ std::unique_ptr<Timeline> fromJson(const json::Value& rootIn, VulkanContext& ctx
                 if (auto* t = tl->findTrackMut(true, tid)) t->locked = lv->asNum() != 0;
             if (auto* clips = trackVal.find("clips")) {
                 for (auto& clipVal : clips->arr)
-                    tl->addClip(tid, clipFromJson(clipVal, ctx), /*isAudioTrack=*/true, /*overwrite=*/false);
+                    tl->addClip(tid, clipFromJson(clipVal), /*isAudioTrack=*/true, /*overwrite=*/false);
             }
         }
     }
     return tl;
 }
 
-std::unique_ptr<Timeline> fromJson(const std::string& jsonText, VulkanContext& ctx,
-                                   SourceMap* sourcesOut) {
-    return fromJson(json::parse(jsonText), ctx, sourcesOut);
+std::unique_ptr<Timeline> fromJson(const std::string& jsonText, SourceMap* sourcesOut) {
+    return fromJson(json::parse(jsonText), sourcesOut);
 }
 
 } // namespace dcore

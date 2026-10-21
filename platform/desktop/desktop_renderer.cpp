@@ -35,6 +35,8 @@ bool DesktopRenderer::initCommon(VulkanContext& ctx, const std::string& assetsDi
     if (setGlobalAssets) setAssetManager(&assets_);
     static bool catalogRegistered = false; // el registro es global al proceso
     if (!catalogRegistered) { registerCatalog(ctx); catalogRegistered = true; }
+    // El núcleo crea los efectos por esta fábrica (no sabe qué es Vulkan).
+    installEffectFactory(ctx);
 
     auto vs = loadSpv(&assets_, "shaders/compositor.vert.spv");
     auto fs = loadSpv(&assets_, "shaders/copy.frag.spv");
@@ -438,7 +440,7 @@ void DesktopRenderer::shutdown() {
         renderer_.destroy();
         pool_.destroy();
         sync_.destroy();
-        if (--liveRenderers_ == 0) EffectNode::destroySharedPrograms(*ctx_);
+        if (--liveRenderers_ == 0) GpuEffectNode::destroySharedPrograms(*ctx_);
     }
     ready_ = false;
     ctx_ = nullptr;

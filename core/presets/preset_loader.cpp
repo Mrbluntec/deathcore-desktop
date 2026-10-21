@@ -1,5 +1,5 @@
 #include "preset_loader.h"
-#include "../../render/effects/effect_registry.h"
+#include "../timeline/effect_factory.h"
 #include <algorithm>
 #include <fstream>
 #include <sstream>
@@ -21,11 +21,13 @@ std::string readFile(const std::string& path, bool* ok) {
 
 // Busca (o crea) el EffectNode de tipo `typeName` dentro de clip.fxChain.
 // Re-aplicar el mismo preset no debe duplicar efectos.
-EffectNode* getOrCreateEffect(Clip& clip, const std::string& typeName, VulkanContext& ctx) {
+EffectNode* getOrCreateEffect(Clip& clip, const std::string& typeName) {
     for (auto& fx : clip.fxChain) {
         if (fx->typeName() == typeName) return fx.get();
     }
-    auto node = EffectRegistry::create(typeName, ctx);
+    EffectFactory* factory = effectFactory();
+    if (!factory) return nullptr;                       // núcleo sin dibujo
+    auto node = factory->create(typeName);
     if (!node || !node->isValid()) return nullptr; // no registrado o pipeline inválida
     EffectNode* raw = node.get();
     clip.fxChain.push_back(std::move(node));
@@ -91,7 +93,7 @@ std::vector<PresetSummary> listXytPresets(const std::string& presetDir) {
 }
 
 PresetApplyReport applyXytPreset(const std::string& presetDir, const std::string& presetId,
-                                  Clip& clip, VulkanContext& ctx) {
+                                  Clip& clip) {
     PresetApplyReport report;
 
     bool ok = false;
@@ -118,7 +120,7 @@ PresetApplyReport applyXytPreset(const std::string& presetDir, const std::string
             report.opacityApplied = true;
 
         } else if (name == "u_blurDesc" || name == "u_blurStep") {
-            if (auto* fx = getOrCreateEffect(clip, "gaussian_blur", ctx)) {
+            if (auto* fx = getOrCreateEffect(clip, "gaussian_blur")) {
                 auto it = fx->params().find("radius");
                 // Escala aproximada: los valores crudos de MogaPlay para blur
                 // rondan 0..1 en los templates muestreados; nuestro "radius"
@@ -130,7 +132,7 @@ PresetApplyReport applyXytPreset(const std::string& presetDir, const std::string
             }
 
         } else if (name.rfind("u_uvParam", 0) == 0 || name == "u_TexuvDist") {
-            if (auto* fx = getOrCreateEffect(clip, "uv_warp", ctx)) {
+            if (auto* fx = getOrCreateEffect(clip, "uv_warp")) {
                 auto it = fx->params().find("strength");
                 if (it != fx->params().end()) applyTrackToProperty(track, *it->second, 1.f, -1.f, 1.f);
                 report.effectsAdded.push_back("uv_warp");
@@ -139,7 +141,7 @@ PresetApplyReport applyXytPreset(const std::string& presetDir, const std::string
             }
 
         } else if (name == "u_glowParam") {
-            if (auto* fx = getOrCreateEffect(clip, "glow", ctx)) {
+            if (auto* fx = getOrCreateEffect(clip, "glow")) {
                 auto it = fx->params().find("intensity");
                 if (it != fx->params().end()) applyTrackToProperty(track, *it->second, 1.f, 0.f, 2.f);
                 report.effectsAdded.push_back("glow");
@@ -148,7 +150,7 @@ PresetApplyReport applyXytPreset(const std::string& presetDir, const std::string
             }
 
         } else if (name == "u_edgeDesc") {
-            if (auto* fx = getOrCreateEffect(clip, "sharpen", ctx)) {
+            if (auto* fx = getOrCreateEffect(clip, "sharpen")) {
                 auto it = fx->params().find("amount");
                 if (it != fx->params().end()) applyTrackToProperty(track, *it->second, 1.f, 0.f, 2.f);
                 report.effectsAdded.push_back("sharpen");

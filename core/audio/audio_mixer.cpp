@@ -18,7 +18,7 @@ constexpr TimeUs kAudioKeepAliveWindowUs = 3'000'000;
 // AMediaCodec de audio de las que el pool global del sistema permite
 // (compartido con el video, cámara, y cualquier otra app). AMediaCodec_
 // createDecoderByType ya devuelve null de forma segura en ese caso --
-// AudioDecoder::open() ya lo maneja (retorna false) -- así que esto no era
+// IAudioDecoder::open() ya lo maneja (retorna false) -- así que esto no era
 // un crash, pero SÍ era un intento de abrir codecs sin límite superior
 // bajo un patrón de proyecto legítimo aunque extremo. Se agrega un tope
 // conservador, mismo orden de magnitud que kMaxDecoders de video.
@@ -96,7 +96,11 @@ AudioMixer::ActiveDecoder* AudioMixer::getOrCreateDecoder(const Clip& clip) {
     // ese hilo aunque updateActiveClips() ya haya expulsado el clip del
     // mapa antes de que la apertura termine.
     auto ad = std::make_shared<ActiveDecoder>();
-    ad->decoder = std::make_unique<AudioDecoder>();
+    // El decodificador lo crea la plataforma (fábrica): el núcleo no sabe
+    // cómo se decodifica el audio, solo lo consume.
+    auto factory = audioDecoderFactory();
+    if (!factory) return nullptr;      // sin decodificador: el clip aporta silencio
+    ad->decoder = factory();
     auto [ins, ok] = decoders_.emplace(clip.id, ad);
 
     std::string openPath = path;
@@ -374,5 +378,13 @@ void AudioMixer::renderInto(const Timeline& tl, std::vector<float>& out, size_t 
     for (size_t i = 0; i < out.size(); ++i)
         out[i] = std::clamp(softLimit(voiceBuf[i] + musicBuf[i] * duckGainSmoothed_), -1.f, 1.f);
 }
+
+// ── la fábrica de decodificadores (la instala la plataforma) ─────────────
+namespace {
+AudioDecoderFactory g_decoderFactory;
+} // namespace
+
+void setAudioDecoderFactory(AudioDecoderFactory factory) { g_decoderFactory = std::move(factory); }
+AudioDecoderFactory audioDecoderFactory() { return g_decoderFactory; }
 
 } // namespace dcore

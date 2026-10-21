@@ -15,6 +15,7 @@
 #include "app_log.h"
 #include "mcp_server.h"
 #include "media_strips.h"
+#include "../../platform/desktop/audio_decoder.h"
 #include <QSysInfo>
 #include <QLibraryInfo>
 #include <QCommandLineParser>
@@ -86,6 +87,11 @@ int main(int argc, char* argv[]) {
                                                           : QStringLiteral("Deathcore Studio (%1)").arg(profile));
     QGuiApplication::setOrganizationName(QStringLiteral("Deathcore"));
     QGuiApplication::setApplicationVersion(QStringLiteral(DCORE_VERSION));
+
+    // La plataforma instala las fábricas que el núcleo usa: la de efectos y
+    // la de decodificadores de audio (el núcleo no sabe de GPU ni de
+    // decodificación: solo consume lo que le dan).
+    dcore::installAudioDecoderFactory();
 
     // El registro va primero: así recoge también lo que pase al arrancar.
     using dcore::studio::AppLog;

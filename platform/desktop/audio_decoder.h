@@ -3,6 +3,7 @@
 // mezclador del núcleo (core/audio/audio_mixer) funcione sin cambios.
 #pragma once
 #include "../../core/time/time.h"
+#include "../../core/audio/audio_decoder_iface.h"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -11,7 +12,7 @@ struct AVFormatContext; struct AVCodecContext; struct AVFrame; struct AVPacket; 
 
 namespace dcore {
 
-class AudioDecoder {
+class AudioDecoder : public IAudioDecoder {
 public:
     AudioDecoder() = default;
     ~AudioDecoder() { close(); }
@@ -19,21 +20,21 @@ public:
     AudioDecoder& operator=(const AudioDecoder&) = delete;
 
     // false si el archivo no abre o no tiene pista de audio (video mudo).
-    bool open(const char* path);
-    void close();
-    bool isOpen() const { return dec_ != nullptr; }
+    bool open(const char* path) override;
+    void close() override;
+    bool isOpen() const override { return dec_ != nullptr; }
 
     // Reposiciona en `t` (µs de la FUENTE). Lo siguiente que entregue
     // decodeUpTo empieza exactamente ahí (se descarta lo anterior del paquete).
-    void seek(TimeUs t);
+    void seek(TimeUs t) override;
 
-    int64_t durationUs() const { return durationUs_; }
-    int32_t sampleRate() const { return sampleRate_; }
-    int32_t channelCount() const { return channels_; }
+    int64_t durationUs() const override { return durationUs_; }
+    int32_t sampleRate() const override { return sampleRate_; }
+    int32_t channelCount() const override { return channels_; }
 
     // ACUMULA en `out` (PCM 16 bits intercalado, tasa y canales nativos)
     // todo lo decodificado que empieza antes de `targetUs`. false = fin.
-    bool decodeUpTo(TimeUs targetUs, std::vector<int16_t>& out);
+    bool decodeUpTo(TimeUs targetUs, std::vector<int16_t>& out) override;
 
 private:
     int receive();                       // 0 = hay fotograma en frame_; <0 fin/error
@@ -52,5 +53,9 @@ private:
     TimeUs skipUntilUs_ = -1;            // tras seek: descartar muestras anteriores
     std::vector<int16_t> conv_;
 };
+
+// Instala la fábrica que usa el mezclador del núcleo (ver
+// core/audio/audio_decoder_iface.h): el núcleo no sabe decodificar.
+void installAudioDecoderFactory();
 
 } // namespace dcore

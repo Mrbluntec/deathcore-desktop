@@ -1431,7 +1431,7 @@ void PreviewWorker::openProject(const QString& path, bool recovered) {
     // 2) Timeline (crea los efectos en la GPU).
     SourceMap oldMap;
     std::unique_ptr<Timeline> tl;
-    try { tl = dcore::fromJson(root, *ctx_, &oldMap); if (tl) reloadLutAssets(*tl); }
+    try { tl = dcore::fromJson(root, &oldMap); if (tl) reloadLutAssets(*tl); }
     catch (const std::exception& e) {
         logAt(AppLog::Error, "Proyecto", QStringLiteral("No se pudo cargar %1: %2").arg(path, QString::fromUtf8(e.what())));
         emit projectOpened(false, path, QString::fromUtf8(e.what()));
@@ -1493,7 +1493,7 @@ void PreviewWorker::openProject(const QString& path, bool recovered) {
             auto r = remap.find(oldId);
             if (r == remap.end() || !comps_.count(r->second) || !o.find("timeline")) continue;
             try {
-                auto ctl = dcore::fromJson(*o.find("timeline"), *ctx_);
+                auto ctl = dcore::fromJson(*o.find("timeline"));
                 reloadLutAssets(*ctl);
                 remapTl(*ctl);
                 Comp& comp = comps_[r->second];

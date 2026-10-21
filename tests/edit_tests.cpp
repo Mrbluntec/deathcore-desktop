@@ -28,7 +28,7 @@ static bool wellFormed(const Timeline& tl) {
 
 static std::map<SourceId, TimeUs> g_sources = {{1, 10 * S}, {2, 4 * S}};
 static EditSession makeSession() {
-    return EditSession(nullptr, [](SourceId s) { auto it = g_sources.find(s); return it == g_sources.end() ? TimeUs(0) : it->second; });
+    return EditSession([](SourceId s) { auto it = g_sources.find(s); return it == g_sources.end() ? TimeUs(0) : it->second; });
 }
 static const Clip* clip(const EditSession& e, ClipId id) { return EditSession::findClip(*e.snapshot(), id); }
 static size_t clipsIn(const EditSession& e, TrackId t) {

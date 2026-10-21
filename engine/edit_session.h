@@ -26,14 +26,13 @@
 
 namespace dcore {
 
-class VulkanContext;
 
 class EditSession {
 public:
     using DurationFn = std::function<TimeUs(SourceId)>;   // ≤ 0: fuente desconocida
 
     // ctx puede ser nullptr (pruebas sin GPU): entonces no se pueden añadir efectos.
-    EditSession(VulkanContext* ctx, DurationFn sourceDuration);
+    EditSession(DurationFn sourceDuration);
 
     std::shared_ptr<const Timeline> snapshot() const { return store_.snapshot(); }
     uint64_t revision() const { return store_.revision(); }
@@ -128,7 +127,7 @@ private:
     ClipId nextId(const Timeline& tl) const;
     TimeUs sourceDuration(const Clip& c) const;
 
-    VulkanContext* ctx_;
+
     DurationFn duration_;
     SnapshotStore<Timeline> store_;
     bool gesture_ = false;

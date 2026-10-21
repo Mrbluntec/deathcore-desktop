@@ -264,7 +264,10 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
                 int s = 0;
                 for (size_t i = 0; i < item.req.fx->size(); ++i) {
                     bool isLast = (i + 1 == item.req.fx->size());
-                    EffectNode* node = (*item.req.fx)[i].get();
+                    // La cadena guarda la base (el núcleo no sabe de GPU);
+                    // aquí hace falta la parte GPU.
+                    GpuEffectNode* node = dynamic_cast<GpuEffectNode*>((*item.req.fx)[i].get());
+                    if (!node) continue;   // efecto desconocido: no dibuja
                     bool active = node->activeAt(item.evalT);
                     if (!active && !isLast) continue;
                     GpuImage* dst = isLast ? &finalImg : scratchArr[s];
@@ -477,6 +480,8 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
             // ajuste cuyos efectos no están activos todo el timeline.
             bool anyActive = false;
             for (auto& fx : clip->fxChain) {
+                auto* gpu = dynamic_cast<GpuEffectNode*>(fx.get());
+                if (!gpu) continue;   // efecto desconocido: no dibuja (se conserva, no rompe)
                 if (fx->activeAt(t)) { anyActive = true; break; }
             }
             if (!anyActive) continue;
@@ -488,8 +493,10 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
             GpuImage* scratch[2] = {&adjA_, &adjB_};
             int s = 0;
             for (auto& fx : clip->fxChain) {
+                auto* gpu = dynamic_cast<GpuEffectNode*>(fx.get());
+                if (!gpu) continue;   // efecto desconocido: no dibuja (se conserva, no rompe)
                 GpuImage* dst = scratch[s];
-                fx->apply(cmd, *cur, *dst, pool, t);
+                gpu->apply(cmd, *cur, *dst, pool, t);
                 cur = dst;
                 s ^= 1;
             }

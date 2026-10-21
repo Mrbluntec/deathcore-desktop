@@ -21,7 +21,6 @@
 
 namespace dcore {
 
-class VulkanContext;
 
 // Metadata resumida de un preset, para listar en UI sin parsear todo el JSON.
 struct PresetSummary {
@@ -54,6 +53,6 @@ std::vector<PresetSummary> listXytPresets(const std::string& presetDir);
 // Los EffectNode se buscan por typeName en clip.fxChain antes de crear uno
 // nuevo (no duplica si el preset se re-aplica).
 PresetApplyReport applyXytPreset(const std::string& presetDir, const std::string& presetId,
-                                  Clip& clip, VulkanContext& ctx);
+                                  Clip& clip);
 
 } // namespace dcore

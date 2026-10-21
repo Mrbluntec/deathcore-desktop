@@ -49,8 +49,14 @@ Jerarquía estricta de dependencias: `core` → `engine` → `render`/`platform`
 
 - `core/`: lógica pura y datos (línea de tiempo, proyecto, JSON, deshacer,
   Lottie). Restricción: sin dependencias de GPU ni de plataforma — se prueba
-  sin GPU. (La regla se comprueba con tools/check_layers.py; hoy hay deuda
-  conocida: core/timeline/clip.h incluye render/vk/effect_node.h.)
+  sin GPU. La regla la hace cumplir el compilador (el núcleo no incluye
+  vulkan.h) y tools/check_layers.py la vigila en cada build.
+  · Los efectos tienen dos mitades: los DATOS en core/timeline/effect_node.h
+    y el pipeline en render/vk/effect_node.h (GpuEffectNode). El núcleo los
+    crea por la fábrica de core/timeline/effect_factory.h, que instala el
+    lado del dibujo.
+  · El decodificador de audio es igual: la interfaz está en el núcleo
+    (core/audio/audio_decoder_iface.h) y la implementación en la plataforma.
 - `engine/`: `EditSession` orquesta las ediciones sobre el núcleo (escritorio);
   `engine.cpp` es la variante de Android y no compila aquí.
 - `render/`: Vulkan (compositor, catálogo de efectos, shaders en `shaders/`

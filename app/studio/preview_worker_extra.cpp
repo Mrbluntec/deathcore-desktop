@@ -26,7 +26,7 @@ static constexpr TimeUs kTextDuration = 3'000'000;
 
 std::unique_ptr<EditSession> PreviewWorker::makeSession() {
     // Duración de cualquier fuente: video y audio por su archivo, precomposiciones por su línea de tiempo.
-    return std::make_unique<EditSession>(ctx_.get(), [this](SourceId s) -> TimeUs {
+    return std::make_unique<EditSession>([this](SourceId s) -> TimeUs {
         if (const VideoInfo* vi = renderer_ ? renderer_->videoInfo(s) : nullptr) return vi->durationUs;
         if (renderer_ && renderer_->isGenerator(s)) return TimeUs(24) * 3600 * 1'000'000;   // fuentes generadas: sin fin
         auto it = sources_.find(s);

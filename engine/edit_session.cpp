@@ -1,7 +1,7 @@
 // ESCRITORIO: operaciones de edición trasladadas de engine.cpp (Android).
 // Los comentarios "Android:" señalan dónde y por qué se apartan del original.
 #include "edit_session.h"
-#include "../render/effects/effect_registry.h"
+#include "../core/timeline/effect_factory.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -11,8 +11,7 @@ namespace dcore {
 static constexpr TimeUs kMinClipDurUs = 100'000;      // igual que engine.cpp
 static constexpr TimeUs kImageSourceDuration = 24LL * 3600 * 1'000'000; // imágenes: sin límite práctico
 
-EditSession::EditSession(VulkanContext* ctx, DurationFn sourceDuration)
-    : ctx_(ctx), duration_(std::move(sourceDuration)) {}
+EditSession::EditSession(DurationFn sourceDuration) : duration_(std::move(sourceDuration)) {}
 
 // ── búsqueda (engine.cpp: findClip / findClipAnyTrack) ──────────────────
 static Clip* findMut(const Timeline& tl, ClipId id, TrackId* outTrack = nullptr, bool* outIsAudio = nullptr) {
@@ -361,11 +360,14 @@ void EditSession::moveClipsBy(std::vector<ClipId> ids, TimeUs delta) {
 }
 
 bool EditSession::addEffect(ClipId id, const std::string& name) {
-    if (!ctx_) return false;
+    // Los efectos se crean por la fábrica del núcleo: el motor de edición no
+    // sabe qué es un efecto con GPU (eso es del lado del dibujo).
+    EffectFactory* factory = effectFactory();
+    if (!factory) return false;
     bool ok = false;
     store_.editTrackedIf([&](Timeline& tl) -> bool {
         if (Clip* c = findMut(tl, id)) {
-            auto fx = EffectRegistry::create(name, *ctx_);
+            auto fx = factory->create(name);
             if (fx && fx->isValid()) { c->fxChain.push_back(std::move(fx)); ok = true; }
         }
         return ok;

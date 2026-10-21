@@ -6,7 +6,7 @@
 
 namespace dcore {
 namespace {
-class ColorWheelsEffect final : public EffectNode {
+class ColorWheelsEffect final : public GpuEffectNode {
     Property<float> liftR{0}, liftG{0}, liftB{0}, liftY{0};
     Property<float> gammaR{0}, gammaG{0}, gammaB{0}, gammaY{0};
     Property<float> gainR{0}, gainG{0}, gainB{0}, gainY{0};

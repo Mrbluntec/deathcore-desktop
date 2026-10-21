@@ -40,6 +40,10 @@ LAYERS = {
     "engine": 1,
     "render": 2,
     "platform": 2,
+    # media/android es el shim de Android: sus cabeceras apuntan a las de
+    # platform/ (escritorio). Se cuenta como platform para que el núcleo no
+    # pueda colarse por ahí.
+    "media": 2,
     "app": 3,
     "tools": 3,
     "tests": 3,
@@ -57,11 +61,11 @@ FORBIDDEN = {
 # Sacar una de aquí es un trabajo de refactor (p. ej. una interfaz de fábrica
 # de efectos en core), no un retoque: el chequeo sigue verificando el resto.
 KNOWN_DEBT = {
-    ("core", "render"): "core/timeline/clip.h -> render/vk/effect_node.h "
-                        "(hace falta una interfaz de efectos que viva en core)",
-    ("core", "platform"): "core/audio/audio_mixer.h -> platform (decodificador de audio)",
-    ("engine", "render"): "engine/edit_session.cpp -> render/{vk/effect_node,effects/effect_registry}.h "
-                          "(el motor de edición crea nodos de efecto; falta la misma interfaz que en core)",
+    # El núcleo ya NO depende de la GPU: los efectos se separaron en
+    # core/timeline/effect_node.h (datos) y render/vk/effect_node.h (la
+    # mitad con Vulkan), y el núcleo los crea por una fábrica abstracta
+    # (core/timeline/effect_factory.h). Esta lista está vacía a propósito:
+    # cualquier dependencia nueva que aparezca rompe el build.
 }
 
 INCLUDE_RE = re.compile(r'^\s*#\s*include\s*"([^"]+)"')

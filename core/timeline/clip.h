@@ -2,7 +2,7 @@
 #include "time_map.h"
 #include "property.h"
 #include "behavior.h"
-#include "../../render/vk/effect_node.h"
+#include "effect_node.h"
 #include <memory>
 #include <vector>
 #include <cmath>

@@ -4,7 +4,7 @@
 
 namespace dcore {
 namespace {
-class ProLook final : public EffectNode {
+class ProLook final : public GpuEffectNode {
     const LookPreset& preset_;
     Property<float> intensity_{1.f};
     struct Params { float intensity,time; float values[14]; };
@@ -19,7 +19,7 @@ public:
         std::copy(preset_.values.begin(),preset_.values.end(),p->values);
     }
 };
-class ProFx final : public EffectNode {
+class ProFx final : public GpuEffectNode {
     int mode_;
     Property<float> intensity_{.7f};
     struct Params {float intensity,time,mode,scale;};

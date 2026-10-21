@@ -1,4 +1,5 @@
 #include "catalog.h"
+#include "../../core/timeline/effect_factory.h"
 #include "../../core/timeline/curves.h"
 #include <android/log.h>
 #include <algorithm>
@@ -29,7 +30,7 @@ std::vector<uint32_t> loadSpv(AAssetManager* am, const char* name) {
 
 // ---- Efectos concretos ----
 
-class ColorGradeEffect : public EffectNode {
+class ColorGradeEffect : public GpuEffectNode {
 public:
     Property<float> exposure{0.f}, contrast{1.f}, saturation{1.f}, temperature{0.f};
     Property<float> tint{0.f}, highlights{0.f}, shadows{0.f};
@@ -66,7 +67,7 @@ private:
 // el patrón del resto del catálogo no soporta un array de N propiedades sin
 // romper esa convención, y 24 named params es perfectamente manejable desde
 // la UI (8 bandas × 3 sliders, igual que la referencia).
-class HslEffect : public EffectNode {
+class HslEffect : public GpuEffectNode {
 public:
     static constexpr const char* kBandNames[8] = {
         "red", "orange", "yellow", "green", "cyan", "blue", "violet", "magenta"
@@ -95,7 +96,7 @@ private:
     struct Params { float hue[8]; float sat[8]; float light[8]; };
 };
 
-class VignetteEffect : public EffectNode {
+class VignetteEffect : public GpuEffectNode {
 public:
     Property<float> intensity{0.5f}, smoothness{0.4f}, roundness{1.f};
 
@@ -116,7 +117,7 @@ private:
     struct Params { float intensity, smoothness, roundness; };
 };
 
-class ChromaKeyEffect : public EffectNode {
+class ChromaKeyEffect : public GpuEffectNode {
 public:
     Property<float> keyR{0.f}, keyG{1.f}, keyB{0.f};
     Property<float> similarity{0.32f}, smoothness{0.08f}, spill{0.5f};
@@ -145,7 +146,7 @@ private:
 };
 
 // Blur separable: 2 pasadas (H, V) con scratch propio lazy-allocado
-class BlurEffect : public EffectNode {
+class BlurEffect : public GpuEffectNode {
 public:
     Property<float> radius{2.f};
 
@@ -230,7 +231,7 @@ private:
     float scratchW_ = 1.f, scratchH_ = 1.f;
 };
 
-class BlackWhiteEffect : public EffectNode {
+class BlackWhiteEffect : public GpuEffectNode {
 public:
     Property<float> intensity{1.f}, contrast{1.f};
 
@@ -252,7 +253,7 @@ private:
 // "Filtros" (Fase K): efectos que solo cambian color, distintos de VFX
 // (distorsión/técnicos). Mismo patrón que BlackWhiteEffect: un único
 // "intensity" que mezcla color original vs. transformado.
-class SepiaEffect : public EffectNode {
+class SepiaEffect : public GpuEffectNode {
 public:
     Property<float> intensity{1.f};
 
@@ -269,7 +270,7 @@ private:
     struct Params { float intensity; };
 };
 
-class CinematicEffect : public EffectNode {
+class CinematicEffect : public GpuEffectNode {
 public:
     Property<float> intensity{1.f};
 
@@ -286,7 +287,7 @@ private:
     struct Params { float intensity; };
 };
 
-class SharpenEffect : public EffectNode {
+class SharpenEffect : public GpuEffectNode {
 public:
     Property<float> amount{0.5f};
 
@@ -307,7 +308,7 @@ private:
 // efecto; uTime NO es un Property (no tiene sentido animarlo a mano vía
 // keyframes) — se deriva directo de TimeUs en cada fillParams() para que el
 // ruido cambie frame a frame sin intervención del usuario.
-class FilmGrainEffect : public EffectNode {
+class FilmGrainEffect : public GpuEffectNode {
 public:
     Property<float> intensity{0.4f}, size{1.5f};
 
@@ -327,7 +328,7 @@ private:
     struct Params { float intensity, size, uTime; };
 };
 
-class RgbSplitEffect : public EffectNode {
+class RgbSplitEffect : public GpuEffectNode {
 public:
     Property<float> amount{0.01f}, angleDeg{0.f};
 
@@ -354,7 +355,7 @@ private:
 // disponible en fillParams(TimeUs t, void* out), así que esto no requirió
 // ningún cambio de firma/arquitectura, solo replicar lo que film_grain ya
 // hacía.
-class GlitchVhsEffect : public EffectNode {
+class GlitchVhsEffect : public GpuEffectNode {
 public:
     Property<float> intensity{0.5f}, scanlines{800.f};
 
@@ -374,7 +375,7 @@ private:
     struct Params { float intensity, scanlines, uTime; };
 };
 
-class PixelateEffect : public EffectNode {
+class PixelateEffect : public GpuEffectNode {
 public:
     Property<float> pixelSize{8.f};
 
@@ -394,7 +395,7 @@ private:
 // Bloom de una sola pasada (ver comentario en shaders/glow.frag): a
 // diferencia de BlurEffect, NO necesita override de apply() ni scratch
 // propio — el umbral+blur+composite entran en un solo draw.
-class GlowEffect : public EffectNode {
+class GlowEffect : public GpuEffectNode {
 public:
     // Fase 3: glow profesional con bright-pass gamma-correcto y espiral Fibonacci.
     // softness: suavidad del umbral (default 0.15 — rango suave sin halos duros)
@@ -423,7 +424,7 @@ private:
 // Warp radial de UV (fisheye/pinch). Cierra el hueco detectado al analizar
 // los templates .xyt de MogaPlay: era la única categoría semántica sin
 // equivalente en el catálogo (ver ROADMAP.md, sección "Efectos modulares").
-class UvWarpEffect : public EffectNode {
+class UvWarpEffect : public GpuEffectNode {
 public:
     Property<float> strength{0.4f}, radius{0.6f}, centerX{0.5f}, centerY{0.5f};
 
@@ -446,7 +447,7 @@ private:
     struct Params { float strength, radius, centerX, centerY; };
 };
 
-class MirrorEffect : public EffectNode {
+class MirrorEffect : public GpuEffectNode {
 public:
     Property<float> mode{0.f}, offset{0.5f};
 
@@ -465,7 +466,7 @@ private:
     struct Params { float mode, offset; };
 };
 
-class KaleidoscopeEffect : public EffectNode {
+class KaleidoscopeEffect : public GpuEffectNode {
 public:
     Property<float> segments{6.f}, speed{0.5f};
 
@@ -485,7 +486,7 @@ private:
     struct Params { float segments, speed, uTime; };
 };
 
-class EdgeDetectEffect : public EffectNode {
+class EdgeDetectEffect : public GpuEffectNode {
 public:
     Property<float> intensity{1.5f}, mixBg{0.f}, r{0.3f}, g{0.9f}, b{1.f};
 
@@ -510,7 +511,7 @@ private:
     struct Params { float intensity, mixBg, r, g, b; };
 };
 
-class WaveWarpEffect : public EffectNode {
+class WaveWarpEffect : public GpuEffectNode {
 public:
     Property<float> amplitude{0.03f}, frequency{20.f}, speed{2.f};
 
@@ -532,7 +533,7 @@ private:
     struct Params { float amplitude, frequency, speed, uTime; };
 };
 
-class CrtTvEffect : public EffectNode {
+class CrtTvEffect : public GpuEffectNode {
 public:
     Property<float> curvature{0.08f}, scanlines{0.6f}, vignette{0.5f};
 
@@ -554,7 +555,7 @@ private:
     struct Params { float curvature, scanlines, vignette, uTime; };
 };
 
-class ColorInvertEffect : public EffectNode {
+class ColorInvertEffect : public GpuEffectNode {
 public:
     Property<float> intensity{1.f}, solarize{0.f};
 
@@ -573,7 +574,7 @@ private:
     struct Params { float intensity, solarize; };
 };
 
-class DreamBlurEffect : public EffectNode {
+class DreamBlurEffect : public GpuEffectNode {
 public:
     Property<float> intensity{0.6f}, glow{0.7f};
 
@@ -592,7 +593,7 @@ private:
     struct Params { float intensity, glow; };
 };
 
-class NeonOutlineEffect : public EffectNode {
+class NeonOutlineEffect : public GpuEffectNode {
 public:
     Property<float> thickness{1.5f}, r{0.3f}, g{0.9f}, b{1.f};
 
@@ -615,7 +616,7 @@ private:
     struct Params { float thickness, r, g, b; };
 };
 
-class DuoToneEffect : public EffectNode {
+class DuoToneEffect : public GpuEffectNode {
 public:
     Property<float> r1{0.08f}, g1{0.05f}, b1{0.3f};
     Property<float> r2{1.0f}, g2{0.8f}, b2{0.2f};
@@ -635,7 +636,7 @@ private:
     struct Params { float r1, g1, b1, r2, g2, b2; };
 };
 
-class ChromaticShiftEffect : public EffectNode {
+class ChromaticShiftEffect : public GpuEffectNode {
 public:
     Property<float> amount{0.02f}, angle{0.785f};
 
@@ -654,7 +655,7 @@ private:
     struct Params { float amount, angle; };
 };
 
-class OldFilmEffect : public EffectNode {
+class OldFilmEffect : public GpuEffectNode {
 public:
     Property<float> intensity{0.8f}, scratches{0.5f};
 
@@ -674,7 +675,7 @@ private:
     struct Params { float intensity, scratches, uTime; };
 };
 
-class RippleEffect : public EffectNode {
+class RippleEffect : public GpuEffectNode {
 public:
     Property<float> amplitude{0.03f}, frequency{20.f}, speed{2.f};
 
@@ -696,7 +697,7 @@ private:
     struct Params { float amplitude, frequency, speed, uTime; };
 };
 
-class AsciiArtEffect : public EffectNode {
+class AsciiArtEffect : public GpuEffectNode {
 public:
     Property<float> blockSize{12.f}, contrast{1.3f};
 
@@ -715,7 +716,7 @@ private:
     struct Params { float blockSize, contrast; };
 };
 
-class HeatHazeEffect : public EffectNode {
+class HeatHazeEffect : public GpuEffectNode {
 public:
     Property<float> intensity{0.015f}, speed{2.f};
 
@@ -735,7 +736,7 @@ private:
     struct Params { float intensity, speed, uTime; };
 };
 
-class FilmPortraEffect : public EffectNode {
+class FilmPortraEffect : public GpuEffectNode {
 public:
     Property<float> intensity{1.f};
     explicit FilmPortraEffect(VulkanContext& ctx) {
@@ -751,7 +752,7 @@ private:
     struct Params { float intensity; };
 };
 
-class BleachBypassEffect : public EffectNode {
+class BleachBypassEffect : public GpuEffectNode {
 public:
     Property<float> intensity{1.f};
     explicit BleachBypassEffect(VulkanContext& ctx) {
@@ -767,7 +768,7 @@ private:
     struct Params { float intensity; };
 };
 
-class InfraredEffect : public EffectNode {
+class InfraredEffect : public GpuEffectNode {
 public:
     Property<float> intensity{1.f};
     explicit InfraredEffect(VulkanContext& ctx) {
@@ -783,7 +784,7 @@ private:
     struct Params { float intensity; };
 };
 
-class DayNightEffect : public EffectNode {
+class DayNightEffect : public GpuEffectNode {
 public:
     Property<float> intensity{1.f};
     explicit DayNightEffect(VulkanContext& ctx) {
@@ -799,7 +800,7 @@ private:
     struct Params { float intensity; };
 };
 
-class AnimeFilterEffect : public EffectNode {
+class AnimeFilterEffect : public GpuEffectNode {
 public:
     Property<float> intensity{1.f};
     explicit AnimeFilterEffect(VulkanContext& ctx) {
@@ -827,7 +828,7 @@ private:
 // keyframeable por nombre — forzarla a ese molde habría sido peor que un
 // camino aparte. clone() se sobreescribe para copiar los puntos crudos en
 // vez de depender de params_ (que queda vacío para este efecto a propósito).
-class CurvesEffect : public EffectNode {
+class CurvesEffect : public GpuEffectNode {
 public:
     static constexpr int kMaxPoints = 8;
     enum Channel { kMaster = 0, kRed = 1, kGreen = 2, kBlue = 3, kChannelCount = 4 };
@@ -1083,7 +1084,7 @@ private:
 // textura NO se hornea en C++ desde puntos de control, sino que llega ya
 // hecha desde Kotlin (la imagen que el usuario importó), y su tamaño es
 // dinámico (el de la imagen importada) en vez de fijo 256x1.
-class LutEffect : public EffectNode {
+class LutEffect : public GpuEffectNode {
 public:
     Property<float> intensity{1.f};
 
@@ -1325,7 +1326,7 @@ private:
 
 // ESCRITORIO · mate de seguimiento (ver shaders/matte_composite.frag). Como
 // MaskCompositeEffect pero con el modo (alfa / luminancia, normal / invertido).
-class MatteCompositeEffect : public EffectNode {
+class MatteCompositeEffect : public GpuEffectNode {
 public:
     Property<float> mode{1.f};
     // El mismo nodo (capa + segunda textura + modo) sirve para los modos de
@@ -1391,7 +1392,7 @@ private:
 // (shaders/blend_composite.frag). El bloque push lleva el modo y el tiempo
 // (para Disolver bailando); el efecto mate usa un bloque de 1 float, así que
 // esta clase es aparte.
-class BlendCompositeEffect : public EffectNode {
+class BlendCompositeEffect : public GpuEffectNode {
 public:
     Property<float> mode{0.f};
 
@@ -1454,7 +1455,7 @@ private:
     VkSampler maskSampler_ = VK_NULL_HANDLE;
 };
 
-class MaskCompositeEffect : public EffectNode {
+class MaskCompositeEffect : public GpuEffectNode {
 public:
     explicit MaskCompositeEffect(VulkanContext& ctx) {
         init(ctx, "shaders/fullscreen.vert.spv", "shaders/mask_composite.frag.spv",
@@ -1518,7 +1519,7 @@ private:
     VkSampler maskSampler_ = VK_NULL_HANDLE;
 };
 
-class MaskShapeEffect : public EffectNode {
+class MaskShapeEffect : public GpuEffectNode {
 public:
     Property<float> type{0.f}, inverted{0.f}, feather{0.1f};
     Property<float> centerX{0.5f}, centerY{0.5f};
@@ -1605,6 +1606,24 @@ void registerCatalog([[maybe_unused]] VulkanContext& ctx) {
     // Máscara paramétrica: SÍ se agrega vía addEffectToClip (Kotlin pasa
     // "mask_shape" en setClipMask) — a diferencia de mask_composite.
     EffectRegistry::reg("mask_shape", [](VulkanContext& c){ return std::make_unique<MaskShapeEffect>(c); });
+}
+
+// La fábrica que ve el núcleo: crea el efecto con GPU a partir de su tipo.
+namespace {
+class GpuEffectFactory : public EffectFactory {
+public:
+    explicit GpuEffectFactory(VulkanContext& ctx) : ctx_(ctx) {}
+    std::unique_ptr<EffectNode> create(const std::string& typeName) override {
+        return EffectRegistry::create(typeName, ctx_);
+    }
+private:
+    VulkanContext& ctx_;
+};
+} // namespace
+
+void installEffectFactory(VulkanContext& ctx) {
+    static GpuEffectFactory factory(ctx);
+    setEffectFactory(&factory);
 }
 
 } // namespace dcore

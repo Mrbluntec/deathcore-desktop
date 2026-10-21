@@ -20,7 +20,7 @@
 //     varios clips.
 // ─────────────────────────────────────────────────────────────────────────────
 #include "../timeline/timeline.h"
-#include "../../media/android/audio_decoder.h"
+#include "audio_decoder_iface.h"
 #include "audio_fx.h"
 #include <unordered_map>
 #include <memory>
@@ -80,7 +80,7 @@ public:
 
 private:
     struct ActiveDecoder {
-        std::unique_ptr<AudioDecoder> decoder;
+        std::unique_ptr<IAudioDecoder> decoder;
         // FIX (robustez de audio con overlays simultáneos, ver
         // getOrCreateDecoder en el .cpp): decoder->open() es una llamada
         // potencialmente lenta (MediaCodec real) que ahora corre en un

@@ -82,12 +82,12 @@ private:
     // puede leer directo la imagen ycbcr del decoder si el clip no tiene
     // fxChain). maskBlendOut_: resultado final, el que reemplaza a layerView.
     GpuImage maskScratch_, layerNorm_, maskBlendOut_;
-    std::unique_ptr<EffectNode> matteFx_;   // ESCRITORIO: mate de seguimiento (matte_composite)
+    std::unique_ptr<GpuEffectNode> matteFx_;   // ESCRITORIO: mate de seguimiento (matte_composite)
     // ESCRITORIO: varias capas con mate en el mismo instante: la 1.ª usa
     // maskBlendOut_, las demás estas (se crean al necesitarlas).
     std::vector<GpuImage> matteOuts_;
     // ESCRITORIO: modos de fusión avanzados por shader (blend_composite).
-    std::unique_ptr<EffectNode> blendFx_;
+    std::unique_ptr<GpuEffectNode> blendFx_;
     GpuImage blendLayer_, blendOut_;
     VkImageUsageFlags usage_ = 0;
     TimeUs mbShutter_ = 20'000;
@@ -96,7 +96,7 @@ private:
     float bg_[4] = {0.f, 0.f, 0.f, 0.f};
     std::vector<GpuImage> mbOuts_;                 // una por capa desenfocada en el mismo instante
     void compositeVideoLayers(VkCommandBuffer cmd, DescriptorPool& pool);
-    std::unique_ptr<EffectNode> maskFx_; // MaskCompositeEffect, un solo dueño para todo el renderer
+    std::unique_ptr<GpuEffectNode> maskFx_; // MaskCompositeEffect, un solo dueño para todo el renderer
     // FIX B4: scratch EXCLUSIVO para el canal de ajuste (Effects/ColorAdjust).
     // Antes se reutilizaban pingA_/pingB_ del ping-pong de FX de capa — si
     // había un clip PiP con efectos Y un canal de ajuste activos en el mismo
