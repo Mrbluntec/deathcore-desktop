@@ -151,10 +151,19 @@ decodificador y la GPU convierte el color al muestrear, igual que en Android. Lo
   En bordes muy saturados la GPU interpola el color de forma algo distinta (≈31 dB
   frente a ffmpeg, la misma diferencia que hay entre dos modos de escalado del propio
   ffmpeg). Con `--cpu-color` se obtiene la conversión exacta de ffmpeg, más lenta.
-- **Pendiente:** HDR (HLG/PQ) se muestra sin mapear tonos; video de 10 bits pasa por la
-  vía lenta; aún no hay copia cero desde el decodificador (cada fotograma se copia una
-  vez a memoria normal y otra a la GPU); el efecto a 4K completo no llega a 60 fotogramas,
-  y la vista previa deberá dibujar a menor resolución interna, como hace Android.
+- **Pendiente:** el video de 10 bits pasa por la vía lenta; aún no hay copia cero desde
+  el decodificador (cada fotograma se copia una vez a memoria normal y otra a la GPU);
+  el efecto a 4K completo no llega a 60 fotogramas.
+  · El HDR (HLG/PQ) ya se ve bien: se lee la curva de transferencia de la pista,
+    se deshace y se mapean los tonos (ver «PQ y HLG ya no se ven lavados»).
+    Lo que sigue sin margen real es el espacio de trabajo de 8 bits.
+  · La vista previa **ya baja de resolución** si no llega al ritmo (es adaptativa).
+  · OJO con el pipeline: es SÍNCRONO (cada fotograma espera a que la GPU
+    termine). Sustituir el `vkQueueWaitIdle` por un fence **sin rehacer el
+    pipeline** es una regresión medida: 232 → 66 fps a 4K, porque la CPU
+    devuelve antes y la GPU se queda esperando el semáforo del fotograma.
+    Lo que hace falta es poner VARIOS fotogramas en vuelo, cada uno con su
+    fence, no cambiar la espera.
 - Los videos de prueba de las mediciones son sintéticos (`testsrc2` de ffmpeg). Con
   grabaciones reales de cámara el decodificado cuesta más; conviene medir con los suyos.
 
