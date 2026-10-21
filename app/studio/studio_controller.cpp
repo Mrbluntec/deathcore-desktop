@@ -443,10 +443,11 @@ void StudioController::lottieExported(bool ok, const QString& path, const QStrin
 }
 void StudioController::cancelExport() { emit reqCancelExport(); }
 
-double StudioController::exportBitrate(int w, int h, double fps, bool hevc, int quality) const {
+double StudioController::exportBitrate(int w, int h, double fps, bool hevc, int quality, const QString& format) const {
     desktop::ExportSettings s;
     s.width = uint32_t(std::max(16, w)); s.height = uint32_t(std::max(16, h));
     s.fps = fps; s.hevc = hevc; s.quality = quality;
+    s.format = format.toStdString();
     return double(desktop::exportBitrate(s));
 }
 

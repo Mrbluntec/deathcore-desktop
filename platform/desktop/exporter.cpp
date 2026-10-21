@@ -79,9 +79,15 @@ std::vector<T> supported(const AVCodec* c, AVCodecConfig what) {
 int64_t exportBitrate(const ExportSettings& s) {
     // Bits por píxel y fotograma: normal / alta / máxima. HEVC rinde lo mismo con ~35 % menos.
     static const double bpp[3] = {0.07, 0.12, 0.20};
-    double b = double(s.width) * s.height * std::max(1.0, s.fps) * bpp[std::clamp(s.quality, 0, 2)];
-    if (s.hevc) b *= 0.65;
-    return int64_t(std::clamp(b, 1.5e6, 300e6));
+    // ProRes es intra-frame: necesita mucho mas bitrate que H.264 para la
+    // misma calidad (los numeros de Apple: 422 LT ~0,7 bpp, 422 HQ ~3,5 y
+    // 4444 ~5,3). Con los bits de H.264 un ProRes salia unusably comprimido.
+    static const double bppProres[3] = {2.0, 3.5, 5.3};
+    const bool prores = s.format == "prores";
+    double b = double(s.width) * s.height * std::max(1.0, s.fps) *
+               (prores ? bppProres[std::clamp(s.quality, 0, 2)] : bpp[std::clamp(s.quality, 0, 2)]);
+    if (s.hevc && !prores) b *= 0.65;
+    return int64_t(std::clamp(b, 1.5e6, 800e6));
 }
 
 struct Exporter::Impl {

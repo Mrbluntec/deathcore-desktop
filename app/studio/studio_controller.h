@@ -159,7 +159,8 @@ public:
     void lottieExported(bool ok, const QString& path, const QString& message, int layers, const QStringList& warnings);
     void lottieImported(bool ok, const QString& path, const QString& message, int layers, const QStringList& warnings);
     Q_INVOKABLE void cancelExport();
-    Q_INVOKABLE double exportBitrate(int w, int h, double fps, bool hevc, int quality) const;   // b/s
+    Q_INVOKABLE double exportBitrate(int w, int h, double fps, bool hevc, int quality,
+                                      const QString& format = QStringLiteral("h264")) const;   // b/s
     Q_INVOKABLE QString defaultExportFolder() const;
     Q_INVOKABLE bool fileExists(const QString& path) const;
     Q_INVOKABLE void revealInFinder(const QString& path) const;

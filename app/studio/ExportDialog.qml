@@ -47,7 +47,7 @@ Popup {
     readonly property double seconds: (workOnly && hasWork ? Studio.workEnd - Studio.workStart : Studio.duration) / 1e6
     readonly property double estBytes: format === "png"
         ? res.w * res.h * 4 * fps * seconds            // PNG sin comprimir (aprox.)
-        : (Studio.exportBitrate(res.w, res.h, fps, hevc, quality) + (audio ? (quality >= 2 ? 320000 : 192000) : 0)) * seconds / 8
+        : (Studio.exportBitrate(res.w, res.h, fps, hevc, quality, format) + (audio ? (quality >= 2 ? 320000 : 192000) : 0)) * seconds / 8
 
     function openSetup() {
         if (Studio.exporting) { phase = "running"; open(); return }
