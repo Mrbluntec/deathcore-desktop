@@ -306,16 +306,21 @@ if(DCORE_BUILD_TESTS)
     dcore_warnings(dcore_edit_tests)
     add_test(NAME dcore_edit_tests COMMAND dcore_edit_tests)
 
-    add_executable(dcore_blend_tests
-        tests/blend_tests.cpp
-    )
-    target_link_libraries(dcore_blend_tests PRIVATE dcore_render)
-    target_compile_definitions(dcore_blend_tests PRIVATE DCORE_ASSETS_DIR="${DCORE_ASSETS_DIR}")
-    dcore_warnings(dcore_blend_tests)
-    add_test(NAME dcore_blend_tests COMMAND dcore_blend_tests)
-    if(APPLE)
-        get_filename_component(DCORE_VULKAN_LIBDIR "${Vulkan_LIBRARY}" DIRECTORY)
-        set_tests_properties(dcore_blend_tests PROPERTIES
-            ENVIRONMENT "DYLD_FALLBACK_LIBRARY_PATH=${DCORE_VULKAN_LIBDIR}")
+    # La paridad de los modos de fusión se comprueba DIBUJANDO (el shader
+    # real en la GPU), así que esta prueba necesita el motor: sin dibujo no
+    # se registra.
+    if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
+        add_executable(dcore_blend_tests
+            tests/blend_tests.cpp
+        )
+        target_link_libraries(dcore_blend_tests PRIVATE dcore_render)
+        target_compile_definitions(dcore_blend_tests PRIVATE DCORE_ASSETS_DIR="${DCORE_ASSETS_DIR}")
+        dcore_warnings(dcore_blend_tests)
+        add_test(NAME dcore_blend_tests COMMAND dcore_blend_tests)
+        if(APPLE)
+            get_filename_component(DCORE_VULKAN_LIBDIR "${Vulkan_LIBRARY}" DIRECTORY)
+            set_tests_properties(dcore_blend_tests PROPERTIES
+                ENVIRONMENT "DYLD_FALLBACK_LIBRARY_PATH=${DCORE_VULKAN_LIBDIR}")
+        endif()
     endif()
 endif()
