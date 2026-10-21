@@ -432,10 +432,18 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
         // Las máscaras vectoriales de la capa (para el inspector ✓).
         if (!c.masks.empty()) {
             QVariantList ms;
-            for (const Mask& mk : c.masks)
+            for (const Mask& mk : c.masks) {
+                QVariantList pts;
+                for (const PathVertex& v : mk.path.vertices)
+                    // Un mapa por punto: una lista de listas se aplana en QML ✗.
+                    pts << QVariantMap{{"x", double(v.x)}, {"y", double(v.y)},
+                                       {"inX", double(v.inX)}, {"inY", double(v.inY)},
+                                       {"outX", double(v.outX)}, {"outY", double(v.outY)},
+                                       {"closed", v.closed}};
                 ms << QVariantMap{{"mode", int(mk.mode)}, {"feather", mk.feather}, {"expansion", mk.expansion},
                                   {"opacity", mk.opacity}, {"inverted", mk.inverted},
-                                  {"points", int(mk.path.vertices.size())}};
+                                  {"points", int(mk.path.vertices.size())}, {"path", pts}};
+            }
             m["masks"] = ms;
         }
         if (c.maskClipId && c.matteMode) m["matte"] = QVariantMap{{"mode", int(c.matteMode)}, {"clip", c.maskClipId}};

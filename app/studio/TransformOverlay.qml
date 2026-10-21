@@ -100,6 +100,27 @@ Item {
         }
         return 0
     }
+    // ── Máscaras vectoriales: su camino, editable en el lienzo ──────
+    property int maskIndex: 0                     // cuál se está editando ✓
+    readonly property var mask: clip && clip.masks && clip.masks.length > maskIndex ? clip.masks[maskIndex] : null
+    readonly property bool maskActive: active && mask !== null
+    // Un punto de la máscara, en el visor: el camino está en el espacio de
+    // la capa (píxeles del lienzo, con el origen en el centro ✓) y la
+    // transformación de la capa lo lleva al sitio ✓.
+    function maskPointPx(i) {
+        const p = mask.path[i]
+        if (!p) return Qt.point(0, 0)
+        const m = world(clip, t)
+        const ndc = apply(m, p.x / (cw / 2), p.y / (ch / 2))
+        return toPx(ndc)
+    }
+    // Del visor al espacio de la capa (para arrastrar ✓).
+    function pxToMask(x, y) {
+        const ndc = toNdc(x, y)
+        const m = inv(world(clip, t))
+        const p = apply(m, ndc.x, ndc.y)
+        return { x: p.x * (cw / 2), y: p.y * (ch / 2) }
+    }
     readonly property bool posAnimated: !!clip && (Project.animated(clip.props.pos_x) || Project.animated(clip.props.pos_y))
     // trayectoria del punto de anclaje entre la primera y la última clave
     function pathPoints() {
@@ -178,6 +199,7 @@ Item {
 
     // ── interacción ────────────────────────────────────────────────────
     property var drag: null
+    property bool maskDragging: false
     function startDrag(mode, x, y) {
         Studio.beginGesture()
         const c = clip
@@ -305,6 +327,83 @@ Item {
             }
         }
     }
+    // ── La máscara: su camino y sus puntos (arrastrables ✓) ─────────
+    Canvas {
+        id: maskCanvas
+        visible: ov.maskActive
+        anchors.fill: parent
+        z: 3
+        MouseArea {
+            anchors.fill: parent
+            z: 3
+            acceptedButtons: Qt.LeftButton
+            // El plumín: con ⌥ se añade un punto a la máscara ✓ (como el
+            // plumín de After Effects ✓).
+            onPressed: (m) => {
+                if (!ov.maskActive) return
+                if (!(m.modifiers & Qt.AltModifier)) return
+                const g = mapToItem(ov, m.x, m.y)
+                const q = ov.pxToMask(g.x, g.y)
+                Studio.beginGesture()
+                Studio.addMaskPoint(ov.clipId, ov.maskIndex, q.x, q.y)
+                Studio.endGesture(true)
+            }
+        }
+        onPaint: {
+            const ctx = getContext("2d")
+            ctx.reset()
+            if (!ov.maskActive) return
+            const n = ov.mask.path ? ov.mask.path.length : 0
+            if (n < 2) return
+            ctx.strokeStyle = "#2dd4bf"
+            ctx.lineWidth = 1.5
+            ctx.beginPath()
+            for (let i = 0; i < n; ++i) {
+                const p = ov.maskPointPx(i)
+                if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y)
+            }
+            ctx.stroke()
+        }
+    }
+    // Los puntos de la máscara: se arrastran (o se quitan con ⌥ ✓).
+    Repeater {
+        model: ov.maskActive && ov.mask.path ? ov.mask.path.length : 0
+        delegate: Rectangle {
+            id: maskPoint
+            required property int index
+            readonly property var p: ov.mask && ov.mask.path ? ov.mask.path[index] : null
+            visible: ov.maskActive && p !== null
+            x: ov.maskPointPx(index).x - 5
+            y: ov.maskPointPx(index).y - 5
+            width: 10; height: 10
+            radius: 2
+            color: Theme.surface0
+            border.color: Theme.interactive
+            border.width: 1.5
+            z: 4
+            MouseArea {
+                anchors.fill: parent
+                anchors.margins: -3
+                cursorShape: Qt.SizeAllCursor
+                onPressed: (m) => {
+                    ov.maskDragging = true
+                    if (m.modifiers & Qt.AltModifier) {
+                        Studio.removeMaskPoint(ov.clipId, ov.maskIndex, maskPoint.index)
+                        return
+                    }
+                    Studio.beginGesture()
+                }
+                onPositionChanged: (m) => {
+                    if (!ov.maskDragging) return
+                    const g = mapToItem(ov, m.x, m.y)
+                    const q = ov.pxToMask(g.x, g.y)
+                    Studio.editMaskPoint(ov.clipId, ov.maskIndex, maskPoint.index, q.x, q.y)
+                }
+                onReleased: { if (ov.maskDragging) { ov.maskDragging = false; Studio.endGesture(true) } }
+            }
+        }
+    }
+
     // giro
     Rectangle {
         visible: ov.active

@@ -123,10 +123,13 @@ editable **sobre la capa**.
 5. El panel del inspector ✓ y las órdenes `add_mask` / `set_mask` /
    `remove_mask` ✓ (para la IA y los agentes ✓).
 
-**Lo que falta** ✗
-6. El **editor de caminos** (el plumín y los puntos de control ✓): de momento
-   la máscara es un rectángulo ✓ (la mitad del lienzo ✓, como en After
-   Effects ✓). Va con la fase 2 ✓ (el motor de caminos y el plumín ✓).
+6. El **editor de caminos** ✓: los puntos de la máscara se arrastran en el
+   lienzo ✓, con ⌥ se añade uno (el plumín ✓) y con ⌥clic sobre un punto se
+   quita ✓. Las órdenes (`edit_mask_point`, `add_mask_point`,
+   `remove_mask_point` ✓) permiten hacerlo también desde la IA y los agentes ✓.
+   **Lo que sigue faltando**: el camino **Bézier** (ahora los puntos se mueven
+   pero no tienen tangentes editables ✓) y el **plumín con curvas** ✓ (que es
+   la fase 2 ✓).
 
 ## Fase 2 · Sistema de formas completo (2-3 semanas)
 

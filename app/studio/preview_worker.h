@@ -159,6 +159,10 @@ public slots:
     void addMask(quint32 clipId);
     void setMask(quint32 clipId, int index, const QVariantMap& changes);
     void removeMask(quint32 clipId, int index);
+    // El camino de la máscara, editable (en el espacio de la capa ✓).
+    void editMaskPoint(quint32 clipId, int maskIndex, int point, double x, double y);
+    void addMaskPoint(quint32 clipId, int maskIndex, double x, double y);
+    void removeMaskPoint(quint32 clipId, int maskIndex, int point);
     void setComposition(const QVariantMap& m);          // ajustes de composición (preview_worker_comp.cpp)
     void cancelExport();
 

@@ -88,6 +88,9 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
     connect(this, &StudioController::reqAddMask, W, &PreviewWorker::addMask);
     connect(this, &StudioController::reqSetMask, W, &PreviewWorker::setMask);
     connect(this, &StudioController::reqRemoveMask, W, &PreviewWorker::removeMask);
+    connect(this, &StudioController::reqEditMaskPoint, W, &PreviewWorker::editMaskPoint);
+    connect(this, &StudioController::reqAddMaskPoint, W, &PreviewWorker::addMaskPoint);
+    connect(this, &StudioController::reqRemoveMaskPoint, W, &PreviewWorker::removeMaskPoint);
     connect(this, &StudioController::reqSetTrackMatte, W, &PreviewWorker::setTrackMatte);
     connect(this, &StudioController::reqSetBlendMode, W, &PreviewWorker::setBlendMode);
     connect(this, &StudioController::reqSetClipMuted, W, &PreviewWorker::setClipMuted);
@@ -331,6 +334,9 @@ void StudioController::setShapeStyle(int id, const QVariantMap& m) { if (id > 0)
 void StudioController::addMask(int clipId) { if (clipId > 0) emit reqAddMask(quint32(clipId)); }
 void StudioController::setMask(int clipId, int index, const QVariantMap& changes) { if (clipId > 0) emit reqSetMask(quint32(clipId), index, changes); }
 void StudioController::removeMask(int clipId, int index) { if (clipId > 0) emit reqRemoveMask(quint32(clipId), index); }
+void StudioController::editMaskPoint(int clipId, int maskIndex, int point, double x, double y) { if (clipId > 0) emit reqEditMaskPoint(quint32(clipId), maskIndex, point, x, y); }
+void StudioController::addMaskPoint(int clipId, int maskIndex, double x, double y) { if (clipId > 0) emit reqAddMaskPoint(quint32(clipId), maskIndex, x, y); }
+void StudioController::removeMaskPoint(int clipId, int maskIndex, int point) { if (clipId > 0) emit reqRemoveMaskPoint(quint32(clipId), maskIndex, point); }
 void StudioController::activateComp(const QVariantList& path) { emit reqActivateComp(path); }
 void StudioController::setParentClip(int id, int parent) { if (id > 0) emit reqSetParentClip(quint32(id), quint32(std::max(0, parent))); }
 void StudioController::setMotionBlur(int id, bool on) { if (id > 0) emit reqSetMotionBlur(quint32(id), on); }

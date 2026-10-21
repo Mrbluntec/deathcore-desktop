@@ -50,6 +50,57 @@ uint64_t maskSignature(const Mask& m) {
 
 } // namespace
 
+// Mueve un punto del camino de una máscara (en el espacio de la capa ✓).
+void PreviewWorker::editMaskPoint(quint32 clipId, int maskIndex, int point, double x, double y) {
+    if (!session_) return;
+    bool ok = false;
+    session_->edit([&](Timeline& tl) {
+        Clip* c = EditSession::findClipMut(tl, clipId);
+        if (!c || maskIndex < 0 || size_t(maskIndex) >= c->masks.size()) return false;
+        Mask& m = c->masks[size_t(maskIndex)];
+        if (point < 0 || size_t(point) >= m.path.vertices.size()) return false;
+        m.path.vertices[size_t(point)].x = float(x);
+        m.path.vertices[size_t(point)].y = float(y);
+        ok = true;
+        return true;
+    });
+    if (ok) publish();
+}
+
+// Añade un punto al camino de una máscara (al final ✓).
+void PreviewWorker::addMaskPoint(quint32 clipId, int maskIndex, double x, double y) {
+    if (!session_) return;
+    bool ok = false;
+    session_->edit([&](Timeline& tl) {
+        Clip* c = EditSession::findClipMut(tl, clipId);
+        if (!c || maskIndex < 0 || size_t(maskIndex) >= c->masks.size()) return false;
+        PathVertex v;
+        v.x = float(x);
+        v.y = float(y);
+        c->masks[size_t(maskIndex)].path.vertices.push_back(v);
+        ok = true;
+        return true;
+    });
+    if (ok) publish();
+}
+
+// Quita un punto del camino de una máscara (si quedan menos de tres, no:
+// un camino necesita tres para tener área ✓).
+void PreviewWorker::removeMaskPoint(quint32 clipId, int maskIndex, int point) {
+    if (!session_) return;
+    bool ok = false;
+    session_->edit([&](Timeline& tl) {
+        Clip* c = EditSession::findClipMut(tl, clipId);
+        if (!c || maskIndex < 0 || size_t(maskIndex) >= c->masks.size()) return false;
+        Mask& m = c->masks[size_t(maskIndex)];
+        if (point < 0 || size_t(point) >= m.path.vertices.size() || m.path.vertices.size() <= 3) return false;
+        m.path.vertices.erase(m.path.vertices.begin() + point);
+        ok = true;
+        return true;
+    });
+    if (ok) publish();
+}
+
 // Añade una máscara a la capa (la de por defecto: la mitad del lienzo ✓).
 void PreviewWorker::addMask(quint32 clipId) {
     if (!session_) return;

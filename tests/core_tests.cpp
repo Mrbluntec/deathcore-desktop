@@ -294,9 +294,24 @@ static void test_project_roundtrip() {
     auto fx = EffectRegistry::create("test_fx", ctx);
     static_cast<TestFx*>(fx.get())->amount.setKey(2 * S, 0.75f);
     a->fxChain.push_back(std::move(fx));
+    // Una máscara vectorial en la capa (After Effects ✓): tiene que
+    // sobrevivir al guardado y la carga ✓.
+    {
+        Mask m;
+        m.mode = Mask::Mode::Subtract;
+        m.feather = 12.f;
+        m.expansion = -4.f;
+        m.opacity = 0.75f;
+        m.inverted = true;
+        m.path.vertices.push_back({10.f, 20.f, 1.f, 2.f, 3.f, 4.f, true});
+        m.path.vertices.push_back({110.f, 20.f, 0, 0, 0, 0, true});
+        m.path.vertices.push_back({110.f, 120.f, 0, 0, 0, 0, true});
+        a->masks.push_back(std::move(m));
+    }
     SourceMap sources{{1, "/videos/principal.mp4"}, {3, "/audio/musica.mp3"}};
     const std::string text = toJson(tl, sources);
     CHECK(!text.empty());
+    CHECK(text.find("masks") != std::string::npos);
     SourceMap loadedSources;
     std::unique_ptr<Timeline> back;
     try { back = fromJson(text, &loadedSources); }
@@ -314,6 +329,22 @@ static void test_project_roundtrip() {
     CHECK(capB && capB->text.isCaption && capB->text.text == "sobre B");
     const Clip* a2 = byId(*back, s.a);
     CHECK(a2 && a2->opacity.keys().size() == 1 && a2->fxChain.size() == 1);
+    // La mascara: modo, difuminado, engorde, opacidad, inversion y el camino ✓.
+    CHECK(a2 && a2->masks.size() == 1);
+    if (a2 && a2->masks.size() == 1) {
+        const Mask& m = a2->masks[0];
+        CHECK(m.mode == Mask::Mode::Subtract);
+        CHECK(std::fabs(m.feather - 12.f) < 0.01f);
+        CHECK(std::fabs(m.expansion + 4.f) < 0.01f);
+        CHECK(std::fabs(m.opacity - 0.75f) < 0.01f);
+        CHECK(m.inverted);
+        CHECK(m.path.vertices.size() == 3);
+        if (m.path.vertices.size() == 3) {
+            CHECK(std::fabs(m.path.vertices[0].x - 10.f) < 0.01f);
+            CHECK(std::fabs(m.path.vertices[0].outX - 3.f) < 0.01f);
+            CHECK(m.path.vertices[0].closed);
+        }
+    }
     if (a2 && a2->fxChain.size() == 1) CHECK(a2->fxChain[0]->typeName() == "test_fx");
     CHECK(loadedSources.size() == 2 && loadedSources[3] == "/audio/musica.mp3");
     // guardar-abrir-guardar es estable. Se compara sin el mapa de fuentes: es un

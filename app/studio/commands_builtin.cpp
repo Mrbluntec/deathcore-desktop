@@ -299,6 +299,32 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                s->removeMask(a.value("clip").toInt(), a.value("index", 0).toInt());
                return Commands::ok();
            }});
+    R.add({"edit_mask_point", "Mover un punto de la máscara", "Máscaras",
+           "Mueve un punto del camino de una máscara (las coordenadas son las de la capa, con el origen en el centro del lienzo).",
+           {clipP(), P("mask", "number", "número de máscara"), P("point", "number", "número de punto"),
+            P("x", "number", "posición X"), P("y", "number", "posición Y")},
+           true, true, false, false,
+           [s](const QVariantMap& a) {
+               s->editMaskPoint(a.value("clip").toInt(), a.value("mask", 0).toInt(), a.value("point", 0).toInt(),
+                                a.value("x").toDouble(), a.value("y").toDouble());
+               return Commands::ok();
+           }});
+    R.add({"add_mask_point", "Añadir un punto a la máscara", "Máscaras",
+           "Añade un punto al final del camino de una máscara.",
+           {clipP(), P("mask", "number", "número de máscara"), P("x", "number", "posición X"), P("y", "number", "posición Y")},
+           true, true, false, false,
+           [s](const QVariantMap& a) {
+               s->addMaskPoint(a.value("clip").toInt(), a.value("mask", 0).toInt(), a.value("x").toDouble(), a.value("y").toDouble());
+               return Commands::ok();
+           }});
+    R.add({"remove_mask_point", "Quitar un punto de la máscara", "Máscaras",
+           "Quita un punto del camino de una máscara (si quedan menos de tres, no se quita: un camino necesita tres para tener área).",
+           {clipP(), P("mask", "number", "número de máscara"), P("point", "number", "número de punto")},
+           true, true, false, false,
+           [s](const QVariantMap& a) {
+               s->removeMaskPoint(a.value("clip").toInt(), a.value("mask", 0).toInt(), a.value("point", 0).toInt());
+               return Commands::ok();
+           }});
     R.add({"set_shape_style", "Estilo de la forma", "Formas", "Cambia tamaño, colores, contorno, el trazo animado o el recorte de trazados de una forma (también type).",
                {clipP(), st2, P("type", "string", "cambiar de forma", false, {"rect", "ellipse", "line", "star", "polygon", "arrow"})},
                true, true, false, true,
