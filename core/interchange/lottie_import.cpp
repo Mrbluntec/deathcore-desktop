@@ -1,9 +1,11 @@
 #include "lottie_import.h"
+#include "lottie_shapes.h"
 #include "../serialize/json.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
+#include <cstdio>
 #include <functional>
 #include <unordered_map>
 
@@ -104,21 +106,34 @@ void lottieToProperty(const Value* k, Property<float>& prop, double layerStartSe
 
 // El primer valor de una propiedad de Lottie (estático o el de su primer
 // keyframe), en unidades crudas. Se usa para componer transformadas.
+// El primer valor de una propiedad de Lottie, en su componente (0 = x, 1 = y).
+//
+// Una propiedad ("k") puede ser:
+//   · un número:            "k": 0
+//   · un array de valores:  "k": [960, 540]
+//   · una lista de claves:  "k": [{"t":0,"s":[960,540]}, …]
+// y en los tres casos el componente indexa donde toca.
 double staticComponent(const Value* k, int component) {
-    if (!k) return component == 0 ? 0.0 : 0.0;
-    if (k->type == Value::Type::Arr && !k->arr.empty()) {
-        const Value& v = k->arr[0];
-        if (v.type == Value::Type::Arr) return (component < int(v.arr.size())) ? v.arr[size_t(component)].asNum() : 0.0;
-        return component == 0 ? v.asNum() : 0.0;
+    if (!k) return 0.0;
+    if (k->type == Value::Type::Num) return component == 0 ? k->asNum() : 0.0;
+    if (k->type == Value::Type::Arr) {
+        if (!k->arr.empty() && k->arr[0].type == Value::Type::Obj) {
+            // Lista de keyframes: el valor del primero ("s").
+            const Value* sv = k->arr[0].find("s");
+            if (!sv) return 0.0;
+            if (sv->type == Value::Type::Arr)
+                return (component < int(sv->arr.size())) ? sv->arr[size_t(component)].asNum() : 0.0;
+            return component == 0 ? sv->asNum() : 0.0;
+        }
+        // Array de valores: el componente indexa en el array.
+        return (component < int(k->arr.size())) ? k->arr[size_t(component)].asNum() : 0.0;
     }
     if (k->type != Value::Type::Obj) return 0.0;
     const Value* keys = k->find("k");
-    if (!keys || keys->type != Value::Type::Arr || keys->arr.empty()) return 0.0;
-    const Value* sv = keys->arr[0].find("s");
-    if (!sv) return 0.0;
-    if (sv->type == Value::Type::Arr) return (component < int(sv->arr.size())) ? sv->arr[size_t(component)].asNum() : 0.0;
-    return component == 0 ? sv->asNum() : 0.0;
+    if (!keys) return 0.0;
+    return staticComponent(keys, component);
 }
+
 
 // Lottie cuenta en fotogramas; nosotros en microsegundos.
 double frameToSec(double frames, double fps) { return fps > 0 ? frames / fps : frames; }
@@ -255,10 +270,17 @@ ImportResult importLottie(const std::string& jsonText, const ImportOptions& opt)
                                    .then(Affine::scale(tsx, tsy))
                                    .then(Affine::translate(-tanx, -tany));
             const Affine world = parent.then(local);
-            double px = tx, py = ty2, ax = tanx, ay = tany;
+            // El origen de la capa (su punto 0,0 en su espacio) lleva al
+            // sitio en el padre: se aplica la transformada al ORIGEN, no a la
+            // posición (que ya está dentro de la transformada: aplicarla dos
+            // veces desplazaba la capa al doble).
+            double px = 0, py = 0;
             world.apply(px, py);
-            parent.apply(ax, ay);
-            const double sx = tsx, sy = tsy, rot = trot;
+            // El ancla es el punto de la capa que queda en la posición: en el
+            // padre, es la misma posición.
+            const double ax = px, ay = py;
+            // La escala de Lottie viene en porcentaje (100 = 1).
+            const double sx = tsx / 100.0, sy = tsy / 100.0, rot = trot;
             const double opacity = parentOpacity * topa;
 
             // ── precomposición: se aplana ───────────────────────────────
@@ -297,11 +319,6 @@ ImportResult importLottie(const std::string& jsonText, const ImportOptions& opt)
                                    .then(Affine::scale(tsx, tsy)).then(Affine::translate(-tanx, -tany)));
                 }
                 importLayers(*sub, pre, opacity);
-                continue;
-            }
-
-            if (ty == 4) {
-                res.warnings.push_back("Una capa de formas vectoriales no se puede importar: se ha omitido.");
                 continue;
             }
 
@@ -380,6 +397,46 @@ ImportResult importLottie(const std::string& jsonText, const ImportOptions& opt)
                     break;
                 }
                 if (!found) continue;
+            } else if (ty == 4) {
+                // Formas vectoriales: se parsean y se las dibuja (la app lo
+                // hace con QPainter y devuelve el medio creado).
+                const Value* shapes = L.find("shapes");
+                if (!shapes || shapes->type != Value::Type::Arr) {
+                    res.warnings.push_back("Una capa de formas no tiene trazados: se ha omitido.");
+                    continue;
+                }
+                if (!opt.makeShape) {
+                    res.warnings.push_back("Las formas vectoriales necesitan dibujarse: se han omitido.");
+                    continue;
+                }
+                ShapeSet set = parseShapes(*shapes);
+                if (set.draws.empty()) {
+                    res.warnings.push_back("Una capa de formas no tiene nada que dibujar: se ha omitido.");
+                    continue;
+                }
+                if (set.hasUnsupported)
+                    res.warnings.push_back("Una capa de formas usa un operador que no se admite todavía («" +
+                                           set.unsupportedName + "»): se dibuja sin él.");
+                // La posición de la capa se HORNEA en el dibujo: en Lottie las
+                // formas viven en el espacio de la capa y la transformada de la
+                // capa las lleva al sitio. Como aquí el dibujo se rasteriza
+                // en una imagen del tamaño de la composición, la posición se
+                // aplica a los vértices y el clip se deja en el centro (si se
+                // aplicara también como desplazamiento, saldría dos veces).
+                for (auto& d : set.draws)
+                    for (auto& v : d.path.vertices) { v.x += float(px); v.y += float(py); }
+                const uint32_t src = opt.makeShape(set, uint32_t(std::max(1.0, double(w))), uint32_t(std::max(1.0, double(h))));
+                if (!src) {
+                    res.warnings.push_back("No se pudieron dibujar las formas de una capa: se ha omitido.");
+                    continue;
+                }
+                clip->sourceType = SourceType::Image;
+                clip->sourceId = src;
+                // El clip queda centrado: la posición ya está en el dibujo.
+                clip->px.setKeys({{clip->start, 0.f, Interp::Linear}});
+                clip->py.setKeys({{clip->start, 0.f, Interp::Linear}});
+                clip->ax.setKeys({{clip->start, 0.f, Interp::Linear}});
+                clip->ay.setKeys({{clip->start, 0.f, Interp::Linear}});
             } else if (ty == 5) {
                 clip->sourceType = SourceType::Text;
                 const Value* t = L.find("t");

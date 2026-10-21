@@ -297,6 +297,95 @@ int main() {
         }
     }
 
+    // ── Formas vectoriales ─────────────────────────────────────────────
+    {
+        // Una capa de formas: un grupo con un rectángulo relleno y una
+        // elipse con trazo.
+        const char* doc = R"JSON({
+            "v":"5.7.4","fr":30,"ip":0,"op":60,"w":1920,"h":1080,
+            "layers":[
+              {"ty":4,"nm":"Formas","ip":0,"op":60,
+               "ks":{"a":{"k":[0,0]},"p":{"k":[0,0]},"s":{"k":[100,100]},"r":{"k":0},"o":{"k":100}},
+               "shapes":[
+                 {"ty":"gr","it":[
+                   {"ty":"fl","c":{"k":[1,0,0]},"o":{"k":100}},
+                   {"ty":"st","c":{"k":[0,0,1]},"o":{"k":100},"w":{"k":4}},
+                   {"ty":"rc","p":{"k":[100,100]},"s":{"k":[200,120]},"r":{"k":0}},
+                   {"ty":"el","p":{"k":[300,200]},"s":{"k":[80,80]}}
+                 ]}]}]})JSON";
+        lottie::ImportOptions io;
+        int shapeCalls = 0;
+        size_t shapeDraws = 0;
+        bool sawFill = false, sawStroke = false;
+        io.makeShape = [&](const lottie::ShapeSet& set, uint32_t w, uint32_t h) -> uint32_t {
+            ++shapeCalls;
+            shapeDraws = set.draws.size();
+            for (const auto& d : set.draws) {
+                if (d.kind == lottie::ShapeDraw::Kind::Fill) sawFill = true;
+                if (d.kind == lottie::ShapeDraw::Kind::Stroke) sawStroke = true;
+            }
+            return 77;
+        };
+        const lottie::ImportResult im = lottie::importLottie(doc, io);
+        check(im.ok(), "un documento con formas se importa");
+        check(shapeCalls == 1, "las formas se dibujan una vez");
+        // El relleno y el trazo se aplican a los dos trazados del grupo: 4
+        // operaciones (2 rellenos + 2 trazos).
+        check(shapeDraws == 4, "el grupo produce 4 operaciones (2 rellenos + 2 trazos) (" + std::to_string(shapeDraws) + ")");
+        check(sawFill, "hay una operación de relleno");
+        check(sawStroke, "hay una operación de trazo");
+        check(im.layers == 1, "la capa de formas entra en el proyecto");
+        if (im.timeline) {
+            bool found = false;
+            for (const auto& t : im.timeline->videoTracks())
+                for (const auto& c : t->clips_)
+                    if (c->sourceType == SourceType::Image && c->sourceId == 77) found = true;
+            check(found, "la capa de formas entra como imagen dibujada");
+        }
+    }
+    {
+        // Sin dibujador, las formas se avisan y se omiten (no se pierden en
+        // silencio).
+        const char* doc = R"JSON({
+            "v":"5.7.4","fr":30,"ip":0,"op":60,"w":1920,"h":1080,
+            "layers":[{"ty":4,"nm":"Formas","ip":0,"op":60,
+             "ks":{"a":{"k":[0,0]},"p":{"k":[0,0]},"s":{"k":[100,100]},"r":{"k":0},"o":{"k":100}},
+             "shapes":[{"ty":"rc","p":{"k":[10,10]},"s":{"k":[20,20]},"r":{"k":0}},{"ty":"fl","c":{"k":[1,1,1]},"o":{"k":100}}]}]})JSON";
+        lottie::ImportOptions io;
+        const lottie::ImportResult im = lottie::importLottie(doc, io);
+        check(im.layers == 0, "sin dibujador, la capa de formas no entra");
+        check(!im.warnings.empty(), "sin dibujador, se avisa");
+    }
+
+    // ── La posición de la capa se hornea en el dibujo ─────────────────
+    {
+        // Una capa de formas con la posición en (960, 540): los vértices que
+        // llegan al dibujante tienen que estar YA desplazados (si no, la
+        // forma sale en la esquina y además se desplazaría dos veces).
+        const char* doc = R"JSON({
+            "v":"5.7.4","fr":30,"ip":0,"op":60,"w":1920,"h":1080,
+            "layers":[{"ty":4,"nm":"Formas","ip":0,"op":60,
+             "ks":{"a":{"k":[0,0]},"p":{"k":[960,540]},"s":{"k":[100,100]},"r":{"k":0},"o":{"k":100}},
+             "shapes":[{"ty":"fl","c":{"k":[1,0,0]},"o":{"k":100}},
+                       {"ty":"rc","p":{"k":[0,0]},"s":{"k":[600,600]},"r":{"k":0}}]}]})JSON";
+        lottie::ImportOptions io;
+        float minX = 1e9f, maxX = -1e9f, minY = 1e9f, maxY = -1e9f;
+        io.makeShape = [&](const lottie::ShapeSet& set, uint32_t w, uint32_t h) -> uint32_t {
+            for (const auto& d : set.draws) for (const auto& v : d.path.vertices) {
+                minX = std::min(minX, v.x); maxX = std::max(maxX, v.x);
+                minY = std::min(minY, v.y); maxY = std::max(maxY, v.y);
+            }
+            return 5;
+        };
+        const lottie::ImportResult im = lottie::importLottie(doc, io);
+        check(im.layers == 1, "la capa de formas se importa");
+        // El rectángulo va de (-300,-300) a (300,300) en su espacio; con la
+        // posición de la capa (960,540) debe quedar en (660,240)-(1260,840).
+        check(minX > 600 && minX < 700, "la forma se desplaza al eje X de la capa (" + std::to_string(minX) + ")");
+        check(minY > 200 && minY < 300, "la forma se desplaza al eje Y de la capa (" + std::to_string(minY) + ")");
+        check(maxX > 1200 && maxX < 1300, "el ancho de la forma es el mismo (" + std::to_string(maxX) + ")");
+    }
+
     if (g_fail) {
         std::cerr << "dcore_lottie_tests: " << g_fail << " fallos de " << g_checks << " comprobaciones\n";
         return 1;

@@ -153,7 +153,8 @@ ColumnLayout {
             rotation: gl.pose.r || 0
             transform: Scale {
                 origin.x: body.width / 2; origin.y: body.height / 2
-                xScale: gl.sc * (gl.pose.sx === undefined ? 1 : gl.pose.sx); yScale: gl.sc
+                xScale: gl.sc * (gl.pose.sx === undefined ? 1 : gl.pose.sx)
+                yScale: gl.sc * (gl.pose.sy === undefined ? 1 : gl.pose.sy)
             }
             Text {
                 id: word

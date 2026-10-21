@@ -3,6 +3,8 @@
 #include "app_log.h"
 #include <QBuffer>
 #include <QImage>
+#include <QPainter>
+#include <QPainterPath>
 #include "../../core/interchange/lottie.h"
 #include "../../core/interchange/lottie_import.h"
 #include "live_audio.h"
@@ -1064,7 +1066,11 @@ QVariantMap PreviewWorker::animationPose(quint32 clipId, const QString& style, d
     // El motor trabaja en NDC (-1..1) y el QML en fracción del lienzo.
     out["x"] = double(px) * 0.5;
     out["y"] = double(py) * 0.5;
-    out["s"] = double(sx);
+    // La escala va separada en x e y (el motor las tiene separadas); "s" es el
+    // factor uniforme que la interfaz usa como referencia.
+    out["s"] = 1.0;
+    out["sx"] = double(sx);
+    out["sy"] = double(sy);
     out["r"] = double(rot) * 180.0 / M_PI;
     out["o"] = double(op);
     return out;
@@ -1093,6 +1099,56 @@ void PreviewWorker::startLottieImport(const QString& path) {
     opt.assetDir = dir.toStdString();
     // Las capas SÓLIDAS de Lottie (un rectángulo de color) no tienen tipo
     // propio en nuestro modelo: se genera la imagen y se importa como imagen.
+    // Las formas vectoriales de Lottie se dibujan aquí (QPainter sabe
+    // trazar Bézier) y entran en el proyecto como una imagen.
+    opt.makeShape = [this](const lottie::ShapeSet& set, uint32_t w, uint32_t h) -> uint32_t {
+        if (set.draws.empty() || w == 0 || h == 0) return 0;
+        QImage img(int(w), int(h), QImage::Format_RGBA8888);
+        img.fill(Qt::transparent);
+        QPainter p(&img);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        for (const lottie::ShapeDraw& d : set.draws) {
+            if (d.path.vertices.empty()) continue;
+            QPainterPath path;
+            const auto& v = d.path.vertices;
+            path.moveTo(v[0].x, v[0].y);
+            for (size_t i = 1; i < v.size(); ++i) {
+                const auto& prev = v[i - 1];
+                const auto& cur = v[i];
+                path.cubicTo(prev.x + prev.outX, prev.y + prev.outY,
+                            cur.x + cur.inX, cur.y + cur.inY, cur.x, cur.y);
+            }
+            if (v[0].closed) path.closeSubpath();
+            const QColor c(int((d.color >> 16) & 0xFF), int((d.color >> 8) & 0xFF), int(d.color & 0xFF));
+            if (d.kind == lottie::ShapeDraw::Kind::Fill) {
+                p.setPen(Qt::NoPen);
+                p.setBrush(QBrush(c, Qt::SolidPattern));
+                p.setOpacity(d.opacity);
+                p.drawPath(path);
+            } else {
+                p.setBrush(Qt::NoBrush);
+                p.setPen(QPen(c, d.strokeWidth));
+                p.setOpacity(d.opacity);
+                p.drawPath(path);
+            }
+        }
+        p.end();
+        {   // Dónde quedó dibujado (útil si la forma no aparece donde se espera).
+            float mnx = 1e9f, mny = 1e9f, mxx = -1e9f, mxy = -1e9f;
+            for (const auto& d : set.draws) for (const auto& v : d.path.vertices) {
+                mnx = std::min(mnx, v.x); mxx = std::max(mxx, v.x);
+                mny = std::min(mny, v.y); mxy = std::max(mxy, v.y);
+            }
+            if (mnx < 1e8f)
+                logAt(AppLog::Info, "Lottie", QStringLiteral("formas dibujadas en %1,%2 – %3,%4 (lienzo %5×%6)")
+                      .arg(int(mnx)).arg(int(mny)).arg(int(mxx)).arg(int(mxy)).arg(w).arg(h));
+        }
+        const SourceId id = renderer_->addImage(reinterpret_cast<const uint8_t*>(img.constBits()), w, h);
+        if (id) sources_[id] = {tr("Formas"), "image", 0,
+                                 tr("Vectoriales · %1×%2").arg(w).arg(h),
+                                 QStringLiteral("shapes:%1").arg(id)};
+        return id;
+    };
     opt.makeSolid = [this](uint32_t r, uint32_t g, uint32_t b, uint32_t sw, uint32_t sh) -> uint32_t {
         if (sw == 0 || sh == 0) return 0;
         QImage img(int(sw), int(sh), QImage::Format_RGBA8888);

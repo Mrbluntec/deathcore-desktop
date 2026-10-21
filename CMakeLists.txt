@@ -45,6 +45,7 @@ add_library(dcore_core STATIC
     core/resilience/project_io.cpp
     core/interchange/lottie.cpp          # exportación a Lottie
     core/interchange/lottie_import.cpp   # importación a Lottie
+    core/interchange/lottie_shapes.cpp   # formas vectoriales de Lottie
     core/presets/preset_loader.cpp
     core/timeline/effect_node.cpp     # datos de los efectos (sin Vulkan: el núcleo no lo conoce)
     engine/edit_session.cpp          # mitad de edición del Engine (escritorio)

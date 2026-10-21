@@ -15,6 +15,7 @@
 //   · lo que no se puede expresar (capas sólidas, formas, matte, efectos) se
 //     AVISA, en vez de droppearse en silencio.
 #include "../timeline/timeline.h"
+#include "lottie_shapes.h"
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -34,6 +35,10 @@ struct ImportOptions {
     // usa mucho) y devuelve su id. Si no se da, las sólidas se avisan y se
     // omiten.
     std::function<uint32_t(uint32_t r, uint32_t g, uint32_t b, uint32_t w, uint32_t h)> makeSolid;
+    // Dibuja las FORMAS VECTORIALES de una capa y devuelve el id del medio
+    // creado. Si no se da, las formas se avisan y se omiten.
+    using ShapeRenderer = std::function<uint32_t(const ShapeSet&, uint32_t w, uint32_t h)>;
+    ShapeRenderer makeShape;
 };
 
 struct ImportResult {

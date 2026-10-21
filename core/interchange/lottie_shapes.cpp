@@ -1,0 +1,279 @@
+#include "lottie_shapes.h"
+#include "../serialize/json.h"
+#include <cmath>
+#include <functional>
+
+namespace dcore::lottie {
+
+namespace {
+
+using json::Value;
+
+// Una transformada 2D (la de un grupo o la de un trazado).
+struct Xf {
+    float x = 0, y = 0;      // posición
+    float ax = 0, ay = 0;    // ancla
+    float sx = 1, sy = 1;    // escala
+    float rot = 0;           // giro (grados)
+    float op = 1;            // opacidad
+
+    void apply(float& px, float& py) const {
+        float dx = px - ax, dy = py - ay;
+        dx *= sx; dy *= sy;
+        const double r = rot * M_PI / 180.0;
+        const double c = std::cos(r), s = std::sin(r);
+        const double rx = dx * c - dy * s, ry = dx * s + dy * c;
+        px = float(rx) + x;
+        py = float(ry) + y;
+    }
+    Xf then(const Xf& o) const {
+        Xf m;
+        // this ∘ other: primero "other", luego "this".
+        m.x = x + o.x; m.y = y + o.y;
+        m.ax = ax; m.ay = ay;
+        m.sx = sx * o.sx; m.sy = sy * o.sy;
+        m.rot = rot + o.rot;
+        m.op = op * o.op;
+        return m;
+    }
+};
+
+// El valor de una propiedad de Lottie ("k"), que puede ser estático o una
+// lista de keyframes. Para la forma nos vale el primero.
+double propValue(const Value* k, double def = 0.0) {
+    if (!k) return def;
+    if (k->type == Value::Type::Num) return k->asNum(def);
+    if (k->type == Value::Type::Arr && !k->arr.empty()) {
+        const Value& v = k->arr[0];
+        if (v.type == Value::Type::Num) return v.asNum(def);
+        if (v.type == Value::Type::Arr && !v.arr.empty()) return v.arr[0].asNum(def);
+        return def;
+    }
+    if (k->type == Value::Type::Obj) {
+        const Value* kk = k->find("k");
+        if (kk) return propValue(kk, def);
+    }
+    return def;
+}
+
+Value* propRaw(const Value* k) {
+    if (!k) return nullptr;
+    if (k->type == Value::Type::Obj) {
+        const Value* kk = k->find("k");
+        if (!kk) return nullptr;
+        if (kk->type == Value::Type::Obj) return propRaw(kk);
+        return const_cast<Value*>(kk);
+    }
+    return const_cast<Value*>(k);
+}
+
+uint32_t colorOf(const Value* k) {
+    if (!k) return 0;
+    const Value* raw = propRaw(k);
+    if (!raw || raw->type != Value::Type::Arr || raw->arr.empty()) return 0;
+    // Lottie: 0..1 por canal.
+    const double r = raw->arr[0].asNum(0);
+    const double g = raw->arr.size() > 1 ? raw->arr[1].asNum(0) : 0;
+    const double b = raw->arr.size() > 2 ? raw->arr[2].asNum(0) : 0;
+    auto q = [](double v) { return uint32_t(std::clamp(v, 0.0, 1.0) * 255.0 + 0.5); };
+    return (q(r) << 16) | (q(g) << 8) | q(b);
+}
+
+Xf transformOf(const Value& item) {
+    Xf x;
+    if (const Value* p = item.find("p")) {
+        const Value* raw = propRaw(p);
+        if (raw && raw->type == Value::Type::Arr && raw->arr.size() >= 2) {
+            x.x = float(raw->arr[0].asNum(0));
+            x.y = float(raw->arr[1].asNum(0));
+        }
+    }
+    if (const Value* a = item.find("a")) {
+        const Value* raw = propRaw(a);
+        if (raw && raw->type == Value::Type::Arr && raw->arr.size() >= 2) {
+            x.ax = float(raw->arr[0].asNum(0));
+            x.ay = float(raw->arr[1].asNum(0));
+        }
+    }
+    if (const Value* s = item.find("s")) {
+        const Value* raw = propRaw(s);
+        if (raw && raw->type == Value::Type::Arr && raw->arr.size() >= 2) {
+            x.sx = float(raw->arr[0].asNum(100)) / 100.f;
+            x.sy = float(raw->arr[1].asNum(100)) / 100.f;
+        }
+    }
+    x.rot = float(propValue(item.find("r")));
+    x.op = float(propValue(item.find("o"), 100.0)) / 100.f;
+    return x;
+}
+
+// Un trazado de Bézier: "v" son los puntos, "i" las tangentes de entrada y
+// "o" las de salida (relativas al punto).
+ShapePath pathOf(const Value& item) {
+    ShapePath out;
+    const Value* ks = item.find("ks");
+    if (!ks) return out;
+    const Value* k = ks->find("k");
+    if (!k || k->type != Value::Type::Obj) return out;
+    const Value* v = k->find("v");
+    const Value* i = k->find("i");
+    const Value* o = k->find("o");
+    if (!v || v->type != Value::Type::Arr) return out;
+    const bool closed = k->find("c") && k->find("c")->asNum() != 0;
+    for (size_t n = 0; n < v->arr.size(); ++n) {
+        const Value& p = v->arr[n];
+        if (p.type != Value::Type::Arr || p.arr.size() < 2) continue;
+        ShapeVertex vtx;
+        vtx.x = float(p.arr[0].asNum());
+        vtx.y = float(p.arr[1].asNum());
+        vtx.closed = closed;
+        if (i && i->type == Value::Type::Arr && n < i->arr.size() && i->arr[n].type == Value::Type::Arr && i->arr[n].arr.size() >= 2) {
+            vtx.inX = float(i->arr[n].arr[0].asNum());
+            vtx.inY = float(i->arr[n].arr[1].asNum());
+        }
+        if (o && o->type == Value::Type::Arr && n < o->arr.size() && o->arr[n].type == Value::Type::Arr && o->arr[n].arr.size() >= 2) {
+            vtx.outX = float(o->arr[n].arr[0].asNum());
+            vtx.outY = float(o->arr[n].arr[1].asNum());
+        }
+        out.vertices.push_back(vtx);
+    }
+    return out;
+}
+
+// Rectángulo o elipse: se convierten en un trazado de 4 (o 32) puntos.
+ShapePath rectOf(const Value& item, bool ellipse) {
+    ShapePath out;
+    const Value* p = item.find("p");
+    const Value* s = item.find("s");
+    const double cx = propValue(p ? p->find("k") : nullptr, 0);
+    const double cy = propValue(p ? p->find("k") : nullptr, 0);
+    double w = 0, h = 0;
+    if (s) {
+        const Value* raw = propRaw(s);
+        if (raw && raw->type == Value::Type::Arr && raw->arr.size() >= 2) {
+            w = raw->arr[0].asNum(0);
+            h = raw->arr[1].asNum(0);
+        }
+    }
+    const double x0 = cx - w / 2, y0 = cy - h / 2, x1 = cx + w / 2, y1 = cy + h / 2;
+    if (!ellipse) {
+        // Las esquinas redondeadas no se implementan: el rectángulo va recto.
+        out.vertices.push_back({float(x0), float(y0), 0, 0, 0, 0, true});
+        out.vertices.push_back({float(x1), float(y0), 0, 0, 0, 0, true});
+        out.vertices.push_back({float(x1), float(y1), 0, 0, 0, 0, true});
+        out.vertices.push_back({float(x0), float(y1), 0, 0, 0, 0, true});
+        return out;
+    }
+    // Elipse: 32 segmentos.
+    const int N = 32;
+    for (int n = 0; n < N; ++n) {
+        const double a = 2.0 * M_PI * n / N;
+        out.vertices.push_back({float(cx + std::cos(a) * w / 2), float(cy + std::sin(a) * h / 2), 0, 0, 0, 0, true});
+    }
+    return out;
+}
+
+struct Style {
+    bool hasFill = false, hasStroke = false;
+    uint32_t fillColor = 0, strokeColor = 0;
+    float fillOpacity = 1.f, strokeOpacity = 1.f, strokeWidth = 1.f;
+};
+
+void collect(const Value& items, const Xf& parent, Style style, ShapeSet& out) {
+    // En Lottie (igual que en After Effects) un relleno o un trazo se aplica
+    // a los TRAZADOS que están por debajo en la lista, es decir, a los que
+    // vienen DESPUÉS: el contenido se exporta en el orden de arriba abajo
+    // ([relleno, trazo, trazado]) y los dos estilos se aplican al trazado.
+    //
+    // Por eso el estilo vigente se guarda con cada trazado en el momento en
+    // que aparece, y no se aplica al final a todo el grupo.
+    std::vector<std::pair<ShapePath, Style>> paths;
+
+    for (const Value& item : items.arr) {
+        if (item.type != Value::Type::Obj) continue;
+        const Value* ty = item.find("ty");
+        const std::string kind = ty && ty->type == Value::Type::Str ? ty->asStr() : "";
+
+        if (kind == "gr") {
+            const Value* it = item.find("it");
+            if (it && it->type == Value::Type::Arr) {
+                Xf g = parent;
+                if (const Value* tr = item.find("tr")) g = parent.then(transformOf(*tr));
+                collect(*it, g, style, out);
+            }
+            continue;
+        }
+        if (kind == "tr") {
+            // Una transformada suelta afecta a los trazados que vienen
+            // después en el mismo grupo. Por simplicidad se aplica a todos los
+            // trazados del grupo (el caso normal es un solo trazado).
+            const Xf t = parent.then(transformOf(item));
+            for (ShapeDraw& d : out.draws) {
+                for (ShapeVertex& v : d.path.vertices) t.apply(v.x, v.y);
+            }
+            continue;
+        }
+        if (kind == "fl") {
+            style.hasFill = true;
+            style.fillColor = colorOf(item.find("c"));
+            style.fillOpacity = float(propValue(item.find("o"), 100.0) / 100.0);
+            continue;
+        }
+        if (kind == "st") {
+            style.hasStroke = true;
+            style.strokeColor = colorOf(item.find("c"));
+            style.strokeOpacity = float(propValue(item.find("o"), 100.0) / 100.0);
+            style.strokeWidth = float(propValue(item.find("w"), 1.0));
+            continue;
+        }
+        if (kind == "sh") {
+            paths.emplace_back(pathOf(item), style);
+            continue;
+        }
+        if (kind == "rc" || kind == "el") {
+            paths.emplace_back(rectOf(item, kind == "el"), style);
+            continue;
+        }
+        if (kind == "tm" || kind == "rp" || kind == "mm" || kind == "rd" || kind == "gs" || kind == "gf" ||
+            kind == "pb" || kind == "op" || kind == "tw" || kind == "zz") {
+            out.hasUnsupported = true;
+            if (out.unsupportedName.empty()) out.unsupportedName = kind;
+            continue;
+        }
+    }
+
+    // Cada trazado se pinta con el estilo que tenía cuando apareció.
+    for (auto& [p, st] : paths) {
+        for (ShapeVertex& v : p.vertices) parent.apply(v.x, v.y);
+        if (st.hasFill) {
+            ShapeDraw d;
+            d.kind = ShapeDraw::Kind::Fill;
+            d.path = p;
+            d.color = st.fillColor;
+            d.opacity = st.fillOpacity;
+            out.draws.push_back(std::move(d));
+        }
+        if (st.hasStroke) {
+            ShapeDraw d;
+            d.kind = ShapeDraw::Kind::Stroke;
+            d.path = p;
+            d.color = st.strokeColor;
+            d.opacity = st.strokeOpacity;
+            d.strokeWidth = st.strokeWidth;
+            out.draws.push_back(std::move(d));
+        }
+    }
+}
+
+} // namespace
+
+ShapeSet parseShapes(const Value& shapes) {
+    ShapeSet out;
+    if (shapes.type != Value::Type::Arr) return out;
+    Xf identity;
+    Style style;
+    collect(shapes, identity, style, out);
+    return out;
+}
+
+} // namespace dcore::lottie
