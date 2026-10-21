@@ -28,7 +28,17 @@ struct Value {
     static Value makeArr() { Value j; j.type = Type::Arr; return j; }
     static Value makeObj() { Value j; j.type = Type::Obj; return j; }
 
-    void set(std::string key, Value v) { obj.emplace_back(std::move(key), std::move(v)); }
+    // Si la clave ya existe, se REEMPLAZA su valor (último gana, como en
+    // serde_json y en la mayoría de parsers). Antes se acumulaban duplicados
+    // y find() devolvía el primero, así que un archivo con {"k":1,"k":2} leía
+    // 1 y perdía el 2 sin avisar.
+    void set(std::string key, Value v) {
+        for (auto& kv : obj) {
+            if (kv.first == key) { kv.second = std::move(v); return; }
+        }
+        obj.emplace_back(std::move(key), std::move(v));
+    }
+
     void push(Value v) { arr.push_back(std::move(v)); }
 
     // nullptr si no existe u objeto no es Obj

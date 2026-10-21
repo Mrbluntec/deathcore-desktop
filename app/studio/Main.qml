@@ -93,6 +93,8 @@ ApplicationWindow {
                 Platform.MenuSeparator {}
                 Platform.MenuItem { text: qsTr("Importar medios…"); shortcut: "Ctrl+I"; onTriggered: fileDialog.open() }
                 Platform.MenuItem { text: qsTr("Exportar…"); shortcut: "Ctrl+E"; onTriggered: exportDialog.openSetup() }
+                Platform.MenuItem { text: qsTr("Exportar a Lottie…"); onTriggered: lottieDialog.open() }
+                Platform.MenuItem { text: qsTr("Importar Lottie…"); onTriggered: lottieImportDialog.open() }
             }
             Platform.Menu {
                 title: qsTr("Clip")
@@ -374,6 +376,33 @@ ApplicationWindow {
     TransitionDialog { id: transitions }
     LogWindow { id: logWindow }
     ExportDialog { id: exportDialog; objectName: "exportDialog" }
+
+    // Importación de Lottie: una animación hecha en otro sitio (After Effects
+    // con plugins, LottieFiles, Figma…) entra como capas del proyecto.
+    FileDialog {
+        id: lottieImportDialog
+        title: qsTr("Importar Lottie")
+        fileMode: FileDialog.OpenFile
+        nameFilters: [qsTr("Lottie (*.json)")]
+        onAccepted: Studio.startLottieImport(selectedFile.toString().replace("file://", ""))
+    }
+
+    // Exportación a Lottie (JSON para web y apps). After Effects no puede
+    // exportarlo: es una de las razones por las que está aquí.
+    FileDialog {
+        id: lottieDialog
+        title: qsTr("Exportar a Lottie")
+        fileMode: FileDialog.SaveFile
+        nameFilters: [qsTr("Lottie (*.json)")]
+        defaultSuffix: "json"
+        currentFolder: Studio.defaultExportFolder()
+        onAccepted: {
+            // Se garantiza la extensión .json (Lottie es JSON).
+            let p = selectedFile.toString().replace("file://", "")
+            if (!p.toLowerCase().endsWith(".json")) p += ".json"
+            Studio.startLottieExport(p)
+        }
+    }
     CompositionDialog { id: compDialog; objectName: "compDialog" }
     Shortcut { sequence: "Ctrl+Alt+K"; onActivated: compDialog.openSetup() }
 

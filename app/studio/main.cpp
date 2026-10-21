@@ -13,10 +13,14 @@
 #include "ai/assistant.h"
 #include "fx_thumbs.h"
 #include "app_log.h"
+#include "mcp_server.h"
 #include "media_strips.h"
 #include <QSysInfo>
 #include <QLibraryInfo>
 #include <QCommandLineParser>
+#include <QLocale>
+#include <QSettings>
+#include <QTranslator>
 #include <QDir>
 #include <QRegularExpression>
 #include <algorithm>
@@ -91,6 +95,38 @@ int main(int argc, char* argv[]) {
              QSysInfo::currentCpuArchitecture(), QGuiApplication::platformName()));
     AppLog::post(AppLog::Info, QStringLiteral("App"), QStringLiteral("Registro de esta sesión: %1")
         .arg(AppLog::instance()->filePath().isEmpty() ? QStringLiteral("(no se pudo crear el archivo)") : AppLog::instance()->filePath()));
+
+    // ── Idioma ─────────────────────────────────────────────────────────
+    // La interfaz usa qsTr() en todo (1170 cadenas), pero hasta ahora no
+    // había catálogos: solo se podía publicar en español. El idioma sale de
+    // los ajustes ("ui/language": system|es|en), y se puede forzar con la
+    // variable DCORE_LANG.
+    {
+        const QString forced = qEnvironmentVariable("DCORE_LANG");
+        QString lang = forced;
+        if (lang.isEmpty()) {
+            const QString stored = QSettings().value(QStringLiteral("ui/language"), QStringLiteral("system")).toString();
+            lang = (stored == QLatin1String("system") || stored.isEmpty())
+                       ? QLocale::system().name().section(QLatin1Char('_'), 0, 0)
+                       : stored;
+        }
+        if (lang.isEmpty() || lang == QLatin1String("es")) {
+            // El español es el idioma de origen: no hace falta traductor.
+            dcore::studio::AppLog::post(dcore::studio::AppLog::Info, QStringLiteral("App"),
+                                         QStringLiteral("Idioma: es (idioma de origen)"));
+        } else {
+            auto* tr = new QTranslator(&app);
+            if (tr->load(QStringLiteral(":/i18n/deathcore_%1.qm").arg(lang))) {
+                app.installTranslator(tr);
+                dcore::studio::AppLog::post(dcore::studio::AppLog::Info, QStringLiteral("App"),
+                                             QStringLiteral("Idioma: %1").arg(lang));
+            } else {
+                delete tr;
+                dcore::studio::AppLog::post(dcore::studio::AppLog::Warning, QStringLiteral("App"),
+                                             QStringLiteral("No se encontro la traduccion para «%1»; se usa el español.").arg(lang));
+            }
+        }
+    }
     {   // licencia del FFmpeg enlazado: la de distribución debe ser LGPL
         const QString lic = QString::fromUtf8(avcodec_license());
         AppLog::post(lic.startsWith(QLatin1String("GPL")) ? AppLog::Warning : AppLog::Info, QStringLiteral("App"),
@@ -117,7 +153,8 @@ int main(int argc, char* argv[]) {
         "import:ruta | seek:s | split[:clip] | remove:clip[:ripple] | dup:clip | effect:clip:nombre | "
         "move:clip:s | trim:clip:left|right:s | track:clip:n | speed:clip:x | undo | redo | log | logfilter:nivel[:texto]", "acción");
     QCommandLineOption profileOpt("profile", "Perfil aislado (ajustes, registros y autoguardado propios).", "nombre");
-    cli.addOptions({profileOpt, videoOpt, sizeOpt, captureOpt, captureLogOpt, afterOpt, assetsOpt, effectOpt, seekOpt, playOpt, actionOpt});
+    QCommandLineOption mcpOpt("mcp", "Habla MCP (Model Context Protocol) por la entrada/salida estandar: la app queda como servidor de herramientas para un agente.");
+    cli.addOptions({profileOpt, videoOpt, sizeOpt, captureOpt, captureLogOpt, afterOpt, assetsOpt, effectOpt, seekOpt, playOpt, actionOpt, mcpOpt});
     cli.process(app);
 
     int pw = 1280, ph = 720;
@@ -157,6 +194,17 @@ int main(int argc, char* argv[]) {
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule("DeathcoreStudio", "Main");
+
+    // Servidor MCP: la aplicación se convierte en un servidor de herramientas
+    // para un agente. Las órdenes son las del mismo registro que usa ⌘K y el
+    // asistente de IA, así que un agente puede hacer exactamente lo mismo que
+    // la persona (ni más ni menos).
+    std::unique_ptr<dcore::studio::McpServer> mcp;
+    if (cli.isSet(mcpOpt)) {
+        mcp = std::make_unique<dcore::studio::McpServer>(&engine, &app);
+        mcp->start();
+        AppLog::post(AppLog::Info, QStringLiteral("MCP"), QStringLiteral("Servidor MCP escuchando por la entrada/salida estándar."));
+    }
 
     // Acciones de prueba: recorren el mismo camino que la interfaz (señales en
     // cola hacia el hilo del motor). Sirven para verificar la edición sin ratón.

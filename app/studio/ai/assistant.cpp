@@ -36,6 +36,27 @@ const ProviderInfo* info(const QString& id) {
 QString providerName(const QString& id) { const ProviderInfo* p = info(id); return p ? QString::fromUtf8(p->name) : QObject::tr("(sin proveedor)"); }
 // Lo que no se deshace o se pierde: la IA pide permiso antes.
 bool destructive(const QString& tool) { return tool == QLatin1String("delete_clip") || tool == QLatin1String("export_video"); }
+
+// Las órdenes que leen un archivo de una ruta arbitraria son una vía de
+// exfiltración: import_media con una ruta absoluta, seguido de watch_clip,
+// manda los fotogramas de ese archivo a un modelo remoto. Solo se permiten
+// rutas que la persona ya importó al proyecto (biblioteca de medios), y
+// siempre con confirmación humana explícita.
+bool needsFilePermission(const QString& tool) {
+    const Command* c = Commands::instance()->find(tool);
+    return c && c->fileAccess;
+}
+
+// ¿La persona ya importó este archivo al proyecto?
+bool pathInMediaLibrary(const QString& path) {
+    if (path.isEmpty()) return false;
+    const QString abs = QFileInfo(path).absoluteFilePath();
+    for (const QVariant& mv : StudioController::instance()->media()) {
+        const QString p = mv.toMap().value(QStringLiteral("path")).toString();
+        if (!p.isEmpty() && QFileInfo(p).absoluteFilePath() == abs) return true;
+    }
+    return false;
+}
 constexpr int kMaxSteps = 24;
 QString toJsonText(const QJsonObject& o) { return QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact)); }
 }
@@ -177,6 +198,9 @@ QString Assistant::systemPrompt() const {
         "el texto importante en el tercio central.\n"
         "5. No borres, no exportes ni cambies el formato del lienzo salvo que la persona lo pida o la idea lo exija "
         "claramente (p. ej. 'un reel' = 9:16). Borrar y exportar piden confirmación a la persona: si la niega, no insistas.\n"
+        "5b. MEDIOS: solo puedes usar archivos que la persona ya importó al proyecto (los que aparecen en media_library). "
+        "Para poner uno en la línea de tiempo usa add_media con su id (source). No uses import_media ni load_lut con rutas "
+        "absolutas: solo funcionan con archivos ya en la biblioteca y siempre piden confirmación.\n"
         "6. VIDEO vs GRÁFICOS: los estilos de animación (apply_animation_style, set_animation con pop/stamp/elastic, loops pulse/wiggle/float) son para títulos, formas y logos. NO los apliques a clips de video de la historia salvo que la persona lo pida: en video usa cortes, transiciones (set_transition, por defecto fade) y, solo si se pide, un kenburns muy suave. Un clip puede moverse por DOS vías: animation.loop (pulse, float, wiggle, kenburns…) y behaviors; si piden que algo quede quieto/estático o «sin temblor», pon set_animation con in none, out none y loop none, y además clear_behaviors.\n"
         "7. EDITAR UN VIDEO POR SU CONTENIDO (cortes dinámicos, resumir, quitar relleno): primero watch_clip sobre el clip — ves fotogramas del tramo (hoja de contactos con tiempos, o solo datos de cambio de imagen si la visión está apagada) y oyes lo que se dice (frases cortas con inicio y fin). Decide con ambas cosas: conserva las frases con contenido, quita muletillas (eh, este, o sea, ¿no?), repeticiones, arranques fallidos y pausas muertas; respeta el sentido. Corta SIEMPRE en límites de frase y deja ~0.1 s de aire. Luego keep_ranges con TODOS los tramos a conservar del clip en UNA llamada. Para palabra a palabra: transcribe_clip con words=true. Para solo quitar pausas: remove_silences. Tras cortar, el clip queda en VARIOS trozos con ids y tiempos nuevos (src_in/src_out dicen qué parte del archivo muestra cada trozo): para retocar un montaje ya cortado (duración total, que termine en el cierre, reordenar) mira la secuencia con watch_clip SIN clip y trabaja trozo a trozo (trim_clip, delete_clip con close_gap); no repitas keep_ranges con los tiempos del archivo original. Si una herramienta falla, lee el error y cambia de enfoque; nunca digas que hiciste algo que falló.\n"
         "COLOR: para corregir o dar un look, mide con read_scopes, corrige con set_color_wheels (primero balance: quita la dominante; luego contraste con set_curve) y vuelve a medir. Valores pequeños; no recortes negros ni blancos (>2 %). Un look con LUT: load_lut si la persona da un archivo .cube. Para IGUALAR varios planos mide todos de una vez con read_scopes times=[centro de cada clip], ajusta cada clip hacia la media y vuelve a medir; un etalonaje base no lleva claves (no animes saturación ni ruedas salvo que te lo pidan).\n"
@@ -300,8 +324,14 @@ void Assistant::onReply(const LlmReply& r) {
 void Assistant::runTools(const QList<LlmToolCall>& calls) {
     QStringList risky;
     for (const auto& c : calls) {
+        const QString path = c.arguments.value("path").toString();
+        if (needsFilePermission(c.name)) {
+            // Leer un archivo que la persona no ha importado al proyecto.
+            risky << tr("leer el archivo «%1»").arg(QFileInfo(path).fileName());
+            continue;
+        }
         if (!destructive(c.name)) continue;
-        if (c.name == QLatin1String("export_video")) risky << tr("exportar el video%1").arg(c.arguments.value("path").toString().isEmpty() ? QString() : QStringLiteral(" a «%1»").arg(c.arguments.value("path").toString()));
+        if (c.name == QLatin1String("export_video")) risky << tr("exportar el video%1").arg(path.isEmpty() ? QString() : QStringLiteral(" a «%1»").arg(path));
         else {
             // el nombre que la persona ve en la línea de tiempo
             const int id = c.arguments.value("clip").toInt();
@@ -352,7 +382,18 @@ void Assistant::runApproved(const QList<LlmToolCall>& calls, bool denyDestructiv
         else if (repeats > 2)
             res = Commands::fail(QStringLiteral("Ya hiciste esta MISMA llamada %1 veces en este encargo y no cambió nada. No la repitas: revisa project_after "
                                                 "(ids y tiempos actuales), cambia de enfoque o explícale a la persona qué no pudiste hacer.").arg(repeats - 1));
-        else if (denyDestructive && destructive(call.name)) res = Commands::fail(QStringLiteral("La persona no lo autorizó. No lo intentes de nuevo salvo que lo pida."));
+        else if (denyDestructive && (destructive(call.name) || cmd->fileAccess)) res = Commands::fail(QStringLiteral("La persona no lo autorizó. No lo intentes de nuevo salvo que lo pida."));
+        else if (cmd->fileAccess) {
+            // Solo se permite un archivo que la persona ya importó al proyecto.
+            // Si no, la IA podría leer cualquier archivo del disco y mandar su
+            // contenido a un modelo remoto.
+            const QString path = call.arguments.value("path").toString();
+            if (!pathInMediaLibrary(path))
+                res = Commands::fail(QStringLiteral("El archivo «%1» no está en la biblioteca del proyecto. "
+                                                   "Pídele a la persona que lo importe, o usa add_media con el id de un medio ya importado.")
+                                         .arg(QFileInfo(path).fileName()));
+            else res = C->run(call.name, call.arguments.toVariantMap());
+        }
         else if (call.name == QLatin1String("transcribe_clip")) {
             res = Commands::ok();                                 // se completa al terminar de escuchar
             startTranscribe(results_.size(), call);

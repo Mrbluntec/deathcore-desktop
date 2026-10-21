@@ -49,6 +49,12 @@ struct Command {
     bool palette = true;          // aparece en ⌘K
     bool needsClip = false;       // en ⌘K, usa el clip seleccionado como "clip"
     std::function<QVariantMap(const QVariantMap&)> run;
+    // La orden lee un archivo de una ruta que da quien la llama. Para la IA
+    // esto es una vía de exfiltración: import_media con una ruta absoluta
+    //seguido de watch_clip manda los fotogramas de ese archivo a un modelo
+    // remoto. Las órdenes con este distintivo requieren confirmación humana
+    // explícita y su ruta se valida contra la biblioteca del proyecto.
+    bool fileAccess = false;
 };
 
 class Commands : public QObject {
@@ -65,7 +71,9 @@ public:
         return instance();
     }
 
-    void add(Command c);                                  // registrar (o sustituir) una orden
+    // Registrar (o sustituir) una orden. Devuelve la orden guardada, para poder
+    // marcarla (p.ej. fileAccess) sin buscarla otra vez.
+    Command* add(Command c);
     const QList<Command>& all() const { return list_; }
     const Command* find(const QString& name) const;
 

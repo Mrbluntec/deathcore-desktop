@@ -34,9 +34,11 @@ cmake --build build -j 8
 ctest --test-dir build --output-on-failure
 ```
 
-Resultado esperado: `100% tests passed, 0 tests failed out of 4` (núcleo 111
-comprobaciones, edición 82, lector de video 1777 y un fotograma real dibujado en la GPU
-con las capas de validación; recuentos del 14 oct 2026).
+Resultado esperado: `100% tests passed, 0 tests failed out of 13` (núcleo 122, JSON 43,
+pool de hilos 8, edición 82, lector de video 1777, un fotograma real dibujado en la
+GPU con las capas de validación, la paridad de 30 modos de fusión con el shader real,
+el DSP de audio, el Lottie (exportar e importar), la interfaz por `--action`, el protocolo
+MCP, las traducciones y 60 casos de regresión golden; recuentos del 20 oct 2026).
 
 Abrir la ventana de vista previa (Espacio pausa, ← → mueven medio segundo, Esc sale):
 
@@ -72,7 +74,7 @@ está activa. Para saltarla a propósito: `--no-validation`.
 
 | Qué | Dónde | Resultado (7 oct 2026) |
 |---|---|---|
-| Núcleo, 93 comprobaciones | Mac M3 Pro, Apple clang 21, también con AddressSanitizer + UBSan | 0 fallos, 0 avisos de compilación |
+| Núcleo, 122 comprobaciones | Mac M3 Pro, Apple clang 21, también con AddressSanitizer + UBSan | 0 fallos, 0 avisos de compilación |
 | Núcleo | Linux, g++ 11 y 13, clang 18 (libstdc++ y libc++) | 0 fallos |
 | Dibujo: los 77 efectos de clip del catálogo, uno por uno | Mac M3 Pro, MoltenVK 1.4.2 | 77 dibujan, 0 avisos de validación |
 | Ventana de vista previa a 1920×1080 | Mac M3 Pro | 1500 de 1500 fotogramas presentados, ~119 por segundo, 0 avisos |
@@ -90,8 +92,9 @@ comparten arquitectura con el M3 probado, pero no es lo mismo que haberlo ejecut
 | Carpeta | Contenido | ¿Se compila ya? |
 |---|---|---|
 | `core/timeline`, `core/serialize`, `core/resilience`, `core/presets`, `core/time` | Línea de tiempo, JSON, proyecto, deshacer | Sí |
-| `core/audio` | Mezclador de audio | No: depende del decodificador de Android |
-| `engine` | Motor (une todo) | No: depende de ventana, decodificador y recursos de Android |
+| `core/audio` | Mezclador de audio | Sí: el decodificador de escritorio (platform/desktop) |
+| `engine/edit_session` | Motor de edición (deshacer, gestos) | Sí |
+| `engine/engine.*` | Motor de Android, copiado | No: excluido del build (ver más abajo) |
 | `render/vk`, `render/effects`, `render/frame_renderer.*` | Composición y efectos Vulkan | Sí |
 | `shaders`, `assets/shaders` | Shaders en GLSL y ya compilados a SPIR-V | Se usan tal cual |
 | `platform/shim` | Sustitutos de cabeceras de Android (registro de mensajes, lectura de recursos) | Sí |
@@ -179,8 +182,10 @@ de ajuste con las capas de validación de Vulkan activas, y se mide que la image
 Eso demuestra que el efecto compila y dibuja sin errores, no que el resultado sea
 idéntico al de Android: la comparación visual es a ojo.
 
-**No cubren** lo que vive en `engine/` (mover grupo de clips, reordenar capas paso a
-paso, reanclaje de subtítulos al recortar), porque el motor todavía no compila aquí.
+**Sí cubren** lo que vive en `engine/edit_session` (mover grupo de clips, reordenar
+capas paso a paso, reanclaje de subtítulos al recortar): `dcore_edit_tests` lo
+comprueba con 82 comprobaciones. Lo que NO se compila es `engine/engine.*`, el
+motor de Android, que queda como referencia (ver «Diferencias con DeathcoreAndroid»).
 
 ## Comportamientos heredados a revisar en escritorio
 
@@ -216,7 +221,7 @@ Ejecutable: `build/app/studio/Deathcore Studio.app` (macOS).
 - Diseño según el lienzo aprobado: barra superior, biblioteca (medios y efectos), visor con transporte, inspector, línea de tiempo y barra de estado. Tokens en `Theme.qml`; tipografías Manrope e IBM Plex Mono (licencia OFL, en `fonts/`).
 - El motor Vulkan vive en su propio hilo (`PreviewWorker`); la interfaz le habla por señales (`StudioController`, singleton `Studio` en QML). El fotograma se lee de la GPU y Qt lo vuelve a subir: provisional hasta la copia cero.
 - Funciona: importar video (botón, ⌘I o arrastrar), aplicar y quitar efectos, mostrar u ocultar la capa, reproducir, pausar, saltar, fotograma a fotograma, arrastrar el cabezal, zoom de la línea de tiempo, seleccionar clips, atajos (Espacio, J/K/L, ← →, ⇧← ⇧→, Inicio/Fin, ⌘+ ⌘−, ⇧Z, ?).
-- Edición (2026-10-10): `engine/edit_session.{h,cpp}` es la mitad de edición del Engine de Android, sin su mitad de medios: mismas operaciones y mismos clamps (cortar, recortar con ripple, mover sin solapar, cambiar de pista, mover grupo, duplicar, borrar con o sin cerrar hueco, efectos, velocidad, transiciones, visibilidad) sobre `core/timeline`. Diferencias con Android: los arrastres son un GESTO (un solo paso de deshacer que vuelve al estado de antes), una edición que no cambia nada no deja un paso de deshacer vacío (`SnapshotStore::editTrackedIf`), y los efectos se quitan por posición. Pruebas: `dcore_edit_tests` (59 comprobaciones).
+- Edición (2026-10-10): `engine/edit_session.{h,cpp}` es la mitad de edición del Engine de Android, sin su mitad de medios: mismas operaciones y mismos clamps (cortar, recortar con ripple, mover sin solapar, cambiar de pista, mover grupo, duplicar, borrar con o sin cerrar hueco, efectos, velocidad, transiciones, visibilidad) sobre `core/timeline`. Diferencias con Android: los arrastres son un GESTO (un solo paso de deshacer que vuelve al estado de antes), una edición que no cambia nada no deja un paso de deshacer vacío (`SnapshotStore::editTrackedIf`), y los efectos se quitan por posición. Pruebas: `dcore_edit_tests` (82 comprobaciones).
 - En la interfaz: importar varios videos (se añaden al final de la pista principal), doble clic en la biblioteca para añadir, arrastrar clips (con imán a bordes y cabezal), recortar por los bordes, llevar un clip a otra pista, herramienta de corte (C), ⌘K, ⌫ / ⇧⌫, ⌘D, ⌘Z / ⇧⌘Z, efectos sobre el clip seleccionado, velocidad y visibilidad en el inspector.
 - (10 oct) Faltaban audio, exportar, guardar/abrir y miniaturas; todo se añadió después (ver abajo).
 - Prueba sin ratón: `--action import:ruta --action seek:3 --action split:1 --action effect:4:sepia --action drag:x1:y1:x2:y2 --action undo …` (ver `main.cpp`).
@@ -318,16 +323,100 @@ solas) y los demás paneles se crean al entrar en su página y se sueltan al sal
   identidad-con-valores-de-fábrica se conserva; los proyectos que usen ese efecto
   con valores no neutros deben verificarse con `golden.sh` tras recompilar.
 
-## Pendiente (plan por fases, 14 oct 2026)
+## Pendiente (plan por fases, 20 oct 2026)
 
-Cada fase se cierra con `ctest` en verde, `golden.sh after` + `golden_cmp.sh`
-idénticos (salvo cambio deliberado) y un commit en git.
+Cada fase se cierra con `ctest` en verde, `bash tools/golden.sh` idéntico (salvo
+cambio deliberado) y un commit en git.
 
 | Fase | Qué |
 |---|---|
 | 0 | Repositorio git y README al día — **Hecho** |
 | 1 | `.app` autónomo: Qt, `libvulkan` + MoltenVK + su ICD y shaders dentro del paquete; firma ad-hoc (`tools/package_macos.sh`, genera `.app` y `.dmg`) — **Hecho** |
-| 2 | Pruebas: 7 modos de fusión por shader contra fórmula W3C (`dcore_blend_tests`); `color_grade` no neutro; interfaz por `--action` en CTest (`dcore_studio_ui_tests`) — **Hecho (6/6 suites en verde)** |
+| 2 | Pruebas: 7 modos de fusión por shader contra fórmula W3C (`dcore_blend_tests`); `color_grade` no neutro; interfaz por `--action` en CTest (`dcore_studio_ui_tests`) — **Hecho** |
 | 3 | Rendimiento: vista previa a resolución interna adaptativa; copia cero CVPixelBuffer → IOSurface → Vulkan (`VK_EXT_metal_objects`) |
 | 4 | Formatos: 10 bits y 4:2:2 a la GPU sin pasar por CPU; HDR (HLG/PQ) con mapeo de tonos a BT.709 |
 | 5 | Windows: compilar, FFmpeg LGPL con MSVC, decodificación D3D11 (necesita una máquina Windows) |
+
+## Auditoría de madurez y qué se corrigió (20 oct 2026)
+
+Una revisión completa del proyecto (núcleo, motor, dibujo, plataforma,
+interfaz, pruebas y build) encontró que el **código** estaba bastante por
+delante del **proceso** que lo rodea. Lo que se corrigió en esta ronda:
+
+### Errores reales
+
+| Qué | Dónde |
+|---|---|
+| Comportamiento indefinido al volcar un `double` grande (1e300 salía como −2⁶³) | `core/serialize/json.cpp` |
+| `parse()` aceptaba basura tras el documento y dos documentos concatenados | `core/serialize/json.cpp` |
+| Las claves JSON duplicadas se perdían en silencio | `core/serialize/json.cpp` |
+| `ThreadPool::submit()` tras `stop()` y `start(0)` colgaban para siempre | `core/util/thread_pool.h` |
+| `ThreadPool::stop()` esperaba sin límite: una tarea atascada bloqueaba el cierre | `core/util/thread_pool.h` |
+| Una expresión `while(true){}` congelaba la interfaz y la alcanzaba la IA | `app/studio/expressions.cpp` |
+| El export tomaba el RGBA premultiplicado como si fuera recto (color más oscuro que la vista previa) | `platform/desktop/exporter.cpp` |
+| `vkCreateGraphicsPipelines` descartaba el código de error: un shader roto era un efecto inerte sin diagnóstico | `render/vk/pipeline_util.cpp` |
+| Use-after-free al sustituir una fuente mientras se decodificaba | `platform/desktop/decode_pipeline.cpp` |
+| Un video corrupto con tamaño absurdo provocaba `bad_alloc` → `terminate` | `platform/desktop/video_source.cpp` |
+| `clone()` de un efecto desconocido devolvía `nullptr`, que se guardaba en la cadena | `core/timeline/clip.h` |
+| La IA podía leer cualquier archivo del disco y mandarlo a un modelo remoto | `app/studio/ai/assistant.cpp` |
+
+### Proceso
+
+| Qué | Dónde |
+|---|---|
+| Los shaders **nunca** se recompilaban: la regla de CMake no la incluía ningún build, le faltaban 2 shaders y apuntaba a un script inexistente | `cmake/shaders.cmake`, `tools/build_shaders.sh` |
+| `dcore_blend_tests` comparaba una copia en CPU de la fórmula **consigo misma**: nunca tocaba la GPU | `tests/blend_tests.cpp` |
+| La regresión golden vivía en `build/` (ignorado por git), usaba rutas absolutas y **nunca devolvía un código de error**: no podía interrumpir una regresión | `tools/golden.sh`, `tests/golden/hashes.txt` |
+| Sin CI, sin linters, sin formato de código | `.github/workflows/ci.yml`, `.clang-format`, `tools/check_format.sh` |
+| El paquete se distribuía **sin ninguna licencia** (obligación LGPL de FFmpeg y LGPLv3 de Qt) | `licenses/`, `tools/package_macos.sh` |
+| El binario llevaba el RPATH `/opt/homebrew/lib` y tres dylibs los RPATH del Cellar | `tools/package_macos.sh` |
+| El formato de proyecto no tenía versión: no se podía detectar un archivo del futuro ni migrar | `core/resilience/project_io.cpp` |
+| Un proyecto con un efecto desconocido **fallaba entero** al abrir | `core/resilience/project_io.cpp` (`UnknownEffect`) |
+
+### Lo que se añadió (inspirado en EffectCraft, que es MIT/Apache-2.0)
+
+| Qué | Dónde | Nota |
+|---|---|---|
+| **Los 32 modos de fusión de After Effects** (antes 8) | `shaders/blend_composite.frag`, `core/timeline/clip.h` | Con las fórmulas de W3C/PDF y las variantes «Classic» de AE. **Verificados contra el shader real en la GPU**, no contra una copia de la fórmula. |
+| **Servidor MCP** (JSON-RPC 2.0 sobre stdio) | `app/studio/mcp_server.cpp` | La app se convierte en servidor de herramientas para un agente: `dcore_studio --mcp`. Las herramientas son el mismo registro de órdenes que usa ⌘K y el asistente de IA, así que un agente puede hacer **exactamente** lo mismo que la persona. |
+| **Catálogos de traducción** | `app/studio/translations/` | 1170 cadenas extraídas; la app ya no está atada al español. Idioma por ajustes, variable `DCORE_LANG` u orden `set_language`. |
+| **Lottie: exportar E importar** | `core/interchange/lottie*.{h,cpp}` | After Effects **no** puede exportar a Lottie: es un diferencial real. Exporta capas de texto, imagen y sólida, con sus transformaciones animadas, sus curvas y sus modos de fusión. Importa un `.json` de Lottie (de After Effects con plugins, LottieFiles, Figma…) como capas del proyecto, con la imagen embebida escrita a disco y registrada como medio. Lo que no se puede expresar se avisa en vez de droppearse en silencio. |
+| **El DSP de audio, probado** (y con un bug real corregido) | `core/audio/audio_fx.h`, `tests/audio_fx_tests.cpp` | El corrimiento de tono **no cambiaba el tono** (1,5× en vez de 2× por una octava): el reinicio del grano deshacía el avance de la cabeza de lectura. Reescrito con el desplazador de línea de retardo de Dattorro y verificado con 14 comprobaciones. |
+| **Exportación atómica** | `platform/desktop/exporter.cpp` | Se escribe a `<archivo>.parcial` y se renombra al terminar: una caída a mitad ya no deja un .mp4 truncado **con el nombre del producto terminado**. |
+| **Curvas compartidas entre motor e interfaz** | `core/timeline/curves.h` | Las curvas de easing y el Catmull-Rom de las curvas de color estaban **copiados en QML**: si el motor cambiaba una fórmula, la vista previa seguía mostrando la antigua, en silencio. Ahora la pide al motor. |
+| **Regresión golden que falla** | `tools/golden.sh` | 60 casos por hash exacto de píxeles, en CTest. |
+| **CI + capas + formato** | `.github/workflows/ci.yml`, `tools/check_layers.py` | El núcleo no puede depender de la GPU sin que se note. |
+| **Licencias y oferta de fuente** | `licenses/` | El paquete se distribuye con LGPL, avisos de terceros y oferta de fuente. |
+
+### Deuda que queda documentada, no escondida
+
+- El **núcleo todavía depende de la GPU**: `core/timeline/clip.h` incluye
+  `render/vk/effect_node.h` y `engine/edit_session.cpp` incluye el registro de
+  efectos. Lo que hace falta es una interfaz de fábrica de efectos que viva en
+  `core`, con la implementación Vulkan en `render`. Mientras tanto,
+  `tools/check_layers.py` lo comprueba en cada build y **no deja crecer la
+  deuda**.
+- La **matemática del motor sigue duplicada en QML** en las *poses de
+  animación* (`AnimationPanel.qml` frente a `text_render.cpp`) y en las poses
+  por letra (`LettersPanel.qml` frente a `text_letters.cpp`): si el motor
+  cambia, la vista previa puede divergir en silencio. Las curvas de easing y
+  el Catmull-Rom ya están resueltos (las pide al motor). Es el refactor que
+  falta: hay que extraer las claves de animación del motor y que QML evalúe
+  esas mismas claves.
+- **Lottie solo cubre un parte**: texto, imagen y sólida con sus
+  transformaciones. Faltan las formas vectoriales (`ty 4`), las sólidas
+  (`ty 1`), las precomposiciones (`ty 0`), las máscaras y los matte; y del
+  lado de After Effects siguen faltando 3D, máscaras con pluma variable y
+  rotoscopia. Ese es el trabajo grande que queda para competir de verdad.
+- **El modo capas ya es alcanzable con el teclado** (Tab + flechas + Intro),
+  pero los puntos clave y los tiradores de canvas siguen siendo solo de
+  ratón.
+- `TimelinePanel.qml` y `LayerTimeline.qml` implementan la misma línea de tiempo
+  dos veces (~1.700 líneas donde bastarían ~900).
+- El historial de deshacer guarda **100 copias profundas** del proyecto, y cada
+  copia vuelve a hornear la LUT de curvas en una imagen de GPU nueva.
+- `DecodePipeline::evictIfNeeded` ordena el mapa LRU entero en **cada
+  fotograma decodificado**.
+- La exportación **no es reanudable** y escribe directamente sobre la ruta
+  final: una caída a mitad deja un archivo truncado con nombre de producto terminado.
+

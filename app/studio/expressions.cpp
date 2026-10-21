@@ -6,13 +6,67 @@
 #include <QMutex>
 #include <QSet>
 #include <atomic>
+#include <chrono>
 #include <cmath>
+#include <condition_variable>
+#include <memory>
+#include <mutex>
+#include <thread>
 
 namespace dcore::studio {
 
 namespace {
 std::atomic<int> g_w{1280}, g_h{720};
 constexpr double kPi = 3.14159265358979323846;
+
+// ── Presupuesto de evaluación ──────────────────────────────────────────────
+// Auditoría 2026-10-20: las expresiones se evaluaban sin ningún límite. Una
+// expresión como «while(true){}» congelaba la interfaz (checkExpression se
+// llama en el hilo de la GUI) y, si llegaba al hilo del motor, mataba la
+// reproducción. La IA podía alcanzarla con set_expression.
+//
+// Ahora cada evaluación tiene: un plazo (reloj monotónico), un tope de
+// operaciones y un tope de anidamiento. Tras un aborto el motor se destruye:
+// el estado de la VM puede quedar corrupto al interrumpirla (mismo motivo por
+// el que crates/expr de EffectCraft reemplaza el contexto tras un timeout).
+
+constexpr int kMaxNesting = 32;          // niveles de anidamiento de llaves
+#if QT_VERSION < QT_VERSION_CHECK(6, 9, 0)
+constexpr int kMaxOps = 2'000'000;       // operaciones de script por evaluación
+#endif
+constexpr int kCheckTimeoutMs = 1500;    // comprobación en la GUI
+constexpr int kFrameTimeoutMs = 250;     // por fotograma en el motor
+
+// Estimador de anidamiento: el parser de JavaScript de Qt recursiona por
+// nivel y con 2 MiB de pila aborta la aplicación alrededor de 75 niveles
+// (medido en crates/expr de EffectCraft, MAX_NESTING=32). Se rechaza antes
+// de compilar.
+int estimateNesting(const QString& code) {
+    int depth = 0, max = 0;
+    bool inStr = false, inLineComment = false, inBlockComment = false;
+    QChar quote;
+    for (int i = 0; i < code.size(); ++i) {
+        const QChar c = code[i];
+        const QChar n = (i + 1 < code.size()) ? code[i + 1] : QChar();
+        if (inLineComment) { if (c == QLatin1Char('\n')) inLineComment = false; continue; }
+        if (inBlockComment) { if (c == QLatin1Char('*') && n == QLatin1Char('/')) { inBlockComment = false; ++i; } continue; }
+        if (inStr) {
+            if (c == QLatin1Char('\\')) { ++i; continue; }
+            if (c == quote) inStr = false;
+            continue;
+        }
+        if (c == QLatin1Char('/') && n == QLatin1Char('/')) { inLineComment = true; ++i; continue; }
+        if (c == QLatin1Char('/') && n == QLatin1Char('*')) { inBlockComment = true; ++i; continue; }
+        if (c == QLatin1Char('"') || c == QLatin1Char('\'') || c == QLatin1Char('`')) { inStr = true; quote = c; continue; }
+        if (c == QLatin1Char('(') || c == QLatin1Char('[') || c == QLatin1Char('{')) {
+            if (++depth > max) max = depth;
+            if (depth > kMaxNesting) return depth;
+            continue;
+        }
+        if (c == QLatin1Char(')') || c == QLatin1Char(']') || c == QLatin1Char('}')) { if (depth > 0) --depth; }
+    }
+    return max;
+}
 
 // Funciones que ve el código (deterministas: ruido con semilla).
 const char* kPrelude = R"JS(
@@ -55,10 +109,87 @@ QString wrap(const QString& code) {
                           "\n") + bodyFor(code) + QStringLiteral("\n})");
 }
 
-struct Ctx {
-    QJSEngine engine;
+// Un motor por hilo. Se destruye entero tras un aborto.
+class Ctx {
+public:
+    Ctx() { install(); }
+
+    std::shared_ptr<QJSEngine> engine;
     QHash<QString, QJSValue> fns;
-    Ctx() { engine.installExtensions(QJSEngine::ConsoleExtension); engine.evaluate(QString::fromUtf8(kPrelude)); }
+
+    void install() {
+        engine = std::make_shared<QJSEngine>();
+        engine->installExtensions(QJSEngine::ConsoleExtension);
+        engine->evaluate(QString::fromUtf8(kPrelude));
+        // Se quitan las construcciones que permiten crear código dinámico:
+        // eval y el constructor Function. La abortion ya está cubierta por
+        // el watchdog, pero quitarlas reduce la superficie.
+        engine->globalObject().setProperty(QStringLiteral("eval"), QJSValue(QJSValue::UndefinedValue));
+        engine->globalObject().setProperty(QStringLiteral("Function"), QJSValue(QJSValue::UndefinedValue));
+#if QT_VERSION < QT_VERSION_CHECK(6, 9, 0)
+        // En Qt < 6.9 elqvía de interrupción es el manejador, que se llama
+        // periódicamente desde el intérprete.
+        engine->setInterruptHandler([this](QJSValue::ExceptionType&) {
+            ++ops_;
+            if (ops_ > kMaxOps || std::chrono::steady_clock::now() > deadline_) {
+                aborted_ = true;
+                throw std::runtime_error("expresión abortada");
+            }
+        });
+#endif
+    }
+
+    // Prepara el presupuesto y arma el watchdog para una evaluación.
+    void arm(int timeoutMs) {
+        ops_ = 0;
+        aborted_ = false;
+        deadline_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+        stop_ = false;
+        auto e = engine;   // el watchdog comparte la propiedad: sobrevive al reciclado
+        watchdog_ = std::thread([this, e, timeoutMs] {
+            std::unique_lock lk(wMtx_);
+            if (!wCv_.wait_for(lk, std::chrono::milliseconds(timeoutMs), [this] { return stop_; })) {
+                aborted_ = true;
+                e->setInterrupted(true);   // el intérprete comprueba la bandera en su bucle
+            }
+        });
+#endif
+    }
+
+    // Desarma el watchdog y espera a que termine: a partir de aquí nadie
+    // toca el motor y se puede reciclar sin riesgo.
+    void disarm() {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+        {
+            std::lock_guard<std::mutex> lk(wMtx_);
+            stop_ = true;
+        }
+        wCv_.notify_all();
+        if (watchdog_.joinable()) watchdog_.join();
+#endif
+    }
+
+    // El motor queda inservible tras una abortion: se reconstruye entero.
+    void recycle() {
+        disarm();
+        fns.clear();
+        install();
+    }
+
+    bool aborted() const { return aborted_; }
+    int ops() const { return ops_; }
+
+private:
+    std::chrono::steady_clock::time_point deadline_;
+    int ops_ = 0;
+    std::atomic<bool> aborted_{false};
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+    std::mutex wMtx_;
+    std::condition_variable wCv_;
+    bool stop_ = false;
+    std::thread watchdog_;
+#endif
 };
 
 QMutex g_errMtx;
@@ -89,15 +220,30 @@ double fromUi(std::string_view target, double v) {
 bool hook(const Behavior& b, std::string_view target, double tl, double span, float value, float* out) {
     thread_local Ctx* ctx = new Ctx;                          // uno por hilo (queda vivo con el hilo)
     const QString code = QString::fromStdString(b.expr);
+    if (estimateNesting(code) > kMaxNesting) { reportOnce(code, QObject::tr("expresión demasiado anidada")); return false; }
+    ctx->arm(kFrameTimeoutMs);
+    QJSValue f;
     auto it = ctx->fns.find(code);
     if (it == ctx->fns.end()) {
-        QJSValue f = ctx->engine.evaluate(wrap(code));
+        f = ctx->engine->evaluate(wrap(code));
+        if (ctx->aborted()) {
+            ctx->recycle();
+            reportOnce(code, QObject::tr("la expresión tardó demasiado y se abortó"));
+            return false;
+        }
         if (f.isError() || !f.isCallable()) { reportOnce(code, f.toString()); f = QJSValue(); }
         if (ctx->fns.size() > 500) ctx->fns.clear();
         it = ctx->fns.insert(code, f);
     }
-    if (!it->isCallable()) return false;
+    if (!it->isCallable()) { ctx->disarm(); return false; }
     const QJSValue r = it->call({QJSValue(tl), QJSValue(toUi(target, value)), QJSValue(span), QJSValue(double(b.seed % 100000 + 1))});
+    const bool aborted = ctx->aborted();
+    ctx->disarm();
+    if (aborted) {
+        ctx->recycle();
+        reportOnce(code, QObject::tr("la expresión tardó demasiado y se abortó"));
+        return false;
+    }
     if (r.isError()) { reportOnce(code, r.toString()); return false; }
     const double v = r.isArray() ? r.property(target == "pos_y" ? 1 : 0).toNumber() : r.toNumber();
     if (!std::isfinite(v)) return false;
@@ -119,12 +265,18 @@ void installExpressions() {
 void setExpressionCanvas(int w, int h) { if (w > 0 && h > 0) { g_w = w; g_h = h; } }
 
 QString checkExpression(const QString& code) {
-    QJSEngine e;
-    e.evaluate(QString::fromUtf8(kPrelude));
-    QJSValue f = e.evaluate(wrap(code));
-    if (f.isError()) return f.toString();
-    if (!f.isCallable()) return QObject::tr("no es una expresión válida");
+    if (estimateNesting(code) > kMaxNesting)
+        return QObject::tr("la expresión está demasiado anidada (máximo %1 niveles)").arg(kMaxNesting);
+    Ctx ctx;
+    ctx.arm(kCheckTimeoutMs);
+    QJSValue f = ctx.engine->evaluate(wrap(code));
+    if (ctx.aborted()) { ctx.disarm(); return QObject::tr("la expresión tardó demasiado y se abortó"); }
+    if (f.isError()) { ctx.disarm(); return f.toString(); }
+    if (!f.isCallable()) { ctx.disarm(); return QObject::tr("no es una expresión válida"); }
     const QJSValue r = f.call({QJSValue(0.5), QJSValue(0.0), QJSValue(3.0), QJSValue(1.0)});
+    const bool aborted = ctx.aborted();
+    ctx.disarm();
+    if (aborted) return QObject::tr("la expresión tardó demasiado y se abortó");
     if (r.isError()) return r.toString();
     if (!r.isNumber() && !r.isArray()) return QObject::tr("la última línea debe dar un número (dio %1)").arg(r.toString().left(40));
     return {};

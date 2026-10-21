@@ -28,11 +28,49 @@ using ClipId   = uint32_t;
 // extensión (o no soporta el bit advancedBlendCoherentOperations, ver
 // VulkanContext::advancedBlendSupported()), estos 7 modos caen a Normal en
 // vez de fallar — ver Compositor::programFor().
+// Modos de fusión. Los 32 de After Effects.
+//
+// LOS NÚMEROS SON EL FORMATO: se guardan en el proyecto y los usa el shader,
+// así que NO se pueden renumerar sin migrar los proyectos. Los 13 primeros
+// conservan los valores que ya tenían; los nuevos se añaden a partir del 13.
+// La ORDEN del menú (que sí es la de After Effects) la define la lista
+// `blendModeOrder()` en el núcleo, no este enum.
 enum class BlendMode : uint32_t {
     Normal = 0, Add, Multiply, Screen, Darken, Lighten,
     Overlay, HardLight, SoftLight, ColorDodge, ColorBurn, Difference, Exclusion,
+    // ── los que faltaban (After Effects) ──────────────────────────────
+    DarkerColor,       // 13 Color más oscuro
+    LighterColor,      // 14 Color más claro
+    LinearBurn,        // 15 Subexponer color
+    ClassicColorBurn,  // 16 Subexponer color (clásico)
+    ClassicColorDodge, // 17 Sobreexponer color (clásico)
+    LinearDodge,       // 18 Sumar (lineal)
+    LinearLight,       // 19 Luz lineal
+    VividLight,        // 20 Luz intensa
+    PinLight,          // 21 Luz fija
+    HardMix,           // 22 Mezcla fuerte
+    ClassicDifference, // 23 Diferencia (clásica)
+    Subtract,          // 24 Restar
+    Divide,            // 25 Dividir
+    Dissolve,          // 26 Disolver
+    DancingDissolve,   // 27 Disolver bailando
+    Hue,               // 28 Tono
+    Saturation,        // 29 Saturación
+    Color,             // 30 Color
+    Luminosity,        // 31 Luminancia
     COUNT
 };
+
+// Orden del menú, como en After Effects: índice → BlendMode. Es una lista
+// aparte del enum porque los números del enum son el formato del proyecto y
+// no se pueden reordenar.
+inline const BlendMode* blendModeOrder();   // 32 entradas, en el orden de After Effects
+// Modos que la GPU resuelve con la mezcla nativa de Vulkan (sin shader).
+inline bool blendModeIsNative(uint32_t mode);
+// Modos que necesitan el shader (los no separables y los que no tienen
+// operación de mezcla nativa): el compositor los compone por separado.
+inline bool blendModeNeedsShader(uint32_t mode);
+
 // Text: clip sin decoder/source real — vive en un track TrackType::Text.
 // frameAt() no produce un FrameRequest útil para él (sourceId=0 siempre);
 // el renderer debe consultar Clip::text directamente, no provider(). La
@@ -255,14 +293,21 @@ public:
     // copia completa para snapshots COW: datos + fx re-clonados via registry
     std::unique_ptr<Clip> deepCopy() const {
         std::unique_ptr<Clip> c(new Clip(*this));
-        for (auto& fx : fxChain) c->fxChain.push_back(fx->clone());
+        for (auto& fx : fxChain) {
+            // clone() puede devolver nullptr si el tipo de efecto no está en
+            // el registro. Guardar el nullptr en la cadena era una
+            // desreferencia nula latente en el primer fx->params().
+            if (auto copy = fx->clone()) c->fxChain.push_back(std::move(copy));
+        }
         return c;
     }
 
     // split: la mitad derecha es copia re-anclada; el caller ajusta duration del izquierdo
     std::unique_ptr<Clip> splitAt(TimeUs timelineT) const {
         std::unique_ptr<Clip> right(new Clip(*this)); // copy ctor privado: params/timeMap
-        for (auto& fx : fxChain) right->fxChain.push_back(fx->clone());
+        for (auto& fx : fxChain) {
+            if (auto copy = fx->clone()) right->fxChain.push_back(std::move(copy));
+        }
         TimeUs cut = timelineT - start;
         right->start    = timelineT;
         right->in       = in + timeMap.toSource(cut + transitionInLeadUs);
@@ -302,5 +347,67 @@ private:
           transitionInLeadUs(o.transitionInLeadUs),
           text(o.text) { for (int i = 0; i < 6; ++i) parentInv[i] = o.parentInv[i]; }
 };
+
+
+// ── Modos de fusión: orden del menú y qué necesita la GPU ────────────────
+// El enum BlendMode lleva los NÚMEROS (son el formato del proyecto); el
+// ORDEN del menú es el de After Effects y vive aquí, aparte.
+inline const BlendMode* blendModeOrder() {
+    static const BlendMode kOrder[] = {
+        BlendMode::Normal,          // Normal
+        BlendMode::Dissolve,        // Disolver
+        BlendMode::DancingDissolve, // Disolver bailando
+        BlendMode::Darken,          // Oscurecer
+        BlendMode::Multiply,        // Multiplicar
+        BlendMode::ColorBurn,       // Subexponer color
+        BlendMode::ClassicColorBurn,// Subexponer color (clásico)
+        BlendMode::LinearBurn,      // Subexponer lineal
+        BlendMode::DarkerColor,     // Color más oscuro
+        BlendMode::Add,             // Sumar
+        BlendMode::Lighten,         // Aclarar
+        BlendMode::Screen,          // Pantalla
+        BlendMode::ColorDodge,      // Sobreexponer color
+        BlendMode::ClassicColorDodge,// Sobreexponer color (clásico)
+        BlendMode::LinearDodge,     // Sumar (lineal)
+        BlendMode::LighterColor,    // Color más claro
+        BlendMode::Overlay,         // Superponer
+        BlendMode::SoftLight,       // Luz suave
+        BlendMode::HardLight,       // Luz fuerte
+        BlendMode::LinearLight,     // Luz lineal
+        BlendMode::VividLight,      // Luz intensa
+        BlendMode::PinLight,        // Luz fija
+        BlendMode::HardMix,         // Mezcla fuerte
+        BlendMode::Difference,      // Diferencia
+        BlendMode::ClassicDifference,// Diferencia (clásica)
+        BlendMode::Exclusion,       // Exclusión
+        BlendMode::Subtract,        // Restar
+        BlendMode::Divide,          // Dividir
+        BlendMode::Hue,             // Tono
+        BlendMode::Saturation,      // Saturación
+        BlendMode::Color,           // Color
+        BlendMode::Luminosity,      // Luminancia
+    };
+    return kOrder;
+}
+
+// La mezcla nativa de Vulkan cubre estos sin shader: SRC_OVER (Normal), ADD
+// (Sumar), MULTIPLY, SCREEN, MIN y MAX.
+inline bool blendModeIsNative(uint32_t mode) {
+    switch (BlendMode(mode)) {
+        case BlendMode::Normal:
+        case BlendMode::Add:
+        case BlendMode::Multiply:
+        case BlendMode::Screen:
+        case BlendMode::Darken:
+        case BlendMode::Lighten:
+            return true;
+        default:
+            return false;
+    }
+}
+
+// Todos los demás pasan por el shader (blend_composite.frag): los no
+// separables, los que no tienen operación nativa, y los "Classic".
+inline bool blendModeNeedsShader(uint32_t mode) { return !blendModeIsNative(mode); }
 
 } // namespace dcore

@@ -393,13 +393,28 @@ Rectangle {
                     Layout.fillWidth: true
                     spacing: 4
                     readonly property int mode: insp.clip ? (insp.clip.blend || 0) : 0
+                    // Los 32 modos de After Effects, indexados por su NÚMERO (que es
+                    // lo que se guarda en el proyecto). El menú los muestra en el
+                    // orden de After Effects: ver `order` más abajo.
                     readonly property var names: [qsTr("Normal"), qsTr("Sumar"), qsTr("Multiplicar"), qsTr("Pantalla"), qsTr("Oscurecer"), qsTr("Aclarar"),
                                                   qsTr("Superponer"), qsTr("Luz fuerte"), qsTr("Luz suave"), qsTr("Sobreexponer color"),
-                                                  qsTr("Subexponer color"), qsTr("Diferencia"), qsTr("Exclusión")]
+                                                  qsTr("Subexponer color"), qsTr("Diferencia"), qsTr("Exclusión"),
+                                                  qsTr("Color más oscuro"), qsTr("Color más claro"), qsTr("Subexponer lineal"),
+                                                  qsTr("Subexponer color (clásico)"), qsTr("Sobreexponer color (clásico)"), qsTr("Sumar (lineal)"),
+                                                  qsTr("Luz lineal"), qsTr("Luz intensa"), qsTr("Luz fija"),
+                                                  qsTr("Mezcla fuerte"), qsTr("Diferencia (clásica)"), qsTr("Restar"),
+                                                  qsTr("Dividir"), qsTr("Disolver"), qsTr("Disolver bailando"),
+                                                  qsTr("Tono"), qsTr("Saturación"), qsTr("Color"), qsTr("Luminancia")]
                     readonly property var hints: [qsTr("tal cual"), qsTr("suma luz: destellos, fuego"), qsTr("oscurece: sombras, texturas"),
                                                   qsTr("aclara: luces, humo sobre negro"), qsTr("lo más oscuro de los dos"), qsTr("lo más claro de los dos"),
                                                   qsTr("contraste y textura"), qsTr("contraste fuerte"), qsTr("contraste suave"), qsTr("brillo intenso"),
-                                                  qsTr("sombras profundas"), qsTr("invierte donde coincide"), qsTr("diferencia suave")]
+                                                  qsTr("sombras profundas"), qsTr("invierte donde coincide"), qsTr("diferencia suave"),
+                                                  qsTr("el color entero más oscuro"), qsTr("el color entero más claro"), qsTr("oscurece por suma"),
+                                                  qsTr("como AE antes de 2019"), qsTr("como AE antes de 2019"), qsTr("igual que sumar"),
+                                                  qsTr("contraste lineal"), qsTr("contraste intenso"), qsTr("fija la luz"),
+                                                  qsTr("solo blanco o negro"), qsTr("como AE antes de 2019"), qsTr("resta luz"),
+                                                  qsTr("divide luz"), qsTr("píxeles aleatorios"), qsTr("píxeles que se mueven"),
+                                                  qsTr("color del fondo, luz del objeto"), qsTr("intensidad del color"), qsTr("tinte del fondo"), qsTr("solo la luz")]
                     Text { Layout.preferredWidth: 70; text: qsTr("Fusión"); color: Theme.text2; font { family: Theme.sans; pixelSize: Theme.fontSmall } }
                     AbstractButton {
                         id: blendBtn
@@ -427,8 +442,10 @@ Rectangle {
                             y: blendBtn.height + 2
                             width: blendBtn.width
                             Repeater {
-                                // agrupados como en Photoshop: oscurecer · aclarar · contraste · diferencia
-                                model: [0, -1, 2, 4, 10, -1, 1, 3, 5, 9, -1, 6, 8, 7, -1, 11, 12]
+                                // Orden de After Effects (los números son los del enum
+                                // BlendMode del núcleo; -1 = separador).
+                                model: [0, -1, 26, 27, -1, 4, 2, 10, 16, 15, 13, -1, 1, 5, 3, 9, 17, 18, 14,
+                                        -1, 6, 8, 7, 19, 20, 21, 22, -1, 11, 23, 12, 24, 25, -1, 28, 29, 30, 31]
                                 delegate: MenuItem {
                                     id: mi
                                     required property int modelData

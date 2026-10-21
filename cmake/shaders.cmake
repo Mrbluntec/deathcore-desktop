@@ -1,15 +1,22 @@
-# SPIR-V offline con glslc → assets del APK. Si glslc no está en PATH, el build
-# nativo continúa y los shaders se compilan con: bash tools/build_shaders.sh
+# Compilación de los shaders a SPIR-V con glslc.
 #
-# FIX: Android Studio (app GUI de macOS) no hereda el PATH del shell
-# interactivo del usuario — Homebrew en Apple Silicon instala en
-# /opt/homebrew/bin, que normalmente NO está en el PATH que ve un proceso
-# lanzado desde Finder/Dock/Spotlight. find_program(GLSLC glslc) fallaba en
-# silencio por esto (glslc SÍ estaba instalado, confirmado por el usuario
-# con `which glslc` -> /opt/homebrew/bin/glslc, pero invisible para el
-# build de Gradle/CMake). Se agregan HINTS con las rutas típicas de
-# instalación (Homebrew Apple Silicon/Intel, y el shader-tools que trae el
-# propio NDK) para que lo encuentre sin depender del PATH heredado.
+# HISTORIA (auditoría 2026-10-20): este archivo NUNCA lo incluía ninguna
+# compilación. Los .spv estaban versionados en el repositorio y se compilaban a
+# mano, una vez, con un script que además no existía (tools/build_shaders.sh).
+# El resultado: editar shaders/foo.frag no tenía ningún efecto hasta que
+# alguien ejecutaba glslc a mano, y el .spv versionado podía ser más viejo que
+# su fuente (pasó con color_grade). La lista de shaders además estaba escrita
+# a mano y le faltaban blend_composite y matte_composite, los dos shaders
+# propios del escritorio.
+#
+# AHORA:
+#   - La lista se obtiene con GLOB sobre shaders/: es imposible olvidar uno.
+#   - El SPIR-V se genera en la carpeta de compilación, no en el árbol de
+#     fuentes: lo que se ejecuta es siempre lo que se acaba de compilar.
+#   - Si falta glslc, se avisa en voz alta y se usan los .spv versionados.
+#
+# Uso manual (fuera de CMake): bash tools/build_shaders.sh [carpeta de salida]
+
 find_program(GLSLC glslc
     HINTS
         ${ANDROID_NDK}/shader-tools/linux-x86_64
@@ -25,44 +32,53 @@ find_program(GLSLC glslc
         $ENV{ANDROID_NDK_ROOT}/shader-tools/darwin-x86_64
         $ENV{ANDROID_NDK_ROOT}/shader-tools/darwin-arm64
 )
-set(SHADER_SRCS
-    fullscreen.vert compositor.vert copy.frag export_final.frag
-    gaussian_blur.frag color_grade.frag chroma_key.frag vignette.frag
-    black_white.frag sharpen.frag film_grain.frag rgb_split.frag
-    pixelate.frag glow.frag uv_warp.frag hsl.frag curves.frag mask_composite.frag
-    sepia.frag cinematic.frag lut.frag glitch_vhs.frag
-    mirror.frag kaleidoscope.frag edge_detect.frag wave_warp.frag crt_tv.frag color_invert.frag
-    dream_blur.frag neon_outline.frag duo_tone.frag chromatic_shift.frag
-    old_film.frag ripple.frag ascii_art.frag heat_haze.frag
-    filter_film_portra.frag filter_bleach_bypass.frag filter_infrared.frag filter_day_night.frag filter_anime.frag
-    mask_shape.frag pro_looks.frag pro_fx.frag color_wheels.frag)
-set(SPV_OUT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/assets/shaders)
 
-if(GLSLC)
-    foreach(src ${SHADER_SRCS})
+# Todos los shaders del proyecto, sin lista escrita a mano: si se añade un
+# .frag nuevo, se compila solo.
+file(GLOB DCORE_SHADER_FILES
+     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.vert"
+     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.frag")
+list(SORT DCORE_SHADER_FILES)
+
+# Salida: en la carpeta de compilación. Así el binario usa SIEMPRE el SPIR-V
+# recién compilado y el repositorio deja de guardar binarios que se pueden
+# quedar viejos. DCORE_ASSETS_DIR apunta aquí (ver CMakeLists.txt).
+if(NOT DEFINED DCORE_SHADER_OUT_DIR)
+    set(DCORE_SHADER_OUT_DIR "${CMAKE_BINARY_DIR}/assets/shaders")
+endif()
+
+set(SPV_FILES "")
+if(GLSLC AND DCORE_SHADER_FILES)
+    foreach(src ${DCORE_SHADER_FILES})
         get_filename_component(name ${src} NAME)
-        set(spv ${SPV_OUT_DIR}/${name}.spv)
+        set(spv "${DCORE_SHADER_OUT_DIR}/${name}.spv")
         add_custom_command(OUTPUT ${spv}
-            COMMAND ${CMAKE_COMMAND} -E make_directory ${SPV_OUT_DIR}
-            COMMAND ${GLSLC} --target-env=vulkan1.3 -O
-                    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${src} -o ${spv}
-            DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${src})
+            COMMAND ${CMAKE_COMMAND} -E make_directory ${DCORE_SHADER_OUT_DIR}
+            # target-env=vulkan1.2 (SPIR-V 1.5) y no vulkan1.3 (SPIR-V 1.6):
+            # con Vulkan 1.3, glslang declara la capacidad
+            # DemoteToHelperInvocation en los shaders de fragmento, y el
+            # dispositivo tiene que exponer shaderDemoteToHelperInvocation.
+            # MoltenVK en Apple Silicon no la expone y el módulo se rechazaba
+            # con VUID-VkShaderModuleCreateInfo-pCode-08740. Estos shaders son
+            # GLSL 450 y no usan nada de SPIR-V 1.6.
+            COMMAND ${GLSLC} --target-env=vulkan1.2 -O ${src} -o ${spv}
+            DEPENDS ${src}
+            COMMENT "SPIR-V ${name}"
+            VERBATIM)
         list(APPEND SPV_FILES ${spv})
     endforeach()
-    add_custom_target(deathcore_shaders ALL DEPENDS ${SPV_FILES})
-    add_dependencies(deathcore deathcore_shaders)
+    add_custom_target(dcore_shaders ALL DEPENDS ${SPV_FILES})
+    set(DCORE_SHADERS_BUILT 1)
+    message(STATUS "dcore: ${CMAKE_CURRENT_SOURCE_DIR}/shaders -> SPIR-V en ${DCORE_SHADER_OUT_DIR} (${GLSLC})")
 else()
-    # FIX: antes esto era message(WARNING ...) y el build native seguía
-    # "exitoso" empaquetando los .spv viejos que ya estuvieran en
-    # assets/shaders/ (o ninguno, si era la primera vez) sin que nadie se
-    # enterara — causó exports/preview con shaders desactualizados en
-    # silencio (ver sesión: "SPIR-V ausente en assets" y export en negro
-    # tras portar transiciones/LUT/linealización sRGB, ninguno de los dos
-    # por bug de código sino por .spv stale). Un FATAL_ERROR obliga a
-    # resolver glslc (o correr tools/build_shaders.sh manualmente) antes
-    # de poder generar un APK, en vez de fallar silenciosamente en runtime.
-    message(FATAL_ERROR
-        "glslc no encontrado en PATH: no se pueden generar los shaders .spv. "
-        "Instalá shaderc (viene con el NDK en $ANDROID_NDK_HOME/shader-tools/<host>/bin/glslc) "
-        "o corré manualmente tools/build_shaders.sh antes de compilar.")
+    if(NOT GLSLC)
+        # Sin glslc se usan los .spv versionados en assets/shaders. Se avisa
+        # en voz alta (antes el fallo era silencioso en tiempo de ejecución:
+        # "el efecto no hace nada" sin diagnóstico).
+        message(WARNING
+            "dcore: no se encontró glslc; se usarán los .spv versionados en assets/shaders. "
+            "Si editaste un shader, sus cambios NO se aplicarán. Instalá shaderc "
+            "(brew install shaderc) o corré bash tools/build_shaders.sh.")
+    endif()
+    set(DCORE_SHADERS_BUILT 0)
 endif()

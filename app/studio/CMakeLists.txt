@@ -37,6 +37,7 @@ qt_add_qml_module(dcore_studio
     preview_worker_layers.cpp
     preview_worker_comp.cpp
         commands.h commands.cpp commands_builtin.cpp
+        mcp_server.h mcp_server.cpp
         ai/secret_store.h ai/secret_store.cpp
         ai/llm_client.h ai/llm_client.cpp
         ai/assistant.h ai/assistant.cpp
@@ -128,3 +129,30 @@ if(APPLE AND DCORE_FFMPEG_LGPL)
         COMMAND sh -c "cp -a '${DCORE_FFMPEG_DIR}'/lib/*.dylib '$<TARGET_BUNDLE_CONTENT_DIR:dcore_studio>/Frameworks/'"
         COMMENT "FFmpeg LGPL dentro del paquete")
 endif()
+
+# ── Traducciones ───────────────────────────────────────────────────────────
+# La interfaz usa qsTr()/tr() en todo (1170 cadenas), pero sin catálogos la
+# app solo podía publicarse en español. Aquí se compilan los .ts a .qm y se
+# incrustan en el binario.
+#
+#   cmake --build build --target update_translations   (tras tocar textos)
+#   cmake --build build --target release_translations  (compila los .qm)
+# LinguistTools trae lupdate/lrelease: sin él no se pueden compilar los .qm.
+find_package(Qt6 QUIET COMPONENTS LinguistTools)
+set(DCORE_TS_FILES
+    translations/deathcore_es.ts
+    translations/deathcore_en.ts
+)
+qt_add_translations(dcore_studio
+    TS_FILES ${DCORE_TS_FILES}
+    QM_FILES_OUTPUT_VARIABLE DCORE_QM_FILES
+)
+# Los .qm van como recursos en /i18n. El alias hace que la ruta dentro del
+# recurso sea relativa (los .qm se generan en la carpeta de compilación).
+set_source_files_properties(${DCORE_QM_FILES} PROPERTIES QT_RESOURCE_ALIAS
+    "${DCORE_QM_FILES}")
+foreach(_qm ${DCORE_QM_FILES})
+    get_filename_component(_qm_name "${_qm}" NAME)
+    set_source_files_properties("${_qm}" PROPERTIES QT_RESOURCE_ALIAS "${_qm_name}")
+endforeach()
+qt_add_resources(dcore_studio "deathcore_translations" PREFIX "/i18n" FILES ${DCORE_QM_FILES})

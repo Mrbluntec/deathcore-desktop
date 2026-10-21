@@ -1,6 +1,10 @@
 #include "preview_worker.h"
 #include "../../platform/desktop/gpu_transfer.h"
 #include "app_log.h"
+#include <QBuffer>
+#include <QImage>
+#include "../../core/interchange/lottie.h"
+#include "../../core/interchange/lottie_import.h"
 #include "live_audio.h"
 #include "media_strips.h"
 #include "text_render.h"
@@ -982,6 +986,147 @@ void PreviewWorker::redo() {
 }
 
 // ── exportar ──────────────────────────────────────────────────────────
+// Registra una imagen de disco como medio: la sube a la GPU y la deja en la
+// biblioteca (para las imágenes embebidas de un Lottie importado).
+SourceId PreviewWorker::registerImageFile(const QString& path, QString* why) {
+    QImage img(path);
+    if (img.isNull()) { if (why) *why = tr("No se pudo leer la imagen %1").arg(QFileInfo(path).fileName()); return 0; }
+    if (img.format() != QImage::Format_RGBA8888) img = img.convertToFormat(QImage::Format_RGBA8888);
+    const SourceId id = renderer_->addImage(reinterpret_cast<const uint8_t*>(img.constBits()),
+                                            uint32_t(img.width()), uint32_t(img.height()));
+    if (!id) { if (why) *why = tr("No se pudo subir la imagen a la GPU."); return 0; }
+    sources_[id] = {QFileInfo(path).fileName(), "image", 0,
+                    QStringLiteral("%1×%2").arg(img.width()).arg(img.height()),
+                    QFileInfo(path).absoluteFilePath()};
+    return id;
+}
+
+// Importar una animación Lottie: el documento se convierte en capas del
+// proyecto actual (cada capa de Lottie es una pista, como en el modo capas).
+void PreviewWorker::startLottieImport(const QString& path) {
+    if (!mainSession_ || path.isEmpty()) {
+        emit lottieImported(false, path, tr("No hay proyecto donde importar."), 0, {});
+        return;
+    }
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly)) {
+        emit lottieImported(false, path, tr("No se pudo leer %1: %2").arg(path, f.errorString()), 0, {});
+        return;
+    }
+    const QByteArray bytes = f.readAll();
+    f.close();
+
+    // Los assets embebidos se escriben junto al archivo importado.
+    const QString dir = QFileInfo(path).absolutePath() + QStringLiteral("/lottie_assets");
+    QDir().mkpath(dir);
+
+    lottie::ImportOptions opt;
+    opt.assetDir = dir.toStdString();
+    opt.registerSource = [this](const std::string& p) -> uint32_t {
+        QString why;
+        const SourceId id = registerImageFile(QString::fromStdString(p), &why);
+        if (!id) logAt(AppLog::Warning, "Lottie", why);
+        return id;
+    };
+    const lottie::ImportResult r = lottie::importLottie(std::string(bytes.constData(), size_t(bytes.size())), opt);
+    if (!r.ok() || !r.timeline) {
+        QStringList w;
+        for (const auto& s : r.warnings) w << QString::fromStdString(s);
+        emit lottieImported(false, path, tr("No se pudo importar el archivo Lottie."), 0, w);
+        return;
+    }
+
+    // Las capas importadas se añaden al proyecto (un gesto = un paso de deshacer).
+    int added = 0;
+    const bool ok = mainSession_->edit([&](Timeline& tl) {
+        for (const auto& srcTrack : r.timeline->videoTracks()) {
+            if (srcTrack->clips_.empty()) continue;
+            const TrackType tt = srcTrack->type() == TrackType::Text ? TrackType::Text : TrackType::Secondary;
+            const TrackId tr = tl.addVideoTrack(tt);
+            if (tr < 0) continue;
+            for (const auto& c : srcTrack->clips_) {
+                // deepCopy() (el constructor de copia de Clip es privado a
+                // propósito: obliga a la copia completa con sus efectos).
+                auto copy = c->deepCopy();
+                copy->id = tl.nextClipId();
+                tl.addClip(tr, std::move(copy), /*audio*/false, /*overwrite*/false);
+                ++added;
+            }
+        }
+        return true;
+    });
+    if (!ok) {
+        emit lottieImported(false, path, tr("No se pudieron añadir las capas al proyecto."), 0, {});
+        return;
+    }
+    publish();
+    QStringList warns;
+    for (const auto& s : r.warnings) warns << QString::fromStdString(s);
+    logAt(AppLog::Info, "Lottie", QStringLiteral("%1 capas importadas de %2").arg(added).arg(path));
+    for (const auto& s : warns) logAt(AppLog::Warning, "Lottie", s);
+    emit lottieImported(true, path, tr("%1 capas importadas de %2").arg(added).arg(path), added, warns);
+}
+
+// Exportación a Lottie: un documento JSON con las capas, sus transformaciones
+// y sus keyframes. Corre aquí (en el hilo del motor) porque la línea de tiempo
+// vive en este hilo.
+void PreviewWorker::startLottieExport(const QString& path) {
+    if (!mainSession_ || path.isEmpty()) {
+        emit lottieExported(false, path, tr("No hay proyecto que exportar."), 0, {});
+        return;
+    }
+    lottie::ExportOptions opt;
+    opt.width = uint32_t(std::max(16, compW_));
+    opt.height = uint32_t(std::max(16, compH_));
+    opt.fps = fps_ > 0 ? fps_ : 30.0;
+    opt.name = projectPath_.isEmpty() ? std::string("Deathcore Studio")
+                                       : QFileInfo(projectPath_).completeBaseName().toStdString();
+    // Las imágenes se embeben como data URI: se leen del disco y se codifican
+    // en PNG. Las generadas por el editor (carta de ajuste, insignia) no
+    // tienen archivo: se avisa y se omiten.
+    opt.image = [this](uint32_t sourceId, std::vector<uint8_t>& png, std::string& ext) -> bool {
+        auto it = sources_.find(sourceId);
+        if (it == sources_.end()) return false;
+        const QString& path = it->second.path;
+        if (path.isEmpty() || path.startsWith(QLatin1String("generated:"))) return false;
+        QImage img(path);
+        if (img.isNull()) return false;
+        QBuffer buf;
+        if (!buf.open(QIODevice::WriteOnly)) return false;
+        if (!img.save(&buf, "PNG")) return false;
+        const QByteArray bytes = buf.data();
+        png.assign(bytes.constData(), bytes.constData() + bytes.size());
+        ext = "png";
+        return true;
+    };
+    const auto tl = mainSession_->snapshot();
+    const lottie::ExportResult r = lottie::exportTimeline(*tl, opt);
+    if (!r.ok()) {
+        emit lottieExported(false, path, tr("No se pudo generar el documento Lottie."), 0, {});
+        return;
+    }
+    // Escritura atómica: se escribe aparte y se sustituye de golpe, para no
+    // dejar un .json a medias.
+    QSaveFile sf(path);
+    if (!sf.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        emit lottieExported(false, path, tr("No se pudo escribir %1: %2").arg(path, sf.errorString()), 0, {});
+        return;
+    }
+    sf.write(QByteArray::fromStdString(r.json));
+    if (!sf.commit()) {
+        emit lottieExported(false, path, tr("No se pudo guardar %1: %2").arg(path, sf.errorString()), 0, {});
+        return;
+    }
+    QStringList warns;
+    for (const auto& w : r.warnings) warns << QString::fromStdString(w);
+    logAt(AppLog::Info, "Lottie",
+          QStringLiteral("%1 capas exportadas a %2").arg(r.layers).arg(path));
+    for (const QString& w : warns)
+        AppLog::post(AppLog::Warning, QStringLiteral("Lottie"), w);
+    emit lottieExported(true, path,
+                        tr("%1 capas exportadas a %2").arg(r.layers).arg(path), int(r.layers), warns);
+}
+
 // El hilo del motor solo dibuja a tamaño de exportación y lee la GPU; el color,
 // los codificadores y el audio trabajan en sus propios hilos (ver Exporter), y
 // la tubería de decodificación lee video por delante en los suyos.

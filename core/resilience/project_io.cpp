@@ -133,15 +133,28 @@ void jsonToFxChain(const Value* arr, VulkanContext& ctx,
         auto* typeV = o.find("type");
         if (!typeV) continue;
         auto node = EffectRegistry::create(typeV->asStr(), ctx);
-        if (!node) throw std::runtime_error("project_io: efecto no registrado: " + typeV->asStr());
-        // init() puede fallar silencioso (SPIR-V ausente/corrupto, OOM del
-        // driver): cargar un nodo sin pipeline es SIGSEGV en el primer frame
-        // que lo renderice. Mejor fallar la carga con error logueado.
-        if (!node->isValid()) throw std::runtime_error("project_io: pipeline inválida: " + typeV->asStr());
+        if (!node) {
+            // Efecto que esta versión no conoce. Antes esto lanzaba y la
+            // persona perdía el PROYECTO ENTERO por un efecto que no
+            // reconocía. Ahora se conserva tal cual (patrón de EffectCraft):
+            // el efecto no hace nada al renderizar, pero sigue ahí y vuelve
+            // a funcionar si el proyecto se abre con una versión que lo
+            // conozca.
+            node = std::make_unique<UnknownEffect>(typeV->asStr().c_str());
+        } else if (!node->isValid()) {
+            // init() puede fallar silencioso (SPIR-V ausente/corrupto, OOM del
+            // driver): cargar un nodo sin pipeline es SIGSEGV en el primer
+            // frame que lo renderice. Mejor fallar la carga con error logueado.
+            throw std::runtime_error("project_io: pipeline inválida: " + typeV->asStr());
+        }
         if (auto* params = o.find("params")) {
             for (auto& [name, val] : params->obj) {
                 auto it = node->params().find(name);
                 if (it != node->params().end()) jsonToProp(&val, *it->second);
+                else if (auto* unk = dynamic_cast<UnknownEffect*>(node.get())) {
+                    // Parámetro que el catálogo no declara: se conserva.
+                    jsonToProp(&val, unk->unknownParam(name));
+                }
             }
         }
         if (auto* v = o.find("regionId")) node->regionId = (uint32_t)v->asNum();
@@ -355,10 +368,32 @@ std::unique_ptr<Clip> clipFromJson(const Value& o, VulkanContext& ctx) {
     return c;
 }
 
+// Migración de proyectos de una versión anterior del formato.
+// Se ejecuta sobre el JSON ya parseado, antes de construir la línea de
+// tiempo. Hoy el esquema es 1 y no hay nada que migrar, pero el gancho
+// existe: la próxima versión del formato solo tiene que añadir su paso
+// aquí y subir kProjectSchema.
+//
+// migrateProject(root, fromSchema) va migrando de una versión a la siguiente:
+//   while (fromSchema < kProjectSchema) { ++fromSchema; switch (fromSchema) { ... } }
+void migrateProject(json::Value& root, int fromSchema) {
+    (void)root;
+    (void)fromSchema;
+    // Sin pasos de migración todavía.
+}
+
 } // namespace
+
 
 std::string toJson(const Timeline& tl, const SourceMap& sources) {
     Value root = Value::makeObj();
+
+    // Versión del formato. Un proyecto escrito por una versión más nueva se
+    // rechaza al abrir (no se puede interpretar lo que no se conoce) y uno
+    // más viejo se migra. Sin este campo, el formato solo podía evolucionar
+    // "a base de que la clave exista", sin forma de detectar un archivo del
+    // futuro ni de migrar de forma ordenada.
+    root.set("schema", Value::makeNum((double)kProjectSchema));
 
     // Embebemos el mapa sourceId→path en el proyecto para que fromJson
     // pueda registrar las fuentes en el motor sin depender del sidecar
@@ -400,9 +435,24 @@ std::string toJson(const Timeline& tl, const SourceMap& sources) {
     return json::dump(root, /*pretty=*/true);
 }
 
-std::unique_ptr<Timeline> fromJson(const json::Value& root, VulkanContext& ctx,
+std::unique_ptr<Timeline> fromJson(const json::Value& rootIn, VulkanContext& ctx,
                                    SourceMap* sourcesOut) {
     auto tl = std::make_unique<Timeline>();
+
+    // ── versión del formato ───────────────────────────────────────────
+    // Copia mutable: la migración puede modificar el documento.
+    json::Value root = rootIn;
+    // Un archivo de una versión más nueva se rechaza con un mensaje claro:
+    // es mejor no abrirlo que abrirlo a medias y perder el trabajo.
+    const double schema = root.find("schema") ? root.find("schema")->asNum(1.0) : 1.0;
+    if (schema > double(kProjectSchema))
+        throw std::runtime_error("el proyecto es de una versión más nueva del formato (" +
+                                 std::to_string((int)schema) + " > " + std::to_string(kProjectSchema) +
+                                 "): ábrelo con una versión más actual de Deathcore Studio");
+    // Uno más viejo se migra. Hoy solo hay una versión, así que la migración
+    // es una no-op; el mecanismo queda para que la siguiente versión tenga
+    // dónde apoyarse (patrón de crates/project en EffectCraft).
+    if (schema < double(kProjectSchema)) migrateProject(root, (int)schema);
 
     // Restaurar el mapa sourceId→path embebido (proyectos guardados con la
     // versión nueva). Los proyectos viejos sin "sources" siguen funcionando:

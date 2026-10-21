@@ -11,24 +11,46 @@ cmake --build build -j 8
 ctest --test-dir build --output-on-failure
 ```
 
-Regresión (fotogramas y audio de referencia, bit a bit):
+Traducciones (tras tocar textos de la interfaz):
 
 ```
-./build/golden.sh before    # exportar referencia
-./build/golden.sh after     # exportar el estado actual
-./build/golden_cmp.sh       # comparar
+cmake --build build --target update_translations   # regenera los .ts
+cmake --build build --target release_translations  # compila los .qm
+```
+
+Regresión (hash exacto de píxeles, 60 casos; sale con error si algo cambia):
+
+```
+bash tools/golden.sh            # comparar con tests/golden/hashes.txt
+bash tools/golden.sh --update   # regenerar la referencia (solo si el cambio es intencionado)
+```
+
+Otros controles (también en el CI, `.github/workflows/ci.yml`):
+
+```
+python3 tools/check_layers.py   # el núcleo no puede depender de la GPU ni de la plataforma
+bash tools/check_format.sh      # formato del código (clang-format)
+bash tools/build_shaders.sh     # compilar los shaders a SPIR-V a mano
 ```
 
 Herramientas de verificación: `dcore_render_still` (dibuja a un archivo sin
-ventana; `--sweep` recorre el catálogo de efectos), `dcore_preview` (ventana),
-`--action` (pruebas de interfaz sin ratón; ver `app/studio/main.cpp`).
+ventana; `--sweep` recorre el catálogo de efectos; `--hash` imprime el hash de
+los píxeles), `dcore_preview` (ventana), `--action` (pruebas de interfaz sin
+ratón; ver `app/studio/main.cpp`).
+
+La aplicación también habla **MCP** por la entrada/salida estándar
+(`dcore_studio --mcp`): las herramientas son el registro de órdenes, así que un
+agente hace exactamente lo mismo que la persona. Y exporta a **Lottie**
+(`core/interchange/lottie.cpp`), formato que After Effects no puede exportar.
 
 ## Arquitectura
 
 Jerarquía estricta de dependencias: `core` → `engine` → `render`/`platform` → `app`.
 
-- `core/`: lógica pura y datos (línea de tiempo, proyecto, JSON, deshacer).
-  Restricción: sin dependencias de GPU ni de plataforma — se prueba sin GPU.
+- `core/`: lógica pura y datos (línea de tiempo, proyecto, JSON, deshacer,
+  Lottie). Restricción: sin dependencias de GPU ni de plataforma — se prueba
+  sin GPU. (La regla se comprueba con tools/check_layers.py; hoy hay deuda
+  conocida: core/timeline/clip.h incluye render/vk/effect_node.h.)
 - `engine/`: `EditSession` orquesta las ediciones sobre el núcleo (escritorio);
   `engine.cpp` es la variante de Android y no compila aquí.
 - `render/`: Vulkan (compositor, catálogo de efectos, shaders en `shaders/`
@@ -55,8 +77,14 @@ Jerarquía estricta de dependencias: `core` → `engine` → `render`/`platform`
 ## Flujo de trabajo
 
 1. Datos en `core/` → lógica en `engine/` → cable a `render/` o `app/`.
-2. Verificar: `ctest` (núcleo), `dcore_render_still` (GPU), `golden.sh`
-   (regresión visual). Los cambios de comportamiento de edición pueden
-   exigir actualizar la expectativa de `dcore_edit_tests`.
+2. Verificar: `ctest` (todo, incluido el golden), `dcore_render_still` (GPU),
+   `tools/golden.sh` (regresión visual). Los cambios de comportamiento de
+   edición pueden exigir actualizar la expectativa de `dcore_edit_tests`.
 3. Plataformas: macOS (M-series, MoltenVK) con capas de validación activas;
    Windows aún sin compilar.
+4. La app puede hablar MCP por la entrada/salida estándar (`--mcp`): las
+   herramientas son el registro de órdenes, así que un agente hace lo mismo
+   que la persona.
+4. Los shaders se compilan en el build (`cmake/shaders.cmake`): si editas un
+   `.frag`, el SPIR-V se regenera solo. Para tocar la lista de shaders no
+   hace falta editar nada (se obtiene con GLOB).

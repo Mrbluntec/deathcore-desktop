@@ -25,21 +25,10 @@ ColumnLayout {
     function commit() {
         Studio.setCurvePoints(ce.clipId, ce.fxIndex, ce.channel, ce.pts.slice().sort((a, b) => a[0] - b[0]))
     }
-    // mismo Catmull-Rom que el motor (CurvesEffect::evalCurve)
-    function evalCurve(p, x) {
-        const n = p.length
-        if (n < 2) return x
-        for (let i = 0; i < n - 1; i++) {
-            const xi = p[i][0], xi1 = p[i + 1][0]
-            if (x <= xi1 || i === n - 2) {
-                const span = xi1 - xi, t = span > 1e-5 ? (x - xi) / span : 0
-                const p0 = p[Math.max(i - 1, 0)][1], p1 = p[i][1], p2 = p[i + 1][1], p3 = p[Math.min(i + 2, n - 1)][1]
-                const t2 = t * t, t3 = t2 * t
-                return 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3)
-            }
-        }
-        return x
-    }
+    // La curva la PIDE al motor (Studio.evalCurve): es la misma función que
+    // usa el efecto «curvas» para hornear su LUT, así que el panel y el
+    // resultado no pueden discrepar.
+    function evalCurve(p, x) { return Studio.evalCurve(p, x) }
     RowLayout {
         Layout.fillWidth: true
         spacing: 2

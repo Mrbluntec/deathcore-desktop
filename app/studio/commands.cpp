@@ -15,9 +15,10 @@ Commands* Commands::instance() {
 
 Commands::Commands(QObject* parent) : QObject(parent) {}
 
-void Commands::add(Command c) {
-    for (auto& x : list_) if (x.name == c.name) { x = std::move(c); return; }
+Command* Commands::add(Command c) {
+    for (auto& x : list_) if (x.name == c.name) { x = std::move(c); return &x; }
     list_.push_back(std::move(c));
+    return &list_.back();
 }
 
 const Command* Commands::find(const QString& name) const {
@@ -200,9 +201,13 @@ QJsonObject Commands::projectState() const {
                 o["transition_to_next"] = QJsonObject{{"type", c.value("transitionOut").toInt()}, {"duration", s2(c.value("transitionDur"))},
                                                       {"align", c.value("transitionAlign").toInt() ? "center" : "end"}};
             if (const int b = c.value("blend").toInt(); b > 0) {
+                // 32 modos de After Effects, en el orden del enum BlendMode.
                 static const char* bm[] = {"normal", "add", "multiply", "screen", "darken", "lighten", "overlay", "hard_light",
-                                           "soft_light", "color_dodge", "color_burn", "difference", "exclusion"};
-                o["blend_mode"] = bm[std::clamp(b, 0, 12)];
+                                           "soft_light", "color_dodge", "color_burn", "difference", "exclusion",
+                                           "darker_color", "lighter_color", "linear_burn", "classic_color_burn", "classic_color_dodge",
+                                           "linear_dodge", "linear_light", "vivid_light", "pin_light", "hard_mix", "classic_difference",
+                                           "subtract", "divide", "dissolve", "dancing_dissolve", "hue", "saturation", "color", "luminosity"};
+                o["blend_mode"] = bm[std::clamp(b, 0, 31)];
             }
             clips.append(o);
         }

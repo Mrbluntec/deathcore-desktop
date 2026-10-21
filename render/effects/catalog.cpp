@@ -1,4 +1,5 @@
 #include "catalog.h"
+#include "../../core/timeline/curves.h"
 #include <android/log.h>
 #include <algorithm>
 #include <array>
@@ -926,27 +927,9 @@ private:
     // referencia usa para curvas de tono — algoritmo estándar de gráficos,
     // implementación propia para este pipeline (CPU, no GLSL: acá se hornea
     // una vez a LUT en vez de evaluarse por-pixel en el shader).
-    static float evalCurve(const std::vector<std::pair<float, float>>& pts, float x) {
-        int count = (int)pts.size();
-        x = std::clamp(x, 0.f, 1.f);
-        if (count < 2) return x;
-        for (int i = 0; i < count - 1; i++) {
-            float xi = pts[i].first, xi1 = pts[i + 1].first;
-            if (x <= xi1 || i == count - 2) {
-                float span = xi1 - xi;
-                float t = span > 1e-5f ? (x - xi) / span : 0.f;
-                float p0 = pts[std::max(i - 1, 0)].second;
-                float p1 = pts[i].second;
-                float p2 = pts[i + 1].second;
-                float p3 = pts[std::min(i + 2, count - 1)].second;
-                float t2 = t * t, t3 = t2 * t;
-                return 0.5f * ((2.f * p1) + (-p0 + p2) * t +
-                       (2.f * p0 - 5.f * p1 + 4.f * p2 - p3) * t2 +
-                       (-p0 + 3.f * p1 - 3.f * p2 + p3) * t3);
-            }
-        }
-        return x;
-    }
+    // La curva vive en core/timeline/curves.h: la usa también el editor de
+    // curvas de la interfaz (la llama por QML), para que el panel y el motor
+    // no puedan discrepar.
 
     static constexpr uint32_t kLutSize = 256;
 
@@ -963,10 +946,10 @@ private:
         std::vector<uint8_t> texels(kLutSize * 4);
         for (uint32_t i = 0; i < kLutSize; i++) {
             float x = float(i) / float(kLutSize - 1);
-            float m = evalCurve(points_[kMaster], x);
-            float r = evalCurve(points_[kRed], m);
-            float g = evalCurve(points_[kGreen], m);
-            float b = evalCurve(points_[kBlue], m);
+            float m = dcore::evalCurve(points_[kMaster], x);
+            float r = dcore::evalCurve(points_[kRed], m);
+            float g = dcore::evalCurve(points_[kGreen], m);
+            float b = dcore::evalCurve(points_[kBlue], m);
             texels[i * 4 + 0] = (uint8_t)std::clamp(r * 255.f, 0.f, 255.f);
             texels[i * 4 + 1] = (uint8_t)std::clamp(g * 255.f, 0.f, 255.f);
             texels[i * 4 + 2] = (uint8_t)std::clamp(b * 255.f, 0.f, 255.f);
@@ -1403,6 +1386,74 @@ private:
     VkSampler maskSampler_ = VK_NULL_HANDLE;
 };
 
+
+// ESCRITORIO · Fusión por shader: los 32 modos de After Effects
+// (shaders/blend_composite.frag). El bloque push lleva el modo y el tiempo
+// (para Disolver bailando); el efecto mate usa un bloque de 1 float, así que
+// esta clase es aparte.
+class BlendCompositeEffect : public EffectNode {
+public:
+    Property<float> mode{0.f};
+
+    explicit BlendCompositeEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/blend_composite.frag.spv",
+             /*pushSize=*/sizeof(float) * 2, "blend_composite", /*extraCombinedSamplers=*/1);
+        addParam("mode", &mode);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        float* p = static_cast<float*>(out);
+        p[0] = mode.evaluate(t);
+        p[1] = float(double(t) / 1e6);   // segundos, para Disolver bailando
+    }
+    void setMaskView(VkImageView view, VkSampler sampler) override { maskView_ = view; maskSampler_ = sampler; }
+    void apply(VkCommandBuffer cmd, GpuImage& in, GpuImage& out, DescriptorPool& pool, TimeUs t) override {
+        if (!isValid() || !maskView_) { fallbackCopy(cmd, in, out); return; }
+        VkDescriptorSet set = pool.alloc(prog_->dsl);
+        if (set == VK_NULL_HANDLE) { fallbackCopy(cmd, in, out); return; }
+        VkDescriptorImageInfo infos[2] = {
+            {prog_->sampler, in.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+            {prog_->sampler, maskView_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+        };
+        VkWriteDescriptorSet writes[2]{};
+        for (int i = 0; i < 2; i++) {
+            writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            writes[i].dstSet = set;
+            writes[i].dstBinding = i;
+            writes[i].descriptorCount = 1;
+            writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            writes[i].pImageInfo = &infos[i];
+        }
+        vkUpdateDescriptorSets(ctx_->device(), 2, writes, 0, nullptr);
+        in.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        out.transition(cmd, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        VkRenderingAttachmentInfo att{};
+        att.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+        att.imageView = out.view;
+        att.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        att.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        att.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        VkRenderingInfo ri{};
+        ri.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+        ri.renderArea = {{0, 0}, {out.width, out.height}};
+        ri.layerCount = 1; ri.colorAttachmentCount = 1; ri.pColorAttachments = &att;
+        vkCmdBeginRendering(cmd, &ri);
+        VkViewport vp{0, 0, float(out.width), float(out.height), 0.f, 1.f};
+        vkCmdSetViewport(cmd, 0, 1, &vp);
+        VkRect2D sc{{0, 0}, {out.width, out.height}};
+        vkCmdSetScissor(cmd, 0, 1, &sc);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, prog_->pipeline);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, prog_->layout, 0, 1, &set, 0, nullptr);
+        float pc[2] = {0.f, 0.f}; fillParams(t, pc);
+        vkCmdPushConstants(cmd, prog_->layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(pc), pc);
+        vkCmdDraw(cmd, 3, 1, 0, 0);
+        vkCmdEndRendering(cmd);
+        maskView_ = VK_NULL_HANDLE;
+    }
+private:
+    VkImageView maskView_ = VK_NULL_HANDLE;
+    VkSampler maskSampler_ = VK_NULL_HANDLE;
+};
+
 class MaskCompositeEffect : public EffectNode {
 public:
     explicit MaskCompositeEffect(VulkanContext& ctx) {
@@ -1550,7 +1601,7 @@ void registerCatalog([[maybe_unused]] VulkanContext& ctx) {
     EffectRegistry::reg("mask_composite", [](VulkanContext& c){ return std::make_unique<MaskCompositeEffect>(c); });
     EffectRegistry::reg("matte_composite", [](VulkanContext& c){ return std::make_unique<MatteCompositeEffect>(c); });
     EffectRegistry::reg("blend_composite", [](VulkanContext& c){
-        return std::make_unique<MatteCompositeEffect>(c, "shaders/blend_composite.frag.spv", "blend_composite"); });
+        return std::make_unique<BlendCompositeEffect>(c); });
     // Máscara paramétrica: SÍ se agrega vía addEffectToClip (Kotlin pasa
     // "mask_shape" en setClipMask) — a diferencia de mask_composite.
     EffectRegistry::reg("mask_shape", [](VulkanContext& c){ return std::make_unique<MaskShapeEffect>(c); });

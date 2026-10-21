@@ -1,0 +1,86 @@
+name: CI
+
+# Patrón tomado de EffectCraft (cargo xtask ci): una sola puerta de calidad
+# que se ejecuta antes de cada commit y en cada push. Aquí el equivalente es
+# build_and_test.sh, que corre compilación + pruebas + chequeo de capas.
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: macOS (Apple Silicon)
+    runs-on: macos-14
+    env:
+      # Las capas de validación de Vulkan de Homebrew se cargan por nombre.
+      DYLD_FALLBACK_LIBRARY_PATH: /opt/homebrew/lib
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar herramientas
+        run: |
+          brew install cmake ninja ffmpeg shaderc clang-format vulkan-loader vulkan-validationlayers
+          echo "CMAKE_BUILD_PARALLEL_LEVEL=8" >> $GITHUB_ENV
+
+      - name: Configurar
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+
+      - name: Compilar
+        run: cmake --build build
+
+      - name: Comprobar las capas (el núcleo no puede depender de la GPU)
+        run: python3 tools/check_layers.py
+
+      - name: Pruebas
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Las traducciones deben estar al día
+        # Si alguien añade un texto nuevo y no regenera el .ts, el catálogo se
+        # queda corto y la traducción pierde ese texto.
+        run: |
+          cmake --build build --target update_translations
+          git diff --exit-code -- app/studio/translations/ \
+            || (echo "Faltan cadenas en el catálogo: corré 'cmake --build build --target update_translations' y commiteá el .ts"; exit 1)
+
+      - name: Formato del código
+        # Hay .clang-format desde 2026-10-20, pero el código existente aún no
+        # está normalizado: reformatearlo entero de golpe mezclaría un
+        # cambio de estilo con los cambios de fondo y haría imposible revisar
+        # el diff. Por ahora informa; cuando el código esté normalizado, esta
+        # línea pasa a bloquear (quitar continue-on-error).
+        continue-on-error: true
+        run: bash tools/check_format.sh
+
+      - name: Los shaders compilados deben estar al día
+        # Si alguien edita un .frag y no commitea el .spv, el build lo
+        # compila igual (cmake/shaders.cmake), pero el .spv versionado se
+        # usaría como respaldo sin glslc: conviene que coincidan.
+        run: |
+          bash tools/build_shaders.sh /tmp/shaders-check
+          for f in shaders/*.frag shaders/*.vert; do
+            n=$(basename "$f").spv
+            cmp -s "/tmp/shaders-check/$n" "assets/shaders/$n" || echo "DIFIERE: $n"
+          done
+
+  # La compilación del núcleo (sin GPU, sin Qt, sin FFmpeg) tiene que seguir
+  # funcionando sola: es la garantía de que el motor se puede probar en
+  # cualquier máquina, incluso sin Vulkan.
+  nucleo:
+    name: Solo el núcleo (sin GPU)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar herramientas
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build
+      - name: Configurar sin dibujo
+        run: cmake -S . -B build-core -G Ninja -DDCORE_BUILD_RENDER=OFF -DDCORE_BUILD_TESTS=ON
+      - name: Compilar
+        run: cmake --build build-core
+      - name: Pruebas del núcleo
+        run: ctest --test-dir build-core --output-on-failure

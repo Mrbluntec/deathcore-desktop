@@ -67,18 +67,34 @@ Compositor::Program& Compositor::programFor(VkSampler sampler) {
         return nullProgram_;
     }
 
+    // Solo se construyen los pipelines que hacen falta:
+    //   · los modos con mezcla NATIVA de Vulkan (Normal, Sumar, Multiplicar,
+    //     Pantalla, Oscurecer, Aclarar) con su propia mezcla;
+    //   · los que la extensión avanzada cubre (Superponer..Exclusión) SOLO si
+    //     el device la expone con el bit coherente.
+    // El resto (los 32 modos de After Effects menos estos) se resuelven por
+    // shader: el compositor no los necesita y construirlos todos multiplicaba
+    // el trabajo de arranque sin uso.
+    const bool advanced = ctx_->advancedBlendSupported();
     for (uint32_t m = 0; m < uint32_t(BlendMode::COUNT); ++m) {
+        if (!blendModeIsNative(m)) {
+            if (!advanced) continue;    // lo resuelve el shader
+            bool isAdvanced = false;
+            VkPipelineColorBlendAttachmentState att = blendAttachment(m, &isAdvanced);
+            if (!isAdvanced) continue;  // la extensión no cubre este modo
+            p.pipes[m] = buildFullscreenPipeline(*ctx_, vs_.data(), vs_.size() * 4,
+                                                 fs_.data(), fs_.size() * 4,
+                                                 p.layout, outFormat_, &att, true);
+            if (!p.pipes[m]) {
+                LOGW("Compositor: pipeline %u falló — capa omitida", m);
+                vkDestroyPipelineLayout(ctx_->device(), p.layout, nullptr);
+                vkDestroyDescriptorSetLayout(ctx_->device(), p.dsl, nullptr);
+                return nullProgram_;
+            }
+            continue;
+        }
         bool isAdvanced = false;
         VkPipelineColorBlendAttachmentState att = blendAttachment(m, &isAdvanced);
-        // Fase T: si el modo requiere VK_EXT_blend_operation_advanced pero
-        // el device no lo soporta (o no tiene el bit coherente, ver
-        // VulkanContext::advancedBlendSupported), cae a Normal en vez de
-        // fallar la creación del pipeline — mejor un modo "equivocado" pero
-        // predecible que un crash o un pipeline nulo en hardware viejo.
-        if (isAdvanced && !ctx_->advancedBlendSupported()) {
-            att = blendAttachment(uint32_t(BlendMode::Normal));
-            isAdvanced = false;
-        }
         p.pipes[m] = buildFullscreenPipeline(*ctx_, vs_.data(), vs_.size() * 4,
                                              fs_.data(), fs_.size() * 4,
                                              p.layout, outFormat_, &att, isAdvanced);
@@ -189,7 +205,7 @@ void Compositor::composite(VkCommandBuffer cmd, const std::vector<LayerInput>& l
 
     for (const auto& l : layers) {
         Program& p = programFor(l.sampler);
-        if (!p.pipes[uint32_t(l.mode)]) continue; // programa inválido: omitir capa
+        if (!p.pipeFor(uint32_t(l.mode))) continue; // programa inválido: omitir capa
         VkDescriptorSet set = pool.alloc(p.dsl);
         if (set == VK_NULL_HANDLE) continue; // pool agotado: omitir esta capa
         VkDescriptorImageInfo ii{l.sampler, l.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
@@ -220,7 +236,7 @@ void Compositor::composite(VkCommandBuffer cmd, const std::vector<LayerInput>& l
         push.isIncoming = float(l.isIncoming);
         push.time = l.time;
 
-        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p.pipes[uint32_t(l.mode)]);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p.pipeFor(uint32_t(l.mode)));
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p.layout,
                                 0, 1, &set, 0, nullptr);
         vkCmdPushConstants(cmd, p.layout,

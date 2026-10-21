@@ -45,24 +45,10 @@ QtObject {
         const f = ease(a[2], (t - a[0]) / (b[0] - a[0]))
         return a[1] + (b[1] - a[1]) * f
     }
-    // Las mismas curvas que easeCurve() en core/timeline/property.h.
-    function ease(m, f) {
-        switch (m) {
-        case 2: return f * f * (3 - 2 * f)
-        case 3: return f * f * f
-        case 4: { const g = 1 - f; return 1 - g * g * g }
-        case 5: { const c1 = 1.70158, c3 = c1 + 1, g = f - 1; return 1 + c3 * g * g * g + c1 * g * g }
-        case 6: return f <= 0 ? 0 : f >= 1 ? 1 : Math.pow(2, -10 * f) * Math.sin((f * 10 - 0.75) * 2.0943951) + 1
-        case 7: {
-            const n1 = 7.5625, d1 = 2.75
-            if (f < 1 / d1) return n1 * f * f
-            if (f < 2 / d1) { f -= 1.5 / d1; return n1 * f * f + 0.75 }
-            if (f < 2.5 / d1) { f -= 2.25 / d1; return n1 * f * f + 0.9375 }
-            f -= 2.625 / d1; return n1 * f * f + 0.984375
-        }
-        default: return f
-        }
-    }
+    // La curva la PIDE al motor (Studio.easeCurve), no la recalcula aquí:
+    // antes estaba copiada en QML y, si el motor cambiaba una curva, la
+    // vista previa seguía mostrando la antigua sin avisar.
+    function ease(m, f) { return Studio.easeCurve(m, f) }
     // Curva de las claves en t (la de la primera propiedad que tenga una ahí), o -1.
     function curveAt(clip, t) {
         if (!clip) return -1

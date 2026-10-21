@@ -15,6 +15,18 @@ class Parser {
 public:
     explicit Parser(const std::string& s) : s_(s) {}
 
+    // Un documento JSON es exactamente un valor. parse() llama a este método
+    // y luego exige que no quede texto: sin esa comprobación, un archivo
+    // truncado al que se le añade basura ("{...} BASURA") o dos documentos
+    // concatenados se cargaban como si fueran válidos y la cola se perdía.
+    Value parseDocument() {
+        Value v = parseValue();
+        skipWs();
+        if (pos_ < s_.size())
+            throw std::runtime_error("json: contenido sobrante tras el documento");
+        return v;
+    }
+
     Value parseValue() {
         skipWs();
         if (pos_ >= s_.size()) throw std::runtime_error("json: fin inesperado");
@@ -256,9 +268,19 @@ void dumpInto(std::ostream& os, const Value& v, int indent, bool pretty) {
             // Defensivo: un Value con NaN/Inf (p.ej. centinela programático) no
             // debe castearse a entero (UB). Serializar como null.
             if (!std::isfinite(v.num)) { os << "null"; break; }
-            // enteros sin ".0" para legibilidad (timestamps, ids)
-            if (v.num == (long long)v.num) os << (long long)v.num;
-            else os << v.num;
+            // enteros sin ".0" para legibilidad (timestamps, ids).
+            // El rango se comprueba ANTES del cast: convertir un double
+            // mayor que LLONG_MAX a long long es comportamiento indefinido
+            // (UB) y en x86-64 daba INT64_MIN. Un 1e300 se habría escrito
+            // como -9223372036854775808.
+            constexpr double kMinInt = -9223372036854775808.0; // -2^63
+            constexpr double kMaxInt = 9223372036854775807.0;  //  2^63-1
+            if (v.num >= kMinInt && v.num <= kMaxInt &&
+                v.num == static_cast<double>(static_cast<long long>(v.num))) {
+                os << static_cast<long long>(v.num);
+            } else {
+                os << v.num;
+            }
             break;
         }
         case Value::Type::Str: escapeInto(os, v.str); break;
@@ -293,7 +315,7 @@ void dumpInto(std::ostream& os, const Value& v, int indent, bool pretty) {
 
 } // namespace
 
-Value parse(const std::string& text) { return Parser(text).parseValue(); }
+Value parse(const std::string& text) { return Parser(text).parseDocument(); }
 
 std::string dump(const Value& v, bool pretty) {
     std::ostringstream os;

@@ -32,6 +32,12 @@ struct ExportSettings {
     int quality = 1;                      // 0 normal · 1 alta · 2 máxima
     bool audio = true;
     TimeUs startUs = 0, endUs = 0;        // tramo [inicio, fin) de la línea de tiempo
+    // Color de fondo (0x00RRGGBB) sobre el que se compone la transparencia.
+    // El compositor entrega RGBA PREMULTIPLICADO y el video no tiene canal
+    // alfa: sin componer, sws_scale trataría el RGB premultiplicado como si
+    // fuera recto y el video saldría más oscuro que la vista previa. Por
+    // defecto es el color del lienzo (#0a0b0f), el mismo que ve el usuario.
+    uint32_t background = 0x0a0b0f;
 };
 
 // Bits por segundo que se pedirán al codificador para esos ajustes.
@@ -77,6 +83,11 @@ private:
     void close(bool removeFile);
 
     ExportSettings s_;
+    // El archivo se escribe aparte (archivo.tmp) y se renombra al final: si
+    // la aplicación se cae o se cancela a mitad, no queda un archivo
+    // truncado CON EL NOMBRE DEL PRODUCTO TERMINADO (que es lo que pasaba:
+    // se escribía directamente sobre la ruta final).
+    std::string tmpPath_;
     std::shared_ptr<const Timeline> tl_;
     PathLookup paths_;
     Impl* d_ = nullptr;

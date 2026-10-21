@@ -126,6 +126,10 @@ public:
     // y los apply() deben degradar a fallbackCopy si llega uno.
     bool isValid() const { return prog_ != nullptr && prog_->pipeline != VK_NULL_HANDLE; }
 
+    // Solo para los efectos desconocidos (ver UnknownEffect): fija el nombre
+    // de tipo sin tocar la GPU.
+    void setTypeName(std::string name) { typeName_ = std::move(name); }
+
 protected:
     // Handles GPU de un tipo de efecto; vive en programCache(), no-owning
     // desde la perspectiva de cada EffectNode instancia.
@@ -149,6 +153,33 @@ private:
     // punteros/referencias a entries existentes → prog_ sigue siendo válido
     // aunque se registren más tipos de efecto después.
     static std::unordered_map<std::string, GpuProgram>& programCache();
+};
+
+// Efecto que esta versión de la aplicación no conoce: el proyecto lo
+// referencia (guardado por una versión más nueva, o un efecto retirado) pero
+// el catálogo no lo tiene.
+//
+// Antes, cargar un proyecto así FALLABA ENTERO: project_io lanzaba y la
+// persona perdía el proyecto completo por un efecto que no reconhecía. Ahora
+// el efecto se conserva tal cual (tipo, parámetros, región) y no hace nada al
+// renderizar: si más adelante se abre con una versión que conoce el efecto,
+// vuelve a funcionar. Es el mismo criterio que usa EffectCraft.
+//
+// Patrón tomado de crates/project/src/lib.rs (upgrade_effects): un efecto
+// desconocido se conserva verbatim, sin tocar.
+class UnknownEffect : public EffectNode {
+public:
+    explicit UnknownEffect(const char* typeName);
+    void fillParams(TimeUs t, void* outBlock) override { (void)t; (void)outBlock; }
+    std::unique_ptr<EffectNode> clone() const override;
+
+    // Declara un parámetro que el catálogo no conoce (viene del JSON).
+    Property<float>& unknownParam(const std::string& name);
+
+private:
+    // Los parámetros que el catálogo no declara los posee este nodo: el
+    // mapa de la base guarda punteros a ellos.
+    std::unordered_map<std::string, std::unique_ptr<Property<float>>> owned_;
 };
 
 } // namespace dcore

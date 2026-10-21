@@ -28,6 +28,13 @@ std::string avError(int code) {
 // Salto hacia delante a partir del cual compensa buscar en vez de decodificar
 // todo lo intermedio. Un grupo de imágenes típico dura entre medio y dos segundos.
 constexpr int64_t kForwardSeekUs = 1'500'000;
+
+// Cotas de seguridad para los datos que vienen del archivo: un video
+// corrupto puede declarar un tamaño enorme. Sin un tope, la reserva de
+// memoria lanzaría std::bad_alloc y, como en render/, platform/ y tools/ no
+// hay try/catch, la aplicación terminaría con std::terminate.
+constexpr uint32_t kMaxDimension = 16384;          // por lado (16384² = 1 gigapíxel)
+constexpr uint64_t kMaxPixels = 64ull * 1024 * 1024; // 64 megapíxeles (8K DCI)
 } // namespace
 
 struct VideoSource::Impl {
@@ -263,6 +270,16 @@ bool VideoSource::open(const std::string& path, bool allowHardware, std::string*
     else if (d.fmt->duration != AV_NOPTS_VALUE && d.fmt->duration > 0)
         d.info.durationUs = d.fmt->duration; // ya está en microsegundos
     if (d.info.width == 0 || d.info.height == 0) return fail("el video no declara su tamaño");
+    // Cota de tamaño: un archivo corrupto puede declarar 65536×65536 y las
+    // reservas de memoria de abajo intentarían gigas de un golpe. En render/,
+    // platform/ y tools/ no hay ningún try/catch, así que un bad_alloc
+    // terminaría en std::terminate: la aplicación se muere sin diagnóstico.
+    if (d.info.width > kMaxDimension || d.info.height > kMaxDimension)
+        return fail("el video declara un tamaño absurdo (" + std::to_string(d.info.width) + "×" +
+                    std::to_string(d.info.height) + ")");
+    if (size_t(d.info.width) * size_t(d.info.height) > kMaxPixels)
+        return fail("el video declara demasiados píxeles (" + std::to_string(d.info.width) + "×" +
+                    std::to_string(d.info.height) + ")");
 
     // Giro declarado por el contenedor (videos de teléfono en vertical, etc.).
     if (const AVPacketSideData* sd = av_packet_side_data_get(st->codecpar->coded_side_data,

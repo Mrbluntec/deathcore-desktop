@@ -125,8 +125,9 @@ struct GranularPitchState {
     std::vector<float> ring;
     size_t ringSize = 0;
     size_t wpos = 0;
-    double rpos[2] = {0.0, 0.0};
-    size_t age[2] = {0, 0};
+    // Fase de cada cabeza dentro de la ventana de mezcla (0..1). Las dos
+    // cabezas están desfasadas media ventana: sus ventanas de Hann suman 1.
+    float phase[2] = {0.f, 0.5f};
     size_t grainSamples = 0;
     int32_t lastSampleRate = 0;
 
@@ -141,40 +142,50 @@ struct GranularPitchState {
         ringSize = grainSamples * 8; // margen generoso para rate en, digamos, [0.5, 2.0]
         ring.assign(ringSize, 0.f);
         wpos = 0;
-        age[0] = 0;
-        age[1] = grainSamples / 2; // segundo head desfasado medio grano (solape 50%)
-        rpos[0] = 0.0;
-        rpos[1] = (double)(grainSamples / 2);
+        phase[0] = 0.f;
+        phase[1] = 0.5f;
     }
 
+    // Desplazador de tono por línea de retardo (Dattorro): dos cabezas leen
+    // el retardo con un sierra y se mezclan con dos ventanas de Hann
+    // solapadas al 50 %.
+    //
+    // La cabeza de lectura avanza a `rate` muestras por salida (por eso
+    // cambia el tono) mientras el retardo barre su rango en un periodo; al
+    // final del periodo el retardo salta hacia atrás y la fuente AVANZA una
+    // longitud de grano (por eso la duración no cambia).
+    //
+    // La versión anterior (granos independientes con reinicio por cabeza)
+    // deshacía ese avance: el avance neto de la fuente era 1×, así que el
+    // tono casi no cambiaba. Lo detectó la prueba de DSP.
     float process(float in, float rate) {
         if (ring.empty()) return in;
         ring[wpos] = in;
-        size_t wposNow = wpos;
+        const size_t wposNow = wpos;
         wpos = (wpos + 1) % ringSize;
+
+        const float delta = rate - 1.f;
+        // Recorrido del retardo en una ventana: |rate-1|·grano.
+        const float dHi = std::fabs(delta) * float(grainSamples);
 
         float outp = 0.f;
         for (int j = 0; j < 2; ++j) {
-            float frac = (float)age[j] / (float)grainSamples;
-            float win = 0.5f - 0.5f * std::cos(2.f * float(M_PI) * frac); // Hann
+            const float p = phase[j];
+            const float win = 0.5f - 0.5f * std::cos(2.f * float(M_PI) * p);
+            // El retardo baja (tono arriba) o sube (tono abajo) según el signo.
+            const float d = (delta >= 0.f) ? (dHi * (1.f - p)) : (dHi * p);
 
-            double rp = rpos[j];
-            if (rp < 0.0) rp += (double)ringSize;
-            size_t i0 = (size_t)rp % ringSize;
-            size_t i1 = (i0 + 1) % ringSize;
-            float f = (float)(rp - std::floor(rp));
-            float s = ring[i0] * (1.f - f) + ring[i1] * f;
+            double rp = double(wposNow) - double(d);
+            while (rp < 0.0) rp += double(ringSize);
+            while (rp >= double(ringSize)) rp -= double(ringSize);
+            const size_t i0 = (size_t)rp % ringSize;
+            const size_t i1 = (i0 + 1) % ringSize;
+            const float f = float(rp - std::floor(rp));
+            const float s = ring[i0] * (1.f - f) + ring[i1] * f;
             outp += s * win;
 
-            rpos[j] += rate;
-            if (rpos[j] >= (double)ringSize) rpos[j] -= (double)ringSize;
-            age[j]++;
-            if (age[j] >= grainSamples) {
-                age[j] = 0;
-                // Reinicia el grano justo detrás del puntero de escritura:
-                // lee señal ya escrita (fresca), nunca cruza wpos.
-                rpos[j] = (double)((wposNow + ringSize - grainSamples) % ringSize);
-            }
+            phase[j] += 1.f / float(grainSamples);
+            if (phase[j] >= 1.f) phase[j] -= 1.f;
         }
         return outp;
     }

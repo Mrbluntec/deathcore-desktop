@@ -14,6 +14,9 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 option(DCORE_BUILD_TESTS "Compilar las pruebas del núcleo" ON)
+# compile_commands.json: lo usa el chequeo de capas (tools/check_layers.py) y
+# cualquier editor con clangd.
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(DCORE_SANITIZE "Compilar con AddressSanitizer + UBSan (clang/gcc)" OFF)
 if(DCORE_BUILD_TESTS)
     enable_testing()
@@ -40,6 +43,8 @@ add_library(dcore_core STATIC
     core/timeline/track.cpp
     core/serialize/json.cpp
     core/resilience/project_io.cpp
+    core/interchange/lottie.cpp          # exportación a Lottie
+    core/interchange/lottie_import.cpp   # importación a Lottie
     core/presets/preset_loader.cpp
     render/vk/effect_node_data.cpp   # mitad de datos de EffectNode (sin llamadas Vulkan)
     engine/edit_session.cpp          # mitad de edición del Engine (escritorio)
@@ -122,6 +127,11 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
     target_include_directories(dcore_render PRIVATE ${FFMPEG_INCLUDE_DIR})
     target_link_libraries(dcore_render PUBLIC dcore_core Vulkan::Vulkan
         ${FFMPEG_AVFORMAT} ${FFMPEG_AVCODEC} ${FFMPEG_AVUTIL} ${FFMPEG_SWSCALE} ${FFMPEG_SWRESAMPLE})
+    if(DCORE_SHADERS_BUILT)
+        # El dibujo usa el SPIR-V recién compilado: sin esta dependencia se
+        # podría compilar el motor con shaders viejos en la carpeta de compilación.
+        add_dependencies(dcore_render dcore_shaders)
+    endif()
     dcore_warnings(dcore_render)
     if(DCORE_FFMPEG_LGPL)
         target_compile_definitions(dcore_render PUBLIC DCORE_FFMPEG_LGPL=1)
@@ -133,9 +143,17 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
         target_compile_options(dcore_render PUBLIC -Wno-missing-field-initializers)
     endif()
 
-    # Carpeta de shaders compilados. En desarrollo apunta al árbol de fuentes;
-    # al empaquetar la aplicación se sustituirá por la carpeta de recursos.
-    set(DCORE_ASSETS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/assets")
+    # Shaders: se compilan a SPIR-V como parte del build (ver cmake/shaders.cmake).
+    include(cmake/shaders.cmake)
+
+    # Carpeta de shaders compilados. Si se pudieron compilar, es la carpeta de
+    # compilación (lo que se ejecuta es lo recién compilado); si no, el árbol
+    # de fuentes con los .spv versionados.
+    if(DCORE_SHADERS_BUILT)
+        set(DCORE_ASSETS_DIR "${CMAKE_BINARY_DIR}/assets")
+    else()
+        set(DCORE_ASSETS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/assets")
+    endif()
 
     add_executable(dcore_render_still tools/render_still.cpp)
     target_link_libraries(dcore_render_still PRIVATE dcore_render)
@@ -191,6 +209,15 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
                 ENVIRONMENT "DYLD_FALLBACK_LIBRARY_PATH=${DCORE_VULKAN_LIBDIR}")
         endif()
 
+        # Regresión golden: 60 casos (30 efectos × 2 instantes) comparados por
+        # hash EXACTO de los píxeles. Si un shader o el compositor cambian un
+        # solo píxel, el build falla. Referencia en tests/golden/hashes.txt;
+        # se regenera a propósito con: bash tools/golden.sh --update
+        add_test(NAME dcore_golden
+                 COMMAND ${CMAKE_COMMAND} -E env BUILD=${CMAKE_CURRENT_BINARY_DIR}
+                         ${CMAKE_SOURCE_DIR}/tools/golden.sh)
+        set_tests_properties(dcore_golden PROPERTIES TIMEOUT 600)
+
         if(TARGET dcore_studio)
             add_executable(dcore_studio_ui_tests tests/studio_ui_tests.cpp)
             dcore_warnings(dcore_studio_ui_tests)
@@ -201,6 +228,21 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
             endif()
             add_test(NAME dcore_studio_ui_tests COMMAND dcore_studio_ui_tests "${DCORE_STUDIO_BIN}" "${DCORE_TEST_CLIP}")
             set_tests_properties(dcore_studio_ui_tests PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+
+            # Servidor MCP: el protocolo se prueba de verdad, mandando
+            # peticiones JSON-RPC por la entrada estándar de la aplicación.
+            add_test(NAME dcore_mcp_tests
+                     COMMAND ${CMAKE_COMMAND} -E env
+                             ${CMAKE_SOURCE_DIR}/tools/mcp_test.sh "${DCORE_STUDIO_BIN}")
+            set_tests_properties(dcore_mcp_tests PROPERTIES TIMEOUT 120)
+
+            # Traducciones: se comprueba que el catálogo llega al binario y
+            # que el traductor se instala (si no, la app arranca en español
+            # sin avisar y nadie lo nota hasta que alguien traduce).
+            add_test(NAME dcore_i18n_tests
+                     COMMAND ${CMAKE_COMMAND} -E env
+                             ${CMAKE_SOURCE_DIR}/tools/i18n_test.sh "${DCORE_STUDIO_BIN}")
+            set_tests_properties(dcore_i18n_tests PROPERTIES TIMEOUT 120)
         endif()
     endif()
 elseif(DCORE_BUILD_RENDER)
@@ -220,6 +262,31 @@ if(DCORE_BUILD_TESTS)
     dcore_warnings(dcore_core_tests)
     add_test(NAME dcore_core_tests COMMAND dcore_core_tests)
 
+    # El parser JSON y el pool de hilos no tenían ninguna prueba directa.
+    add_executable(dcore_json_tests tests/json_tests.cpp)
+    target_link_libraries(dcore_json_tests PRIVATE dcore_core)
+    dcore_warnings(dcore_json_tests)
+    add_test(NAME dcore_json_tests COMMAND dcore_json_tests)
+
+    add_executable(dcore_thread_pool_tests tests/thread_pool_tests.cpp)
+    target_link_libraries(dcore_thread_pool_tests PRIVATE dcore_core)
+    dcore_warnings(dcore_thread_pool_tests)
+    add_test(NAME dcore_thread_pool_tests COMMAND dcore_thread_pool_tests)
+
+    # DSP de audio (EQ, puerta, reverberación, tono): corre en el hilo de
+    # audio en tiempo real y no tenía ninguna prueba.
+    add_executable(dcore_audio_fx_tests tests/audio_fx_tests.cpp)
+    target_link_libraries(dcore_audio_fx_tests PRIVATE dcore_core)
+    dcore_warnings(dcore_audio_fx_tests)
+    add_test(NAME dcore_audio_fx_tests COMMAND dcore_audio_fx_tests)
+
+    # Exportación a Lottie: el documento tiene que ser JSON válido y con la
+    # forma que espera un reproductor de Lottie.
+    add_executable(dcore_lottie_tests tests/lottie_tests.cpp)
+    target_link_libraries(dcore_lottie_tests PRIVATE dcore_core)
+    dcore_warnings(dcore_lottie_tests)
+    add_test(NAME dcore_lottie_tests COMMAND dcore_lottie_tests)
+
     add_executable(dcore_edit_tests
         tests/edit_tests.cpp
         platform/null/effect_gpu_null.cpp
@@ -230,9 +297,14 @@ if(DCORE_BUILD_TESTS)
 
     add_executable(dcore_blend_tests
         tests/blend_tests.cpp
-        platform/null/effect_gpu_null.cpp
     )
-    target_link_libraries(dcore_blend_tests PRIVATE dcore_core)
+    target_link_libraries(dcore_blend_tests PRIVATE dcore_render)
+    target_compile_definitions(dcore_blend_tests PRIVATE DCORE_ASSETS_DIR="${DCORE_ASSETS_DIR}")
     dcore_warnings(dcore_blend_tests)
     add_test(NAME dcore_blend_tests COMMAND dcore_blend_tests)
+    if(APPLE)
+        get_filename_component(DCORE_VULKAN_LIBDIR "${Vulkan_LIBRARY}" DIRECTORY)
+        set_tests_properties(dcore_blend_tests PROPERTIES
+            ENVIRONMENT "DYLD_FALLBACK_LIBRARY_PATH=${DCORE_VULKAN_LIBDIR}")
+    endif()
 endif()

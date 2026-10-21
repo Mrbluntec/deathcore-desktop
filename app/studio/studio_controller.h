@@ -147,6 +147,13 @@ public:
     Q_INVOKABLE void requestTransitionThumbs(int aId, int bId, double durUs);
     // exportar (ver PreviewWorker::startExport para las claves)
     Q_INVOKABLE void startExport(const QVariantMap& settings);
+    // Exportar a Lottie (JSON para web y apps). El archivo se escribe en el
+    // hilo del motor, que es donde vive la línea de tiempo.
+    Q_INVOKABLE void startLottieExport(const QString& path);
+    // Importar una animación Lottie (.json) al proyecto actual.
+    Q_INVOKABLE void startLottieImport(const QString& path);
+    void lottieExported(bool ok, const QString& path, const QString& message, int layers, const QStringList& warnings);
+    void lottieImported(bool ok, const QString& path, const QString& message, int layers, const QStringList& warnings);
     Q_INVOKABLE void cancelExport();
     Q_INVOKABLE double exportBitrate(int w, int h, double fps, bool hevc, int quality) const;   // b/s
     Q_INVOKABLE QString defaultExportFolder() const;
@@ -181,6 +188,11 @@ public:
     Q_INVOKABLE QString checkExpression(const QString& code) const;   // "" = válida
     int requestScopes();                    // scopesStats(n, cifras) con el fotograma actual
     Q_INVOKABLE void setCurvePoints(int clipId, int fxIndex, int channel, const QVariantList& points);
+
+    // ── Las mismas curvas que usa el motor, para que la interfaz no pueda
+    // discrepar de lo que se dibuja (antes estaban copiadas en QML).
+    Q_INVOKABLE double easeCurve(int mode, double f) const;   // = dcore::easeCurve
+    Q_INVOKABLE double evalCurve(const QVariantList& points, double x) const;  // Catmull-Rom
     Q_INVOKABLE void loadLut(int clipId, int fxIndex, const QUrl& file);
     Q_INVOKABLE void ensureColorGrade(int clipId = 0);          // ruedas+curvas+LUT en el clip (0 = del cabezal)
     Q_INVOKABLE void setClipAudioFlags(int clipId, bool reverb, bool gate);
@@ -225,6 +237,8 @@ public:
 
 signals:
     void clipboardChanged();
+    // Fin de la exportación a Lottie.
+    void lottieDone(bool ok, const QString& path, const QString& message, int layers, const QStringList& warnings);
     void reqSetClipMuted(quint32 clipId, bool muted);
     void reqCopyClips(const QVariantList& ids);
     void reqPasteClips();
@@ -293,6 +307,8 @@ signals:
     void reqClearTransition(quint32 aId, quint32 bId);
     void reqTransitionThumbs(quint32 aId, quint32 bId, qint64 durUs);
     void reqStartExport(const QVariantMap& settings);
+    void reqStartLottieExport(const QString& path);
+    void reqStartLottieImport(const QString& path);
     void reqNewProject();
     void reqImportMedia(const QString& path);
     void reqAddText();

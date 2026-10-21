@@ -122,7 +122,15 @@ private:
 
     mutable std::mutex mtx_;
     std::condition_variable readerFree_, work_;
-    std::unordered_map<SourceKey, std::unique_ptr<Source>> sources_;
+    // Los Source se guardan por shared_ptr: al decodificar se suelta el mutex
+    // y unaFUENTE puede ser sustituida por otra (addSource) mientras el
+    // fotograma se decodifica; con unique_ptr el Source se destruía y el
+    // decodificador quedaba apuntando a memoria liberada.
+    std::unordered_map<SourceKey, std::shared_ptr<Source>> sources_;
+    // La información de cada fuente vive aparte, en un std::map: sus nodos no
+    // se invalidan al insertar, así que el puntero que devuelve info() sigue
+    // siendo válido aunque la fuente se sustituya.
+    std::map<SourceKey, VideoInfo> infos_;
     std::unordered_map<uint64_t, Entry> lru_;        // (fuente, inicio) → uso
     size_t bytes_ = 0, budget_;
     uint64_t clock_ = 0;

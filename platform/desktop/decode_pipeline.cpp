@@ -85,7 +85,7 @@ void DecodePipeline::stop() {
 }
 
 bool DecodePipeline::addSource(SourceKey key, const std::string& path, bool hardware, bool yuv, std::string* error) {
-    auto s = std::make_unique<Source>();
+    auto s = std::make_shared<Source>();
     s->path = path; s->hardware = hardware; s->yuv = yuv; s->key = key;
     auto r = std::make_unique<Reader>();
     if (!r->vs.open(path, hardware, error)) return false;
@@ -94,15 +94,22 @@ bool DecodePipeline::addSource(SourceKey key, const std::string& path, bool hard
     if (s->info.fps > 0) s->frameDurUs = TimeUs(1e6 / s->info.fps);
     s->readers.push_back(std::move(r));
     std::lock_guard lk(mtx_);
+    auto old = sources_.find(key);
+    if (old != sources_.end()) {
+        // La fuente sustituida liberaba sus lectores, pero el contador de
+        // estadísticas solo suma: informaba de más para siempre.
+        stats_.readers -= int(old->second->readers.size() + (old->second->scrub ? 1 : 0));
+    }
     sources_[key] = std::move(s);
+    infos_[key] = sources_[key]->info;
     ++stats_.readers;
     return true;
 }
 
 const VideoInfo* DecodePipeline::info(SourceKey key) const {
     std::lock_guard lk(mtx_);
-    auto it = sources_.find(key);
-    return it == sources_.end() ? nullptr : &it->second->info;   // Source no se destruye mientras viva la tubería
+    auto it = infos_.find(key);
+    return it == infos_.end() ? nullptr : &it->second;   // el nodo de un std::map no se invalida al insertar
 }
 
 // ── caché ─────────────────────────────────────────────────────────────
@@ -249,7 +256,11 @@ FrameRef DecodePipeline::decodeWith(SourceKey key, TimeUs pts, bool wait, bool p
     std::unique_lock lk(mtx_);
     auto sit = sources_.find(key);
     if (sit == sources_.end()) return nullptr;
-    Source& s = *sit->second;
+    // Se copia el shared_ptr: si otro hilo sustituye la fuente mientras este
+    // fotograma se decodifica (con el mutex suelto), el Source sigue vivo
+    // hasta que terminamos. Antes era un unique_ptr y quedaba colgando.
+    std::shared_ptr<Source> sp = sit->second;
+    Source& s = *sp;
     if (FrameRef f = lookup(s, pts)) return f;
     Reader* r = acquire(s, pts, wait, lk);
     if (!r) return nullptr;
@@ -289,7 +300,8 @@ FrameRef DecodePipeline::decodeKeyframe(SourceKey key, TimeUs pts) {
     std::unique_lock lk(mtx_);
     auto sit = sources_.find(key);
     if (sit == sources_.end()) return nullptr;
-    Source& s = *sit->second;
+    std::shared_ptr<Source> sp = sit->second;
+    Source& s = *sp;
     if (FrameRef f = lookup(s, pts)) return f;
     // Lector propio: no espera a los de la precarga (que pueden estar a mitad
     // de un tramo largo) ni paga la demora del decodificador por hardware.
@@ -352,7 +364,8 @@ void DecodePipeline::workerLoop() {
         const uint64_t gen = generation_;
         auto sit = sources_.find(w.src);
         if (sit == sources_.end()) continue;
-        Source& s = *sit->second;
+        std::shared_ptr<Source> sp = sit->second;   // la fuente puede ser sustituida durante la precarga
+        Source& s = *sp;
         TimeUs t = std::max<TimeUs>(0, w.fromUs);
         bool requeue = false;
         while (t < w.toUs && !stopping_ && gen == generation_) {

@@ -1,4 +1,6 @@
 #include "pipeline_util.h"
+#include "vulkan_context.h"
+#include <android/log.h>
 
 namespace dcore {
 
@@ -12,12 +14,20 @@ VkPipeline buildFullscreenPipeline(
         bool useAdvancedBlend) {
 
     VkShaderModuleCreateInfo mci{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
-    VkShaderModule vsMod, fsMod;
+    VkShaderModule vsMod = VK_NULL_HANDLE, fsMod = VK_NULL_HANDLE;
     mci.codeSize = vsSize; mci.pCode = vsSpv;
-    if (vkCreateShaderModule(ctx.device(), &mci, nullptr, &vsMod) != VK_SUCCESS)
+    VkResult r = vkCreateShaderModule(ctx.device(), &mci, nullptr, &vsMod);
+    if (r != VK_SUCCESS) {
+        // El código de error se registraba y se perdía: un SPIR-V corrupto
+        // producía un efecto inerte sin ningún diagnóstico. Ahora se dice qué
+        // pasó y dónde.
+        ctx.checkResult(r, "buildFullscreenPipeline/vkCreateShaderModule(vs)");
         return VK_NULL_HANDLE;
+    }
     mci.codeSize = fsSize; mci.pCode = fsSpv;
-    if (vkCreateShaderModule(ctx.device(), &mci, nullptr, &fsMod) != VK_SUCCESS) {
+    r = vkCreateShaderModule(ctx.device(), &mci, nullptr, &fsMod);
+    if (r != VK_SUCCESS) {
+        ctx.checkResult(r, "buildFullscreenPipeline/vkCreateShaderModule(fs)");
         vkDestroyShaderModule(ctx.device(), vsMod, nullptr);
         return VK_NULL_HANDLE;
     }
@@ -101,7 +111,14 @@ VkPipeline buildFullscreenPipeline(
     pci.layout = layout;
 
     VkPipeline pipe = VK_NULL_HANDLE;
-    vkCreateGraphicsPipelines(ctx.device(), ctx.pipelineCache(), 1, &pci, nullptr, &pipe);
+    // El valor de retorno se descartaba: un shader que no compilaba, un
+    // estado de pipeline incompatible o falta de memoria acababan en el
+    // mismo "este efecto no hace nada", sin decir por qué.
+    r = vkCreateGraphicsPipelines(ctx.device(), ctx.pipelineCache(), 1, &pci, nullptr, &pipe);
+    if (r != VK_SUCCESS) {
+        ctx.checkResult(r, "buildFullscreenPipeline/vkCreateGraphicsPipelines");
+        pipe = VK_NULL_HANDLE;
+    }
 
     vkDestroyShaderModule(ctx.device(), vsMod, nullptr);
     vkDestroyShaderModule(ctx.device(), fsMod, nullptr);
@@ -122,6 +139,11 @@ VkPipelineColorBlendAttachmentState blendAttachment(uint32_t mode, bool* isAdvan
     // valores (se dejan en ONE/ZERO por prolijidad, no tienen efecto). El
     // alpha sigue compositando "over" normal — la extensión solo reemplaza
     // la fórmula de COLOR, no la de alpha.
+    //
+    // El resto de los modos de After Effects (Tono, Saturación, Color,
+    // Luminancia, Disolver, Dividir…) NO tienen operación de mezcla nativa:
+    // se resuelven por el shader blend_composite.frag (ver
+    // FrameRenderer::compositeVideoLayers).
     if (mode >= 6 && mode <= 12) {
         if (isAdvanced) *isAdvanced = true;
         a.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;

@@ -517,8 +517,11 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
 // compone sola en el lienzo, blend_composite mezcla ambas y lo de encima
 // sigue componiéndose normalmente. Sin modos avanzados: igual que siempre.
 void FrameRenderer::compositeVideoLayers(VkCommandBuffer cmd, DescriptorPool& pool) {
+    // Los modos que la mezcla nativa de Vulkan no cubre (y los no
+    // separables) van por el shader blend_composite.frag: la capa se compone
+    // sola en el lienzo y el shader la mezcla con lo de debajo.
     auto byShader = [&](BlendMode m) {
-        return uint32_t(m) >= uint32_t(BlendMode::Overlay) && uint32_t(m) < uint32_t(BlendMode::COUNT) &&
+        return blendModeNeedsShader(uint32_t(m)) &&
                blendFx_ && blendFx_->isValid() && blendLayer_.image && blendOut_.image;
     };
     bool any = false;

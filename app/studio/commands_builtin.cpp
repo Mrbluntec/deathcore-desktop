@@ -10,6 +10,7 @@
 #include <QRegularExpression>
 #include <QUrl>
 #include <QFileInfo>
+#include <QSettings>
 #include <QUrl>
 #include <algorithm>
 #include <cmath>
@@ -368,7 +369,8 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
            [s](const QVariantMap& a) { s->addSourceToTimeline(a.value("source").toInt()); return Commands::ok(); }});
     R.add({"import_media", "Importar archivo", "Línea de tiempo", "Importa un archivo (ruta absoluta del Mac) y lo añade a la línea de tiempo.",
            {P("path", "string", "ruta absoluta", true)}, true, true, false, false,
-           [s](const QVariantMap& a) { s->importMedia(QUrl::fromLocalFile(a.value("path").toString())); return Commands::ok(); }});
+           [s](const QVariantMap& a) { s->importMedia(QUrl::fromLocalFile(a.value("path").toString())); return Commands::ok(); }})
+        ->fileAccess = true;   // lee un archivo de una ruta arbitraria: la IA necesita permiso
     R.add({"move_clip", "Mover clip", "Línea de tiempo", "Mueve un clip a otro inicio (no se monta sobre sus vecinos).",
            {clipP(), P("start", "number", "segundos", true)}, true, true, false, true,
            [s](const QVariantMap& a) { s->beginGesture(); s->moveClip(a.value("clip").toInt(), us(a.value("start"))); s->endGesture(true); return Commands::ok(); }});
@@ -418,12 +420,22 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
     R.add({"set_blend_mode", "Modo de fusión de la capa", "Efectos",
            "Cómo se mezcla la capa con lo de debajo, como en Photoshop/After Effects. multiply oscurece (sombras, texturas), "
            "screen aclara (luces, destellos, humo sobre negro), overlay y soft_light dan contraste y textura, add suma luz, difference invierte.",
-           {clipP(), P("mode", "string", "modo", true, {"normal", "add", "multiply", "screen", "darken", "lighten", "overlay", "hard_light",
-                                                         "soft_light", "color_dodge", "color_burn", "difference", "exclusion"})},
+           {clipP(), P("mode", "string", "modo", true, {"normal", "dissolve", "dancing_dissolve", "darken", "multiply", "color_burn",
+                                                         "classic_color_burn", "linear_burn", "darker_color", "add", "lighten", "screen",
+                                                         "color_dodge", "classic_color_dodge", "linear_dodge", "lighter_color", "overlay",
+                                                         "soft_light", "hard_light", "linear_light", "vivid_light", "pin_light", "hard_mix",
+                                                         "difference", "classic_difference", "exclusion", "subtract", "divide", "hue",
+                                                         "saturation", "color", "luminosity"})},
            true, true, false, true,
            [s](const QVariantMap& a) {
+               // Los 32 modos de After Effects, en el MISMO orden que el enum
+               // BlendMode del núcleo (los números son el formato del
+               // proyecto: cambiarlos rompería los proyectos guardados).
                static const QStringList ids{"normal", "add", "multiply", "screen", "darken", "lighten", "overlay", "hard_light",
-                                            "soft_light", "color_dodge", "color_burn", "difference", "exclusion"};
+                                            "soft_light", "color_dodge", "color_burn", "difference", "exclusion",
+                                            "darker_color", "lighter_color", "linear_burn", "classic_color_burn", "classic_color_dodge",
+                                            "linear_dodge", "linear_light", "vivid_light", "pin_light", "hard_mix", "classic_difference",
+                                            "subtract", "divide", "dissolve", "dancing_dissolve", "hue", "saturation", "color", "luminosity"};
                const int m = ids.indexOf(a.value("mode").toString());
                if (m < 0) return Commands::fail(QStringLiteral("modo desconocido"));
                s->setBlendMode(a.value("clip").toInt(), m);
@@ -676,9 +688,21 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                s->loadLut(id, fx, QUrl::fromLocalFile(path));
                if (a.contains("intensity")) s->setProperty(id, fx, QStringLiteral("intensity"), std::clamp(a.value("intensity").toDouble(), 0.0, 1.0));
                return Commands::ok({{"effect_index", fx}});
+           }})
+        ->fileAccess = true;   // lee un archivo de una ruta arbitraria: la IA necesita permiso
+    R.add({"set_language", "Idioma de la interfaz", "Proyecto",
+           "Cambia el idioma de la interfaz: system (el del sistema), es o en. Se aplica al reiniciar.",
+           {P("language", "string", "idioma", true, {"system", "es", "en"})},
+           true, true, false, false,
+           [](const QVariantMap& a) {
+               const QString lang = a.value("language").toString();
+               if (lang != QLatin1String("system") && lang != QLatin1String("es") && lang != QLatin1String("en"))
+                   return Commands::fail(QStringLiteral("idioma desconocido: %1 (usa system, es o en)").arg(lang));
+               QSettings().setValue(QStringLiteral("ui/language"), lang);
+               return Commands::ok({{"language", lang},
+                                    {"note", QStringLiteral("Se aplica al reiniciar la aplicación.")}});
            }});
 
-    // ── proyecto ────────────────────────────────────────────────────
     R.add({"set_canvas", "Formato del lienzo", "Proyecto", "Cambia el formato: 16:9 (YouTube, TV), 9:16 (Reels, TikTok, Shorts), 1:1, 4:5 (feed).",
            {P("format", "string", "formato", true, {"16:9", "9:16", "1:1", "4:5"})}, true, true, true, false,
            [s](const QVariantMap& a) {
@@ -742,6 +766,38 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
     R.add({"close_comp", "Salir de la precomposición", "Proyecto", "Vuelve al nivel de arriba.",
            {}, false, true, true, false,
            [s](const QVariantMap&) { s->closeComp(1); return Commands::ok(); }});
+    R.add({"import_lottie", "Importar una animación Lottie", "Proyecto",
+           "Abre un archivo Lottie (.json) como capas del proyecto: texto, imágenes y sus transformaciones animadas.",
+           {P("path", "string", "ruta del .json", true)},
+           true, true, false, false,
+           [s](const QVariantMap& a) {
+               const QString path = a.value("path").toString().trimmed();
+               if (path.isEmpty()) return Commands::fail(QObject::tr("Falta la ruta del archivo Lottie."));
+               if (!QFileInfo::exists(path)) return Commands::fail(QObject::tr("No existe el archivo %1.").arg(path));
+               s->startLottieImport(path);
+               return Commands::ok({{"path", path}});
+           }});
+
+    R.add({"export_lottie", "Exportar a Lottie", "Proyecto",
+           "Exporta la composición a un archivo Lottie (.json), el formato de animación que usan la web y las apps. "
+           "Las capas de texto, imagen y sus transformaciones animadas se exportan; lo que no se pueda expresar (vídeo, efectos, máscaras) se avisa.",
+           {P("name", "string", "nombre del archivo, sin extensión"),
+            P("path", "string", "ruta completa del .json (si no, se usa la carpeta de exportación)")},
+           false, true, false, false,
+           [s](const QVariantMap& a) {
+               QString name = a.value("name").toString().trimmed();
+               if (name.isEmpty()) name = s->projectName() + QDateTime::currentDateTime().toString(QStringLiteral("_yyyyMMdd_HHmm"));
+               name.replace(QRegularExpression(QStringLiteral("[/\\:]")), QStringLiteral("-"));
+               QString path = a.value("path").toString().trimmed();
+               if (path.isEmpty()) {
+                   const QString dir = s->defaultExportFolder();
+                   QDir().mkpath(dir);
+                   path = QDir(dir).filePath(name + QStringLiteral(".json"));
+               }
+               s->startLottieExport(path);
+               return Commands::ok({{"path", path}});
+           }});
+
     R.add({"export_video", "Exportar video", "Proyecto",
            "Exporta el proyecto completo a MP4 en la carpeta de exportación (1080 en el lado corto, H.264). Solo cuando la persona lo pida.",
            {P("quality", "string", "calidad", false, {"normal", "alta", "maxima"}), P("name", "string", "nombre del archivo, sin extensión"),

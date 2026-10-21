@@ -18,18 +18,29 @@ SRC_APP=$BUILD/app/studio/$APP_NAME
 APP=$DIST/$APP_NAME
 MVK_PREFIX=$(brew --prefix molten-vk)
 
-echo "[1/6] Compilando dcore_studio…"
+echo "[1/7] Compilando dcore_studio…"
 cmake --build $BUILD --target dcore_studio -j $(sysctl -n hw.ncpu)
 
-echo "[2/6] Copiando el paquete a dist/…"
+echo "[2/7] Copiando el paquete a dist/…"
 rm -rf $APP && mkdir -p $DIST
 ditto $SRC_APP $APP
 
-echo "[3/6] Shaders → Contents/Resources/shaders"
+echo "[3/7] Shaders → Contents/Resources/shaders"
 mkdir -p $APP/Contents/Resources
-rsync -a --exclude .DS_Store $ROOT/assets/shaders/ $APP/Contents/Resources/shaders/
+# Se prefieren los shaders recién compilados por CMake (build/assets/shaders);
+# si no están, los versionados en el árbol de fuentes.
+SHADERS_SRC="$ROOT/assets/shaders"
+if [[ -d "$BUILD/assets/shaders" ]] && [[ -n "$(ls -A "$BUILD/assets/shaders" 2>/dev/null)" ]]; then
+    SHADERS_SRC="$BUILD/assets/shaders"
+fi
+rsync -a --exclude .DS_Store $SHADERS_SRC/ $APP/Contents/Resources/shaders/
 
-echo "[4/6] MoltenVK + manifiesto ICD"
+# Licencias y avisos de terceros: obligatorios (LGPL de FFmpeg, LGPLv3 de Qt).
+mkdir -p $APP/Contents/Resources/licenses
+rsync -a --exclude .DS_Store $ROOT/licenses/ $APP/Contents/Resources/licenses/
+echo "      licencias incluidas: $(ls $APP/Contents/Resources/licenses | tr '\n' ' ')"
+
+echo "[4/7] MoltenVK + manifiesto ICD"
 cp $MVK_PREFIX/lib/libMoltenVK.dylib $APP/Contents/Frameworks/
 chmod u+w $APP/Contents/Frameworks/libMoltenVK.dylib
 install_name_tool -id @rpath/libMoltenVK.dylib $APP/Contents/Frameworks/libMoltenVK.dylib 2>/dev/null
@@ -47,7 +58,7 @@ cat > $APP/Contents/Resources/vulkan/icd.d/MoltenVK_icd.json <<EOF
 }
 EOF
 
-echo "[5/6] macdeployqt (Qt, plugins QML, cargador de Vulkan)…"
+echo "[5/7] macdeployqt (Qt, plugins QML, cargador de Vulkan)…"
 macdeployqt $APP -qmldir=$ROOT/app/studio -always-overwrite 2>&1 | grep -vE "^Log: " || true
 # Qt Multimedia trae un backend basado en el FFmpeg de Homebrew (GPL). La app
 # solo usa QAudioSink, que cubre el backend nativo (AVFoundation/CoreAudio):
@@ -77,7 +88,7 @@ for lib in $APP/Contents/Frameworks/*.dylib(N); do
     fi
 done
 
-echo "[6/6] Comprobación y firma ad-hoc"
+echo "[6/7] Comprobación y firma ad-hoc"
 bad=0
 while IFS= read -r f; do
     if otool -L "$f" 2>/dev/null | tail -n +2 | grep -q "/opt/homebrew\|/usr/local"; then
@@ -87,6 +98,34 @@ while IFS= read -r f; do
     fi
 done < <(find $APP -type f \( -name "*.dylib" -o -perm -u+x \) -exec sh -c 'file "$1" | grep -q Mach-O && echo "$1"' _ {} \;)
 [[ $bad == 0 ]] || { echo "El paquete no es autónomo."; exit 1; }
+
+# Los RPATH también: antes solo se miraban las dependencias, y el binario se
+# llevaba el RPATH /opt/homebrew/lib y tres dylibs los RPATH del Cellar. En
+# un Mac sin Homebrew el cargador cae a @executable_path y funciona, pero es
+# una fuga del entorno de compilación y una trampa. Se quitan aquí.
+echo "      quitando los RPATH absolutos de Homebrew…"
+while IFS= read -r f; do
+    for rp in $(otool -l "$f" 2>/dev/null | awk '/LC_RPATH/{getline; getline; print $2}' | grep "^/opt/homebrew\|^/usr/local"); do
+        install_name_tool -delete_rpath "$rp" "$f" 2>/dev/null && echo "        ${f#$APP/}: $rp"
+    done
+done < <(find $APP -type f \( -name "*.dylib" -o -perm -u+x \) -exec sh -c 'file "$1" | grep -q Mach-O && echo "$1"' _ {} \;)
+
+while IFS= read -r f; do
+    if otool -l "$f" 2>/dev/null | grep -A2 "LC_RPATH" | grep -q "/opt/homebrew\|/usr/local"; then
+        echo "  ✗ sigue con un RPATH absoluto de Homebrew: ${f#$APP/}"
+        bad=1
+    fi
+done < <(find $APP -type f \( -name "*.dylib" -o -perm -u+x \) -exec sh -c 'file "$1" | grep -q Mach-O && echo "$1"' _ {} \;)
+[[ $bad == 0 ]] || { echo "El paquete no es autónomo."; exit 1; }
+
+echo "[7/7] Licencias y avisos de terceros"
+for req in COPYING.LGPLv2.1 THIRD_PARTY_NOTICES.md SOURCE_OFFER.md; do
+    if [[ ! -f "$APP/Contents/Resources/licenses/$req" ]]; then
+        echo "  ✗ falta la licencia $req (obligatoria: LGPL de FFmpeg y LGPLv3 de Qt)"
+        exit 1
+    fi
+done
+echo "  ✓ licencias incluidas"
 codesign --force --deep --sign - $APP
 codesign --verify --deep --strict $APP
 echo "✓ $APP ($(du -sh $APP | cut -f1))"

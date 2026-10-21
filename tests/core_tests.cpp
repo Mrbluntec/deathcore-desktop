@@ -313,6 +313,74 @@ static void test_project_roundtrip() {
     CHECK(wellFormed(*back));
 }
 
+
+// ESCRITORIO: versión del formato y efectos desconocidos.
+// Antes, un proyecto con un efecto que esta versión no conoce fallaba
+// ENTERO al abrir (la persona perdía el proyecto) y el formato no tenía
+// versión: no se podía ni detectar un archivo del futuro.
+static void test_project_schema_and_unknown_effects() {
+    VulkanContext ctx;
+    EffectRegistry::reg("test_fx2", [](VulkanContext& c) { return std::make_unique<TestFx>(c); });
+    Scene s; Timeline& tl = s.tl;
+    Clip* a = const_cast<Clip*>(byId(tl, s.a));
+
+    // 1. Al guardar se escribe la versión del formato.
+    const std::string text = toJson(tl);
+    CHECK(text.find("\"schema\"") != std::string::npos);
+
+    // 2. Un proyecto de una versión más nueva se rechaza con un mensaje claro.
+    {
+        std::string future = text;
+        const size_t p = future.find("\"schema\": 1");
+        if (p != std::string::npos) future.replace(p, 10, "\"schema\": 99");
+        bool threw = false;
+        std::string msg;
+        try { fromJson(future, ctx); }
+        catch (const std::exception& e) { threw = true; msg = e.what(); }
+        CHECK(threw);
+        CHECK(msg.find("más nueva") != std::string::npos);
+    }
+
+    // 3. Un efecto desconocido se CONSERVA y no rompe la carga.
+    {
+        std::string withUnknown = text;
+        // Se inserta un efecto inventado en la cadena del primer clip.
+        const size_t fxKey = withUnknown.find("\"fx\": [");
+        CHECK(fxKey != std::string::npos);
+        if (fxKey != std::string::npos) {
+            const size_t arr = withUnknown.find('[', fxKey);
+            const size_t close = withUnknown.find(']', arr);
+            const bool empty = withUnknown.find_first_not_of(" \n\r\t", arr + 1) == close;
+            const std::string ins = std::string("{\"type\":\"efecto_del_futuro\",\"params\":{\"x\":3.5}}") +
+                                    (empty ? "" : ",");
+            withUnknown.insert(arr + 1, ins);
+            std::unique_ptr<Timeline> back;
+            bool threw = false;
+            try { back = fromJson(withUnknown, ctx); }
+            catch (const std::exception& e) { threw = true; std::printf("    excepción: %s\n", e.what()); }
+            CHECK(!threw);
+            CHECK(back != nullptr);
+            if (back) {
+                const Clip* c = byId(*back, s.a);
+                CHECK(c != nullptr);
+                bool found = false;
+                if (c) for (const auto& fx : c->fxChain) found = found || fx->typeName() == "efecto_del_futuro";
+                CHECK(found);
+                // Y al volver a guardar, sigue ahí (no se pierde).
+                CHECK(toJson(*back).find("efecto_del_futuro") != std::string::npos);
+            }
+        }
+    }
+
+    // 4. deepCopy() de un clip con efecto desconocido no guarda un nullptr
+    //    (antes era una desreferencia nula latente).
+    {
+        std::unique_ptr<Clip> copy = a->deepCopy();
+        CHECK(copy != nullptr);
+        if (copy) CHECK(copy->fxChain.size() == a->fxChain.size());
+    }
+}
+
 // ESCRITORIO: comportamientos. Sin pila, el clip se dibuja EXACTAMENTE igual;
 // con pila, el valor es determinista y viaja en el proyecto.
 static void test_behaviors() {
@@ -371,6 +439,7 @@ int main() {
         {"deshacer y rehacer", test_undo_redo_snapshots},
         {"efectos: copia profunda y movimiento", test_effects_clone_and_move},
         {"guardar y abrir proyecto", test_project_roundtrip},
+        {"versión del formato y efectos desconocidos", test_project_schema_and_unknown_effects},
     };
     for (auto& [name, fn] : tests) {
         g_test = name; int before = g_failed;

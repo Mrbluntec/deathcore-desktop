@@ -7,6 +7,11 @@
 
 namespace dcore {
 
+// Versión del formato de proyecto (.dcproj).
+//   1 · primera versión con "schema" explícito. Los proyectos anteriores a
+//       esta versión (sin "schema") se leen como versión 1.
+constexpr int kProjectSchema = 1;
+
 // Serialización de proyecto completo (tracks de video, clips, keyframes de
 // properties, timeMap y fx chain) a JSON propio (ver core/serialize/json.h).
 //

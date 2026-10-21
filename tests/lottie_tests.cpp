@@ -1,0 +1,203 @@
+// Deathcore Studio · Pruebas de la exportación a Lottie.
+//
+// Lo que se comprueba:
+//   · el documento es JSON válido y tiene la forma de Lottie v5.7;
+//   · las capas salen con sus tiempos, su transformación y sus modos de fusión;
+//   · los keyframes se exportan con su curva (bezier) y en fotogramas;
+//   · lo que NO se puede expresar se avisa, en vez de droppearse en silencio.
+#include "core/interchange/lottie.h"
+#include "core/interchange/lottie_import.h"
+#include "core/serialize/json.h"
+#include <iostream>
+#include <string>
+
+using namespace dcore;
+
+namespace {
+int g_fail = 0;
+int g_checks = 0;
+
+void check(bool ok, const std::string& what) {
+    ++g_checks;
+    if (ok) return;
+    ++g_fail;
+    std::cerr << "[FALLO] " << what << "\n";
+}
+
+} // namespace
+
+int main() {
+    std::cout << "dcore_lottie_tests: exportación a Lottie\n";
+
+    Timeline tl;
+    const TrackId textTrack = tl.addTextTrack();
+    const TrackId videoTrack = tl.addSecondaryTrack();
+    if (!tl.findTrackMut(false, textTrack) || !tl.findTrackMut(false, videoTrack)) {
+        std::cerr << "no se pudieron crear las pistas\n";
+        return 1;
+    }
+
+    // Un clip de texto con posición y opacidad animadas.
+    auto text = std::make_unique<Clip>();
+    text->id = 1;
+    text->sourceType = SourceType::Text;
+    text->start = 0;
+    text->duration = 2'000'000;      // 2 s
+    text->text.text = "Hola";
+    text->text.fontFamily = "Manrope";
+    text->text.fontSize.setKey(0, 48.f);
+    text->px.setKey(0, -0.5f);
+    text->px.setKey(1'000'000, 0.5f, Interp::EaseInOut);
+    text->opacity.setKey(0, 0.f);
+    text->opacity.setKey(1'000'000, 1.f);
+    text->blend = BlendMode::Screen;
+    tl.addClip(textTrack, std::move(text), /*audio*/false, /*overwrite*/false);
+
+    // Un clip de vídeo (Lottie no lo admite: debe avisar).
+    {
+        auto video = std::make_unique<Clip>();
+        video->id = 2;
+        video->sourceType = SourceType::Video;
+        video->start = 0;
+        video->duration = 1'000'000;
+        video->blend = BlendMode::VividLight;   // no existe en Lottie: debe avisar
+        tl.addClip(videoTrack, std::move(video), /*audio*/false, /*overwrite*/false);
+    }
+
+    lottie::ExportOptions opt;
+    opt.width = 1920;
+    opt.height = 1080;
+    opt.fps = 30;
+    opt.name = "Prueba";
+
+    const lottie::ExportResult r = lottie::exportTimeline(tl, opt);
+    check(r.ok(), "la exportación devuelve un documento");
+    check(!r.json.empty(), "el documento no está vacío");
+    if (!r.ok()) return 1;
+
+    // El documento tiene que ser JSON válido (lo parsea nuestro propio parser:
+    // si el exportador escribiera algo raro, aquí se vería).
+    json::Value doc;
+    try {
+        doc = json::parse(r.json);
+    } catch (const std::exception& e) {
+        std::cerr << "[FALLO] el documento no es JSON válido: " << e.what() << "\n";
+        ++g_fail;
+        return 1;
+    }
+    check(doc.type == json::Value::Type::Obj, "el documento es un objeto");
+    check(doc.find("v") && doc.find("v")->asStr() == "5.7.4", "la versión de Lottie es 5.7.4");
+    check(doc.find("fr") && doc.find("fr")->asNum() == 30.0, "la cadencia es la del proyecto");
+    check(doc.find("w") && doc.find("w")->asNum() == 1920.0, "el ancho es el del lienzo");
+    check(doc.find("h") && doc.find("h")->asNum() == 1080.0, "el alto es el del lienzo");
+    check(doc.find("op") && doc.find("op")->asNum() == 60.0, "la duración de la composición está en fotogramas");
+    check(doc.find("nm") && doc.find("nm")->asStr() == "Prueba", "el nombre de la composición");
+
+    const json::Value* layers = doc.find("layers");
+    check(layers && layers->type == json::Value::Type::Arr, "hay una lista de capas");
+    if (!layers) return 1;
+    check(layers->arr.size() == 2, "se exportan las dos capas");
+    check(r.layers == 2, "el recuento de capas coincide");
+
+    // La capa de texto.
+    const json::Value* tl2 = nullptr;
+    for (const auto& l : layers->arr)
+        if (l.find("ty") && l.find("ty")->asNum() == 5) tl2 = &l;
+    check(tl2 != nullptr, "la capa de texto es de tipo 5 (texto)");
+    if (tl2) {
+        check(tl2->find("nm") && tl2->find("nm")->asStr() == "Hola", "el nombre de la capa es el texto");
+        check(tl2->find("ip") && tl2->find("ip")->asNum() == 0.0, "el inicio está en fotogramas");
+        check(tl2->find("op") && tl2->find("op")->asNum() == 60.0, "el final está en fotogramas");
+        check(tl2->find("bm") && tl2->find("bm")->asNum() == 2.0, "el modo de fusión (Pantalla = 2 en Lottie)");
+        const json::Value* t = tl2->find("t");
+        check(t && t->find("d") && t->find("d")->find("k"), "la capa de texto lleva su documento");
+        // La transformación: posición en el centro del lienzo + el offset.
+        const json::Value* ks = tl2->find("ks");
+        check(ks != nullptr, "la capa lleva su transformación");
+        if (ks) {
+            const json::Value* p = ks->find("p");
+            check(p && p->find("k"), "la posición está exportada");
+            if (p && p->find("k") && p->find("k")->arr.size() >= 2) {
+                // Con animación, la posición es una lista de keyframes.
+                check(p->find("a") && p->find("a")->asNum() == 1.0, "la posición animada es una lista de keyframes");
+            }
+        }
+    }
+
+    // La capa de vídeo: no cabe en Lottie, así que sale como sólido Y se avisa.
+    const json::Value* vsolid = nullptr;
+    for (const auto& l : layers->arr)
+        if (l.find("ty") && l.find("ty")->asNum() == 1) vsolid = &l;
+    check(vsolid != nullptr, "la capa de vídeo sale como sólido (Lottie no lleva vídeo)");
+
+    // Los avisos: tiene que avisar del vídeo y del modo de fusión que no existe.
+    bool warnsVideo = false, warnsBlend = false;
+    for (const auto& w : r.warnings) {
+        if (w.find("vídeo") != std::string::npos || w.find("video") != std::string::npos) warnsVideo = true;
+        if (w.find("fusión") != std::string::npos) warnsBlend = true;
+    }
+    check(warnsVideo, "avisa de que Lottie no admite vídeo");
+    check(warnsBlend, "avisa de los modos de fusión que no existen en Lottie");
+
+    // Sin pistas de texto ni de vídeo, el documento sale vacío pero válido.
+    {
+        Timeline empty;
+        lottie::ExportOptions o2 = opt;
+        const lottie::ExportResult r2 = lottie::exportTimeline(empty, o2);
+        check(r2.ok(), "una composición vacía también se exporta");
+        check(r2.layers == 0, "una composición vacía no tiene capas");
+        try {
+            const json::Value d2 = json::parse(r2.json);
+            check(d2.find("layers") && d2.find("layers")->arr.empty(), "la lista de capas está vacía");
+        } catch (...) {
+            check(false, "el documento de una composición vacía es JSON válido");
+        }
+    }
+
+    // ── Importación: lo que se exporta se puede volver a importar ────
+    {
+        lottie::ExportOptions opt2;
+        opt2.width = 1920;
+        opt2.height = 1080;
+        opt2.fps = 30;
+        const lottie::ExportResult exported = lottie::exportTimeline(tl, opt);
+        check(exported.ok(), "el documento se exporta");
+
+        lottie::ImportOptions iopt;
+        lottie::ImportResult imported = lottie::importLottie(exported.json, iopt);
+        check(imported.ok(), "el documento exportado se importa");
+        check(imported.width == 1920 && imported.height == 1080, "la composición conserva su tamaño");
+        check(std::abs(imported.fps - 30.0) < 0.01, "la composición conserva su cadencia");
+        check(imported.layers >= 1, "la importación trae capas");
+        if (imported.timeline) {
+            check(imported.timeline->duration() > 0, "la composición importada tiene duración");
+            // La capa de texto debe volver con su texto.
+            bool foundText = false;
+            for (const auto& track : imported.timeline->videoTracks())
+                for (const auto& c : track->clips_)
+                    if (c->sourceType == SourceType::Text && c->text.text == "Hola") foundText = true;
+            check(foundText, "la capa de texto vuelve con su contenido");
+        }
+    }
+
+    // ── Importar un archivo que no es Lottie avisa, no revienta ───────
+    {
+        lottie::ImportOptions iopt;
+        const lottie::ImportResult bad = lottie::importLottie("esto no es json", iopt);
+        check(!bad.ok(), "un archivo inválido no se importa");
+        check(!bad.warnings.empty(), "un archivo inválido se avisa");
+    }
+    {
+        lottie::ImportOptions iopt;
+        const lottie::ImportResult empty = lottie::importLottie("{\"v\":\"5.7.4\",\"layers\":[]}", iopt);
+        check(empty.ok(), "un documento sin capas se importa (vacío)");
+        check(empty.layers == 0, "un documento sin capas no trae capas");
+    }
+
+    if (g_fail) {
+        std::cerr << "dcore_lottie_tests: " << g_fail << " fallos de " << g_checks << " comprobaciones\n";
+        return 1;
+    }
+    std::cout << "dcore_lottie_tests: " << g_checks << " comprobaciones, 0 fallos\n";
+    return 0;
+}

@@ -961,9 +961,17 @@ Rectangle {
             Instantiator {
                 onObjectAdded: (i, o) => blendSub.insertItem(i + 0, o)
                 onObjectRemoved: (i, o) => blendSub.removeItem(o)
-                model: [[0, qsTr("Normal")], [2, qsTr("Multiplicar")], [4, qsTr("Oscurecer")], [10, qsTr("Subexponer color")],
-                        [3, qsTr("Pantalla")], [1, qsTr("Sumar")], [5, qsTr("Aclarar")], [9, qsTr("Sobreexponer color")],
-                        [6, qsTr("Superponer")], [8, qsTr("Luz suave")], [7, qsTr("Luz fuerte")], [11, qsTr("Diferencia")], [12, qsTr("Exclusión")]]
+                // Orden de After Effects.
+                model: [[0, qsTr("Normal")], [26, qsTr("Disolver")], [27, qsTr("Disolver bailando")],
+                        [4, qsTr("Oscurecer")], [2, qsTr("Multiplicar")], [10, qsTr("Subexponer color")],
+                        [16, qsTr("Subexponer color (clásico)")], [15, qsTr("Subexponer lineal")], [13, qsTr("Color más oscuro")],
+                        [1, qsTr("Sumar")], [5, qsTr("Aclarar")], [3, qsTr("Pantalla")], [9, qsTr("Sobreexponer color")],
+                        [17, qsTr("Sobreexponer color (clásico)")], [18, qsTr("Sumar (lineal)")], [14, qsTr("Color más claro")],
+                        [6, qsTr("Superponer")], [8, qsTr("Luz suave")], [7, qsTr("Luz fuerte")], [19, qsTr("Luz lineal")],
+                        [20, qsTr("Luz intensa")], [21, qsTr("Luz fija")], [22, qsTr("Mezcla fuerte")],
+                        [11, qsTr("Diferencia")], [23, qsTr("Diferencia (clásica)")], [12, qsTr("Exclusión")],
+                        [24, qsTr("Restar")], [25, qsTr("Dividir")],
+                        [28, qsTr("Tono")], [29, qsTr("Saturación")], [30, qsTr("Color")], [31, qsTr("Luminancia")]]
                 delegate: Platform.MenuItem {
                     required property var modelData
                     text: modelData[1]; checkable: true

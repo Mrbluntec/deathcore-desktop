@@ -80,6 +80,11 @@ public slots:
     void requestTransitionThumbs(quint32 aId, quint32 bId, qint64 durUs);
     // exportar: {path, width, height, fps, hevc, quality, audio, start, end (µs; 0 = hasta el final)}
     void startExport(const QVariantMap& settings);
+    // Exportación a Lottie (JSON para web y apps). Corre en el hilo del
+    // motor, que es donde vive la línea de tiempo.
+    void startLottieExport(const QString& path);
+    // Importar una animación Lottie (.json) al proyecto actual.
+    void startLottieImport(const QString& path);
     // medios de cualquier tipo, títulos y animación
     void importMedia(const QString& path);
     void addText();
@@ -143,6 +148,8 @@ public slots:
     void cancelExport();
 
 signals:
+    void lottieExported(bool ok, const QString& path, const QString& message, int layers, const QStringList& warnings);
+    void lottieImported(bool ok, const QString& path, const QString& message, int layers, const QStringList& warnings);
     void engineReady(const QString& info, const QStringList& effectNames);
     void engineFailed(const QString& why);
     void projectChanged(qint64 durationUs, double fps, const QVariantList& tracks, bool canUndo, bool canRedo);
@@ -192,6 +199,8 @@ private:
     QVariantList describeTracks(const Timeline& tl) const;
     QVariantList describeMedia(const Timeline& tl) const;
     SourceId registerVideo(const QString& path, QString* why);
+    // Registra una imagen de disco como medio del proyecto (para Lottie).
+    SourceId registerImageFile(const QString& path, QString* why);
 
     QString assets_;
     uint32_t w_, h_;

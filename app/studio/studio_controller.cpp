@@ -1,5 +1,6 @@
 #include <algorithm>
 #include "studio_controller.h"
+#include "../../core/timeline/curves.h"
 #include <chrono>
 #include "../../core/timeline/behavior.h"
 #include "preview_worker.h"
@@ -63,6 +64,10 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
     connect(this, &StudioController::reqClearTransition, W, &PreviewWorker::clearTransition);
     connect(this, &StudioController::reqTransitionThumbs, W, &PreviewWorker::requestTransitionThumbs);
     connect(this, &StudioController::reqStartExport, W, &PreviewWorker::startExport);
+    connect(this, &StudioController::reqStartLottieExport, W, &PreviewWorker::startLottieExport);
+    connect(this, &StudioController::reqStartLottieImport, W, &PreviewWorker::startLottieImport);
+    connect(W, &PreviewWorker::lottieImported, this, &StudioController::lottieImported);
+    connect(W, &PreviewWorker::lottieExported, this, &StudioController::lottieExported);
     connect(this, &StudioController::reqNewProject, W, &PreviewWorker::newProject);
     connect(this, &StudioController::reqImportMedia, W, &PreviewWorker::importMedia);
     connect(this, &StudioController::reqAddText, W, &PreviewWorker::addText);
@@ -373,10 +378,54 @@ void StudioController::saveProjectAs(const QUrl& url) {
     if (!p.endsWith(QLatin1String(".dcproj"), Qt::CaseInsensitive)) p += QStringLiteral(".dcproj");
     emit reqSaveProject(p);
 }
+// Las curvas del motor, expuestas a QML. La interfaz las usa para las
+// miniaturas y las gráficas: al ser la MISMA función que la del motor, no
+// pueden divergir (antes estaban copiadas en QML).
+double StudioController::easeCurve(int mode, double f) const {
+    return dcore::easeCurve(static_cast<dcore::Interp>(mode), float(f));
+}
+
+double StudioController::evalCurve(const QVariantList& points, double x) const {
+    std::vector<std::pair<float, float>> pts;
+    pts.reserve(size_t(points.size()));
+    for (const QVariant& v : points) {
+        const QVariantList pair = v.toList();
+        if (pair.size() < 2) continue;
+        pts.emplace_back(float(pair[0].toDouble()), float(pair[1].toDouble()));
+    }
+    return dcore::evalCurve(pts, float(x));
+}
+
 void StudioController::setCanvas(int w, int h) { emit reqSetCanvas(w, h); }
 void StudioController::setComposition(const QVariantMap& m) { emit reqSetComposition(m); }
 
 void StudioController::startExport(const QVariantMap& s) { if (!exporting_) emit reqStartExport(s); }
+
+void StudioController::startLottieExport(const QString& path) { emit reqStartLottieExport(path); }
+
+void StudioController::startLottieImport(const QString& path) { emit reqStartLottieImport(path); }
+
+void StudioController::lottieImported(bool ok, const QString& path, const QString& message,
+                                     int layers, const QStringList& warnings) {
+    if (ok) {
+        notice(message, false);
+        for (const QString& w : warnings) notice(w, true);
+    } else {
+        notice(message, true);
+    }
+    emit lottieDone(ok, path, message, layers, warnings);
+}
+
+void StudioController::lottieExported(bool ok, const QString& path, const QString& message,
+                                      int layers, const QStringList& warnings) {
+    if (ok) {
+        notice(message, false);
+        for (const QString& w : warnings) notice(w, true);
+    } else {
+        notice(message, true);
+    }
+    emit lottieDone(ok, path, message, layers, warnings);
+}
 void StudioController::cancelExport() { emit reqCancelExport(); }
 
 double StudioController::exportBitrate(int w, int h, double fps, bool hevc, int quality) const {

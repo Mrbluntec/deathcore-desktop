@@ -101,6 +101,16 @@ static double meanAbsDiff(const std::vector<uint8_t>& a, const std::vector<uint8
     return s / double(a.size());
 }
 
+// FNV-1a sobre los bytes crudos del fotograma: la misma idea que usa
+// EffectCraft en crates/effects/tests/sim_golden.rs. Se hashan los píxeles, no
+// el PNG: así el resultado no depende del codificador de PNG ni de la
+// plataforma, solo de lo que la GPU calculó.
+static uint64_t fnv1a(const std::vector<uint8_t>& v) {
+    uint64_t h = 0xcbf29ce484222325ull;
+    for (uint8_t b : v) { h ^= b; h *= 0x100000001b3ull; }
+    return h;
+}
+
 int main(int argc, char** argv) {
     std::string out = "still.png", assets = DCORE_ASSETS_DIR, sweepDir;
     uint32_t w = 1280, h = 720;
@@ -108,7 +118,7 @@ int main(int argc, char** argv) {
     long frameIndex = -1;
     double benchSeconds = 0;
     double seconds = 2.0;
-    bool validation = true, listOnly = false;
+    bool validation = true, listOnly = false, hashOnly = false;
     DemoOptions opt;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
@@ -130,6 +140,7 @@ int main(int argc, char** argv) {
         }
         else if (a == "--no-overlay") opt.overlay = false;
         else if (a == "--no-validation") validation = false;
+        else if (a == "--hash") hashOnly = true;
         else if (a == "--list-effects") listOnly = true;
         else if (a == "--sweep") sweepDir = next();
         else { std::printf("opción desconocida: %s\n", a.c_str()); return 1; }
@@ -187,6 +198,14 @@ int main(int argc, char** argv) {
         }
         std::printf("\n%zu efectos, %d con problemas\n", names.size(), failed);
         rc = failed ? 1 : 0;
+    } else if (hashOnly) {
+        // Hash del fotograma, para la regresión golden (ver tools/golden.sh).
+        // Se imprime el hash de los píxeles crudos: no depende del PNG.
+        if (!renderTo(ctx, assets, w, h, opt, t, px, error)) { std::printf("Fallo: %s\n", error.c_str()); rc = 1; }
+        else {
+            const std::string name = opt.effects.empty() ? std::string("base") : opt.effects.front();
+            std::printf("%s %.3f %016llx\n", name.c_str(), seconds, (unsigned long long)fnv1a(px));
+        }
     } else {
         if (!renderTo(ctx, assets, w, h, opt, t, px, error)) { std::printf("Fallo: %s\n", error.c_str()); rc = 1; }
         else if (!writePng(out.c_str(), px.data(), w, h)) { std::printf("No se pudo escribir %s\n", out.c_str()); rc = 1; }

@@ -1,0 +1,52 @@
+# Avisos de terceros · Deathcore Studio
+
+Este documento es el inventario de todo el material de terceros que se
+distribuye dentro de la aplicación. Va incluido en el paquete
+(`Contents/Resources/licenses/`) porque la licencia de FFmpeg (LGPL) y la de
+Qt (LGPLv3) obligan a acompañar el binario con sus textos.
+
+Fecha: 20 de octubre de 2026.
+
+| Componente | Versión | Licencia | Dónde está |
+|---|---|---|---|
+| FFmpeg | 8.1.2 (compilación propia, sin x264/x265: solo LGPL) | LGPL v2.1 o posterior | `Contents/Frameworks/libav*.dylib` |
+| Qt 6 | 6.11.2 | LGPL v3 | `Contents/Frameworks/Qt*.framework` |
+| MoltenVK | (con Vulkan) | Apache-2.0 | `Contents/Frameworks/libMoltenVK.dylib` |
+| Cabeceras Vulkan | 1.3.290 | Apache-2.0 / MIT | solo en el código fuente |
+| Manrope | variable | SIL OFL 1.1 | `Contents/Resources/fonts/` |
+| IBM Plex Mono | — | SIL OFL 1.1 | `Contents/Resources/fonts/` |
+
+## FFmpeg
+
+Se distribuye una compilación propia de FFmpeg sin ninguna parte de GPL
+(tools/build_ffmpeg_lgpl.sh: `--disable-gpl --disable-nonfree`, sin
+libx264/libx265). Solo se enlaza con bibliotecas del sistema.
+
+- Licencia: GNU Lesser General Public License v2.1 o posterior. El texto
+  completo está en `COPYING.LGPLv2.1`.
+- §4: las bibliotecas de FFmpeg se distribuyen como compartidas, de modo que
+  el usuario puede sustituirlas por su propia versión. Los archivos van en
+  `Contents/Frameworks/` y se pueden reemplazar.
+- §6: la oferta de código fuente está en `SOURCE_OFFER.md`.
+
+## Qt 6
+
+- Licencia: GNU Lesser General Public License v3. Se distribuye enlazado
+  dinámicamente; la aplicación no modifica Qt.
+- Los textos de licencia de Qt y de sus módulos vienen dentro de cada
+  framework, en `Contents/Frameworks/Qt*.framework/Versions/A/Resources/`.
+
+## MoltenVK
+
+- Licencia: Apache License 2.0. El texto está en el propio repositorio de
+  MoltenVK (`LICENSE.txt` dentro de la distribución de Vulkan SDK).
+
+## Tipografías
+
+- Manrope e IBM Plex Mono: SIL Open Font License 1.1. Los textos de la OFL
+  están en `app/studio/fonts/`.
+
+## Código fuente
+
+- Deathcore Studio es software propietario: sus fuentes no se distribuyen.
+  El código de terceros listado arriba lo es, con sus respectivas licencias.

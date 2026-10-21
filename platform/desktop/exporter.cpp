@@ -26,6 +26,37 @@ constexpr TimeUs kAudioLeadUs = 2'000'000;  // ventaja máxima del audio sobre e
 
 std::string avErr(int e) { char b[AV_ERROR_MAX_STRING_SIZE] = {0}; av_strerror(e, b, sizeof b); return b; }
 
+// El compositor entrega RGBA premultiplicado. El video no tiene canal alfa,
+// así que la transparencia se compone sobre el fondo ANTES de convertir a
+// YUV: si no, sws_scale leería el RGB premultiplicado como si fuera recto y
+// el archivo saldría más oscuro que la vista previa.
+//
+// c_salida = c_premul + (1 - a) · fondo      (en 0..255)
+void compositeOverBackground(const uint8_t* src, uint8_t* dst, size_t pixels, uint32_t bg) {
+    const int br = int((bg >> 16) & 0xFF), bgn = int((bg >> 8) & 0xFF), bb = int(bg & 0xFF);
+    for (size_t i = 0; i < pixels; ++i) {
+        const uint8_t* s = src + i * 4;
+        uint8_t* d = dst + i * 4;
+        const int inv = 255 - int(s[3]);
+        if (inv == 0) { d[0] = s[0]; d[1] = s[1]; d[2] = s[2]; d[3] = 255; continue; }
+        const int r = int(s[0]) + (inv * br + 127) / 255;
+        const int g = int(s[1]) + (inv * bgn + 127) / 255;
+        const int b = int(s[2]) + (inv * bb + 127) / 255;
+        d[0] = uint8_t(std::min(r, 255));
+        d[1] = uint8_t(std::min(g, 255));
+        d[2] = uint8_t(std::min(b, 255));
+        d[3] = 255;
+    }
+}
+
+// ¿El fotograma es totalmente opaco? Entonces no hay nada que componer y el
+// búfer original se puede convertir tal cual (el caso normal).
+bool frameIsOpaque(const uint8_t* p, size_t pixels) {
+    for (size_t i = 0; i < pixels; ++i)
+        if (p[i * 4 + 3] != 255) return false;
+    return true;
+}
+
 // Formatos que admite un codificador (FFmpeg ≥ 7.1).
 template <typename T>
 std::vector<T> supported(const AVCodec* c, AVCodecConfig what) {
@@ -58,6 +89,9 @@ struct Exporter::Impl {
     AVPacket* vpkt = nullptr;
     AVPacket* apkt = nullptr;
     bool headerWritten = false;
+    // Búfer donde se compone el RGBA premultiplicado sobre el fondo. Solo se
+    // usa si el fotograma tiene transparencia.
+    std::vector<uint8_t> comp;
 };
 
 Exporter::~Exporter() { cancel(); }
@@ -82,6 +116,10 @@ bool Exporter::begin(const ExportSettings& s, std::shared_ptr<const Timeline> tl
     total_ = std::max<int64_t>(1, int64_t(std::llround(double(s_.endUs - s_.startUs) * s_.fps / 1e6)));
 
     d_ = new Impl;
+    // Se escribe a un archivo temporal y se renombra al terminar. El CONTEXTO
+    // se abre con la ruta original (FFmpeg deduce el formato de la
+    // extensión: .mp4, .mov…), pero el archivo se escribe aparte.
+    tmpPath_ = s_.path + ".parcial";
     int r = avformat_alloc_output_context2(&d_->oc, nullptr, nullptr, s_.path.c_str());
     if (r < 0 || !d_->oc) return bad("no se reconoce el formato de " + s_.path);
 
@@ -214,7 +252,7 @@ bool Exporter::begin(const ExportSettings& s, std::shared_ptr<const Timeline> tl
     }
 
     // ── archivo ───────────────────────────────────────────────────────
-    if (!(d_->oc->oformat->flags & AVFMT_NOFILE) && (r = avio_open(&d_->oc->pb, s_.path.c_str(), AVIO_FLAG_WRITE)) < 0)
+    if (!(d_->oc->oformat->flags & AVFMT_NOFILE) && (r = avio_open(&d_->oc->pb, tmpPath_.c_str(), AVIO_FLAG_WRITE)) < 0)
         return bad("no se pudo crear " + s_.path + ": " + avErr(r));
     AVDictionary* mux = nullptr;
     av_dict_set(&mux, "movflags", "+faststart", 0);   // el índice al principio: se reproduce mientras descarga
@@ -278,6 +316,13 @@ void Exporter::videoLoop() {
         }
         const uint8_t* src[4] = {buf->data(), nullptr, nullptr, nullptr};
         const int srcStride[4] = {int(s_.width) * 4, 0, 0, 0};
+        // Composición sobre el fondo si el fotograma tiene transparencia.
+        const size_t pixels = size_t(s_.width) * s_.height;
+        if (s_.background != 0 && !frameIsOpaque(buf->data(), pixels)) {
+            if (d_->comp.size() != pixels * 4) d_->comp.resize(pixels * 4);
+            compositeOverBackground(buf->data(), d_->comp.data(), pixels, s_.background);
+            src[0] = d_->comp.data();
+        }
         if (av_frame_make_writable(d_->vframe) < 0 ||
             sws_scale(d_->sws, src, srcStride, 0, int(s_.height), d_->vframe->data, d_->vframe->linesize) != int(s_.height)) {
             fail("falló la conversión de color");
@@ -396,7 +441,18 @@ void Exporter::close(bool removeFile) {
     av_packet_free(&d_->apkt);
     delete d_;
     d_ = nullptr;
-    if (removeFile && !s_.path.empty()) std::remove(s_.path.c_str());
+    // Al cerrar: si ha ido bien, el archivo temporal pasa a ser el
+    // definitivo (un rename es atómico); si no, se borra. Así nunca queda un
+    // .mp4 a medias con el nombre del producto terminado.
+    if (removeFile) {
+        if (!tmpPath_.empty()) std::remove(tmpPath_.c_str());
+    } else if (!tmpPath_.empty()) {
+        // rename() REEMPLAZA el destino de forma atómica en POSIX: si ya
+        // había un archivo con ese nombre, se sustituye entero (nunca queda
+        // la mitad del viejo mezclada con la mitad del nuevo).
+        if (std::rename(tmpPath_.c_str(), s_.path.c_str()) != 0)
+            LOGW("exportar: no se pudo renombrar %s a %s", tmpPath_.c_str(), s_.path.c_str());
+    }
 }
 
 } // namespace dcore::desktop

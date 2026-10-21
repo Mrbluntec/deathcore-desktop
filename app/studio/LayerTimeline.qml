@@ -99,6 +99,28 @@ Rectangle {
     property int anchorId: 0
     readonly property var selIds: selection.length > 0 ? selection : (selectedClipId > 0 ? [selectedClipId] : [])
     function isSel(id) { return selIds.indexOf(id) >= 0 }
+    // Recorrido con el teclado por las capas: las flechas izquierda/derecha
+    // mueven el foco a la capa anterior/siguiente (el modo capas era
+    // inalcanzable sin ratón).
+    function focusPrevLayer(id) {
+        const ids = layers.map(x => x.clip.id)
+        const i = ids.indexOf(id)
+        if (i > 0) focusLayer(ids[i - 1])
+    }
+    function focusNextLayer(id) {
+        const ids = layers.map(x => x.clip.id)
+        const i = ids.indexOf(id)
+        if (i >= 0 && i + 1 < ids.length) focusLayer(ids[i + 1])
+    }
+    function focusLayer(id) {
+        // Se pone a -1 antes para que el cambio se note aunque se repita la
+        // misma capa (si no, la propiedad no cambia y no se emite la señal).
+        focusRequest = -1
+        focusRequest = id
+    }
+    // El foco real lo pide el delegado: cada fila vigila esta propiedad.
+    property var focusRequest: -1
+
     function clickLayer(id, mods) {
         keySel = []
         const ids = layers.map(x => x.clip.id)
@@ -484,17 +506,50 @@ Rectangle {
                                     ToolTip.visible: reorder.containsMouse; ToolTip.text: qsTr("Arrastre arriba o abajo para cambiar el orden")
                                 }
                                 Text {
+                                    id: layerName
                                     Layout.fillWidth: true
                                     text: lyr.c.kind === "text" && lyr.c.text ? lyr.c.text.text.split("\n")[0] : lyr.c.name
                                     elide: Text.ElideRight
                                     color: lyr.sel ? Theme.interactive : Theme.text1
                                     font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.DemiBold }
+                                    // Modo capas: se puede llegar con el tabulador y
+                                    // seleccionar con Intro/Espacio (antes solo con el ratón).
+                                    activeFocusOnTab: true
+                                    focusPolicy: Qt.StrongFocus
+                                    Accessible.role: Accessible.ListItem
+                                    Accessible.name: qsTr("Capa %1: %2").arg(lyr.modelData.num).arg(text)
+                                    Accessible.selected: lyr.sel
+                                    Keys.onReturnPressed: lt.clickLayer(lyr.c.id, Qt.NoModifier)
+                                    Keys.onSpacePressed: lt.clickLayer(lyr.c.id, Qt.NoModifier)
+                                    Keys.onLeftPressed: lt.focusPrevLayer(lyr.c.id)
+                                    Keys.onRightPressed: lt.focusNextLayer(lyr.c.id)
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        visible: layerName.activeFocus
+                                        color: "transparent"
+                                        border { width: 2; color: Theme.interactive }
+                                    }
+                                    // El recorrido con flechas pide el foco de esta fila.
+                                    Connections {
+                                        target: lt
+                                        function onFocusRequestChanged() {
+                                            if (lt.focusRequest === lyr.c.id) layerName.forceActiveFocus()
+                                        }
+                                    }
                                     MouseArea { anchors.fill: parent; onPressed: (m) => lt.clickLayer(lyr.c.id, m.modifiers) }
                                 }
                                 Col {
                                     visible: !lyr.modelData.audio
+                                    // Indexado por el NÚMERO del modo (currentIndex = blend),
+                                    // no por el orden del menú: son los 32 de After Effects.
                                     model: [qsTr("Normal"), qsTr("Sumar"), qsTr("Multiplicar"), qsTr("Pantalla"), qsTr("Oscurecer"), qsTr("Aclarar"), qsTr("Superponer"),
-                                            qsTr("Luz fuerte"), qsTr("Luz suave"), qsTr("Sobreexp."), qsTr("Subexp."), qsTr("Diferencia"), qsTr("Exclusión")]
+                                            qsTr("Luz fuerte"), qsTr("Luz suave"), qsTr("Sobreexp."), qsTr("Subexp."), qsTr("Diferencia"), qsTr("Exclusión"),
+                                            qsTr("Color oscuro"), qsTr("Color claro"), qsTr("Subexp. lin."),
+                                            qsTr("Subexp. clásico"), qsTr("Sobreexp. clásico"), qsTr("Sumar lin."),
+                                            qsTr("Luz lineal"), qsTr("Luz intensa"), qsTr("Luz fija"),
+                                            qsTr("Mezcla fuerte"), qsTr("Dif. clásica"), qsTr("Restar"),
+                                            qsTr("Dividir"), qsTr("Disolver"), qsTr("Disolver bailando"),
+                                            qsTr("Tono"), qsTr("Saturación"), qsTr("Color"), qsTr("Luminancia")]
                                     currentIndex: lyr.c.blend || 0
                                     onActivated: (i) => Studio.setBlendMode(lyr.c.id, i)
                                     ToolTip.visible: hovered; ToolTip.text: qsTr("Modo de fusión")

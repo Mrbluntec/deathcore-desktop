@@ -91,6 +91,15 @@ private:
         VkDescriptorSetLayout dsl = VK_NULL_HANDLE;
         VkPipelineLayout layout = VK_NULL_HANDLE;
         VkPipeline pipes[uint32_t(BlendMode::COUNT)] = {};
+
+        // El pipeline que corresponde a un modo. Los modos que la mezcla
+        // nativa de Vulkan no cubre (y los no separables) se resuelven por
+        // shader en otro sitio (FrameRenderer::compositeVideoLayers): aquí
+        // caen al pipeline Normal en vez de omitir la capa.
+        VkPipeline pipeFor(uint32_t mode) const {
+            if (mode < uint32_t(BlendMode::COUNT) && pipes[mode]) return pipes[mode];
+            return pipes[uint32_t(BlendMode::Normal)];
+        }
     };
 
     // programa con sampler inmutable = clave
