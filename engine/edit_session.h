@@ -27,6 +27,11 @@
 namespace dcore {
 
 
+// Presupuesto de memoria del historial de deshacer (bytes). Por encima de
+// esto se echan los pasos más viejos. 256 MB da de sobra para un proyecto
+// grande con muchas ediciones, sin comerse la RAM.
+constexpr size_t kHistoryMemoryBudget = 256ull * 1024 * 1024;
+
 class EditSession {
 public:
     using DurationFn = std::function<TimeUs(SourceId)>;   // ≤ 0: fuente desconocida
@@ -114,6 +119,9 @@ public:
     bool undo();
     bool redo();
     bool canUndo() const { return store_.canUndo(); }
+    // Memoria estimada del historial de deshacer (bytes). La UI puede
+    // avisar cuando se está acercando al presupuesto.
+    size_t historyMemoryUsed() const { return store_.memoryUsed(); }
     bool canRedo() const { return store_.canRedo(); }
 
     // Libera todos los estados (con sus efectos y texturas) ANTES de destruir

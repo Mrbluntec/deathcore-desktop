@@ -28,6 +28,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <list>
 #include <unordered_map>
 #include <vector>
 
@@ -108,7 +109,18 @@ private:
         TimeUs firstStartUs = INT64_MAX;             // inicio del primer fotograma, cuando se conoce
         SourceKey key = 0;
     };
-    struct Entry { SourceKey src; TimeUs start; uint64_t lastUse; size_t bytes; };
+    // Una entrada de la caché de fotogramas. El orden de uso se mantiene en una
+    // lista (lruList_): con el mapa solo, expulsar exigía ORDENARLO ENTERO
+    // en cada fotograma decodificado (O(n log n) por fotograma, con la caché
+    // llena). Con la lista, expulsar es O(1) por entrada.
+    struct Entry {
+        SourceKey src;
+        TimeUs start;
+        uint64_t lastUse;
+        size_t bytes;
+        // Posición en la lista de uso: el nodo más reciente está al frente.
+        std::list<uint64_t>::iterator pos;
+    };
 
     Reader* acquire(Source& s, TimeUs pts, bool wait, std::unique_lock<std::mutex>& lk);
     void release(Reader* r);
@@ -132,6 +144,9 @@ private:
     // siendo válido aunque la fuente se sustituya.
     std::map<SourceKey, VideoInfo> infos_;
     std::unordered_map<uint64_t, Entry> lru_;        // (fuente, inicio) → uso
+    // Orden de uso: el frente es lo último usado. Se actualiza al leer un
+    // fotograma (moveToFront) y permite expulsar los menos usados sin ordenar.
+    std::list<uint64_t> lruList_;
     size_t bytes_ = 0, budget_;
     uint64_t clock_ = 0;
     std::deque<DecodeWant> queue_;

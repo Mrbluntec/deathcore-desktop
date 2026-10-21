@@ -68,6 +68,15 @@ Assistant* Assistant::instance() {
 
 Assistant::Assistant(QObject* parent) : QObject(parent) {
     loadConfig();
+    // La llave se lee en segundo plano: el hilo principal no puede quedarse
+    // esperando a la llavero del sistema.
+    if (!provider_.isEmpty()) {
+        QThreadPool::globalInstance()->start([this] {
+            const QString k = secrets::load(provider_);
+            if (k.isEmpty()) return;
+            QMetaObject::invokeMethod(this, [this, k] { key_ = k; }, Qt::QueuedConnection);
+        });
+    }
     connect(&client_, &LlmClient::replied, this, &Assistant::onReply);
     connect(&client_, &LlmClient::modelsListed, this, [this](bool ok, const QStringList& ids, const QString& err) {
         if (!ok) { say("error", tr("No se pudo leer la lista de modelos: %1").arg(err)); return; }
@@ -126,8 +135,19 @@ void Assistant::loadConfig() {
     if (!p) { provider_.clear(); baseUrl_.clear(); model_.clear(); key_.clear(); return; }
     baseUrl_ = st.value("ai/" + provider_ + "/base", QString::fromLatin1(p->base)).toString();
     model_ = st.value("ai/" + provider_ + "/model").toString();
-    key_ = secrets::load(provider_);
+    // La llave NO se lee aquí: la llamada a la llavero de macOS puede
+    // BLOQUEAR el proceso (espera al servicio securityd, que puede pedir
+    // permiso). Leerla al arrancar colgaba la aplicación entera en el
+    // arranque (y hacía fallar las pruebas sin interfaz). Se lee en segundo
+    // plano y, si hace falta, bajo demanda (ver ensureKey()).
+    key_ = {};
 }
+// Si la llave todavía no llegó (la carga en segundo plano no ha terminado),
+// se lee ahora: la sesión de seguridad ya está caliente y no bloquea.
+void Assistant::ensureKey() {
+    if (!provider_.isEmpty() && key_.isEmpty()) key_ = secrets::load(provider_);
+}
+
 void Assistant::saveConfig() const {
     QSettings st;
     st.setValue("ai/stream", stream_);
@@ -236,6 +256,7 @@ void Assistant::setBusy(bool b, const QString& status) {
 void Assistant::send(const QString& text) {
     const QString t = text.trimmed();
     if (t.isEmpty() || busy_) return;
+    ensureKey();
     if (!ready()) { say("error", tr("Configure primero el proveedor, la llave y el modelo (botón ⚙︎ del asistente).")); return; }
     // Si el encargo anterior se detuvo a mitad, sus herramientas quedan sin
     // resultado y la API rechazaría la conversación: se cierran como canceladas.

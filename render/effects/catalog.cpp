@@ -828,6 +828,36 @@ private:
 // keyframeable por nombre — forzarla a ese molde habría sido peor que un
 // camino aparte. clone() se sobreescribe para copiar los puntos crudos en
 // vez de depender de params_ (que queda vacío para este efecto a propósito).
+
+// ESCRITORIO: la LUT de un efecto (curvas de color, .cube) es un recurso de
+// GPU con vida propia. El historial de deshacer clona los efectos en cada
+// paso: si cada clon tuviera su propia LUT, 100 pasos serían 100 imágenes de
+// 256 KB y 100 horneados innecesarios. Con un tenedor compartido por
+// referencia, los clones que NO cambian la curva comparten la misma imagen
+// (y no la re-hornean); el que cambia la curva crea la suya.
+//
+// El tenedor libera en su destructor, cuando ya no queda nadie: por eso es
+// seguro compartirlo (antes, compartir el VkImage a pelo era un doble
+// free: el dueño y el clon se destruyen por separado).
+struct SharedLut {
+    VkDevice dev = VK_NULL_HANDLE;
+    VkImage image = VK_NULL_HANDLE;
+    VkImageView view = VK_NULL_HANDLE;
+    VkDeviceMemory mem = VK_NULL_HANDLE;
+
+    ~SharedLut() { destroy(); }
+    SharedLut() = default;
+    SharedLut(const SharedLut&) = delete;
+    SharedLut& operator=(const SharedLut&) = delete;
+
+    void destroy() {
+        if (!dev) return;
+        if (view) { vkDestroyImageView(dev, view, nullptr); view = VK_NULL_HANDLE; }
+        if (image) { vkDestroyImage(dev, image, nullptr); image = VK_NULL_HANDLE; }
+        if (mem) { vkFreeMemory(dev, mem, nullptr); mem = VK_NULL_HANDLE; }
+    }
+};
+
 class CurvesEffect : public GpuEffectNode {
 public:
     static constexpr int kMaxPoints = 8;
@@ -838,7 +868,7 @@ public:
         init(ctx, "shaders/fullscreen.vert.spv", "shaders/curves.frag.spv",
              /*pushSize=*/0, "curves", /*extraCombinedSamplers=*/1);
     }
-    ~CurvesEffect() override { destroyLut(); }
+    ~CurvesEffect() override = default;
 
     bool setCurvePoints(int channel, std::vector<std::pair<float, float>> pts) override {
         if (channel < 0 || channel >= kChannelCount) return false;
@@ -862,7 +892,7 @@ public:
               DescriptorPool& pool, TimeUs) override {
         if (!isValid()) { fallbackCopy(cmd, in, out); return; } // pipeline rota → passthrough
         if (dirty_) { rebakeLut(); dirty_ = false; }
-        if (!lutImage_) { // LUT no disponible: passthrough limpio
+        if (!lut_ || !lut_->image) { // LUT no disponible: passthrough limpio
             fallbackCopy(cmd, in, out);
             return;
         }
@@ -874,7 +904,7 @@ public:
         if (set == VK_NULL_HANDLE) { fallbackCopy(cmd, in, out); return; } // pool agotado
         VkDescriptorImageInfo infos[2] = {
             {prog_->sampler, in.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
-            {prog_->sampler, lutView_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+            {prog_->sampler, lut_->view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
         };
         VkWriteDescriptorSet writes[2]{};
         for (int i = 0; i < 2; i++) {
@@ -916,7 +946,15 @@ public:
     std::unique_ptr<EffectNode> clone() const override {
         auto copy = std::make_unique<CurvesEffect>(*ctx_);
         copy->points_ = points_;
-        copy->dirty_ = true; // hornea su propia LUT, no comparte la de este
+        if (copy->points_ == points_) {
+            // La curva no cambia: se COMPARTE la LUT ya horneada. Antes cada
+            // clon re-horneaba la suya (100 clones en el historial = 100 LUT
+            // y 100 horneados por deshacer).
+            copy->lut_ = lut_;
+            copy->dirty_ = false;
+        } else {
+            copy->dirty_ = true; // curva distinta: necesita la suya
+        }
         copy->regionStartUs = regionStartUs;
         copy->regionEndUs = regionEndUs;
         copy->regionId = regionId;
@@ -934,12 +972,8 @@ private:
 
     static constexpr uint32_t kLutSize = 256;
 
-    void destroyLut() {
-        if (!ctx_) return;
-        if (lutView_) { vkDestroyImageView(ctx_->device(), lutView_, nullptr); lutView_ = VK_NULL_HANDLE; }
-        if (lutImage_) { vkDestroyImage(ctx_->device(), lutImage_, nullptr); lutImage_ = VK_NULL_HANDLE; }
-        if (lutMem_) { vkFreeMemory(ctx_->device(), lutMem_, nullptr); lutMem_ = VK_NULL_HANDLE; }
-    }
+    // Libera la LUT propia (si la tiene).
+    void destroyLut() { lut_.reset(); }
 
     void rebakeLut() {
         // Compone Master primero (afecta los 3 canales por igual), después
@@ -961,7 +995,9 @@ private:
 
     void uploadLut(const std::vector<uint8_t>& texels) {
         VkDevice dev = ctx_->device();
-        if (!lutImage_) {
+        if (!lut_) lut_ = std::make_shared<SharedLut>();
+        if (!lut_->image) {
+            lut_->dev = dev;
             VkImageCreateInfo ici{};
             ici.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
             ici.imageType = VK_IMAGE_TYPE_2D;
@@ -972,25 +1008,25 @@ private:
             ici.tiling = VK_IMAGE_TILING_OPTIMAL;
             ici.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
             ici.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-            if (vkCreateImage(dev, &ici, nullptr, &lutImage_) != VK_SUCCESS) return;
+            if (vkCreateImage(dev, &ici, nullptr, &lut_->image) != VK_SUCCESS) { lut_.reset(); return; }
 
             VkMemoryRequirements req;
-            vkGetImageMemoryRequirements(dev, lutImage_, &req);
+            vkGetImageMemoryRequirements(dev, lut_->image, &req);
             VkMemoryAllocateInfo mai{};
             mai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
             mai.allocationSize = req.size;
             mai.memoryTypeIndex = ctx_->findMemoryType(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
             if (mai.memoryTypeIndex == UINT32_MAX ||
-                vkAllocateMemory(dev, &mai, nullptr, &lutMem_) != VK_SUCCESS ||
-                vkBindImageMemory(dev, lutImage_, lutMem_, 0) != VK_SUCCESS) { destroyLut(); return; }
+                vkAllocateMemory(dev, &mai, nullptr, &lut_->mem) != VK_SUCCESS ||
+                vkBindImageMemory(dev, lut_->image, lut_->mem, 0) != VK_SUCCESS) { destroyLut(); return; }
 
             VkImageViewCreateInfo vci{};
             vci.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-            vci.image = lutImage_;
+            vci.image = lut_->image;
             vci.viewType = VK_IMAGE_VIEW_TYPE_2D;
             vci.format = VK_FORMAT_R8G8B8A8_UNORM;
             vci.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-            if (vkCreateImageView(dev, &vci, nullptr, &lutView_) != VK_SUCCESS) { destroyLut(); return; }
+            if (vkCreateImageView(dev, &vci, nullptr, &lut_->view) != VK_SUCCESS) { destroyLut(); return; }
         }
 
         // Staging buffer chico (256*4 bytes) — crear/destruir por rebake es
@@ -1036,7 +1072,7 @@ private:
         toDst.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
         toDst.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
         toDst.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-        toDst.image = lutImage_;
+        toDst.image = lut_->image;
         toDst.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
         VkDependencyInfo dep1{};
         dep1.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
@@ -1046,7 +1082,7 @@ private:
         VkBufferImageCopy copy{};
         copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
         copy.imageExtent = {kLutSize, 1, 1};
-        vkCmdCopyBufferToImage(cmd, staging, lutImage_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+        vkCmdCopyBufferToImage(cmd, staging, lut_->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
 
         VkImageMemoryBarrier2 toRead{};
         toRead.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
@@ -1056,7 +1092,7 @@ private:
         toRead.dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT;
         toRead.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
         toRead.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        toRead.image = lutImage_;
+        toRead.image = lut_->image;
         toRead.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
         VkDependencyInfo dep2{};
         dep2.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
@@ -1071,9 +1107,7 @@ private:
 
     std::array<std::vector<std::pair<float, float>>, kChannelCount> points_;
     bool dirty_ = true;
-    VkImage lutImage_ = VK_NULL_HANDLE;
-    VkImageView lutView_ = VK_NULL_HANDLE;
-    VkDeviceMemory lutMem_ = VK_NULL_HANDLE;
+    std::shared_ptr<SharedLut> lut_;   // compartida entre clones con la misma curva
 };
 
 // Fase U: LUT de color real ("identity strip" tipo Hald CLUT, ver
@@ -1093,7 +1127,7 @@ public:
              /*pushSize=*/sizeof(float), "lut", /*extraCombinedSamplers=*/1);
         addParam("intensity", &intensity);
     }
-    ~LutEffect() override { destroyLut(); }
+    ~LutEffect() override = default;
 
     bool setLutImage(const std::vector<uint8_t>& rgba, uint32_t w, uint32_t h) override {
         // FIX (auditoría 2026-09-06): lut.frag hardcodea GRID=8 / LEVELS=64 →
@@ -1111,7 +1145,7 @@ public:
         }
         if (rgba.size() < size_t(w) * h * 4) return false;
         uploadLut(rgba, w, h);
-        if (lutImage_ != VK_NULL_HANDLE) {
+        if (lut_ && lut_->image) {
             // M17 (auditoría): cachear los bytes crudos para poder re-subirlos
             // en clone() — cada instancia necesita su PROPIO VkImage (no se
             // puede compartir el handle entre clones: el dueño original y el
@@ -1120,7 +1154,7 @@ public:
             lutRgbaCache_ = rgba;
             lutCacheW_ = w; lutCacheH_ = h;
         }
-        return lutImage_ != VK_NULL_HANDLE;
+        return lut_ && lut_->image != VK_NULL_HANDLE;
     }
 
     void fillParams(TimeUs t, void* out) override {
@@ -1130,7 +1164,7 @@ public:
     void apply(VkCommandBuffer cmd, GpuImage& in, GpuImage& out,
               DescriptorPool& pool, TimeUs t) override {
         if (!isValid()) { fallbackCopy(cmd, in, out); return; } // pipeline rota → passthrough
-        if (!lutImage_) { // sin LUT subida todavía: passthrough limpio
+        if (!lut_ || !lut_->image) { // sin LUT subida todavía: passthrough limpio
             fallbackCopy(cmd, in, out);
             return;
         }
@@ -1139,7 +1173,7 @@ public:
         if (set == VK_NULL_HANDLE) { fallbackCopy(cmd, in, out); return; } // pool agotado
         VkDescriptorImageInfo infos[2] = {
             {prog_->sampler, in.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
-            {prog_->sampler, lutView_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+            {prog_->sampler, lut_->view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
         };
         VkWriteDescriptorSet writes[2]{};
         for (int i = 0; i < 2; i++) {
@@ -1190,27 +1224,34 @@ public:
         // setLutImage explícitamente. Re-subir la LUT cacheada al clon para
         // que arranque con el mismo look, igual que CurvesEffect::clone().
         if (!lutRgbaCache_.empty()) {
-            copy->setLutImage(lutRgbaCache_, lutCacheW_, lutCacheH_);
+            // La LUT no cambia: se COMPARTE la imagen ya subida (antes cada
+            // clon la volvía a subir: con 100 pasos de deshacer, 100 subidas).
+            if (lut_ && lut_->image && lutCacheW_ == lutW_ && lutCacheH_ == lutH_) {
+                copy->lut_ = lut_;
+                copy->lutW_ = lutW_;
+                copy->lutH_ = lutH_;
+                copy->lutRgbaCache_ = lutRgbaCache_;
+                copy->lutCacheW_ = lutCacheW_;
+                copy->lutCacheH_ = lutCacheH_;
+            } else {
+                copy->setLutImage(lutRgbaCache_, lutCacheW_, lutCacheH_);
+            }
         }
         return copy;
     }
 
 private:
-    void destroyLut() {
-        if (!ctx_) return;
-        VkDevice dev = ctx_->device();
-        if (lutView_) { vkDestroyImageView(dev, lutView_, nullptr); lutView_ = VK_NULL_HANDLE; }
-        if (lutImage_) { vkDestroyImage(dev, lutImage_, nullptr); lutImage_ = VK_NULL_HANDLE; }
-        if (lutMem_) { vkFreeMemory(dev, lutMem_, nullptr); lutMem_ = VK_NULL_HANDLE; }
-        lutW_ = 0; lutH_ = 0;
-    }
+    // Libera la LUT propia (si la tiene).
+    void destroyLut() { lut_.reset(); lutW_ = 0; lutH_ = 0; }
 
     void uploadLut(const std::vector<uint8_t>& rgba, uint32_t w, uint32_t h) {
         VkDevice dev = ctx_->device();
-        if (lutImage_ && (lutW_ != w || lutH_ != h)) destroyLut();
+        if (lut_ && lut_->image && (lutW_ != w || lutH_ != h)) destroyLut();
         lutW_ = w; lutH_ = h;
 
-        if (!lutImage_) {
+        if (!lut_) lut_ = std::make_shared<SharedLut>();
+        if (!lut_->image) {
+            lut_->dev = dev;
             VkImageCreateInfo ici{};
             ici.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
             ici.imageType = VK_IMAGE_TYPE_2D;
@@ -1221,25 +1262,25 @@ private:
             ici.tiling = VK_IMAGE_TILING_OPTIMAL;
             ici.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
             ici.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-            if (vkCreateImage(dev, &ici, nullptr, &lutImage_) != VK_SUCCESS) return;
+            if (vkCreateImage(dev, &ici, nullptr, &lut_->image) != VK_SUCCESS) { lut_.reset(); return; }
 
             VkMemoryRequirements req;
-            vkGetImageMemoryRequirements(dev, lutImage_, &req);
+            vkGetImageMemoryRequirements(dev, lut_->image, &req);
             VkMemoryAllocateInfo mai{};
             mai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
             mai.allocationSize = req.size;
             mai.memoryTypeIndex = ctx_->findMemoryType(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
             if (mai.memoryTypeIndex == UINT32_MAX ||
-                vkAllocateMemory(dev, &mai, nullptr, &lutMem_) != VK_SUCCESS ||
-                vkBindImageMemory(dev, lutImage_, lutMem_, 0) != VK_SUCCESS) { destroyLut(); return; }
+                vkAllocateMemory(dev, &mai, nullptr, &lut_->mem) != VK_SUCCESS ||
+                vkBindImageMemory(dev, lut_->image, lut_->mem, 0) != VK_SUCCESS) { destroyLut(); return; }
 
             VkImageViewCreateInfo vci{};
             vci.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-            vci.image = lutImage_;
+            vci.image = lut_->image;
             vci.viewType = VK_IMAGE_VIEW_TYPE_2D;
             vci.format = VK_FORMAT_R8G8B8A8_UNORM;
             vci.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-            if (vkCreateImageView(dev, &vci, nullptr, &lutView_) != VK_SUCCESS) { destroyLut(); return; }
+            if (vkCreateImageView(dev, &vci, nullptr, &lut_->view) != VK_SUCCESS) { destroyLut(); return; }
         }
 
         VkBuffer staging = VK_NULL_HANDLE;
@@ -1282,7 +1323,7 @@ private:
         toDst.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
         toDst.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
         toDst.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-        toDst.image = lutImage_;
+        toDst.image = lut_->image;
         toDst.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
         VkDependencyInfo dep1{};
         dep1.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
@@ -1292,7 +1333,7 @@ private:
         VkBufferImageCopy copy{};
         copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
         copy.imageExtent = {w, h, 1};
-        vkCmdCopyBufferToImage(cmd, staging, lutImage_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+        vkCmdCopyBufferToImage(cmd, staging, lut_->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
 
         VkImageMemoryBarrier2 toRead{};
         toRead.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
@@ -1302,7 +1343,7 @@ private:
         toRead.dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT;
         toRead.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
         toRead.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        toRead.image = lutImage_;
+        toRead.image = lut_->image;
         toRead.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
         VkDependencyInfo dep2{};
         dep2.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
@@ -1315,9 +1356,7 @@ private:
         vkFreeMemory(dev, stagingMem, nullptr);
     }
 
-    VkImage lutImage_ = VK_NULL_HANDLE;
-    VkImageView lutView_ = VK_NULL_HANDLE;
-    VkDeviceMemory lutMem_ = VK_NULL_HANDLE;
+    std::shared_ptr<SharedLut> lut_;   // compartida entre clones con la misma curva
     uint32_t lutW_ = 0, lutH_ = 0;
     // M17: copia CPU de la LUT subida, solo para poder re-subirla en clone().
     std::vector<uint8_t> lutRgbaCache_;

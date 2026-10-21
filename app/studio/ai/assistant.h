@@ -96,6 +96,9 @@ private:
     explicit Assistant(QObject* parent = nullptr);
     LlmConfig config() const;
     void loadConfig();
+    // Lee la llave del almacén de secretos si aún no llegó (la carga en
+    // segundo plano puede no haber terminado).
+    void ensureKey();
     void saveConfig() const;
     void ask();                                               // una vuelta al modelo
     void onReply(const LlmReply& r);

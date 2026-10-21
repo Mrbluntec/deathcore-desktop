@@ -121,7 +121,12 @@ FrameRef DecodePipeline::lookup(Source& s, TimeUs pts) {
     --it;
     const FrameRef& f = it->second;
     if (pts >= f->endUs) return nullptr;
-    if (auto e = lru_.find(entryKey(s.key, f->startUs)); e != lru_.end()) e->second.lastUse = ++clock_;   // para la expulsión
+    // Marcarlo como el más usado: moverlo al frente de la lista es O(1) y
+    // permite expulsar por orden de uso sin ordenar el mapa entero.
+    if (auto e = lru_.find(entryKey(s.key, f->startUs)); e != lru_.end()) {
+        e->second.lastUse = ++clock_;
+        lruList_.splice(lruList_.begin(), lruList_, e->second.pos);
+    }
     return f;
 }
 
@@ -175,7 +180,9 @@ void DecodePipeline::store(SourceKey key, Source& s, const VideoFrame& v, TimeUs
     std::lock_guard lk(mtx_);
     if (!s.frames.emplace(start, f).second) return;
     const size_t b = f->bytes();
-    lru_[entryKey(key, start)] = Entry{key, start, ++clock_, b};
+    const uint64_t ek = entryKey(key, start);
+    lruList_.push_front(ek);   // lo recién guardado es el más usado
+    lru_[ek] = Entry{key, start, ++clock_, b, lruList_.begin()};
     bytes_ += b;
     if (prefetch) ++stats_.prefetched;
     evictIfNeeded();
@@ -184,22 +191,29 @@ void DecodePipeline::store(SourceKey key, Source& s, const VideoFrame& v, TimeUs
 void DecodePipeline::evictIfNeeded() {
     if (bytes_ <= budget_) return;
     // Lo menos usado primero, hasta bajar al 85 % del tope.
-    std::vector<const Entry*> order;
-    order.reserve(lru_.size());
-    for (auto& [k, e] : lru_) order.push_back(&e);
-    std::sort(order.begin(), order.end(), [](const Entry* a, const Entry* b) { return a->lastUse < b->lastUse; });
+    //
+    // Antes: se copiaba el mapa entero a un vector y se ORDENABA (O(n log n))
+    // en CADA fotograma decodificado. Con la caché llena (miles de
+    // fotogramas) eso es un coste constante y grande por fotograma. Ahora la
+    // lista de uso ya está ordenada: se recorre del final (lo menos usado)
+    // al principio y se expulsan hasta bajar del objetivo: O(evictados).
     const size_t target = budget_ / 100 * 85;
-    std::vector<uint64_t> gone;
-    for (const Entry* e : order) {
-        if (bytes_ <= target) break;
-        if (e->lastUse == clock_) continue;     // el recién guardado nunca: es el que se va a usar
-        auto sit = sources_.find(e->src);
-        if (sit != sources_.end()) sit->second->frames.erase(e->start);
-        bytes_ -= std::min(bytes_, e->bytes);
+    while (bytes_ > target && !lruList_.empty()) {
+        const uint64_t k = lruList_.back();
+        auto it = lru_.find(k);
+        if (it == lru_.end()) { lruList_.pop_back(); continue; }
+        Entry& e = it->second;
+        // El recién guardado está al frente de la lista (es el más nuevo) y
+        // no se puede expulsar: es el que se va a usar. Si lastUse == clock_ es
+        // el único caso en que tocaría el frente, así que no se sigue.
+        if (e.lastUse == clock_) break;
+        auto sit = sources_.find(e.src);
+        if (sit != sources_.end()) sit->second->frames.erase(e.start);
+        bytes_ -= std::min(bytes_, e.bytes);
         ++stats_.evicted;
-        gone.push_back(entryKey(e->src, e->start));
+        lru_.erase(it);
+        lruList_.pop_back();
     }
-    for (uint64_t k : gone) lru_.erase(k);
 }
 
 // ── lectores ──────────────────────────────────────────────────────────

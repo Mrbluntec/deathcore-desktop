@@ -82,6 +82,11 @@ public:
     }
 
     const std::vector<Key>& keys() const { return keys_; }
+    // Memoria aproximada que ocupa esta propiedad (claves + el vector).
+    // Se usa para acotar el historial de deshacer por bytes y no por pasos.
+    size_t footprintBytes() const {
+        return keys_.capacity() * sizeof(Key) + sizeof(*this);
+    }
     // ESCRITORIO: valor de fábrica (sin claves). El inspector lo usa para
     // "restablecer" y para deducir el rango de un parámetro de efecto.
     T defaultValue() const { return def_; }

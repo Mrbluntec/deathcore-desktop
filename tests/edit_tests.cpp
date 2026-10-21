@@ -197,6 +197,58 @@ static void testProperties() {
     CHECK_EQ(clip(e, a)->px.keys().size(), size_t(1));
 }
 
+
+// ESCRITORIO: el historial de deshacer se acota por MEMORIA, no solo por
+// número de pasos. Antes guardaba 100 copias profundas del proyecto: con un
+// proyecto grande, cientos de megabytes.
+static void test_history_memory_bound() {
+    g_test = "el historial esta acotado por memoria";
+    EditSession e = makeSession();
+
+    // Un proyecto con muchos clips y muchas claves animadas (lo que hace
+    // grewcer el historial).
+    e.edit([](Timeline& tl) {
+        const TrackId t = tl.addVideoTrack(TrackType::Main);
+        for (int i = 0; i < 200; ++i) {
+            auto c = std::make_unique<Clip>();
+            c->sourceType = SourceType::Video;
+            c->sourceId = 1;
+            c->start = TimeUs(i * S);
+            c->duration = S;
+            for (int k = 0; k < 50; ++k) c->opacity.setKey(TimeUs(k * 1000), float(k) / 50.f);
+            tl.findTrackMut(false, t)->clips_.push_back(std::move(c));
+        }
+        return true;
+    });
+    const size_t oneShot = e.snapshot()->footprintBytes();
+    CHECK(oneShot > 0);
+
+    // 400 ediciones: sin tope de memoria, el historial guardaria 400 copias
+    // profundas (cientos de MB con este proyecto).
+    for (int i = 0; i < 400; ++i) {
+        const int n = i;
+        e.edit([&n](Timeline& tl) {
+            if (tl.videoTracks().empty() || tl.videoTracks()[0]->clips_.empty()) return false;
+            Clip* c = tl.videoTracks()[0]->clips_[0].get();
+            c->opacity.setKey(c->start + TimeUs(n), float(n % 10) / 10.f);
+            return true;
+        });
+    }
+
+    // El historial no puede crecer sin limite: con el tope por pasos (100) y
+    // el de memoria, se queda acotado.
+    const size_t used = e.historyMemoryUsed();
+    const size_t maxByCount = 100 * oneShot;
+    CHECK(used <= maxByCount);
+    CHECK(used > 0);
+
+    // Y deshacer sigue funcionando (acotar el historial no rompio nada).
+    int undone = 0;
+    while (e.canUndo() && undone < 10) { e.undo(); ++undone; }
+    CHECK(undone == 10);
+    CHECK(e.canRedo());
+}
+
 int main() {
     std::printf("Pruebas de edición (EditSession)\n");
     testBuild();
@@ -205,6 +257,7 @@ int main() {
     testTrimRemove();
     testDuplicateTracks();
     testProperties();
+    test_history_memory_bound();
     std::printf("%d comprobaciones, %d fallidas\n", g_checks, g_failed);
     return g_failed == 0 ? 0 : 1;
 }

@@ -65,6 +65,19 @@ public:
 
     TimeUs duration() const;
 
+    // Memoria aproximada del proyecto (clips, claves animables y efectos).
+    // El historial de deshacer se acota con esto: 100 copias profundas de un
+    // proyecto grande son cientos de megabytes.
+    size_t footprintBytes() const {
+        size_t n = sizeof(Timeline);
+        for (const auto* tracks : {&videoTracks(), &audioTracks()})
+            for (const auto& t : *tracks) {
+                n += 128;                                  // la pista
+                for (const auto& c : t->clips_) if (c) n += c->footprintBytes();
+            }
+        return n;
+    }
+
     const std::vector<std::unique_ptr<Track>>& videoTracks() const { return video_; }
     const std::vector<std::unique_ptr<Track>>& audioTracks() const { return audio_; }
 

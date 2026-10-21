@@ -231,6 +231,28 @@ public:
         float color[4] = {1.f, 1.f, 1.f, 1.f};
     } text;
 
+    // Memoria aproximada del clip (propiedades animables + efectos). El
+    // historial de deshacer lo usa para acotarse por bytes: 100 copias
+    // profundas de un proyecto grande son cientos de megabytes.
+    size_t footprintBytes() const {
+        size_t n = sizeof(Clip);
+        n += opacity.footprintBytes() + volume.footprintBytes();
+        n += eqLowDb.footprintBytes() + eqMidDb.footprintBytes() + eqHighDb.footprintBytes();
+        n += pitchSemitones.footprintBytes() + reverbRoomSize.footprintBytes() + reverbWetDry.footprintBytes();
+        n += noiseGateAmount.footprintBytes();
+        n += audioFadeInMs.footprintBytes() + audioFadeOutMs.footprintBytes();
+        n += px.footprintBytes() + py.footprintBytes();
+        n += sx.footprintBytes() + sy.footprintBytes() + rot.footprintBytes();
+        n += ax.footprintBytes() + ay.footprintBytes();
+        n += text.fontSize.footprintBytes();
+        for (const auto& fx : fxChain) {
+            if (!fx) continue;
+            n += 256;                                   // el nodo y sus punteros
+            for (const auto& [name, p] : fx->params()) n += p->footprintBytes();
+        }
+        return n;
+    }
+
     TimeUs end() const { return start + duration; }
     bool covers(TimeUs t) const { return t >= start && t < end(); }
 

@@ -11,7 +11,12 @@ namespace dcore {
 static constexpr TimeUs kMinClipDurUs = 100'000;      // igual que engine.cpp
 static constexpr TimeUs kImageSourceDuration = 24LL * 3600 * 1'000'000; // imágenes: sin límite práctico
 
-EditSession::EditSession(DurationFn sourceDuration) : duration_(std::move(sourceDuration)) {}
+EditSession::EditSession(DurationFn sourceDuration) : duration_(std::move(sourceDuration)) {
+    // El historial guarda copias profundas: se acota por MEMORIA, no solo por
+    // número de pasos (100 copias de un proyecto grande son cientos de MB).
+    store_.setSizer([](const Timeline& tl) { return tl.footprintBytes(); });
+    store_.setMemoryBudget(kHistoryMemoryBudget);
+}
 
 // ── búsqueda (engine.cpp: findClip / findClipAnyTrack) ──────────────────
 static Clip* findMut(const Timeline& tl, ClipId id, TrackId* outTrack = nullptr, bool* outIsAudio = nullptr) {
