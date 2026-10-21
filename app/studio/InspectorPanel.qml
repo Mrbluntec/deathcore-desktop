@@ -610,6 +610,131 @@ Rectangle {
                 }
                 Rectangle { visible: !!insp.clip && insp.clip.kind !== "audio"; Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
 
+                // ── Máscaras vectoriales de la capa ───────────────
+                RowLayout {
+                    Layout.fillWidth: true
+                    SectionTitle { Layout.fillWidth: true; text: qsTr("Máscaras") }
+                    Text { text: insp.clip && insp.clip.masks ? insp.clip.masks.length : ""; color: Theme.text3; font { family: Theme.mono; pixelSize: Theme.fontMeta } }
+                    IconButton {
+                        name: "plus"; tip: qsTr("Añadir una máscara a la capa"); size: 22
+                        visible: !!insp.clip && insp.clip.kind !== "audio"
+                        onClicked: Studio.addMask(insp.clipId)
+                    }
+                }
+                Text {
+                    visible: !!insp.clip && insp.clip.kind !== "audio" && (!insp.clip.masks || insp.clip.masks.length === 0)
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: qsTr("Sin máscaras. Una máscara recorta la capa con un camino (como en After Effects).")
+                    color: Theme.text3
+                    font { family: Theme.sans; pixelSize: Theme.fontMeta }
+                }
+                Repeater {
+                    model: insp.clip && insp.clip.masks ? insp.clip.masks.length : 0
+                    delegate: Rectangle {
+                        id: maskCard
+                        required property int index
+                        readonly property var mask: insp.clip && insp.clip.masks && insp.clip.masks[index] ? insp.clip.masks[index] : ({})
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: maskCol.implicitHeight + 16
+                        radius: Theme.radiusButton
+                        color: Theme.surface1
+                        border.color: Theme.line
+                        ColumnLayout {
+                            id: maskCol
+                            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 8 }
+                            spacing: 2
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: Theme.s2
+                                Text { text: qsTr("Máscara %1").arg(maskCard.index + 1); color: Theme.text1; font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: Font.Bold } }
+                                Item { Layout.fillWidth: true }
+                                Text { text: qsTr("%1 puntos").arg(maskCard.mask.points || 0); color: Theme.text3; font { family: Theme.mono; pixelSize: Theme.fontMeta } }
+                                IconButton {
+                                    name: "trash"; tip: qsTr("Quitar la máscara"); size: 22
+                                    onClicked: Studio.removeMask(insp.clipId, maskCard.index)
+                                }
+                            }
+                            // El modo: sumar, restar, intersecar o diferencia ✓.
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 4
+                                Repeater {
+                                    model: [[0, qsTr("Sumar")], [1, qsTr("Restar")], [2, qsTr("Intersecar")], [3, qsTr("Diferencia")]]
+                                    delegate: AbstractButton {
+                                        required property var modelData
+                                        readonly property bool active: (maskCard.mask.mode || 0) === modelData[0]
+                                        height: 24
+                                        focusPolicy: Qt.StrongFocus
+                                        Accessible.name: modelData[1]
+                                        onClicked: Studio.setMask(insp.clipId, maskCard.index, { "mode": modelData[0] })
+                                        background: Rectangle {
+                                            radius: Theme.radiusControl
+                                            color: parent.active ? Theme.interactive : Theme.surface2
+                                            border.color: parent.active ? Theme.interactive : Theme.line
+                                        }
+                                        contentItem: Text {
+                                            text: parent.modelData ? parent.modelData[1] : ""
+                                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                            color: parent.active ? Theme.ink : Theme.text2
+                                            font { family: Theme.sans; pixelSize: Theme.fontMeta }
+                                        }
+                                    }
+                                }
+                            }
+                            // Los deslizadores: difuminado, engorde y opacidad ✓.
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 6
+                                Text { Layout.preferredWidth: 78; text: qsTr("Difuminado"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
+                                Slider {
+                                    Layout.fillWidth: true
+                                    from: 0; to: 200; stepSize: 1
+                                    value: maskCard.mask.feather || 0
+                                    onMoved: Studio.setMask(insp.clipId, maskCard.index, { "feather": value })
+                                    Accessible.name: qsTr("Difuminado de la máscara")
+                                }
+                                Text { Layout.preferredWidth: 44; horizontalAlignment: Text.AlignRight; text: Math.round(maskCard.mask.feather || 0) + " px"; color: Theme.text1; font { family: Theme.mono; pixelSize: Theme.fontMeta } }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 6
+                                Text { Layout.preferredWidth: 78; text: qsTr("Engorde"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
+                                Slider {
+                                    Layout.fillWidth: true
+                                    from: -100; to: 100; stepSize: 1
+                                    value: maskCard.mask.expansion || 0
+                                    onMoved: Studio.setMask(insp.clipId, maskCard.index, { "expansion": value })
+                                    Accessible.name: qsTr("Engorde de la máscara")
+                                }
+                                Text { Layout.preferredWidth: 44; horizontalAlignment: Text.AlignRight; text: Math.round(maskCard.mask.expansion || 0) + " px"; color: Theme.text1; font { family: Theme.mono; pixelSize: Theme.fontMeta } }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 6
+                                Text { Layout.preferredWidth: 78; text: qsTr("Opacidad"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
+                                Slider {
+                                    Layout.fillWidth: true
+                                    from: 0; to: 1; stepSize: 0.01
+                                    value: maskCard.mask.opacity !== undefined ? maskCard.mask.opacity : 1
+                                    onMoved: Studio.setMask(insp.clipId, maskCard.index, { "opacity": value })
+                                    Accessible.name: qsTr("Opacidad de la máscara")
+                                }
+                                Text { Layout.preferredWidth: 44; horizontalAlignment: Text.AlignRight; text: Math.round((maskCard.mask.opacity !== undefined ? maskCard.mask.opacity : 1) * 100) + " %"; color: Theme.text1; font { family: Theme.mono; pixelSize: Theme.fontMeta } }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Text { Layout.fillWidth: true; text: qsTr("Invertir"); color: Theme.text2; font { family: Theme.sans; pixelSize: Theme.fontSmall } }
+                                AppSwitch {
+                                    checked: !!maskCard.mask.inverted
+                                    onToggled: Studio.setMask(insp.clipId, maskCard.index, { "inverted": checked })
+                                    Accessible.name: qsTr("Invertir la máscara")
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // ── Efectos y sus parámetros ──────────────────────
                 RowLayout {
                     id: secFx

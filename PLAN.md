@@ -76,7 +76,7 @@ tamaño, es por dependencia: cada fase deja la anterior usable.
 
 ---
 
-## Fase 1 · Máscara vectorial por capa (3-5 días)
+## Fase 1 · Máscara vectorial (hecha a medias) por capa (3-5 días)
 
 **Qué falta**: hoy hay máscara *como clip aparte* (`Clip::maskClipId` ✓ +
 `mask_composite` ✓). Falta la máscara de After Effects: un camino Bézier

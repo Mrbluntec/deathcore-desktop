@@ -429,6 +429,15 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
         }
         if (ShapeStyle::fromClip(c, &ss)) { m["kind"] = QStringLiteral("shape"); m["shape"] = ss.toMap(); m["anim"] = ss.anim.toMap(); m["name"] = sources_.count(c.sourceId) ? sources_.at(c.sourceId).name : tr("Forma"); }
         if (!c.behaviors.empty()) m["behaviors"] = describeBehaviors(c);
+        // Las máscaras vectoriales de la capa (para el inspector ✓).
+        if (!c.masks.empty()) {
+            QVariantList ms;
+            for (const Mask& mk : c.masks)
+                ms << QVariantMap{{"mode", int(mk.mode)}, {"feather", mk.feather}, {"expansion", mk.expansion},
+                                  {"opacity", mk.opacity}, {"inverted", mk.inverted},
+                                  {"points", int(mk.path.vertices.size())}};
+            m["masks"] = ms;
+        }
         if (c.maskClipId && c.matteMode) m["matte"] = QVariantMap{{"mode", int(c.matteMode)}, {"clip", c.maskClipId}};
         return m;
     };

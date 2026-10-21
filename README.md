@@ -411,6 +411,7 @@ delante del **proceso** que lo rodea. Lo que se corrigió en esta ronda:
 | **Las formas se exportan a Lottie como vectores** | `core/interchange/lottie.cpp`, `app/studio/preview_worker.cpp` | Antes una forma salía en el Lottie como una imagen rasterizada (un PNG embebido). Ahora sale como **vectores** (capa de formas, tipo 4): el trazado, el relleno y el trazo, más el recorte de trazados (`tm`). El archivo pesa menos y se puede editar en cualquier programa. Al hacerlo han salido dos bugs de la exportación: la **posición animada se exportaba mal** (solo la X, y como lista de una dimensión: Lottie la quiere multidimensional, con los dos componentes en la misma clave) y la posición no tenía en cuenta el centro del lienzo. |
 | **El espacio de trabajo flotante** (RGBA16F) | `render/frame_renderer.*`, `render/vk/effect_node.cpp` | El lienzo de trabajo era de 8 bits: las altas luces se recortaban antes de poder mapear los tonos. Ahora los intermedios del compositor son **RGBA16F** y el pasado de display los baja a la pantalla. Va con interruptor (por defecto apagado ✓) y **en SDR da los mismos píxeles** que antes (comprobado por hash ✓). El formato va en la clave del caché de programas: el mismo efecto en 8 y en 16 bits son dos pipelines distintos. |
 | **La exportación usa la GPU de verdad** | `platform/desktop/exporter.cpp`, `render/vk/vulkan_context.cpp` | Se comprobó y se corrigió: el **H.264 y el HEVC** ya iban por el codificador **por hardware** de Apple (VideoToolbox ✓), y ahora también el **ProRes 422** (10 bits, sin alfa ✓). El ProRes 4444 **con alfa** sigue por software ✗ (el codificador de Apple lo pide a través de un `CVPixelBuffer` ✗, que es un camino específico de macOS). Antes, el ProRes iba siempre por software ✗ y, además, el programa le pasaba el perfil «high» (del H.264) ✗ → no abría ✗. La **GPU que se usa** es ahora la mejor de la máquina ✓ (antes se cogía la primera ✗: en un equipo con gráfica integrada y otra dedicada, podía irse por la lenta ✗). Lo que **no** va por GPU: la conversión de color (RGBA→YUV ✗, en CPU con swscale ✗) y la lectura del lienzo a la CPU ✗ (el readback ✗, documentado ✗). |
+| **Las máscaras vectoriales de las capas** (como en After Effects) | `core/graphics/path.h`, `core/timeline/clip.h`, `app/studio/mask_render.cpp` | Una capa puede llevar sus propias máscaras: un camino Bézier que recorta su alfa ✓, con difuminado ✓, engorde ✓, opacidad ✓, inversión ✓ y los cuatro modos de combinar (sumar, restar, intersecar, diferencia ✓). El camino está en el núcleo ✓ (el mismo modelo que el importador de Lottie ✓, para no tener dos verdades ✓) y se serializa en el `.dcproj` ✓. El rasterizado lo hace la app (QPainter ✓) y el recorte el compositor (reutilizando el efecto `mask_composite` ✓). **Lo que falta**: el editor de caminos (el plumín y los puntos de control ✓ es la fase 2 del plan ✓) — de momento la máscara es un rectángulo ✓. |
 | **Regresión golden que falla** | `tools/golden.sh` | 60 casos por hash exacto de píxeles, en CTest. |
 | **CI + capas + formato** | `.github/workflows/ci.yml`, `tools/check_layers.py` | El núcleo no puede depender de la GPU sin que se note. |
 | **Licencias y oferta de fuente** | `licenses/` | El paquete se distribuye con LGPL, avisos de terceros y oferta de fuente. |
@@ -467,9 +468,11 @@ está en **[PLAN.md](PLAN.md)** ✓.
   usaba `M_PI`, que MSVC no define salvo que se pida `_USE_MATH_DEFINES`
   (`core/util/pi.h` ✓). Lo que **no** está es la app completa (Qt, FFmpeg y
   el Vulkan de Windows): falta el build y las pruebas.
-- **3D, máscaras vectoriales, rotoscopia y trackers**: no están. Son los que
-  separan un editor de motion graphics de uno de vídeo, y son trabajo de
-  meses, no de una tarde.
+- **3D, rotoscopia y trackers**: no están. Son los que separan un editor de
+  motion graphics de uno de vídeo, y son trabajo de meses, no de una tarde.
+  (Las **máscaras vectoriales** sí están ✓ — con el recorte del alfa ✓, los
+  modos de After Effects ✓ y el panel ✓ —; lo que falta es el **editor de
+  caminos** ✓, que va con el plumín de la fase 2 ✓.)
 - `TimelinePanel.qml` y `LayerTimeline.qml` siguen siendo dos vistas de la
   línea de tiempo (pistas y capas). Lo que estaba **copiado** (la regla: el
   paso entre marcas, los palos y el formato del tiempo) ya es un componente
