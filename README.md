@@ -428,22 +428,21 @@ de commits, con su porqué):
 - El HDR (PQ/HLG) se ve bien: la curva de la pista se lee, se deshace y se
   mapean los tonos.
 - Lottie exporta e importa texto, imagen, sólidas, formas vectoriales,
-  precomposiciones (aplanadas) y la animación de la transformación.
+  precomposiciones (aplanadas) y la animación de la transformación. Al
+  importar, se entiende también el **recorte de trazados** (`tm`), los
+  **degradados** (`gf`/`gs`), la **fusión de caminos** (`mm`: unión, resta,
+  intersección y exclusión), el repetidor (`rp`) y las esquinas redondeadas
+  (`rd`).
 
-Lo que **queda**:
+Lo que **queda** (y por qué no está):
 
-- **Lottie**: están el **recorte de trazados** (`tm`, el efecto de «escribir
-  en»: se mide la longitud real de la curva y se corta en el punto exacto,
-  `core/interchange/path_trim.cpp`), los **degradados** (`gf`/`gs`, lineales y
-  radiales) y la **fusión de caminos** (`mm`: unión, resta, intersección y
-  exclusión, las mismas operaciones booleanas que el «combinar trazados» de
-  After Effects).
 - **El espacio de trabajo es de 8 bits**: el HDR se ve bien pero las altas
   luces se recortan. El margen HDR real necesita texturas flotantes en todo el
   compositor: 2-3 semanas y tocar los 60+ shaders.
 - **El preview copia cada fotograma a la CPU** (33 MB por fotograma a 4K). La
   vista previa adaptativa lo mitiga; el arreglo de fondo es un swapchain
-  sobre el handle nativo de la ventana.
+  sobre el handle nativo de la ventana. Choca con que Qt Quick tenga su
+  propio dispositivo Vulkan: compartirlo (o leer en uniones) es lo que falta.
 - **El pipeline de render es síncrono** (cada fotograma espera a la GPU).
   Poner varios fotogramas en vuelo es lo que lo mejoraría; cambiar la espera
   sola es una regresión (medido: 232 → 66 fps a 4K).
@@ -453,12 +452,17 @@ Lo que **queda**:
   (`core/util/pi.h` ✓). Lo que **no** está es la app completa (Qt, FFmpeg y
   el Vulkan de Windows): falta el build y las pruebas.
 - **3D, máscaras vectoriales, rotoscopia y trackers**: no están. Son los que
-  separan un editor de motion graphics de uno de vídeo.
-- `TimelinePanel.qml` y `LayerTimeline.qml` implementan la misma línea de
-  tiempo dos veces (~1.700 líneas donde bastarían ~900).
+  separan un editor de motion graphics de uno de vídeo, y son trabajo de
+  meses, no de una tarde.
+- `TimelinePanel.qml` y `LayerTimeline.qml` siguen siendo dos vistas de la
+  línea de tiempo (pistas y capas). Lo que estaba **copiado** (la regla: el
+  paso entre marcas, los palos y el formato del tiempo) ya es un componente
+  compartido (`TimelineRuler.qml` ✓); lo que queda NO es una copia: son dos
+  layouts distintos con atajos distintos, y unificarlos del todo es
+  reescribirlos (más riesgo que beneficio ahora mismo).
 - Los **tiradores de canvas** (los puntos de la posición, la escala y el giro
-  que se arrastran sobre la vista) siguen siendo solo de ratón. Lo que sí
-  funciona ya con el teclado: las flechas mueven el clip elegido (un píxel de
-  la composición; con ⇧, diez) o, si hay claves elegidas en la vista de capas,
-  las mueven en el tiempo; y hay órdenes (`nudge_clip`, `select_clip`,
-  `press_key`) para que un agente pueda hacerlo sin ratón.
+  que se arrastran sobre la vista) siguen siendo solo de ratón: arrastrar es
+  arrastrar. Lo que sí funciona ya con el teclado: las flechas mueven el clip
+  elegido (un píxel de la composición; con ⇧, diez) o, si hay claves elegidas
+  en la vista de capas, las mueven en el tiempo; y hay órdenes (`nudge_clip`,
+  `select_clip`, `press_key`) para que un agente pueda hacerlo sin ratón.
