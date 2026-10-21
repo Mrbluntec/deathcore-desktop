@@ -118,6 +118,13 @@ static QPainterPath trimmed(const QPainterPath& full, double a, double b) {
     return out;
 }
 
+QPainterPath shapeOutline(const ShapeStyle& s, int w, int h, double cx, double cy) {
+    if (w <= 0 || h <= 0) return {};
+    if (cx < 0) cx = w / 2.0;
+    if (cy < 0) cy = h / 2.0;
+    return shapePath(s, cx, cy, std::min(w, h));
+}
+
 QRectF shapeBounds(const ShapeStyle& s, int w, int h) {
     const double unit = std::min(w, h);
     const QRectF r = shapePath(s, w / 2.0, h / 2.0, unit).boundingRect();

@@ -708,6 +708,72 @@ int main() {
         checkNear(minY, 50.0, 0.5, "la posición de la capa mueve los operandos de la fusión (y)");
     }
 
+
+    // ── Exportar formas como vectores ────────────────────────────────
+    {
+        // Un clip de forma: si se resuelve su geometría, la capa sale como
+        // vectores (tipo 4) y no como una imagen rasterizada.
+        Timeline tl2;
+        auto track = tl2.addVideoTrack(TrackType::Freeform);
+        auto clip = std::make_unique<Clip>();
+        clip->id = 7;
+        clip->sourceType = SourceType::Video;   // las formas son clips de video
+        clip->start = 0;
+        clip->duration = 1'000'000;
+        tl2.addClip(track, std::move(clip), false, false);
+
+        lottie::ExportOptions o2;
+        o2.width = 1920;
+        o2.height = 1080;
+        o2.fps = 30;
+        bool asked = false;
+        o2.shape = [&](const Clip& c, std::vector<lottie::ShapeDraw>& draws) -> bool {
+            asked = true;
+            lottie::ShapePath path;
+            path.vertices.push_back({0, 0, 0, 0, 0, 0, true});
+            path.vertices.push_back({100, 0, 0, 0, 0, 0, true});
+            path.vertices.push_back({100, 100, 0, 0, 0, 0, true});
+            lottie::ShapeDraw d;
+            d.kind = lottie::ShapeDraw::Kind::Fill;
+            d.path = path;
+            d.color = 0x34E5A0;
+            draws.push_back(std::move(d));
+            return true;
+        };
+        const lottie::ExportResult r2 = lottie::exportTimeline(tl2, o2);
+        check(asked, "se pregunta por la geometría de la capa de formas");
+        const json::Value doc2 = json::parse(r2.json);
+        const json::Value* layers2 = doc2.find("layers");
+        check(layers2 && layers2->arr.size() == 1, "la capa de formas se exporta");
+        if (layers2 && !layers2->arr.empty()) {
+            const json::Value& l = layers2->arr[0];
+            check(l.find("ty") && l.find("ty")->asNum() == 4, "la capa de formas sale como vectores (tipo 4)");
+            const json::Value* shapes = l.find("shapes");
+            check(shapes && shapes->type == json::Value::Type::Arr, "la capa de formas lleva su árbol de formas");
+            if (shapes && shapes->type == json::Value::Type::Arr && !shapes->arr.empty()) {
+                const json::Value* it = shapes->arr[0].find("it");
+                check(it && it->type == json::Value::Type::Arr, "el grupo tiene sus elementos");
+                if (it && !it->arr.empty()) {
+                    check(it->arr[0].find("ty") && it->arr[0].find("ty")->asStr() == "fl",
+                          "el primer elemento es el relleno (el estilo va antes del trazado)");
+                    bool hasPath = false;
+                    for (const auto& e : it->arr)
+                        if (e.find("ty") && e.find("ty")->asStr() == "sh") hasPath = true;
+                    check(hasPath, "el grupo lleva el trazado");
+                }
+            }
+        }
+        // Sin el resolutor, la capa cae en el caso del vídeo: sale como
+        // sólido y con el aviso de que no se puede expresar.
+        lottie::ExportOptions o3 = o2;
+        o3.shape = nullptr;
+        const lottie::ExportResult r3 = lottie::exportTimeline(tl2, o3);
+        bool warnsShape = false;
+        for (const auto& w : r3.warnings)
+            if (w.find("vídeo") != std::string::npos || w.find("video") != std::string::npos) warnsShape = true;
+        check(warnsShape, "sin geometría, la capa de formas avisa de que no se puede expresar");
+    }
+
     if (g_fail) {
         std::cerr << "dcore_lottie_tests: " << g_fail << " fallos de " << g_checks << " comprobaciones\n";
         return 1;

@@ -42,6 +42,13 @@ struct ShapeStyle {
     static bool fromClip(const Clip& c, ShapeStyle* out);
 };
 
+// El contorno de la forma en el lienzo w×h (QPainter). Lo usa el exportador
+// a Lottie para escribir vectores en vez de una imagen rasterizada.
+// El centro por defecto es el del lienzo; para el exportador a Lottie se
+// quiere el origen (0,0), porque la posición la pone la transformada de la
+// capa.
+QPainterPath shapeOutline(const ShapeStyle& s, int w, int h, double cx = -1.0, double cy = -1.0);
+
 // Fotograma de la forma en t (s desde el inicio del clip), w×h, RGBA8 premultiplicado. Reentrante.
 bool renderShapeFrame(const ShapeStyle& s, double t, int w, int h, uint8_t* rgba);
 // Caja de la forma en 0..1 del lienzo (para la máscara de "Escribir", que aquí no se usa).

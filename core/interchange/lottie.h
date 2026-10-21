@@ -19,6 +19,7 @@
 // La forma del documento y las fórmulas de las tangentes bezier son las de
 // Lottie v5.7 (la que understand el reproductor de bodymovin/lottie-web).
 #include "../timeline/timeline.h"
+#include "lottie_shapes.h"
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -35,6 +36,13 @@ struct ExportOptions {
     // se da, las capas de imagen se avisan y se omiten.
     using ImageResolver = std::function<bool(uint32_t sourceId, std::vector<uint8_t>& png, std::string& extension)>;
     ImageResolver image;
+    // Resuelve la geometría de una capa de formas para exportarla como
+    // vectores (y no como una imagen rasterizada). Devuelve la lista de
+    // operaciones de dibujo (relleno, trazo, degradado, fusión) con la
+    // geometría en el espacio de la capa. Si no se da (o si la capa no es una
+    // forma), la capa se exporta como imagen.
+    using ShapeResolver = std::function<bool(const Clip& clip, std::vector<ShapeDraw>& draws)>;
+    ShapeResolver shape;
 };
 
 struct ExportResult {

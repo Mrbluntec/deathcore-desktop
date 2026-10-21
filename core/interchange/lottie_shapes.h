@@ -71,6 +71,9 @@ struct ShapeDraw {
     uint32_t fillColor = 0, strokeColor = 0;   // solo para Merge
     float fillOpacity = 1.f, strokeOpacity = 1.f;
     bool hasGradient = false;                  // el relleno es un degradado
+    // El recorte de trazados (el "tm" del grupo): solo lo usa el exportador.
+    bool hasTrim = false;
+    double trimStart = 0, trimEnd = 100, trimOffsetDeg = 0;
 };
 
 // El resultado de convertir un árbol de formas.

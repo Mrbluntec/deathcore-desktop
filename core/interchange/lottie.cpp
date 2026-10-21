@@ -68,6 +68,226 @@ Value vec3(double a, double b, double c) { Value v = Value::makeArr(); v.push(Va
 double frameOf(TimeUs t, double fps) { return double(t) / 1e6 * fps; }
 
 // Una propiedad animable → el bloque "k" de Lottie.
+// Una operación de color de Lottie: {"k":[r,g,b,1]}.
+Value lottieColor(uint32_t rgb) {
+    Value arr = Value::makeArr();
+    arr.push(Value::makeNum(double((rgb >> 16) & 0xFF) / 255.0));
+    arr.push(Value::makeNum(double((rgb >> 8) & 0xFF) / 255.0));
+    arr.push(Value::makeNum(double(rgb & 0xFF) / 255.0));
+    arr.push(Value::makeNum(1.0));
+    Value c = Value::makeObj();
+    c.set("k", std::move(arr));
+    return c;
+}
+
+// Un valor fijo de Lottie: {"k":valor}.
+Value lottieNum(double v) {
+    Value k = Value::makeObj();
+    k.set("k", Value::makeNum(v));
+    return k;
+}
+
+// Un trazado de Lottie: {"ty":"sh","ks":{"k":{"c":cerrado,"v":[...],"i":[...],"o":[...]}}}
+Value lottiePath(const ShapePath& path) {
+    Value ks = Value::makeObj();
+    Value k = Value::makeObj();
+    k.set("c", Value::makeNum(path.vertices.empty() ? 0.0 : (path.vertices[0].closed ? 1.0 : 0.0)));
+    Value v = Value::makeArr(), i = Value::makeArr(), o = Value::makeArr();
+    for (const ShapeVertex& vtx : path.vertices) {
+        Value p = Value::makeArr();
+        p.push(Value::makeNum(vtx.x));
+        p.push(Value::makeNum(vtx.y));
+        v.push(std::move(p));
+        Value tin = Value::makeArr();
+        tin.push(Value::makeNum(vtx.inX));
+        tin.push(Value::makeNum(vtx.inY));
+        i.push(std::move(tin));
+        Value tout = Value::makeArr();
+        tout.push(Value::makeNum(vtx.outX));
+        tout.push(Value::makeNum(vtx.outY));
+        o.push(std::move(tout));
+    }
+    k.set("v", std::move(v));
+    k.set("i", std::move(i));
+    k.set("o", std::move(o));
+    ks.set("k", std::move(k));
+    Value sh = Value::makeObj();
+    sh.set("ty", Value::makeStr("sh"));
+    sh.set("ks", std::move(ks));
+    return sh;
+}
+
+// El árbol de formas de una capa: un grupo con el estilo y el trazado (el
+// estilo va ANTES, que es como lo exporta After Effects: lo de arriba se
+// aplica a lo de abajo).
+Value lottieShapeTree(const std::vector<ShapeDraw>& draws) {
+    Value it = Value::makeArr();
+    // El recorte de trazados es un modificador del grupo: va lo primero
+    // (en Lottie, lo de arriba se aplica a lo de abajo).
+    for (const ShapeDraw& d : draws) {
+        if (!d.hasTrim) continue;
+        Value tm = Value::makeObj();
+        tm.set("ty", Value::makeStr("tm"));
+        tm.set("s", lottieNum(d.trimStart));
+        tm.set("e", lottieNum(d.trimEnd));
+        tm.set("o", lottieNum(d.trimOffsetDeg));
+        tm.set("m", Value::makeNum(1));
+        it.push(std::move(tm));
+        break;
+    }
+    // Los trazados, con los estilos que les tocan. El relleno y el trazo de
+    // la misma forma comparten trazado: se escriben juntos y el trazado, una
+    // sola vez y detrás de los estilos (que es como lo lee Lottie).
+    {
+        Value styles = Value::makeArr();
+        ShapePath group;
+        auto flush = [&]() {
+            if (group.vertices.empty()) return;
+            for (const Value& st : styles.arr) it.push(st);
+            styles = Value::makeArr();
+            it.push(lottiePath(group));
+            group = ShapePath();
+        };
+        for (const ShapeDraw& d : draws) {
+            if (d.kind == ShapeDraw::Kind::Merge || d.path.vertices.empty()) continue;
+            const bool same = !group.vertices.empty() &&
+                              group.vertices.size() == d.path.vertices.size() &&
+                              std::abs(group.vertices.front().x - d.path.vertices.front().x) < 0.01f &&
+                              std::abs(group.vertices.front().y - d.path.vertices.front().y) < 0.01f;
+            if (!same) {
+                flush();
+                group = d.path;
+            }
+            // El estilo va al grupo: relleno, trazo o degradado.
+            switch (d.kind) {
+                case ShapeDraw::Kind::Fill: {
+                    Value fl = Value::makeObj();
+                    fl.set("ty", Value::makeStr("fl"));
+                    fl.set("c", lottieColor(d.color));
+                    fl.set("o", lottieNum(d.opacity * 100.0));
+                    styles.push(std::move(fl));
+                    break;
+                }
+                case ShapeDraw::Kind::Stroke: {
+                    Value st = Value::makeObj();
+                    st.set("ty", Value::makeStr("st"));
+                    st.set("c", lottieColor(d.color));
+                    st.set("o", lottieNum(d.opacity * 100.0));
+                    st.set("w", lottieNum(d.strokeWidth));
+                    styles.push(std::move(st));
+                    break;
+                }
+                default: {
+                    Value gf = Value::makeObj();
+                    gf.set("ty", Value::makeStr(d.kind == ShapeDraw::Kind::GradientFill ? "gf" : "gs"));
+                    gf.set("o", lottieNum(d.opacity * 100.0));
+                    if (d.kind == ShapeDraw::Kind::GradientStroke) gf.set("w", lottieNum(d.strokeWidth));
+                    Value g = Value::makeObj();
+                    Value stops = Value::makeArr();
+                    for (const GradientStop& st : d.gradient.stops) {
+                        stops.push(Value::makeNum(st.pos));
+                        stops.push(Value::makeNum(double((st.color >> 16) & 0xFF) / 255.0));
+                        stops.push(Value::makeNum(double((st.color >> 8) & 0xFF) / 255.0));
+                        stops.push(Value::makeNum(double(st.color & 0xFF) / 255.0));
+                    }
+                    Value gk = Value::makeObj();
+                    gk.set("a", Value::makeNum(0));
+                    gk.set("k", std::move(stops));
+                    g.set("p", Value::makeNum(double(d.gradient.stops.size())));
+                    g.set("k", std::move(gk));
+                    gf.set("g", std::move(g));
+                    Value sArr = Value::makeArr();
+                    sArr.push(Value::makeNum(d.gradient.x0));
+                    sArr.push(Value::makeNum(d.gradient.y0));
+                    Value sv = Value::makeObj();
+                    sv.set("k", std::move(sArr));
+                    gf.set("s", std::move(sv));
+                    Value eArr = Value::makeArr();
+                    eArr.push(Value::makeNum(d.gradient.x1));
+                    eArr.push(Value::makeNum(d.gradient.y1));
+                    Value ev = Value::makeObj();
+                    ev.set("k", std::move(eArr));
+                    gf.set("e", std::move(ev));
+                    gf.set("t", Value::makeNum(d.gradient.kind == Gradient::Kind::Radial ? 2 : 1));
+                    styles.push(std::move(gf));
+                    break;
+                }
+            }
+        }
+        flush();
+    }
+    Value gr = Value::makeObj();
+    gr.set("ty", Value::makeStr("gr"));
+    gr.set("it", std::move(it));
+    Value shapes = Value::makeArr();
+    shapes.push(std::move(gr));
+    return shapes;
+}
+
+// Una propiedad de DOS componentes (posición, escala) como la quiere Lottie:
+// una sola lista de keyframes con los dos valores en cada uno ("multidimensional").
+// La posición de la capa se compone con la del lienzo (el centro más el
+// desplazamiento en fracción del ancho): por eso los valores salen con una
+// base y un factor (0 y 1 si no hay nada que componer).
+Value propertyToLottie2D(const Property<float>& a, const Property<float>& b, double fps, double layerStartSec,
+                         std::vector<std::string>& warnings, const char* what,
+                         double baseA = 0, double factorA = 1, double baseB = 0, double factorB = 1) {
+    const auto& ka = a.keys();
+    const auto& kb = b.keys();
+    if (ka.empty() && kb.empty()) {
+        Value arr = Value::makeArr();
+        arr.push(Value::makeNum(baseA + a.defaultValue() * factorA));
+        arr.push(Value::makeNum(baseB + b.defaultValue() * factorB));
+        Value out = Value::makeObj();
+        out.set("a", Value::makeNum(0));
+        out.set("k", std::move(arr));
+        return out;
+    }
+    // Los instantes de las dos: la unión de los dos conjuntos de claves.
+    std::vector<double> times;
+    for (const auto& k : ka) times.push_back(double(k.t));
+    for (const auto& k : kb) times.push_back(double(k.t));
+    std::sort(times.begin(), times.end());
+    times.erase(std::unique(times.begin(), times.end()), times.end());
+
+    Value arr = Value::makeArr();
+    for (size_t i = 0; i < times.size(); ++i) {
+        const TimeUs t = TimeUs(times[i]);
+        Value kf = Value::makeObj();
+        kf.set("t", Value::makeNum(frameOf(t, fps) - layerStartSec * fps));
+        Value sv = Value::makeArr();
+        sv.push(Value::makeNum(baseA + a.evaluate(t) * factorA));
+        sv.push(Value::makeNum(baseB + b.evaluate(t) * factorB));
+        kf.set("s", std::move(sv));
+        if (i + 1 < times.size()) {
+            // La curva: se toma la de la primera de las dos que la tenga.
+            const Interp mode = ka.empty() ? (kb.empty() ? Interp::Linear : kb[0].mode)
+                                           : (ka[0].mode);
+            if (interpIsHold(mode)) {
+                kf.set("h", Value::makeNum(1));
+            } else {
+                const Tangent tg = tangentFor(mode);
+                if (interpIsLossy(mode))
+                    warnings.push_back(std::string("La curva de easing de «") + what +
+                                       "» no existe en Lottie: se ha aproximado por la suave.");
+                Value iv = Value::makeObj();
+                iv.set("x", vec(tg.ix));
+                iv.set("y", vec(tg.iy));
+                Value ov = Value::makeObj();
+                ov.set("x", vec(tg.ox));
+                ov.set("y", vec(tg.oy));
+                kf.set("i", std::move(iv));
+                kf.set("o", std::move(ov));
+            }
+        }
+        arr.push(std::move(kf));
+    }
+    Value out = Value::makeObj();
+    out.set("a", Value::makeNum(1));
+    out.set("k", std::move(arr));
+    return out;
+}
+
 Value propertyToLottie(const Property<float>& p, double fps, double layerStartSec,
                         std::vector<std::string>& warnings, const char* what) {
     const auto& keys = p.keys();
@@ -181,16 +401,28 @@ ExportResult exportTimeline(const Timeline& tl, const ExportOptions& opt) {
                                       !c.rot.keys().empty() || !c.opacity.keys().empty() ||
                                       !c.ax.keys().empty() || !c.ay.keys().empty();
                 if (animated) {
-                    // Con animación, cada componente es su propia lista de
-                    // keyframes dentro de un array multidimensional.
-                    ks.set("p", propertyToLottie(c.px, fps, layerStartSec, res.warnings, "posición"));
-                    ks.set("s", propertyToLottie(c.sx, fps, layerStartSec, res.warnings, "escala"));
+                    // Con animación, la posición y la escala son listas
+                    // multidimensionales (los dos componentes en la misma
+                    // clave), como las espera Lottie.
+                    ks.set("p", propertyToLottie2D(c.px, c.py, fps, layerStartSec, res.warnings, "posición",
+                                                  W / 2.0, W / 2.0, H / 2.0, H / 2.0));
+                    ks.set("s", propertyToLottie2D(c.sx, c.sy, fps, layerStartSec, res.warnings, "escala"));
                     ks.set("r", propertyToLottie(c.rot, fps, layerStartSec, res.warnings, "giro"));
                     ks.set("o", propertyToLottie(c.opacity, fps, layerStartSec, res.warnings, "opacidad"));
                 }
                 layer.set("ks", std::move(ks));
             }
 
+            // Una capa de formas se exporta como vectores (tipo 4), no como
+            // una imagen rasterizada: pesa menos y se puede editar. El clip
+            // de una forma es de tipo "video" ✗, así que esto va antes del
+            // switch.
+            std::vector<ShapeDraw> shapeDraws;
+            const bool isShape = opt.shape && opt.shape(c, shapeDraws) && !shapeDraws.empty();
+            if (isShape) {
+                layer.set("ty", Value::makeNum(4));   // capa de formas
+                layer.set("shapes", lottieShapeTree(shapeDraws));
+            } else
             switch (c.sourceType) {
                 case SourceType::Text: {
                     layer.set("ty", Value::makeNum(5));   // capa de texto
