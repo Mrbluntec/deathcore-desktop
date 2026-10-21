@@ -32,6 +32,10 @@ struct ExportSettings {
     // "prores" = ProRes 4444 (MOV, con alfa) · "png" = secuencia de PNG en una
     // carpeta (sin audio). Vacío = H.264/HEVC según `hevc`.
     std::string format;
+    // Los fotogramas llegan en 16 bits por canal (RGBA64LE) y salen a 10 bits:
+    // es lo que permite que el video conserve la precisión de una fuente de
+    // 10 bits (el espacio de trabajo con margen).
+    bool wide = false;
     int quality = 1;                      // 0 normal · 1 alta · 2 máxima
     bool audio = true;
     TimeUs startUs = 0, endUs = 0;        // tramo [inicio, fin) de la línea de tiempo

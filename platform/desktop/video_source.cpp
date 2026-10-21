@@ -47,6 +47,9 @@ struct VideoSource::Impl {
     AVFrame* swFrame = nullptr;    // copia en memoria normal de un fotograma de hardware
     AVFrame* shown = nullptr;      // fotograma cuyos planos se están entregando (vía Nv12)
     bool yuvOutput = true;
+    bool wideOutput = false;   // salida en 16 bits por canal
+    bool loggedFormat = false;  // el formato de la fuente, una vez
+    AVPixelFormat swsDst = AV_PIX_FMT_RGBA;   // el formato destino de la conversion
     bool lowDelay = false;
     VideoFrame view;               // lo último entregado
     std::vector<uint8_t> uv;       // color intercalado cuando el decodificador da U y V separados
@@ -161,22 +164,33 @@ struct VideoSource::Impl {
                 info.colorTrc = f->color_trc;
             return true;
         }
-        if (!sws || swsW != f->width || swsH != f->height || swsFmt != pf || swsCsp != csp || swsRange != range) {
+        // La conversion a RGBA. Con el espacio de trabajo con margen se hace
+        // a 16 bits por canal (RGBA64LE): una fuente de 10 bits no se recorta
+        // a 8 por el camino. (swscale no convierte a float, pero sí a 16 ✓.)
+        if (!loggedFormat) {
+            loggedFormat = true;
+            LOGI("formato de la fuente: %s (a %s)", av_get_pix_fmt_name(pf),
+                 wideOutput ? "16 bits por canal" : "8 bits por canal");
+        }
+        const AVPixelFormat dstFmt = wideOutput ? AV_PIX_FMT_RGBA64LE : AV_PIX_FMT_RGBA;
+        const int dstBytes = wideOutput ? 8 : 4;
+        if (!sws || swsW != f->width || swsH != f->height || swsFmt != pf || swsCsp != csp ||
+            swsRange != range || swsDst != dstFmt) {
             if (sws) sws_freeContext(sws);
-            sws = sws_getContext(f->width, f->height, pf, f->width, f->height, AV_PIX_FMT_RGBA,
+            sws = sws_getContext(f->width, f->height, pf, f->width, f->height, dstFmt,
                                  SWS_BILINEAR | SWS_ACCURATE_RND | SWS_FULL_CHR_H_INT, nullptr, nullptr, nullptr);
             if (!sws) return false;
             sws_setColorspaceDetails(sws, sws_getCoefficients(csp), range,
                                      sws_getCoefficients(SWS_CS_ITU709), 1, 0, 1 << 16, 1 << 16);
-            swsW = f->width; swsH = f->height; swsFmt = pf; swsCsp = csp; swsRange = range;
+            swsW = f->width; swsH = f->height; swsFmt = pf; swsCsp = csp; swsRange = range; swsDst = dstFmt;
         }
-        rgba.resize(size_t(f->width) * size_t(f->height) * 4);
+        rgba.resize(size_t(f->width) * size_t(f->height) * dstBytes);
         uint8_t* dst[4] = {rgba.data(), nullptr, nullptr, nullptr};
-        int dstStride[4] = {f->width * 4, 0, 0, 0};
+        int dstStride[4] = {f->width * dstBytes, 0, 0, 0};
         if (sws_scale(sws, f->data, f->linesize, 0, f->height, dst, dstStride) != f->height) return false;
         view = VideoFrame{};
-        view.layout = VideoFrame::Layout::Rgba;
-        view.plane0 = rgba.data(); view.stride0 = f->width * 4;
+        view.layout = wideOutput ? VideoFrame::Layout::Rgba16 : VideoFrame::Layout::Rgba;
+        view.plane0 = rgba.data(); view.stride0 = f->width * dstBytes;
         view.colorMatrix = matrix; view.fullRange = range == 1;
         return true;
     }
@@ -186,6 +200,8 @@ VideoSource::VideoSource() : d_(new Impl) {}
 VideoSource::~VideoSource() { close(); delete d_; }
 bool VideoSource::isOpen() const { return d_->fmt != nullptr; }
 void VideoSource::setYuvOutput(bool enabled) { d_->yuvOutput = enabled; d_->haveCurrent = false; }
+void VideoSource::setWideOutput(bool enabled) { d_->wideOutput = enabled; d_->haveCurrent = false; }
+bool VideoSource::wideOutput() const { return d_->wideOutput; }
 const VideoInfo& VideoSource::info() const { return d_->info; }
 uint64_t VideoSource::decodedFrames() const { return d_->decoded; }
 uint64_t VideoSource::seeks() const { return d_->seekCount; }

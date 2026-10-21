@@ -10,7 +10,8 @@
 namespace dcore {
 
 bool GpuEffectNode::init(VulkanContext& ctx, const char*, const char*, size_t pushSize,
-                         const char* typeName, uint32_t, const char* sharedProgramKey) {
+                         const char* typeName, uint32_t, const char* sharedProgramKey,
+                         VkFormat) {
     if (pushSize > kMaxPush) return false;
     ctx_ = &ctx;
     typeName_ = typeName;

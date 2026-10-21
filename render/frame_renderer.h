@@ -48,6 +48,9 @@ public:
     // El lienzo que hay que mostrar: el de trabajo, o el pasado por el
     //|display transform| si el proyecto es HDR (PQ/HLG).
     GpuImage& target() { return displayActive_ ? displayTarget_ : finalTarget_; }
+    // El lienzo de TRABAJO (antes del pasado de display): es el que lleva
+    // los valores en float. La exportación lo lee para no perder precisión.
+    GpuImage& workspaceTarget() { return finalTarget_; }
     // Curva de transferencia del proyecto (0 = sRGB/BT.709, 1 = PQ, 2 = HLG).
     // Con PQ o HLG, el lienzo se convierte al espacio de la pantalla antes de
     // mostrarlo o exportarlo (si no, se ve lavado).

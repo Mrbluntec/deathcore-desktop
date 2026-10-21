@@ -342,6 +342,8 @@ private:
     int64_t exportNext_ = 0;
     bool exportCancel_ = false;
     QElapsedTimer exportClock_, exportEmit_;
+    std::vector<uint16_t> exportWide_;     // el lienzo de display en 16 bits (exportación)
+    std::vector<uint16_t> previewWide_;   // el lienzo de display en 16 bits (espacio flotante)
     std::unique_ptr<LiveAudio> audio_;      // sonido del visor (hilo propio)
     qint64 playDelayUs_ = 0;
 

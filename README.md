@@ -439,15 +439,19 @@ de commits, con su porqué):
 Lo que **queda** (y por qué no está). El plan paso a paso de todo esto
 está en **[PLAN.md](PLAN.md)** ✓.
 
-- **El espacio de trabajo sigue siendo de 8 bits por defecto**: el lienzo
-  flotante (RGBA16F) **ya está implementado** (`FrameRenderer::setFloatWorkspace` ✓,
-  se activa con `DCORE_FLOAT_WORKSPACE=1`): los intermedios del compositor son
-  flotantes y el pasado de display los baja a la pantalla. En SDR da
-  **exactamente los mismos píxeles** que el camino de 8 bits (comprobado por
-  hash ✓), así que se puede activar sin miedo. Lo que falta para que se vea
-  el margen HDR de verdad: que las fuentes se decodifiquen a 10 bits (hoy a 8)
-  y que la **exportación** lea el lienzo flotante (hoy lee 8 bits ✗) — que es
-  justo lo que el ProRes 4444 de 10 bits podría llevar.
+- **El espacio de trabajo sigue siendo de 8 bits por defecto**, pero el
+  **flotante ya está implementado** (`FrameRenderer::setFloatWorkspace` ✓):
+  es un ajuste del proyecto ✓ (menú del lienzo ✓, orden `set_float_workspace` ✓),
+  los intermedios del compositor son RGBA16F ✓ y la fuente se decodifica en
+  **16 bits por canal** ✓ (una fuente de 10 bits no se recorta a 8 por el
+  camino ✓). En SDR da **exactamente los mismos píxeles** que el camino de 8
+  bits (hash ✓).
+  Lo que falta: la **exportación** en ese modo (en MoltenVK, leer una imagen
+  de 16 bits a la CPU se queda colgada ✗ — con la validación no sale ningún
+  error ✗ — así que con el espacio flotante la exportación avisa y no sale,
+  en vez de colgarse ✓). La vía que falta está escrita: el destino de display
+  en 16 bits ✓ y la conversión a YUV a mano ✓ (`swscale` se rompe con un
+  origen de 16 bits ✓). Detalle en **[PLAN.md](PLAN.md)** ✓.
 - **El preview copia cada fotograma a la CPU** (33 MB por fotograma a 4K). La
   vista previa adaptativa lo mitiga; el arreglo de fondo es un swapchain
   sobre el handle nativo de la ventana. Choca con que Qt Quick tenga su

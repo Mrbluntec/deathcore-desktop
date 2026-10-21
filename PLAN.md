@@ -29,38 +29,42 @@ tamaño, es por dependencia: cada fase deja la anterior usable.
 
 ---
 
-## Fase 0 · Cimientos: 10 bits de verdad (1 semana)
+## Fase 0 · Cimientos: 10 bits de verdad (1 semana) — **hecha a medias**
 
-**Qué falta**: el lienzo flotante ya existe (`FrameRenderer::setFloatWorkspace` ✓)
-pero (a) se activa por variable de entorno, (b) las fuentes se decodifican a
-8 bits y (c) la exportación lee 8 bits. Sin las tres, el HDR sigue sin margen.
+**Lo que se hizo** ✓
+1. `floatWorkspace` como **ajuste del proyecto** (`.dcproj` ✓), en el menú del
+   lienzo de la barra superior ✓ y con la orden `set_float_workspace` ✓
+   (para la IA y los agentes). Cambiarlo rehace el dibujante (el FORMATO de
+   las imágenes del compositor cambia, no solo su tamaño ✓).
+2. La fuente se decodifica en **16 bits por canal** (RGBA64LE ✓) cuando el
+   espacio tiene margen: una fuente de 10 bits (p010le ✓) no se recorta a 8
+   por el camino. `swscale` no sabe convertir a float ✓, pero sí a 16 bits ✓
+   (y la textura de la GPU va en `R16G16B16A16_UNORM` ✓).
 
-**Trabajo**
-1. `floatWorkspace` como **ajuste del proyecto** (`.dcproj`), no variable de
-   entorno: `core/serialize/project_io.*` + el panel de ajustes.
-2. Decodificar a **RGBA16F**: en `platform/desktop/decode_pipeline.*` la
-   conversión con `swscale` pasa a `AV_PIX_FMT_RGBAF` cuando el espacio es
-   flotante (el `sws` ya sabe hacerlo ✓); la textura de la GPU en
-   `R16G16B16A16_SFLOAT` ✓ (`StreamTexture` y `uploadRgba` ✓).
-3. La **exportación lee el lienzo flotante**: `FrameReadback` gana una
-   variante de 16 bits (`platform/desktop/gpu_transfer.*`) y el `Exporter`
-   convierte con `sws` a `yuv444p10le` + el plano alfa a mano (el mismo
-   truco que ya se usa para ProRes ✓, porque `swscale` escala mal el alfa de
-   YUVA > 8 bits ✓).
-4. El ProRes 4444 sale a **10 bits con el HDR codificado** (PQ/HLG) cuando el
-   proyecto es HDR: el shader `display_transform.frag` tiene su inversa
-   (codificar) pendiente ✓.
+**Lo que falta** ✗ y por qué (esto es lo importante)
+3. **La exportación a 10 bits no funciona todavía**: en MoltenVK, leer una
+   imagen flotante (o de 16 bits) a la CPU **se queda colgada** — con las
+   capas de validación no sale ningún error, así que parece un cuelgue del
+   driver (con 3,7 MB va bien; con 16 MB no ✗). Por eso, con el espacio
+   flotante la exportación **falla con un aviso claro** en vez de colgarse ✓
+   (y la exportación normal sigue por la vía de 8 bits ✓).
+   La vía que falta: un destino de display de 16 bits (`R16G16B16A16_UNORM` ✓)
+   y leerlo — con la conversión a YUV **a mano** (que ya está escrita en
+   `platform/desktop/exporter.cpp` ✓, porque `swscale` se rompe con un
+   origen de 16 bits: se cuelga o peta ✓).
 
-**Cómo se comprueba**
-- El PSNR del export contra la fuente sube de 46,8 dB a > 55 dB en 10 bits ✓.
-- Una fuente PQ de 10 bits exportada a ProRes y releída conserva el valor
-  (comparar con `ffprobe`/`zscale` ✓).
-- Los golden siguen idénticos en el camino de 8 bits ✓ (el interruptor por
-  defecto no cambia nada ✓).
+4. El **ProRes con el HDR codificado** (PQ/HLG) sigue pendiente: el export
+   entrega hoy la imagen ya traducida a sRGB ✓.
 
-**Riesgo**: la decodificación en float consume el doble de memoria en la
-caché de fotogramas (4,5 GB → 9 GB ✗). Mitigación: la caché en float solo
-para los proyectos HDR ✓ (y bajar el tope ✓).
+**Cómo se comprueba (lo que hay)**
+- En SDR, el camino flotante da **exactamente los mismos píxeles** que el de
+  8 bits (hash ✓) → no se estropea lo que ya funcionaba ✓.
+- Los golden siguen idénticos con el interruptor apagado ✓.
+- Una fuente PQ de 10 bits se decodifica en 16 bits ✓ (en el registro: "el
+  formato de la fuente: p010le (a 16 bits por canal)" ✓).
+
+**Riesgo**: la caché de fotogramas en 16 bits consume el doble (4,5 GB → 9 GB
+✗); mitigación: solo para los proyectos HDR ✓ (y bajar el tope ✓).
 
 ---
 
@@ -276,14 +280,15 @@ un test del ducking (la envolvente de la voz ✓).
 
 ## Los diez siguientes pasos concretos
 
-1. `floatWorkspace` como ajuste del proyecto (fase 0.1) ✓.
-2. Decodificar a RGBAF cuando el espacio es flotante (fase 0.2) ✓.
-3. `FrameReadback` de 16 bits + el export que lo use (fase 0.3) ✓.
-4. El ProRes 4444 codificado en PQ (fase 0.4) ✓.
-5. `core/graphics/path.h`: promover el modelo de caminos del Lottie al
-   núcleo (fase 1.1) ✓.
-6. La máscara en el clip + la serialización (fase 1.2) ✓.
-7. El panel de máscaras con el `mask_composite` que ya existe (fase 1.3-4) ✓.
-8. El modelo de formas en el núcleo, compartido con Lottie (fase 2.1) ✓.
-9. El path renderer en Vulkan: el relleno y el trazo (fase 2.2) ✓.
-10. El plumín y los puntos de control (fase 2.3) ✓.
+1. Averiguar por qué MoltenVK se cuelga al leer una imagen de 16 bits a la
+   CPU (fase 0.3 ✓): hasta entonces, la exportación a 10 bits no sale.
+2. El ProRes 4444 codificado en PQ (fase 0.4 ✓).
+3. `core/graphics/path.h`: promover el modelo de caminos del Lottie al
+   núcleo (fase 1.1 ✓).
+4. La máscara en el clip + la serialización (fase 1.2 ✓).
+5. El panel de máscaras con el `mask_composite` que ya existe (fase 1.3-4 ✓).
+6. El modelo de formas en el núcleo, compartido con Lottie (fase 2.1 ✓).
+7. El path renderer en Vulkan: el relleno y el trazo (fase 2.2 ✓).
+8. El plumín y los puntos de control (fase 2.3 ✓).
+9. Las cámaras y la proyección perspectiva (fase 3.2 ✓).
+10. La luz en los materiales de las formas (fase 3.4 ✓).

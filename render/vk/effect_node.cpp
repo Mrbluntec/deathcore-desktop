@@ -9,16 +9,19 @@ namespace dcore {
 bool GpuEffectNode::init(VulkanContext& ctx,
                       const char* vsAsset, const char* fsAsset,
                       size_t pushSize, const char* typeName,
-                      uint32_t extraCombinedSamplers, const char* sharedProgramKey) {
+                      uint32_t extraCombinedSamplers, const char* sharedProgramKey,
+                      VkFormat colorFormat) {
     if (pushSize > kMaxPush) return false;
     ctx_ = &ctx;
     typeName_ = typeName;
 
     auto& cache = programCache();
-    // La clave lleva el formato del lienzo: el mismo efecto en RGBA8 y en
+    // El formato del attachment: el del efecto o, si no lo dice, el del
+    // espacio de trabajo. La clave lo lleva: el mismo efecto en RGBA8 y en
     // RGBA16F son dos pipelines distintos.
+    const VkFormat fmt = colorFormat != VK_FORMAT_UNDEFINED ? colorFormat : ctx.workspaceFormat;
     const std::string cacheKey = (sharedProgramKey ? sharedProgramKey : typeName_) + "#" +
-                                 std::to_string(int(ctx.workspaceFormat));
+                                 std::to_string(int(fmt));
     if (auto it = cache.find(cacheKey); it != cache.end()) {
         // hit: otra instancia de este tipo ya compiló el pipeline. Ni siquiera
         // tocamos AAssetManager — el caso caliente (clone() en cada COW-copy
@@ -79,7 +82,7 @@ bool GpuEffectNode::init(VulkanContext& ctx,
     }
 
     prog.pipeline = buildFullscreenPipeline(ctx, vs.data(), vs.size() * 4, fs.data(), fs.size() * 4,
-                                            prog.layout, ctx.workspaceFormat, nullptr);
+                                            prog.layout, fmt, nullptr);
     if (!prog.pipeline) {
         vkDestroySampler(ctx.device(), prog.sampler, nullptr); // leak previo
         vkDestroyPipelineLayout(ctx.device(), prog.layout, nullptr);

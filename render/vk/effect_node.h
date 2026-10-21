@@ -37,11 +37,16 @@ public:
     // (inputTex). Efectos que necesitan una textura auxiliar propia (ej.
     // CurvesEffect y su LUT horneada) piden N bindings extra (1..N), mismo
     // sampler compartido — ver CurvesEffect::apply() para cómo se llenan.
+    // colorFormat: el formato del attachment donde escribe el efecto. Si se
+    // deja sin definir, se usa el del espacio de trabajo (RGBA8 o RGBA16F).
+    // El pasado de display, por ejemplo, escribe en un destino de 8 bits
+    // aunque el lienzo de trabajo sea flotante.
     bool init(VulkanContext& ctx,
               const char* vsAsset, const char* fsAsset,
               size_t pushSize, const char* typeName,
               uint32_t extraCombinedSamplers = 0,
-              const char* sharedProgramKey = nullptr);
+              const char* sharedProgramKey = nullptr,
+              VkFormat colorFormat = VK_FORMAT_UNDEFINED);
 
     // ping-pong: lee in, escribe out. Virtual: blur lo sobreescribe (2 pasadas).
     virtual void apply(VkCommandBuffer cmd, GpuImage& in, GpuImage& out,

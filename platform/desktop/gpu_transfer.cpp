@@ -39,9 +39,22 @@ VkBufferImageCopy fullCopy(uint32_t w, uint32_t h) {
 }
 } // namespace
 
+// La subida, con el formato que pida el llamador.
+static GpuImage uploadRgbaN(VulkanContext& ctx, const uint8_t* rgba, uint32_t w, uint32_t h,
+                            uint32_t bytesPerPixel, VkFormat format);
+
 GpuImage uploadRgba(VulkanContext& ctx, const uint8_t* rgba, uint32_t w, uint32_t h) {
+    return uploadRgbaN(ctx, rgba, w, h, 4, VK_FORMAT_R8G8B8A8_UNORM);
+}
+
+GpuImage uploadRgba16(VulkanContext& ctx, const uint8_t* rgba16, uint32_t w, uint32_t h) {
+    return uploadRgbaN(ctx, rgba16, w, h, 8, VK_FORMAT_R16G16B16A16_UNORM);
+}
+
+GpuImage uploadRgbaN(VulkanContext& ctx, const uint8_t* rgba, uint32_t w, uint32_t h, uint32_t bytesPerPixel,
+                     VkFormat format) {
     if (!rgba || w == 0 || h == 0) return {};
-    const VkDeviceSize size = VkDeviceSize(w) * h * 4;
+    const VkDeviceSize size = VkDeviceSize(w) * h * bytesPerPixel;
     HostBuffer staging;
     if (!staging.create(ctx, size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT)) return {};
     void* mapped = nullptr;
@@ -49,7 +62,7 @@ GpuImage uploadRgba(VulkanContext& ctx, const uint8_t* rgba, uint32_t w, uint32_
     std::memcpy(mapped, rgba, size_t(size));
     vkUnmapMemory(ctx.device(), staging.mem);
 
-    GpuImage img = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM,
+    GpuImage img = GpuImage::create(ctx, w, h, format,
         VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
     if (!img.image) return {};
 
@@ -85,10 +98,10 @@ bool readbackRgba(VulkanContext& ctx, GpuImage& img, std::vector<uint8_t>& out) 
 }
 
 // ── FrameReadback ───────────────────────────────────────────────────────────
-bool FrameReadback::create(VulkanContext& ctx, uint32_t w, uint32_t h) {
+bool FrameReadback::create(VulkanContext& ctx, uint32_t w, uint32_t h, bool wide) {
     destroy();
-    ctx_ = &ctx; w_ = w; h_ = h;
-    const VkDeviceSize size = VkDeviceSize(w) * h * 4;
+    ctx_ = &ctx; w_ = w; h_ = h; wide_ = wide;
+    const VkDeviceSize size = VkDeviceSize(w) * h * (wide ? 8 : 4);
     VkBufferCreateInfo bci{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
     bci.size = size;
     bci.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
@@ -119,6 +132,30 @@ void FrameReadback::destroy() {
     mapped_ = nullptr; buf_ = VK_NULL_HANDLE; mem_ = VK_NULL_HANDLE; ctx_ = nullptr;
 }
 
+// IEEE 754 binary16 -> float.
+static float halfToFloat(uint16_t h) {
+    const uint32_t sign = uint32_t(h >> 15) << 31;
+    const uint32_t exp = (h >> 10) & 0x1F;
+    const uint32_t man = h & 0x3FF;
+    uint32_t bits;
+    if (exp == 0) {
+        if (man == 0) { bits = sign; }
+        else {   // subnormal: se normaliza
+            uint32_t e = 0, m = man;
+            while (!(m & 0x400)) { m <<= 1; ++e; }
+            m &= 0x3FF;
+            bits = sign | ((127 - 15 - e) << 23) | (m << 13);
+        }
+    } else if (exp == 0x1F) {
+        bits = sign | 0x7F800000u | (man << 13);   // infinito o NaN
+    } else {
+        bits = sign | ((exp + 127 - 15) << 23) | (man << 13);
+    }
+    float f;
+    std::memcpy(&f, &bits, sizeof f);
+    return f;
+}
+
 bool FrameReadback::read(GpuImage& img, uint8_t* dst) {
     if (!ctx_ || !mapped_ || !img.image || img.width != w_ || img.height != h_ || img.format != VK_FORMAT_R8G8B8A8_UNORM)
         return false;
@@ -130,6 +167,44 @@ bool FrameReadback::read(GpuImage& img, uint8_t* dst) {
     if (previous != VK_IMAGE_LAYOUT_UNDEFINED) img.transition(cmd, previous);
     ctx_->endOneShot(cmd);
     std::memcpy(dst, mapped_, size_t(w_) * h_ * 4);
+    return true;
+}
+
+// La lectura en float: la imagen es RGBA16F (4 medios flotantes por píxel).
+// El búfer de la GPU guarda medios flotantes de 16 bits; aquí se pasan a float
+// (el apuntador del host es el que se copia).
+bool FrameReadback::readFloat(GpuImage& img, float* dst) {
+    if (!ctx_ || !mapped_ || !img.image || img.width != w_ || img.height != h_ ||
+        img.format != VK_FORMAT_R16G16B16A16_SFLOAT)
+        return false;
+    const VkImageLayout previous = img.layout;
+    VkCommandBuffer cmd = ctx_->beginOneShot();
+    img.transition(cmd, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+    const VkBufferImageCopy region = fullCopy(w_, h_);
+    vkCmdCopyImageToBuffer(cmd, img.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, buf_, 1, &region);
+    if (previous != VK_IMAGE_LAYOUT_UNDEFINED) img.transition(cmd, previous);
+    ctx_->endOneShot(cmd);
+    // Los medios flotantes del búfer -> float.
+    const uint16_t* half = static_cast<const uint16_t*>(mapped_);
+    const size_t n = size_t(w_) * h_ * 4;
+    for (size_t i = 0; i < n; ++i) dst[i] = halfToFloat(half[i]);
+    return true;
+}
+
+// La lectura en 16 bits por canal (R16G16B16A16_UNORM): es el camino normal
+// (la copia de una imagen flotante a la CPU se cuelga en MoltenVK).
+bool FrameReadback::read16(GpuImage& img, uint16_t* dst) {
+    if (!ctx_ || !mapped_ || !img.image || img.width != w_ || img.height != h_ ||
+        img.format != VK_FORMAT_R16G16B16A16_UNORM)
+        return false;
+    const VkImageLayout previous = img.layout;
+    VkCommandBuffer cmd = ctx_->beginOneShot();
+    img.transition(cmd, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+    const VkBufferImageCopy region = fullCopy(w_, h_);
+    vkCmdCopyImageToBuffer(cmd, img.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, buf_, 1, &region);
+    if (previous != VK_IMAGE_LAYOUT_UNDEFINED) img.transition(cmd, previous);
+    ctx_->endOneShot(cmd);
+    std::memcpy(dst, mapped_, size_t(w_) * h_ * 8);
     return true;
 }
 
@@ -285,10 +360,11 @@ void YuvTexture::destroy() {
     ctx_ = nullptr;
 }
 
-bool StreamTexture::create(VulkanContext& ctx, uint32_t w, uint32_t h) {
+bool StreamTexture::create(VulkanContext& ctx, uint32_t w, uint32_t h, bool wide) {
     destroy();
     ctx_ = &ctx;
-    const VkDeviceSize size = VkDeviceSize(w) * h * 4;
+    wide_ = wide;
+    const VkDeviceSize size = VkDeviceSize(w) * h * (wide ? 8 : 4);
     VkBufferCreateInfo bci{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
     bci.size = size;
     bci.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
@@ -304,7 +380,7 @@ bool StreamTexture::create(VulkanContext& ctx, uint32_t w, uint32_t h) {
         vkAllocateMemory(ctx.device(), &mai, nullptr, &stagingMem_) != VK_SUCCESS ||
         vkBindBufferMemory(ctx.device(), staging_, stagingMem_, 0) != VK_SUCCESS ||
         vkMapMemory(ctx.device(), stagingMem_, 0, size, 0, &mapped_) != VK_SUCCESS) { destroy(); return false; }
-    image = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM,
+    image = GpuImage::create(ctx, w, h, wide ? VK_FORMAT_R16G16B16A16_UNORM : VK_FORMAT_R8G8B8A8_UNORM,
                              VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
     if (!image.image) { destroy(); return false; }
     return true;
@@ -312,7 +388,7 @@ bool StreamTexture::create(VulkanContext& ctx, uint32_t w, uint32_t h) {
 
 bool StreamTexture::upload(const uint8_t* rgba) {
     if (!ctx_ || !mapped_ || !image.image || !rgba) return false;
-    std::memcpy(mapped_, rgba, size_t(image.width) * image.height * 4);
+    std::memcpy(mapped_, rgba, size_t(image.width) * image.height * (wide_ ? 8 : 4));
     VkCommandBuffer cmd = ctx_->beginOneShot();
     // El contenido anterior no interesa: partir de UNDEFINED evita conservarlo.
     image.layout = VK_IMAGE_LAYOUT_UNDEFINED;

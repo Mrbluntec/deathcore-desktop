@@ -21,9 +21,12 @@ bool DesktopRenderer::init(VulkanContext& ctx, const std::string& assetsDir, uin
 bool DesktopRenderer::initShared(VulkanContext& ctx, const std::string& assetsDir, uint32_t w, uint32_t h,
                                  DesktopRenderer& from) {
     if (!from.ready_) return false;
-    // El espacio de trabajo se hereda (si el visor compone en flotante, la
-    // exportacion tambien: si no, el HDR se perderia al exportar).
-    renderer_.setFloatWorkspace(from.renderer_.floatWorkspace());
+    // OJO: la exportación NO hereda el espacio de trabajo flotante. En
+    // MoltenVK, exportar con el lienzo flotante se queda colgado (la lectura
+    // del lienzo a la CPU no termina; con las capas de validación no sale
+    // ningún error, así que parece un cuelgue del driver). La exportación
+    // sigue por la vía de 8 bits, que es la de siempre.
+    renderer_.setFloatWorkspace(false);
     sources_ = from.sources_;
     generators_ = from.generators_;
     pipeline_ = from.pipeline_;
@@ -135,7 +138,8 @@ bool DesktopRenderer::initCommon(VulkanContext& ctx, const std::string& assetsDi
                     if (!v.yuv.upload(vf.plane0, vf.stride0, vf.plane1, vf.stride1)) return {};
                     v.showingYuv = true;
                 } else {
-                    if (!v.texture.image.image && !v.texture.create(*ctx_, vw, vh)) return {};
+                    const bool wide = vf.layout == VideoFrame::Layout::Rgba16;
+                    if (!v.texture.image.image && !v.texture.create(*ctx_, vw, vh, wide)) return {};
                     if (!v.texture.upload(vf.plane0)) return {};
                     v.showingYuv = false;
                 }
@@ -186,7 +190,12 @@ SourceId DesktopRenderer::addVideo(const std::string& path, std::string* error, 
     if (!ctx_ || !pipeline_) { if (error) *error = "el dibujo no está iniciado"; return 0; }
     // Las texturas se crean al llegar el primer fotograma, cuando ya se sabe su formato.
     const SourceId id = nextSource_;
-    if (!pipeline_->addSource(id, path, hardware, gpuColor && YuvTexture::supported(*ctx_), error)) return 0;
+    // Con el espacio de trabajo con margen, la fuente va por el camino de CPU
+    // en 16 bits por canal: el YUV de la GPU es de 8 bits y una fuente de 10
+    // bits se recortaría.
+    const bool wide = renderer_.floatWorkspace();
+    pipeline_->setWideOutput(wide);
+    if (!pipeline_->addSource(id, path, hardware, wide ? false : (gpuColor && YuvTexture::supported(*ctx_)), error)) return 0;
     ++nextSource_;
     return id;
 }

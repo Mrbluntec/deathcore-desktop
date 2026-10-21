@@ -101,7 +101,12 @@ PreviewWorker::~PreviewWorker() { stop(); }
 void PreviewWorker::start(const QString& initialVideo, const QStringList& initialEffects) {
     setExpressionCanvas(compW_, compH_);
     ctx_ = std::make_unique<VulkanContext>();
-    if (!ctx_->init(false)) {
+    // Las capas de validación se pueden activar con DCORE_VALIDATION=1 (para
+    // depurar: avisan de los errores de Vulkan que si no son invisibles).
+    // El espacio de trabajo con margen se puede activar con la variable de
+    // entorno (para probarlo sin tocar el proyecto).
+    if (std::getenv("DCORE_FLOAT_WORKSPACE") != nullptr) floatWorkspace_ = true;
+    if (!ctx_->init(qEnvironmentVariableIsSet("DCORE_VALIDATION"))) {
         ctx_.reset();
         logAt(AppLog::Error, "Motor", QStringLiteral("Vulkan no arrancó en esta GPU."));
         emit engineFailed(tr("No se pudo iniciar Vulkan en esta GPU."));
@@ -1449,6 +1454,9 @@ void PreviewWorker::startExport(const QVariantMap& m) {
     s.format = m.value("format", "").toString().toStdString();
     s.quality = m.value("quality", 1).toInt();
     s.audio = m.value("audio", true).toBool();
+    // El ProRes con el espacio de trabajo con margen: los fotogramas van en
+    // 16 bits por canal y salen a 10 bits (el H.264/HEVC son de 8 bits).
+    s.wide = (s.format == "prores") && floatWorkspace_;
     exportTl_ = mainSession_->snapshot();   // siempre el proyecto entero, aunque haya una precomposición abierta
     s.startUs = std::max<qint64>(0, m.value("start", 0).toLongLong());
     const qint64 end = m.value("end", 0).toLongLong();
@@ -1462,6 +1470,12 @@ void PreviewWorker::startExport(const QVariantMap& m) {
         emit exportFinished(false, path, why);
     };
     if (s.path.empty()) return failNow(tr("falta el archivo de destino"));
+    // El espacio de trabajo con margen todavía no se puede exportar: en
+    // MoltenVK, la lectura del lienzo flotante a la CPU no termina (ni con
+    // las capas de validación aparece un error, así que parece un cuelgue
+    // del driver). Mejor avisar que colgarse.
+    if (floatWorkspace_)
+        return failNow(tr("el espacio de trabajo flotante todavía no se puede exportar (quítalo en el menú del lienzo)"));
     QDir().mkpath(QFileInfo(path).absolutePath());
 
     // Dibujante de exportación: otro tamaño, mismas fuentes y misma caché que el visor.
@@ -1475,7 +1489,8 @@ void PreviewWorker::startExport(const QVariantMap& m) {
     exportRenderer_->setBackground(float(bgColor_.redF()), float(bgColor_.greenF()), float(bgColor_.blueF()), float(bgColor_.alphaF()));
     exportRenderer_->setNested([this](SourceId s) { return comps_.count(s) > 0; },
                                [this](SourceId s, TimeUs t, uint32_t w, uint32_t h, SourceFrame* f) { return renderComp(s, t, w, h, f, 0); });
-    if (!exportReadback_.create(*ctx_, s.width, s.height)) return failNow(tr("sin memoria de GPU para leer los fotogramas"));
+    if (!exportReadback_.create(*ctx_, s.width, s.height, s.wide)) return failNow(tr("sin memoria de GPU para leer los fotogramas"));
+    if (s.wide) exportWide_.assign(size_t(s.width) * s.height * 4, 0);
 
     std::map<SourceId, std::string> paths;
     for (auto& [id, src] : sources_) if (!src.path.isEmpty()) paths[id] = src.path.toStdString();
@@ -1514,8 +1529,25 @@ void PreviewWorker::exportStep() {
         if (!buf) return finishExport(false);
         const TimeUs at = exporter_->frameTime(exportNext_);
         const uint64_t v = exportRenderer_->render(*exportTl_, at);
-        if (!v || !exportRenderer_->wait(v) || !exportReadback_.read(exportRenderer_->target(), buf->data())) {
-            exporter_->submit(buf);
+        // La exportación lee el lienzo YA TRADUCIDO A PANTALLA (el pasado de
+        // display): así el archivo sale en sRGB, como siempre.
+        //
+        // OJO: leer el lienzo flotante (RGBA16F) directo a la CPU se queda
+        // colgado en MoltenVK con un búfer de 16 MB, y el que funciona (la
+        // vista previa) trunca la lectura. Por eso el export sigue por la
+        // vía de 8 bits y el ProRes de 10 bits queda pendiente: la vía sería
+        // un destino de display de 16 bits (R16G16B16A16_UNORM) en vez del
+        // flotante.
+        // La exportación lee el lienzo YA TRADUCIDO A PANTALLA (el pasado de
+        // display): así el archivo sale en sRGB, como siempre.
+        //
+        // PENDIENTE: leer el lienzo en 16 bits (para que el video salga a 10
+        // bits) se queda colgado en MoltenVK con un búfer de 16 MB (con 3,7
+        // MB va bien). Y `swscale` se rompe con un origen de 16 bits (hay una
+        // conversion a YUV a mano en el exportador, lista para cuando la
+        // lectura funcione).
+        if (!v || !exportRenderer_->wait(v) ||
+            !exportReadback_.read(exportRenderer_->target(), buf->data())) {
             return finishExport(false, tr("la GPU no pudo dibujar el fotograma %1").arg(exportNext_));
         }
         exportRenderer_->prefetch(*exportTl_, at, true);    // los hilos de lectura van por delante

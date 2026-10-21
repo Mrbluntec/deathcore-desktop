@@ -90,6 +90,7 @@ bool DecodePipeline::addSource(SourceKey key, const std::string& path, bool hard
     auto r = std::make_unique<Reader>();
     if (!r->vs.open(path, hardware, error)) return false;
     r->vs.setYuvOutput(yuv);
+    r->vs.setWideOutput(wide_);
     s->info = r->vs.info();
     if (s->info.fps > 0) s->frameDurUs = TimeUs(1e6 / s->info.fps);
     s->readers.push_back(std::move(r));
@@ -246,6 +247,7 @@ DecodePipeline::Reader* DecodePipeline::acquire(Source& s, TimeUs pts, bool wait
             lk.unlock();
             const bool ok = nr->vs.open(s.path, s.hardware, nullptr);
             if (ok) nr->vs.setYuvOutput(s.yuv);
+            if (ok) nr->vs.setWideOutput(wide_);
             lk.lock();
             if (ok) { ++stats_.readers; return nr; }
             s.readers.erase(std::find_if(s.readers.begin(), s.readers.end(), [nr](auto& p) { return p.get() == nr; }));
@@ -281,6 +283,10 @@ FrameRef DecodePipeline::decodeWith(SourceKey key, TimeUs pts, bool wait, bool p
     if (FrameRef f = lookup(s, pts)) { release(r); return f; }   // llegó otro mientras se esperaba
     if (!prefetch) ++stats_.misses;
     const uint64_t dec0 = r->vs.decodedFrames(), seek0 = r->vs.seeks();
+    // El modo de salida (16 bits o 8) se asegura en cada lectura: así da
+    // igual por dónde se creara el lector. OJO: ponerlo invalida el
+    // fotograma en curso, así que solo si cambia.
+    if (r->vs.wideOutput() != wide_) r->vs.setWideOutput(wide_);
     lk.unlock();
 
     VideoFrame out;
@@ -329,6 +335,7 @@ FrameRef DecodePipeline::decodeKeyframe(SourceKey key, TimeUs pts) {
         nr->vs.setLowDelay(true);
         const bool ok = nr->vs.open(s.path, false, nullptr);
         if (ok) nr->vs.setYuvOutput(s.yuv);
+        if (ok) nr->vs.setWideOutput(wide_);
         lk.lock();
         if (ok) { ++stats_.readers; r = nr; own = true; }
         else s.scrub.reset();

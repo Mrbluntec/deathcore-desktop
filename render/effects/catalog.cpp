@@ -1514,8 +1514,10 @@ public:
     Property<float> exposure{0.f};     // stops
 
     explicit DisplayTransformEffect(VulkanContext& ctx) {
+        // El display escribe en la pantalla: 8 bits, aunque el lienzo de
+        // trabajo sea flotante.
         init(ctx, "shaders/fullscreen.vert.spv", "shaders/display_transform.frag.spv",
-             sizeof(float) * 3, "display_transform");
+             sizeof(float) * 3, "display_transform", 0, nullptr, VK_FORMAT_R8G8B8A8_UNORM);
         addParam("transfer", &transfer);
         addParam("whitePoint", &whitePoint);
         addParam("exposure", &exposure);

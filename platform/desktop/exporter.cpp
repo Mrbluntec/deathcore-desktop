@@ -27,6 +27,33 @@ extern "C" {
 namespace dcore::desktop {
 
 namespace {
+// La conversion de RGB a YUV 4:4:4 de 10 bits, a mano (BT.709, rango
+// completo). `swscale` se rompe con un origen de 16 bits (se cuelga o peta),
+// y aqui no hace falta: es una matriz y un recorte.
+//
+// RGBA64LE (16 bits por canal) -> planos Y, U, V y A de 10 bits (en palabras
+// de 16 bits, como los espera el codificador).
+void rgba16ToYuv444p10(const uint16_t* rgba, uint16_t* yPlane, uint16_t* uPlane, uint16_t* vPlane,
+                        uint16_t* aPlane, uint32_t w, uint32_t h) {
+    // Matriz BT.709 (rec. 709 / BT.2100).
+    constexpr double kr = 0.2126, kb = 0.0722, kg = 1.0 - kr - kb;
+    constexpr double cb = kr / (2 * (1 - kb)), cr = kb / (2 * (1 - kr));
+    const size_t px = size_t(w) * h;
+    for (size_t i = 0; i < px; ++i) {
+        const double r = rgba[i * 4 + 0] / 65535.0;
+        const double g = rgba[i * 4 + 1] / 65535.0;
+        const double b = rgba[i * 4 + 2] / 65535.0;
+        const double luma = kr * r + kg * g + kb * b;
+        const double u = (b - luma) / (2 * (1 - kb)) + 0.5;
+        const double v = (r - luma) / (2 * (1 - kr)) + 0.5;
+        yPlane[i] = uint16_t(std::clamp(luma, 0.0, 1.0) * 1023.0 + 0.5);
+        uPlane[i] = uint16_t(std::clamp(u, 0.0, 1.0) * 1023.0 + 0.5);
+        vPlane[i] = uint16_t(std::clamp(v, 0.0, 1.0) * 1023.0 + 0.5);
+        aPlane[i] = uint16_t(rgba[i * 4 + 3]);   // el alfa ya va en 16 bits
+    }
+    (void)cb; (void)cr;
+}
+
 constexpr int kAudioRate = 48000;
 
 constexpr size_t kQueueFrames = 6;          // fotogramas dibujados esperando al codificador
@@ -319,7 +346,7 @@ bool Exporter::begin(const ExportSettings& s, std::shared_ptr<const Timeline> tl
     d_->sws = sws_alloc_context();
     av_opt_set_int(d_->sws, "srcw", s_.width, 0);
     av_opt_set_int(d_->sws, "srch", s_.height, 0);
-    av_opt_set_int(d_->sws, "src_format", AV_PIX_FMT_RGBA, 0);
+    av_opt_set_int(d_->sws, "src_format", s_.wide ? AV_PIX_FMT_RGBA64LE : AV_PIX_FMT_RGBA, 0);
     av_opt_set_int(d_->sws, "dstw", s_.width, 0);
     av_opt_set_int(d_->sws, "dsth", s_.height, 0);
     // Con plano alfa, swscale convierte solo el color (el alfa va aparte):
@@ -450,26 +477,58 @@ void Exporter::videoLoop() {
         }
         // Si el destino tiene canal alfa, el lienzo premultiplicado se
         // deshace antes de convertir (si no, el alfa va doblemente aplicado).
-        if (d_->hasAlphaPlane) dcore::core::unpremultiplyRGBA(buf->data(), buf->size() / 4);
+        const int bytesPerPixel = s_.wide ? 8 : 4;
+        if (d_->hasAlphaPlane) {
+            if (s_.wide)
+                dcore::core::unpremultiplyRGBA16(reinterpret_cast<uint16_t*>(buf->data()), buf->size() / 8);
+            else
+                dcore::core::unpremultiplyRGBA(buf->data(), buf->size() / 4);
+        }
         const uint8_t* src[4] = {buf->data(), nullptr, nullptr, nullptr};
-        const int srcStride[4] = {int(s_.width) * 4, 0, 0, 0};
+        const int srcStride[4] = {int(s_.width) * bytesPerPixel, 0, 0, 0};
         // Composición sobre el fondo si el fotograma tiene transparencia.
         // Con canal alfa NO se compone: el fondo se quedaría pegado al
         // video y la transparencia se perdería.
         const size_t pixels = size_t(s_.width) * s_.height;
-        if (!d_->hasAlphaPlane && s_.background != 0 && !frameIsOpaque(buf->data(), pixels)) {
+        if (!d_->hasAlphaPlane && !s_.wide && s_.background != 0 && !frameIsOpaque(buf->data(), pixels)) {
             if (d_->comp.size() != pixels * 4) d_->comp.resize(pixels * 4);
             compositeOverBackground(buf->data(), d_->comp.data(), pixels, s_.background);
             src[0] = d_->comp.data();
         }
-        if (av_frame_make_writable(d_->vframe) < 0 ||
+        if (s_.wide) {
+            // A mano: swscale se rompe con un origen de 16 bits.
+            if (av_frame_make_writable(d_->vframe) < 0) { fail("no se pudo preparar el fotograma"); return; }
+            const uint16_t* rgba16 = reinterpret_cast<const uint16_t*>(src[0]);
+            const int yStride = d_->vframe->linesize[0] / 2;
+            const int uStride = d_->vframe->linesize[1] / 2;
+            const int vStride = d_->vframe->linesize[2] / 2;
+            const int aStride = d_->vframe->linesize[3] / 2;
+            for (uint32_t y = 0; y < s_.height; ++y) {
+                uint16_t* yp = reinterpret_cast<uint16_t*>(d_->vframe->data[0]) + size_t(y) * yStride;
+                uint16_t* up = reinterpret_cast<uint16_t*>(d_->vframe->data[1]) + size_t(y) * uStride;
+                uint16_t* vp = reinterpret_cast<uint16_t*>(d_->vframe->data[2]) + size_t(y) * vStride;
+                uint16_t* ap = reinterpret_cast<uint16_t*>(d_->vframe->data[3]) + size_t(y) * aStride;
+                const uint16_t* row = rgba16 + size_t(y) * s_.width * 4;
+                for (uint32_t x = 0; x < s_.width; ++x) {
+                    const double r = row[x * 4 + 0] / 65535.0;
+                    const double g = row[x * 4 + 1] / 65535.0;
+                    const double b = row[x * 4 + 2] / 65535.0;
+                    const double luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                    yp[x] = uint16_t(std::clamp(luma, 0.0, 1.0) * 1023.0 + 0.5);
+                    up[x] = uint16_t(std::clamp((b - luma) / (2 * (1 - 0.0722)) + 0.5, 0.0, 1.0) * 1023.0 + 0.5);
+                    vp[x] = uint16_t(std::clamp((r - luma) / (2 * (1 - 0.2126)) + 0.5, 0.0, 1.0) * 1023.0 + 0.5);
+                    ap[x] = row[x * 4 + 3];
+                }
+            }
+        } else if (av_frame_make_writable(d_->vframe) < 0 ||
             sws_scale(d_->sws, src, srcStride, 0, int(s_.height), d_->vframe->data, d_->vframe->linesize) != int(s_.height)) {
             fail("falló la conversión de color");
             return;
         }
         // El plano alfa se escribe a mano: swscale no escala bien el alfa
-        // de los formatos YUVA de más de 8 bits.
-        if (d_->hasAlphaPlane) {
+        // de los formatos YUVA de más de 8 bits (en el modo ancho ya está
+        // escrito con la conversion manual).
+        if (d_->hasAlphaPlane && !s_.wide) {
             const uint8_t* rgba = src[0];
             uint16_t* aPlane = reinterpret_cast<uint16_t*>(d_->vframe->data[3]);
             const int aStride = d_->vframe->linesize[3] / 2;
@@ -477,8 +536,15 @@ void Exporter::videoLoop() {
             for (uint32_t y = 0; y < s_.height; ++y) {
                 const uint8_t* row = rgba + size_t(y) * s_.width * 4;
                 uint16_t* aRow = aPlane + size_t(y) * aStride;
-                for (uint32_t x = 0; x < s_.width; ++x)
-                    aRow[x] = uint16_t((unsigned(row[x * 4 + 3]) * max + 127) / 255);
+                if (s_.wide) {
+                    // El alfa venía en 16 bits: se lleva a los del plano.
+                    const uint16_t* row16 = reinterpret_cast<const uint16_t*>(row);
+                    for (uint32_t x = 0; x < s_.width; ++x)
+                        aRow[x] = uint16_t((unsigned(row16[x * 4 + 3]) * max + 32767) / 65535);
+                } else {
+                    for (uint32_t x = 0; x < s_.width; ++x)
+                        aRow[x] = uint16_t((unsigned(row[x * 4 + 3]) * max + 127) / 255);
+                }
             }
         }
         { std::lock_guard lk(qMtx_); free_.push_back(buf); }   // el búfer vuelve al dibujo cuanto antes

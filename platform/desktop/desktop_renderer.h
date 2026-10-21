@@ -99,6 +99,7 @@ public:
     bool wait(uint64_t value);
 
     GpuImage& target() { return renderer_.target(); }
+    GpuImage& workspaceTarget() { return renderer_.workspaceTarget(); }
     TimelineSync& sync() { return sync_; }
     uint32_t width() const { return renderer_.width(); }
     uint32_t height() const { return renderer_.height(); }

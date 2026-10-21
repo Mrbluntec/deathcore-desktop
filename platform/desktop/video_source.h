@@ -34,9 +34,12 @@ struct VideoInfo {
 // Vista de un fotograma decodificado. Los punteros son válidos hasta la
 // siguiente llamada a frameAt()/close().
 struct VideoFrame {
-    enum class Layout { Rgba, Nv12 };
+    // Rgba: 4 bytes por píxel (8 bits). Rgba16: 8 bytes por píxel (16 bits
+    // por canal): con él, una fuente de 10 bits no se recorta por el camino
+    // (swscale no sabe convertir a float, pero sí a 16 bits ✓).
+    enum class Layout { Rgba, Nv12, Rgba16 };
     Layout layout = Layout::Rgba;
-    const uint8_t* plane0 = nullptr; int stride0 = 0; // RGBA, o plano de luz (Y)
+    const uint8_t* plane0 = nullptr; int stride0 = 0; // RGBA, RGBAF o plano de luz (Y)
     const uint8_t* plane1 = nullptr; int stride1 = 0; // color intercalado UV (solo Nv12)
     int colorMatrix = 709;    // 601, 709 o 2020 (solo informa en Nv12; Rgba ya viene convertido)
     bool fullRange = false;   // rango completo 0-255 en vez del de video 16-235
@@ -52,6 +55,9 @@ public:
     bool open(const std::string& path, bool allowHardware, std::string* error);
     // false = entregar siempre Rgba (GPU sin conversión YCbCr, o pruebas). Por defecto true.
     void setYuvOutput(bool enabled);
+    // Salida en 16 bits por canal: el espacio de trabajo con margen.
+    void setWideOutput(bool enabled);
+    bool wideOutput() const;
     // Antes de open(): decodificador por software de latencia mínima (hilos por
     // porciones, no por fotogramas): entrega el primer fotograma tras un salto
     // sin esperar a llenar la tubería. Para el arrastre del cabezal.
