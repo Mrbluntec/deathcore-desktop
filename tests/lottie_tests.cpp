@@ -238,6 +238,65 @@ int main() {
         check(empty.layers == 0, "un documento sin capas no trae capas");
     }
 
+    // ── Importar: sólidas y precomposiciones ───────────────────────────
+    {
+        // Una sólida (ty 1) se convierte en una imagen (nuestro modelo no
+        // tiene "sólida"): la app la genera con makeSolid.
+        const char* doc = R"JSON({
+            "v":"5.7.4","fr":30,"ip":0,"op":60,"w":1920,"h":1080,
+            "layers":[
+              {"ty":1,"nm":"Sólida roja","ip":0,"op":60,"sw":400,"sh":300,"sc":"#ff0000",
+               "ks":{"a":{"k":[0,0]},"p":{"k":[100,100]},"s":{"k":[100,100]},"r":{"k":0},"o":{"k":100}}},
+              {"ty":5,"nm":"Texto","ip":0,"op":60,
+               "t":{"d":{"k":[{"s":{"s":"Hola","f":"Manrope","sz":60}}]}},
+               "ks":{"a":{"k":[0,0]},"p":{"k":[200,200]},"s":{"k":[100,100]},"r":{"k":0},"o":{"k":100}}}
+            ]})JSON";
+        lottie::ImportOptions io;
+        uint32_t solidId = 0;
+        io.makeSolid = [&solidId](uint32_t r, uint32_t g, uint32_t b, uint32_t w, uint32_t h) {
+            solidId = 42;
+            return 42;
+        };
+        const lottie::ImportResult im = lottie::importLottie(doc, io);
+        check(im.ok(), "un documento con sólida y texto se importa");
+        check(im.layers == 2, "las dos capas se importan (" + std::to_string(im.layers) + ")");
+        check(solidId == 42, "la sólida se genera como imagen");
+        if (im.timeline) {
+            bool hasSolid = false, hasText = false;
+            for (const auto& t : im.timeline->videoTracks())
+                for (const auto& c : t->clips_) {
+                    if (c->sourceType == SourceType::Image && c->sourceId == 42) hasSolid = true;
+                    if (c->sourceType == SourceType::Text && c->text.text == "Hola") hasText = true;
+                }
+            check(hasSolid, "la capa sólida entra como imagen");
+            check(hasText, "la capa de texto entra con su texto");
+        }
+    }
+    {
+        // Una precomposición (ty 0) se APLANA: sus capas entran en el padre.
+        const char* doc = R"JSON({
+            "v":"5.7.4","fr":30,"ip":0,"op":60,"w":1920,"h":1080,
+            "assets":[{"id":"comp0","layers":[
+              {"ty":5,"nm":"Dentro","ip":0,"op":60,
+               "t":{"d":{"k":[{"s":{"s":"Dentro","f":"Manrope"}}]}},
+               "ks":{"a":{"k":[0,0]},"p":{"k":[50,50]},"s":{"k":[100,100]},"r":{"k":0},"o":{"k":100}}}]}],
+            "layers":[
+              {"ty":0,"nm":"Precomp","refId":"comp0","ip":0,"op":60,
+               "ks":{"a":{"k":[0,0]},"p":{"k":[500,500]},"s":{"k":[100,100]},"r":{"k":0},"o":{"k":100}}}
+            ]})JSON";
+        lottie::ImportOptions io;
+        const lottie::ImportResult im = lottie::importLottie(doc, io);
+        check(im.ok(), "un documento con precomposición se importa");
+        check(im.layers == 1, "la precomposición se aplana a sus capas (" + std::to_string(im.layers) + ")");
+        if (im.timeline) {
+            bool found = false;
+            for (const auto& t : im.timeline->videoTracks())
+                for (const auto& c : t->clips_)
+                    if (c->sourceType == SourceType::Text && c->text.text == "Dentro") found = true;
+            check(found, "el contenido de la precomposición entra en el proyecto");
+        }
+    }
+
     if (g_fail) {
         std::cerr << "dcore_lottie_tests: " << g_fail << " fallos de " << g_checks << " comprobaciones\n";
         return 1;

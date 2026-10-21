@@ -30,6 +30,10 @@ struct ImportOptions {
     // Registra un archivo como medio del proyecto y devuelve su id (0 si no
     // se pudo). Si no se da, las capas de imagen se avisan y se omiten.
     std::function<uint32_t(const std::string& path)> registerSource;
+    // Crea el medio de una capa SÓLIDA (un rectángulo de color, que Lottie
+    // usa mucho) y devuelve su id. Si no se da, las sólidas se avisan y se
+    // omiten.
+    std::function<uint32_t(uint32_t r, uint32_t g, uint32_t b, uint32_t w, uint32_t h)> makeSolid;
 };
 
 struct ImportResult {

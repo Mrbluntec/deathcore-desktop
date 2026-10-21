@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <fstream>
 #include <functional>
+#include <unordered_map>
 
 namespace dcore::lottie {
 
@@ -74,11 +75,17 @@ Interp interpFromLottie(const Value* keyframe, bool isHold) {
 // su "st"), no absolutos: es lo que dice el formato y lo que hacen After
 // Effects y LottieFiles. Por eso se resta el arranque de la capa.
 void lottieToProperty(const Value* k, Property<float>& prop, double layerStartSec, double fps,
-                      double layerStFrames, const std::function<float(const Value&)>& map) {
+                      double layerStFrames, int component, float scale, float offset) {
     if (!k) return;
+    auto valueOf = [&](const Value& v) {
+        double x = 0;
+        if (v.type == Value::Type::Arr) x = (component < int(v.arr.size())) ? v.arr[size_t(component)].asNum() : 0.0;
+        else if (component == 0) x = v.asNum();
+        return float(x * scale + offset);
+    };
     if (k->type == Value::Type::Arr && !k->arr.empty()) {
         // Valor estático: puede ser un número o un array [x, y].
-        prop.setKey(TimeUs(std::llround(layerStartSec * 1e6)), map(k->arr[0]));
+        prop.setKey(TimeUs(std::llround(layerStartSec * 1e6)), valueOf(k->arr[0]));
         return;
     }
     if (k->type != Value::Type::Obj) return;
@@ -86,13 +93,31 @@ void lottieToProperty(const Value* k, Property<float>& prop, double layerStartSe
     if (!keys || keys->type != Value::Type::Arr) return;
     for (const Value& kf : keys->arr) {
         const double t = kf.find("t") ? kf.find("t")->asNum() : 0.0;
-        const Value* s = kf.find("s");
-        if (!s) continue;
+        const Value* sv = kf.find("s");
+        if (!sv) continue;
         const bool hold = kf.find("h") && kf.find("h")->asNum() != 0;
         const Interp mode = interpFromLottie(&kf, hold);
         const double local = (t - layerStFrames) / (fps > 0 ? fps : 30.0);
-        prop.setKey(TimeUs(std::llround((layerStartSec + local) * 1e6)), map(*s), mode);
+        prop.setKey(TimeUs(std::llround((layerStartSec + local) * 1e6)), valueOf(*sv), mode);
     }
+}
+
+// El primer valor de una propiedad de Lottie (estático o el de su primer
+// keyframe), en unidades crudas. Se usa para componer transformadas.
+double staticComponent(const Value* k, int component) {
+    if (!k) return component == 0 ? 0.0 : 0.0;
+    if (k->type == Value::Type::Arr && !k->arr.empty()) {
+        const Value& v = k->arr[0];
+        if (v.type == Value::Type::Arr) return (component < int(v.arr.size())) ? v.arr[size_t(component)].asNum() : 0.0;
+        return component == 0 ? v.asNum() : 0.0;
+    }
+    if (k->type != Value::Type::Obj) return 0.0;
+    const Value* keys = k->find("k");
+    if (!keys || keys->type != Value::Type::Arr || keys->arr.empty()) return 0.0;
+    const Value* sv = keys->arr[0].find("s");
+    if (!sv) return 0.0;
+    if (sv->type == Value::Type::Arr) return (component < int(sv->arr.size())) ? sv->arr[size_t(component)].asNum() : 0.0;
+    return component == 0 ? sv->asNum() : 0.0;
 }
 
 // Lottie cuenta en fotogramas; nosotros en microsegundos.
@@ -103,6 +128,37 @@ std::string assetFileName(const std::string& id) {
     for (char c : id) out += (std::isalnum((unsigned char)c) ? c : '_');
     return out + ".png";
 }
+
+
+// ── Transformada afín 2D (para aplanar precomposiciones) ──────────────────
+// Lottie compone cada capa con posición, ancla, escala, giro y opacidad. Al
+// aplanar una precomposición hay que aplicar la transformada de la capa
+// precomp a la de cada capa que contiene.
+struct Affine {
+    // x' = a*x + c*y + e ;  y' = b*x + d*y + f
+    double a = 1, b = 0, c = 0, d = 1, e = 0, f = 0;
+
+    static Affine translate(double x, double y) { Affine m; m.e = x; m.f = y; return m; }
+    static Affine scale(double sx, double sy) { Affine m; m.a = sx; m.d = sy; return m; }
+    static Affine rotate(double deg) {
+        const double r = deg * M_PI / 180.0;
+        Affine m; m.a = std::cos(r); m.b = std::sin(r); m.c = -std::sin(r); m.d = std::cos(r);
+        return m;
+    }
+    // Esta ∘ otra: primero "a", luego "esta".
+    Affine then(const Affine& o) const {
+        Affine m;
+        m.a = a * o.a + c * o.b;  m.b = b * o.a + d * o.b;
+        m.c = a * o.c + c * o.d;  m.d = b * o.c + d * o.d;
+        m.e = a * o.e + c * o.f + e;  m.f = b * o.e + d * o.f + f;
+        return m;
+    }
+    void apply(double& x, double& y) const {
+        const double nx = a * x + c * y + e;
+        const double ny = b * x + d * y + f;
+        x = nx; y = ny;
+    }
+};
 
 } // namespace
 
@@ -155,97 +211,151 @@ ImportResult importLottie(const std::string& jsonText, const ImportOptions& opt)
 
     auto tl = std::make_unique<Timeline>();
 
-    const Value* layers = doc.find("layers");
-    if (!layers || layers->type != Value::Type::Arr) {
-        res.warnings.push_back("El documento no tiene capas.");
-    } else {
-        // En Lottie la PRIMERA capa de la lista es la de encima; en nuestro
-        // modelo, la primera pista es la de abajo → se recorre al revés.
-        for (auto it = layers->arr.rbegin(); it != layers->arr.rend(); ++it) {
+    // Las precomposiciones: sus capas se importan en el espacio del padre
+    // (APLANADAS). Nuestro modelo de comp es del lado de la aplicación, no
+    // del núcleo, así que aplanar es la única forma de meter su contenido.
+    std::unordered_map<std::string, const Value*> precomps;   // id → asset con "layers"
+    if (const Value* assets = doc.find("assets")) {
+        for (const Value& a : assets->arr) {
+            const Value* id = a.find("id");
+            const Value* ls = a.find("layers");
+            if (id && ls && ls->type == Value::Type::Arr) precomps[id->asStr()] = &a;
+        }
+    }
+
+    // Importa un conjunto de capas, con la transformada del padre (identity
+    // en la raíz). Recursivo: una precomposición llama a esta función con
+    // sus propias capas.
+    std::function<void(const Value& layers, const Affine& parent, double parentOpacity)> importLayers =
+        [&](const Value& layers, const Affine& parent, double parentOpacity) {
+        for (auto it = layers.arr.rbegin(); it != layers.arr.rend(); ++it) {
             const Value& L = *it;
             const int ty = L.find("ty") ? int(L.find("ty")->asNum()) : 0;
             const double lIp = L.find("ip") ? L.find("ip")->asNum(ip) : ip;
             const double lOp = L.find("op") ? L.find("op")->asNum(op) : op;
             if (lOp <= lIp) continue;
 
-            if (ty == 1) {
-                res.warnings.push_back("Una capa sólida no se puede importar (no hay fuente sólida): se ha omitido.");
+            // La transformada de la capa, en el espacio de su padre.
+            const Value* ks = L.find("ks");
+            const Value* kp = ks ? ks->find("p") : nullptr;
+            const Value* ka = ks ? ks->find("a") : nullptr;
+            const Value* ksc = ks ? ks->find("s") : nullptr;
+            const Value* kr = ks ? ks->find("r") : nullptr;
+            const Value* ko = ks ? ks->find("o") : nullptr;
+            const double tx = staticComponent(kp, 0), ty2 = staticComponent(kp, 1);
+            const double tanx = staticComponent(ka, 0), tany = staticComponent(ka, 1);
+            const double tsx = ksc ? staticComponent(ksc, 0) : 1.0;
+            const double tsy = ksc ? staticComponent(ksc, 1) : 1.0;
+            const double trot = staticComponent(kr, 0);
+            const double topa = ko ? staticComponent(ko, 0) : 1.0;
+            // La transformada completa de la capa, compuesta con la del padre
+            // (para las precomposiciones aplanadas).
+            const Affine local = Affine::translate(tx, ty2)
+                                   .then(Affine::rotate(trot))
+                                   .then(Affine::scale(tsx, tsy))
+                                   .then(Affine::translate(-tanx, -tany));
+            const Affine world = parent.then(local);
+            double px = tx, py = ty2, ax = tanx, ay = tany;
+            world.apply(px, py);
+            parent.apply(ax, ay);
+            const double sx = tsx, sy = tsy, rot = trot;
+            const double opacity = parentOpacity * topa;
+
+            // ── precomposición: se aplana ───────────────────────────────
+            if (ty == 0) {
+                const Value* refId = L.find("refId");
+                auto pit = refId ? precomps.find(refId->asStr()) : precomps.end();
+                if (pit == precomps.end()) {
+                    res.warnings.push_back("Una precomposición no se ha encontrado en el documento: se ha omitido.");
+                    continue;
+                }
+                const Value* sub = pit->second->find("layers");
+                if (!sub) continue;
+                // La transformada de la capa precomp (la que acabamos de
+                // calcular) se aplica a las capas que contiene.
+                Affine pre;
+                if (ks) {
+                    auto component = [](const Value& v, int i) -> double {
+                        if (v.type == Value::Type::Arr) return (i < int(v.arr.size())) ? v.arr[size_t(i)].asNum() : 0.0;
+                        if (i == 0) return v.asNum();
+                        return 0.0;
+                    };
+                    double tx = 0, ty2 = 0, tanx = 0, tany = 0, tsx = 1, tsy = 1, trot = 0, trot2 = 0;
+                    auto fromKs = [&](const char* key, int idx, double& x, double& y) {
+                        const Value* v = ks->find(key);
+                        if (!v) return;
+                        if (v->type == Value::Type::Obj) {
+                            const Value* k = v->find("k");
+                            if (k && k->type == Value::Type::Arr && !k->arr.empty()) { x = component(k->arr[0], idx); y = component(k->arr[0], idx + 1); }
+                        } else if (v->type == Value::Type::Arr) { x = component(*v, idx); y = component(*v, idx + 1); }
+                    };
+                    fromKs("p", 0, tx, ty2);
+                    fromKs("a", 0, tanx, tany);
+                    fromKs("s", 0, tsx, tsy);
+                    fromKs("r", 0, trot, trot2);
+                    pre = parent.then(Affine::translate(tx, ty2).then(Affine::rotate(trot))
+                                   .then(Affine::scale(tsx, tsy)).then(Affine::translate(-tanx, -tany)));
+                }
+                importLayers(*sub, pre, opacity);
                 continue;
             }
+
             if (ty == 4) {
                 res.warnings.push_back("Una capa de formas vectoriales no se puede importar: se ha omitido.");
                 continue;
             }
-            if (ty == 0) {
-                res.warnings.push_back("Una precomposición no se puede importar: se ha omitido.");
-                continue;
-            }
 
             auto clip = std::make_unique<Clip>();
-            clip->start = TimeUs(std::llround(frameToSec(lIp - ip, fps) * 1e6));
-            clip->duration = TimeUs(std::llround(frameToSec(lOp - lIp, fps) * 1e6));
+            clip->start = TimeUs(std::llround((lIp - ip) * 1e6 / (fps > 0 ? fps : 30)));
+            clip->duration = TimeUs(std::llround((lOp - lIp) * 1e6 / (fps > 0 ? fps : 30)));
             clip->in = 0;
-
-            // Transformación (con sus keyframes: una animación importada tiene
-            // que seguir animándose, no quedarse en su primer valor).
-            const double lSt = L.find("st") ? L.find("st")->asNum(lIp) : lIp;
+            // Lottie: posición en píxeles del padre; nosotros: offset NDC.
+            // Con keyframes: la animación de la capa se conserva.
             const double startSec = double(clip->start) / 1e6;
-            const Value* ks = L.find("ks");
-            if (ks) {
-                auto component = [](const Value& v, int i) -> double {
-                    if (v.type == Value::Type::Arr) return (i < int(v.arr.size())) ? v.arr[size_t(i)].asNum() : 0.0;
-                    if (i == 0) return v.asNum();
-                    return 0.0;
-                };
-                // Lottie: origen arriba-izquierda, en píxeles. Nosotros:
-                // offset NDC (-1..1) con el centro en 0.
-                if (const Value* p = ks->find("p"))
-                    lottieToProperty(p, clip->px, startSec, fps, lSt, [&](const Value& v) {
-                        return float(component(v, 0) / double(w) * 2.0 - 1.0);
-                    });
-                if (const Value* p = ks->find("p"))
-                    lottieToProperty(p, clip->py, startSec, fps, lSt, [&](const Value& v) {
-                        return float(component(v, 1) / double(h) * 2.0 - 1.0);
-                    });
-                if (const Value* sc = ks->find("s")) {
-                    lottieToProperty(sc, clip->sx, startSec, fps, lSt, [&](const Value& v) {
-                        return float(component(v, 0) / 100.0);
-                    });
-                    lottieToProperty(sc, clip->sy, startSec, fps, lSt, [&](const Value& v) {
-                        return float(component(v, 1) / 100.0);
-                    });
-                }
-                if (const Value* r = ks->find("r"))
-                    lottieToProperty(r, clip->rot, startSec, fps, lSt, [&](const Value& v) {
-                        return float(component(v, 0) * M_PI / 180.0);
-                    });
-                if (const Value* o = ks->find("o"))
-                    lottieToProperty(o, clip->opacity, startSec, fps, lSt, [&](const Value& v) {
-                        return float(component(v, 0) / 100.0);
-                    });
-            }
+            const double lSt = L.find("st") ? L.find("st")->asNum(lIp) : lIp;
+            lottieToProperty(kp, clip->px, startSec, fps, lSt, 0, float(2.0 / double(w)), -1.f);
+            lottieToProperty(kp, clip->py, startSec, fps, lSt, 1, float(2.0 / double(h)), -1.f);
+            lottieToProperty(ka, clip->ax, startSec, fps, lSt, 0, float(2.0 / double(w)), -1.f);
+            lottieToProperty(ka, clip->ay, startSec, fps, lSt, 1, float(2.0 / double(h)), -1.f);
+            lottieToProperty(ksc, clip->sx, startSec, fps, lSt, 0, 0.01f, 0.f);
+            lottieToProperty(ksc, clip->sy, startSec, fps, lSt, 1, 0.01f, 0.f);
+            lottieToProperty(kr, clip->rot, startSec, fps, lSt, 0, float(M_PI / 180.0), 0.f);
+            lottieToProperty(ko, clip->opacity, startSec, fps, lSt, 0, 0.01f, 0.f);
+            // Si la capa no traía opacidad, se aplica la del padre.
+            if (!ko) clip->opacity.setKey(clip->start, float(std::clamp(opacity, 0.0, 1.0)));
 
-            // Contenido de la capa.
-            if (ty == 5) {
-                clip->sourceType = SourceType::Text;
-                const Value* t = L.find("t");
-                const Value* d = t ? t->find("d") : nullptr;
-                const Value* k = d ? d->find("k") : nullptr;
-                if (k && k->type == Value::Type::Arr && !k->arr.empty()) {
-                    const Value* s = k->arr[0].find("s");
-                    if (s) {
-                        // El contenido puede venir como texto plano o como
-                        // objeto con los campos de estilo.
-                        if (s->type == Value::Type::Str) {
-                            clip->text.text = s->asStr();
-                        } else {
-                            if (const Value* txt = s->find("s")) clip->text.text = txt->asStr();
-                            if (const Value* f = s->find("f")) clip->text.fontFamily = f->asStr();
-                            if (const Value* sz = s->find("sz"))
-                                clip->text.fontSize.setKey(clip->start, float(sz->asNum(48)));
+            if (ty == 1) {
+                // Sólida: un rectángulo de color. Nuestro modelo no tiene
+                // "sólida", así que se genera la imagen y se importa como
+                // imagen (la app lo hace con makeSolid).
+                uint32_t r = 0, g = 0, b = 0;
+                double sw = double(w), sh = double(h);
+                if (const Value* sc = L.find("sc")) {
+                    if (sc->type == Value::Type::Str) {
+                        // "#rrggbb" (Lottie también admite "rgb(r,g,b)").
+                        const std::string col = sc->asStr();
+                        if (col.size() >= 7 && col[0] == '#') {
+                            auto hex = [&](size_t i) {
+                                auto d = [](char x) { return (x >= '0' && x <= '9') ? int(x - '0') : int((x | 32) - 'a' + 10); };
+                                return uint32_t(d(col[i]) * 16 + d(col[i + 1]));
+                            };
+                            r = hex(1); g = hex(3); b = hex(5);
                         }
                     }
                 }
+                if (const Value* swv = L.find("sw")) sw = swv->asNum(sw);
+                if (const Value* shv = L.find("sh")) sh = shv->asNum(sh);
+                if (!opt.makeSolid) {
+                    res.warnings.push_back("Una capa sólida necesita generar su imagen: se ha omitido.");
+                    continue;
+                }
+                const uint32_t src = opt.makeSolid(r, g, b, uint32_t(std::max(1.0, sw)), uint32_t(std::max(1.0, sh)));
+                if (!src) {
+                    res.warnings.push_back("No se pudo crear la imagen de una capa sólida: se ha omitido.");
+                    continue;
+                }
+                clip->sourceType = SourceType::Image;
+                clip->sourceId = src;
             } else if (ty == 2) {
                 clip->sourceType = SourceType::Image;
                 const Value* refId = L.find("refId");
@@ -270,6 +380,24 @@ ImportResult importLottie(const std::string& jsonText, const ImportOptions& opt)
                     break;
                 }
                 if (!found) continue;
+            } else if (ty == 5) {
+                clip->sourceType = SourceType::Text;
+                const Value* t = L.find("t");
+                const Value* d = t ? t->find("d") : nullptr;
+                const Value* k = d ? d->find("k") : nullptr;
+                if (k && k->type == Value::Type::Arr && !k->arr.empty()) {
+                    const Value* sv = k->arr[0].find("s");
+                    if (sv) {
+                        if (sv->type == Value::Type::Str) {
+                            clip->text.text = sv->asStr();
+                        } else {
+                            if (const Value* txt = sv->find("s")) clip->text.text = txt->asStr();
+                            if (const Value* f = sv->find("f")) clip->text.fontFamily = f->asStr();
+                            if (const Value* sz = sv->find("sz"))
+                                clip->text.fontSize.setKey(clip->start, float(sz->asNum(48)));
+                        }
+                    }
+                }
             } else {
                 res.warnings.push_back("Un tipo de capa que no se conoce (" + std::to_string(ty) + "): se ha omitido.");
                 continue;
@@ -278,18 +406,23 @@ ImportResult importLottie(const std::string& jsonText, const ImportOptions& opt)
             if (L.find("bm") && L.find("bm")->asNum() != 0)
                 res.warnings.push_back("El modo de fusión de una capa no se ha importado.");
 
-            // En Lottie, cada capa es independiente y puede solaparse con las
-            // demás. En nuestro modelo, las capas son PISTAS: por eso cada
-            // una va a la suya (si compartieran pista, se pisarían).
+            // Cada capa importada va a su propia pista (como las capas de
+            // Lottie, que son independientes y pueden solaparse).
             const TrackType tt = (ty == 5) ? TrackType::Text : TrackType::Secondary;
             const TrackId track = tl->addVideoTrack(tt);
-            if (track < 0) {
-                res.warnings.push_back("No se pudo crear la pista de una capa: se ha omitido.");
-                continue;
-            }
+            if (track < 0) continue;
             tl->addClip(track, std::move(clip), /*audio*/false, /*overwrite*/false);
             ++res.layers;
         }
+    };
+
+    const Value* layers = doc.find("layers");
+    if (!layers || layers->type != Value::Type::Arr) {
+        res.warnings.push_back("El documento no tiene capas.");
+    } else {
+        // En Lottie la PRIMERA capa de la lista es la de encima; en nuestro
+        // modelo, la primera pista es la de abajo → se recorre al revés.
+        importLayers(*layers, Affine{}, 1.0);
     }
 
     res.timeline = std::move(tl);

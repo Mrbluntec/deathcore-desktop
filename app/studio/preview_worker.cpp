@@ -1048,6 +1048,18 @@ void PreviewWorker::startLottieImport(const QString& path) {
 
     lottie::ImportOptions opt;
     opt.assetDir = dir.toStdString();
+    // Las capas SÓLIDAS de Lottie (un rectángulo de color) no tienen tipo
+    // propio en nuestro modelo: se genera la imagen y se importa como imagen.
+    opt.makeSolid = [this](uint32_t r, uint32_t g, uint32_t b, uint32_t sw, uint32_t sh) -> uint32_t {
+        if (sw == 0 || sh == 0) return 0;
+        QImage img(int(sw), int(sh), QImage::Format_RGBA8888);
+        img.fill(QColor(int(r), int(g), int(b), 255));
+        const SourceId id = renderer_->addImage(reinterpret_cast<const uint8_t*>(img.constBits()), sw, sh);
+        if (id) sources_[id] = {tr("Sólida"), "image", 0,
+                                 tr("%1×%2 · %3,%4,%5").arg(sw).arg(sh).arg(r).arg(g).arg(b),
+                                 QStringLiteral("solid:%1").arg(id)};
+        return id;
+    };
     opt.registerSource = [this](const std::string& p) -> uint32_t {
         QString why;
         const SourceId id = registerImageFile(QString::fromStdString(p), &why);
