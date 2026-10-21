@@ -1,4 +1,5 @@
 #include "lottie_shapes.h"
+#include "../util/pi.h"
 #include "path_trim.h"
 #include "../serialize/json.h"
 #include <cmath>

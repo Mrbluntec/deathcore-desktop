@@ -68,6 +68,26 @@ jobs:
             cmp -s "/tmp/shaders-check/$n" "assets/shaders/$n" || echo "DIFIERE: $n"
           done
 
+  # El núcleo, también en Windows. El núcleo no tiene nada específico de la
+  # plataforma (ni cabeceras POSIX), así que si compila en Windows, compila en
+  # todas partes: es la mitad del motor que hoy no se había compilado nunca.
+  nucleo_windows:
+    name: Solo el núcleo (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar herramientas
+        run: choco install ninja -y
+      - name: Configurar sin dibujo
+        run: >
+          cmake -S . -B build-core -G Ninja
+          -DDCORE_BUILD_RENDER=OFF -DDCORE_BUILD_TESTS=ON
+          -DCMAKE_BUILD_TYPE=RelWithDebInfo
+      - name: Compilar
+        run: cmake --build build-core
+      - name: Pruebas del núcleo
+        run: ctest --test-dir build-core --output-on-failure
+
   # La compilación del núcleo (sin GPU, sin Qt, sin FFmpeg) tiene que seguir
   # funcionando sola: es la garantía de que el motor se puede probar en
   # cualquier máquina, incluso sin Vulkan.

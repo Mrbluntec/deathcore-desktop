@@ -1,4 +1,5 @@
 #include "lottie_import.h"
+#include "../util/pi.h"
 #include "lottie_shapes.h"
 #include "../serialize/json.h"
 #include <algorithm>

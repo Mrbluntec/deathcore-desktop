@@ -1,4 +1,5 @@
 #include "lottie.h"
+#include "../util/pi.h"
 #include "../serialize/json.h"
 #include <algorithm>
 #include <cmath>

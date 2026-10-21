@@ -447,8 +447,11 @@ Lo que **queda**:
 - **El pipeline de render es síncrono** (cada fotograma espera a la GPU).
   Poner varios fotogramas en vuelo es lo que lo mejoraría; cambiar la espera
   sola es una regresión (medido: 232 → 66 fps a 4K).
-- **Windows nunca se compiló**: el código tiene las ramas, pero no hay build
-  ni prueba.
+- **Windows**: el **núcleo ya se compila y se prueba en el CI de Windows**
+  (job «Solo el núcleo (Windows)») ✓; al arreglarlo ha salido que el núcleo
+  usaba `M_PI`, que MSVC no define salvo que se pida `_USE_MATH_DEFINES`
+  (`core/util/pi.h` ✓). Lo que **no** está es la app completa (Qt, FFmpeg y
+  el Vulkan de Windows): falta el build y las pruebas.
 - **3D, máscaras vectoriales, rotoscopia y trackers**: no están. Son los que
   separan un editor de motion graphics de uno de vídeo.
 - `TimelinePanel.qml` y `LayerTimeline.qml` implementan la misma línea de

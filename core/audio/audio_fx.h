@@ -26,6 +26,7 @@
 //     corrección automática de "ardilla" cuando el clip corre a una
 //     velocidad distinta de 1x (ver AudioMixer::mixTrack).
 #include <vector>
+#include "../util/pi.h"
 #include <cstdint>
 #include <cmath>
 #include <algorithm>
