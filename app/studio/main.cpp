@@ -209,6 +209,11 @@ int main(int argc, char* argv[]) {
     if (cli.isSet(mcpOpt)) {
         mcp = std::make_unique<dcore::studio::McpServer>(&engine, &app);
         mcp->start();
+        // La ventana tiene que tener el foco: los atajos de teclado (y las
+        // teclas que el agente mande) solo saltan si la ventana está activa.
+        for (QWindow* w : QGuiApplication::allWindows()) {
+            if (w->isVisible()) { w->requestActivate(); w->raise(); }
+        }
         AppLog::post(AppLog::Info, QStringLiteral("MCP"), QStringLiteral("Servidor MCP escuchando por la entrada/salida estándar."));
     }
 
@@ -278,6 +283,47 @@ int main(int argc, char* argv[]) {
             else if (op == "opencomp") studio.openComp(a.value(1).toInt());
             else if (op == "closecomp") studio.closeComp(1);
             else if (op == "canvas") studio.setCanvas(a.value(1).toInt(), a.value(2).toInt());
+            else if (op == "select") {
+                // Elegir un clip (como si se hubiera hecho clic): lo que
+                // depende de la selección (el inspector, los atajos) lo ve.
+                if (!engine.rootObjects().isEmpty())
+                    QMetaObject::invokeMethod(engine.rootObjects().first(), "select",
+                                              Q_ARG(QVariant, a.value(1).toInt()));
+            }
+            else if (op == "key") {
+                // key:Right[:Shift][:Ctrl][:Alt] — se synthesiza la pulsación
+                // en la ventana: sirve para probar los atajos de teclado sin
+                // ratón (y para que un agente pueda usarlos).
+                static const QHash<QString, int> keys{
+                    {"Left", Qt::Key_Left}, {"Right", Qt::Key_Right}, {"Up", Qt::Key_Up}, {"Down", Qt::Key_Down},
+                    {"Space", Qt::Key_Space}, {"Return", Qt::Key_Return}, {"Enter", Qt::Key_Enter}, {"Tab", Qt::Key_Tab},
+                    {"Escape", Qt::Key_Escape}, {"Delete", Qt::Key_Delete}, {"Backspace", Qt::Key_Backspace},
+                    {"Home", Qt::Key_Home}, {"End", Qt::Key_End}, {"PgUp", Qt::Key_PageUp}, {"PgDown", Qt::Key_PageDown},
+                    {"F9", Qt::Key_F9}, {"F3", Qt::Key_F3}, {"BracketLeft", Qt::Key_BracketLeft},
+                    {"BracketRight", Qt::Key_BracketRight}, {"Comma", Qt::Key_Comma}, {"Period", Qt::Key_Period}};
+                const QString name = a.value(1);
+                int code = keys.value(name, 0);
+                if (code == 0 && name.size() == 1) {
+                    const QChar c = name.at(0).toUpper();
+                    if (c.isLetterOrNumber()) code = c.toLatin1();
+                }
+                if (code == 0) { AppLog::post(AppLog::Warning, QStringLiteral("Prueba"), QStringLiteral("Tecla desconocida: %1").arg(name)); }
+                else {
+                    Qt::KeyboardModifiers mods = Qt::NoModifier;
+                    for (int i = 2; i < a.size(); ++i) {
+                        const QString m = a.value(i);
+                        if (m.compare(QLatin1String("Shift"), Qt::CaseInsensitive) == 0) mods |= Qt::ShiftModifier;
+                        else if (m.compare(QLatin1String("Ctrl"), Qt::CaseInsensitive) == 0) mods |= Qt::ControlModifier;
+                        else if (m.compare(QLatin1String("Alt"), Qt::CaseInsensitive) == 0) mods |= Qt::AltModifier;
+                    }
+                    if (QWindow* w = QGuiApplication::focusWindow()) {
+                        QKeyEvent press(QEvent::KeyPress, code, mods);
+                        QKeyEvent release(QEvent::KeyRelease, code, mods);
+                        QGuiApplication::sendEvent(w, &press);
+                        QGuiApplication::sendEvent(w, &release);
+                    }
+                }
+            }
             else if (op == "play") studio.setPlaying(true);
             else if (op == "pause") studio.setPlaying(false);
             else if (op == "wait") {}

@@ -407,6 +407,7 @@ delante del **proceso** que lo rodea. Lo que se corrigió en esta ronda:
 | **Los degradados de Lottie** (`gf`/`gs`) | `core/interchange/lottie_shapes.cpp`, `app/studio/preview_worker.cpp` | Un relleno con degradado no se admitía: la forma salía **sin relleno** (solo se avisaba). Ahora se importan el relleno y el trazo con degradado, lineales y radiales, con sus paradas de color. |
 | **Recorte de trazados en las formas** (como en After Effects) | `app/studio/shape_render.*`, `app/studio/ShapePanel.qml` | El «Dibujar trazo» era un automatismo (entrar, entrar y salir) y no se podía elegir **qué parte** del contorno se ve. Ahora hay un recorte de verdad: inicio, fin y desplazamiento en grados, medido sobre la longitud del trazado, que solo afecta al contorno (no al relleno), igual que en After Effects. |
 | **La fusión de caminos de Lottie** (`mm`) | `core/interchange/lottie_shapes.cpp`, `app/studio/preview_worker.cpp` | El «combinar trazados» de After Effects: unión, resta, intersección y exclusión. El núcleo lleva los operandos y la operación (no sabe de geometría) y quien dibuja hace la operación booleana. Al implementarlo salió un bug: al hornear la posición de la capa en el dibujo, solo se movía el trazado, no los operandos de la fusión, así que la forma salía en la esquina. |
+| **Las flechas mueven el clip** (como en After Effects) | `engine/edit_session.cpp`, `app/studio/Main.qml` | Mover un clip con el teclado era cosa de arrastrar el tirador. Ahora las flechas lo mueven un píxel de la composición (con ⇧, diez) y, si hay claves elegidas en la vista de capas, las mueven en el tiempo. El movimiento es una operación del motor (un gesto de deshacer ✓) y hay una orden (`nudge_clip`) para que la IA y los agentes lo hagan sin ratón. |
 | **Regresión golden que falla** | `tools/golden.sh` | 60 casos por hash exacto de píxeles, en CTest. |
 | **CI + capas + formato** | `.github/workflows/ci.yml`, `tools/check_layers.py` | El núcleo no puede depender de la GPU sin que se note. |
 | **Licencias y oferta de fuente** | `licenses/` | El paquete se distribuye con LGPL, avisos de terceros y oferta de fuente. |
@@ -452,5 +453,9 @@ Lo que **queda**:
   separan un editor de motion graphics de uno de vídeo.
 - `TimelinePanel.qml` y `LayerTimeline.qml` implementan la misma línea de
   tiempo dos veces (~1.700 líneas donde bastarían ~900).
-- Los puntos clave y los tiradores de canvas siguen siendo solo de ratón
-  (el modo capas ya se recorre con el teclado).
+- Los **tiradores de canvas** (los puntos de la posición, la escala y el giro
+  que se arrastran sobre la vista) siguen siendo solo de ratón. Lo que sí
+  funciona ya con el teclado: las flechas mueven el clip elegido (un píxel de
+  la composición; con ⇧, diez) o, si hay claves elegidas en la vista de capas,
+  las mueven en el tiempo; y hay órdenes (`nudge_clip`, `select_clip`,
+  `press_key`) para que un agente pueda hacerlo sin ratón.

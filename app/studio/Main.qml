@@ -37,6 +37,31 @@ ApplicationWindow {
     // cuenta (antes se cerraba al poco porque open() no volvía a disparar)
     function notify(text, isError) { toast.show(text, !!isError) }
     function select(id) { selectedClipId = id }
+    // Las flechas mueven lo que esté elegido, como en After Effects: si hay
+    // claves elegidas (en la vista de capas), las mueven en el tiempo; si no,
+    // mueven la posición del clip. Un píxel de la composición por pulsación y
+    // con ⇧, diez.
+    function isTextEditing() {
+        const it = win.contentItem.activeFocusItem
+        if (!it) return false
+        const n = it.toString()
+        return n.indexOf("TextInput") >= 0 || n.indexOf("TextEdit") >= 0
+    }
+    function nudge(dx, dy) {
+        const ids = timeline.selection.length ? timeline.selection
+                                              : (win.selectedClipId > 0 ? [win.selectedClipId] : [])
+        if (!ids.length) return
+        const px = (Qt.application.keyboardModifiers & Qt.ShiftModifier) ? 10 : 1
+        for (const id of ids) Studio.nudgeClip(id, dx, dy, px)
+    }
+    function arrowKey(dx, dy) {
+        const lv = timeline.layerView
+        if (lv && lv.visible && lv.keySel.length > 0) {
+            lv.moveSelectedKeys((dx !== 0 ? dx : dy) * lv.keyStepUs)
+            return
+        }
+        win.nudge(dx, dy)
+    }
     // Editar un texto desde cualquier espacio de trabajo: si no estamos en
     // Editar, se vuelve primero (el editor vive en el inspector).
     function editTextOf(id) {
@@ -255,8 +280,25 @@ ApplicationWindow {
         onAccepted: { for (const f of selectedFiles) Studio.importMedia(f) }
     }
 
+    // Las flechas (como en After Effects). Van con Keys y no con Shortcut:
+    // así la tecla llega aunque el foco esté en otro control, y un campo de
+    // texto se queda con ella (la consume y no sube).
+    // Sin un elemento con el foco, las teclas no llegan a ninguna parte: se
+    // le da al contentItem, que es el que las recoge (y las deja pasar a los
+    // campos de texto, que las consumen).
+    // Las flechas (como en After Effects): mueven las claves elegidas o, si no
+    // hay ninguna, la posición del clip. Se apaga mientras se escribe en un
+    // campo de texto, para no impedir escribir.
+    Shortcut {
+        enabled: !win.isTextEditing()
+        sequences: ["Left", "Right", "Up", "Down"]
+        onActivated: win.arrowKey(sequence.indexOf("Right") >= 0 ? 1 : sequence.indexOf("Left") >= 0 ? -1 : 0,
+                                  sequence.indexOf("Down") >= 0 ? 1 : sequence.indexOf("Up") >= 0 ? -1 : 0)
+    }
+
     Connections {
         target: Studio
+        function onReqSelectClip(id) { win.select(id) }
         function onProjectSaved(ok, path, message) {
             if (!ok) { win.notify(qsTr("No se pudo guardar: %1").arg(message)); win.afterSave = null; return }
             win.notify(qsTr("Guardado en %1").arg(path))

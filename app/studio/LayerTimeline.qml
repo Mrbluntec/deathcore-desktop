@@ -239,6 +239,25 @@ Rectangle {
             keySel = s
         } else if (!isKeySel(cid, p, t)) keySel = [k]
     }
+    // El paso de las flechas: un fotograma (como en After Effects) y con ⇧,
+    // diez. Las claves se mueven en el tiempo, con la misma regla.
+    readonly property real keyStepUs: (Qt.application.keyboardModifiers & Qt.ShiftModifier) ? frameUs * 10 : frameUs
+    // Mover la posición del clip elegido con las flechas. Un píxel de la
+    // composición por pulsación (con ⇧, diez).
+    function nudgeSelected(dx, dy) {
+        if (!selIds.length || (dx === 0 && dy === 0)) return
+        const px = (Qt.application.keyboardModifiers & Qt.ShiftModifier) ? 10 : 1
+        const stepX = px / Math.max(1, Studio.frameWidth)
+        const stepY = px / Math.max(1, Studio.frameHeight)
+        const t = Studio.position / 1e6
+        for (const l of layers) {
+            const c = l.clip
+            if (selIds.indexOf(c.id) < 0) continue
+            const pr = c.props || {}
+            if (dx !== 0) Studio.setProperty(c.id, -1, "pos_x", Project.evaluate(pr.pos_x, t) + dx * stepX)
+            if (dy !== 0) Studio.setProperty(c.id, -1, "pos_y", Project.evaluate(pr.pos_y, t) + dy * stepY)
+        }
+    }
     function moveSelectedKeys(dt) {
         if (!keySel.length || Math.abs(dt) < 1) return
         const ks = keySel.slice().sort((a, b) => dt > 0 ? b.t - a.t : a.t - b.t)   // sin pisarse entre ellas
@@ -308,6 +327,8 @@ Rectangle {
     Shortcut { enabled: lt.visible; sequence: "Ctrl+A"; onActivated: { lt.keySel = []; const ids = lt.layers.map(x => x.clip.id); lt.setSelection(ids.length > 1 ? ids : []); if (ids.length) lt.selectClip(ids[0]) } }
     Shortcut { enabled: lt.visible; sequence: "Escape"; onActivated: { if (lt.keySel.length) lt.keySel = []; else if (lt.selIds.length === 0 && Studio.compPath.length > 1) Studio.closeComp(1); else lt.clearSelection() } }
     Shortcut { enabled: lt.visible && (lt.selIds.length > 0 || lt.keySel.length > 0); sequences: ["Backspace", "Delete"]; onActivated: lt.deleteSelection() }
+    // Las flechas las lleva Main.qml (para que funcionen en las dos vistas y
+    // no seilicen con un campo de texto).
     Shortcut { enabled: lt.visible; sequence: "Ctrl+]"; onActivated: lt.restack(-1, false) }
     Shortcut { enabled: lt.visible; sequence: "Ctrl+["; onActivated: lt.restack(1, false) }
     Shortcut { enabled: lt.visible; sequence: "Ctrl+}"; onActivated: lt.restack(-1, true) }

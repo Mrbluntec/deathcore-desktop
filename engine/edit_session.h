@@ -89,6 +89,11 @@ public:
     // Si la propiedad está animada, el valor se escribe como keyframe en `at`
     // (auto-clave, como en Premiere/After Effects); si no, cambia el valor fijo.
     bool setProperty(ClipId id, int fxIndex, const std::string& prop, float value, TimeUs at);
+    // Mueve el clip en la dirección (dx, dy) (-1..1) un paso de la posición
+    // (stepX, stepY, ya en la fracción del lienzo que usa la posición). Como
+    // en After Effects, lo hace un gesto de deshacer y, si la propiedad está
+    // animada, escribe la clave en el cabezal.
+    bool nudgeClip(ClipId id, double dx, double dy, double stepX, double stepY, TimeUs at);
     // Pone o quita un keyframe en `at` con el valor que la propiedad tiene ahí.
     bool toggleKeyframe(ClipId id, int fxIndex, const std::string& prop, TimeUs at);
     // Vuelve al valor de fábrica y borra la animación.

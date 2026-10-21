@@ -863,6 +863,20 @@ void PreviewWorker::setProperty(quint32 clipId, int fxIndex, const QString& prop
     }
 }
 
+void PreviewWorker::nudgeClip(quint32 clipId, double dx, double dy, double pixels) {
+    if (!session_) return;
+    // El paso, en la fracción del lienzo que usa la posición: un píxel de la
+    // composición (con ⇧, diez).
+    const double stepX = pixels / std::max(1, int(compW_));
+    const double stepY = pixels / std::max(1, int(compH_));
+    if (session_->nudgeClip(clipId, dx, dy, stepX, stepY, position_)) {
+        logEdit(QStringLiteral("%1 · posición %2,%3").arg(clipLabel(clipId))
+                    .arg(dx != 0 ? QStringLiteral("%1").arg(dx * pixels, 0, 'g', 3) : QStringLiteral("—"))
+                    .arg(dy != 0 ? QStringLiteral("%1").arg(dy * pixels, 0, 'g', 3) : QStringLiteral("—")));
+        publish();
+    }
+}
+
 void PreviewWorker::toggleKeyframe(quint32 clipId, int fxIndex, const QString& prop) {
     if (session_ && session_->toggleKeyframe(clipId, fxIndex, prop.toStdString(), position_)) {
         logEdit(QStringLiteral("Keyframe de %1 alternado en %2%3 en %4").arg(propLabel(prop), clipLabel(clipId))

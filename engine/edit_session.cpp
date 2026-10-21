@@ -568,6 +568,35 @@ bool EditSession::setProperty(ClipId id, int fxIndex, const std::string& prop, f
     });
 }
 
+bool EditSession::nudgeClip(ClipId id, double dx, double dy, double stepX, double stepY, TimeUs at) {
+    if (dx == 0.0 && dy == 0.0) return false;
+    return store_.editTrackedIf([&](Timeline& tl) -> bool {
+        Clip* c = findMut(tl, id);
+        if (!c) return false;
+        if (dx != 0.0) {
+            const float v = c->px.evaluate(at) + float(dx * stepX);
+            auto* p = resolveAnimProps(*c, -1, "pos_x").front();
+            if (isAnimated(*p)) {
+                const auto* k = keyAt(*p, at);
+                p->setKey(k ? k->t : at, v, k ? k->mode : Interp::Linear);
+            } else {
+                p->setKeys({{0, v, Interp::Linear}});
+            }
+        }
+        if (dy != 0.0) {
+            const float v = c->py.evaluate(at) + float(dy * stepY);
+            auto* p = resolveAnimProps(*c, -1, "pos_y").front();
+            if (isAnimated(*p)) {
+                const auto* k = keyAt(*p, at);
+                p->setKey(k ? k->t : at, v, k ? k->mode : Interp::Linear);
+            } else {
+                p->setKeys({{0, v, Interp::Linear}});
+            }
+        }
+        return true;
+    });
+}
+
 bool EditSession::toggleKeyframe(ClipId id, int fxIndex, const std::string& prop, TimeUs at) {
     return store_.editTrackedIf([&](Timeline& tl) -> bool {
         Clip* c = findMut(tl, id);

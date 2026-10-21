@@ -137,6 +137,11 @@ public:
     Q_INVOKABLE void redo();
     // propiedades animables en el instante del cabezal (fxIndex -1 = el clip)
     Q_INVOKABLE void setProperty(int clipId, int fxIndex, const QString& prop, double value);
+    // Mueve el clip un píxel de la composición (con ⇧, diez), como en AE.
+    Q_INVOKABLE void nudgeClip(int clipId, double dx, double dy, double pixels = 1.0);
+    // Elegir un clip (como si se hubiera hecho clic): la interfaz lo refleja
+    // y a partir de ahí los atajos de teclado lavoran sobre él.
+    Q_INVOKABLE void selectClip(int clipId);
     Q_INVOKABLE void toggleKeyframe(int clipId, int fxIndex, const QString& prop);
     Q_INVOKABLE void toggleKeyframes(int clipId, const QStringList& props, bool adding);   // un solo paso de deshacer
     Q_INVOKABLE void resetProperty(int clipId, int fxIndex, const QString& prop);
@@ -306,6 +311,8 @@ signals:
     void reqToggleKeyframe(quint32 clipId, int fxIndex, const QString& prop);
     void reqToggleKeyframes(quint32 clipId, const QStringList& props, bool adding);
     void reqResetProperty(quint32 clipId, int fxIndex, const QString& prop);
+    void reqNudgeClip(quint32 clipId, double dx, double dy, double pixels);
+    void reqSelectClip(int clipId);
     void reqFxThumbs(quint32 clipId);
     void reqSetTransition(quint32 aId, quint32 bId, int type, qint64 durUs, int align);
     void reqSetTrackLocked(int index, bool isAudio, bool locked);

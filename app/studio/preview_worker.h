@@ -66,6 +66,7 @@ public slots:
     void redo();
     // propiedades animables (en el instante del cabezal)
     void setProperty(quint32 clipId, int fxIndex, const QString& prop, double value);
+    void nudgeClip(quint32 clipId, double dx, double dy, double pixels);
     void toggleKeyframe(quint32 clipId, int fxIndex, const QString& prop);
     void toggleKeyframes(quint32 clipId, const QStringList& props, bool adding);
     void resetProperty(quint32 clipId, int fxIndex, const QString& prop);

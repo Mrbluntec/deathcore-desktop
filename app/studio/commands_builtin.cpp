@@ -2,9 +2,13 @@
 // un grupo; añadir una orden = añadir un Command aquí (o en otro módulo).
 // Las órdenes solo llaman a StudioController: no tocan el motor directamente.
 #include "commands.h"
+#include "app_log.h"
 #include "studio_controller.h"
 #include "../../core/timeline/behavior.h"
 #include <QDateTime>
+#include <QGuiApplication>
+#include <QKeyEvent>
+#include <QWindow>
 #include <QDir>
 #include <QJsonDocument>
 #include <QRegularExpression>
@@ -798,6 +802,70 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                return Commands::ok({{"path", path}});
            }});
 
+    R.add({"select_clip", "Elegir un clip", "Interfaz",
+           "Elige un clip (como si se hubiera hecho clic): el inspector lo sigue y los atajos de teclado trabajan sobre él.",
+           {clipP()}, true, true, false, false,
+           [s](const QVariantMap& a) {
+               s->selectClip(a.value("clip").toInt());
+               return Commands::ok();
+           }});
+    R.add({"nudge_clip", "Mover un clip", "Animación",
+           "Mueve el clip unos píxeles de la composición (como las flechas de After Effects).",
+           {clipP(), P("dx", "number", "eje X (-1..1)"), P("dy", "number", "eje Y (-1..1)"),
+            P("pixels", "number", "píxeles de la composición", false, {"1", "10"})},
+           true, true, false, false,
+           [s](const QVariantMap& a) {
+               s->nudgeClip(a.value("clip").toInt(), a.value("dx").toDouble(), a.value("dy").toDouble(),
+                            a.value("pixels", 1).toDouble());
+               return Commands::ok();
+           }});
+    R.add({"press_key", "Pulsar una tecla", "Interfaz",
+           "Pulsa una tecla como si la pulsara la persona (para los atajos de teclado).",
+           {P("key", "string", "tecla", true, {"Left", "Right", "Up", "Down", "Space", "Tab", "Escape",
+                                               "Delete", "Backspace", "Home", "End", "PgUp", "PgDown", "F9", "?"}),
+            P("shift", "boolean", "con ⇧"), P("ctrl", "boolean", "con ⌘")},
+           false, false, false, false,
+           [](const QVariantMap& a) {
+               static const QHash<QString, int> keys{
+                   {"Left", Qt::Key_Left}, {"Right", Qt::Key_Right}, {"Up", Qt::Key_Up}, {"Down", Qt::Key_Down},
+                   {"Space", Qt::Key_Space}, {"Tab", Qt::Key_Tab}, {"Escape", Qt::Key_Escape}, {"Delete", Qt::Key_Delete},
+                   {"Backspace", Qt::Key_Backspace}, {"Home", Qt::Key_Home}, {"End", Qt::Key_End},
+                   {"PgUp", Qt::Key_PageUp}, {"PgDown", Qt::Key_PageDown}, {"F9", Qt::Key_F9}};
+               const QString name = a.value("key").toString();
+               int code = keys.value(name, 0);
+               if (code == 0 && name.size() == 1) {
+                   const QChar c = name.at(0).toUpper();
+                   if (c.isLetterOrNumber()) code = c.toLatin1();
+               }
+               if (code == 0) return Commands::fail(QObject::tr("Tecla desconocida: %1").arg(name));
+               Qt::KeyboardModifiers mods = Qt::NoModifier;
+               if (a.value("shift").toBool()) mods |= Qt::ShiftModifier;
+               if (a.value("ctrl").toBool()) mods |= Qt::ControlModifier;
+               // A la ventana activa (o a la primera, si no hay ninguna con el
+               // foco): los atajos de QML viven en su mapa de atajos.
+               QWindow* target = QGuiApplication::focusWindow();
+               if (!target)
+                   for (QWindow* w : QGuiApplication::allWindows())
+                       if (!target) { target = w; break; }
+               if (!target) return Commands::fail(QObject::tr("No hay ventana para la tecla."));
+               // Los atajos solo saltan si la ventana tiene el foco: sin ella
+               // (por ejemplo en modo «offscreen») hay que activarla.
+               if (!target->isActive()) {
+                   target->requestActivate();
+               }
+               QKeyEvent press(QEvent::KeyPress, code, mods);
+               QKeyEvent release(QEvent::KeyRelease, code, mods);
+               AppLog::post(AppLog::Info, QStringLiteral("Tecla"), QStringLiteral("%1").arg(name));
+               // A la ventana y, si hay, al elemento con el foco (que es quien
+               // recibe las teclas de verdad).
+               QGuiApplication::sendEvent(target, &press);
+               if (QObject* fo = target->focusObject()) {
+                   QGuiApplication::sendEvent(fo, &press);
+                   QGuiApplication::sendEvent(fo, &release);
+               }
+               QGuiApplication::sendEvent(target, &release);
+               return Commands::ok();
+           }});
     R.add({"export_video", "Exportar video", "Proyecto",
            "Exporta el proyecto completo en la carpeta de exportación (1080 en el lado corto). Formatos: h264, hevc, prores (ProRes 4444 con alfa) o png (secuencia de imágenes).",
            {P("quality", "string", "calidad", false, {"normal", "alta", "maxima"}), P("name", "string", "nombre del archivo, sin extensión"),

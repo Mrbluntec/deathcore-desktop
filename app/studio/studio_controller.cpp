@@ -76,6 +76,7 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
     connect(this, &StudioController::reqSetClipAnimation, W, &PreviewWorker::setClipAnimation);
     connect(this, &StudioController::reqSetKeyInterp, W, &PreviewWorker::setKeyInterp);
     connect(this, &StudioController::reqMoveKeyframes, W, &PreviewWorker::moveKeyframes);
+    connect(this, &StudioController::reqNudgeClip, W, &PreviewWorker::nudgeClip);
     connect(this, &StudioController::reqPrecompose, W, &PreviewWorker::precompose);
     connect(this, &StudioController::reqSetBehaviors, W, &PreviewWorker::setBehaviors);
     connect(this, &StudioController::reqAddTitle, W, &PreviewWorker::addTitle);
@@ -275,6 +276,9 @@ void StudioController::undo() { emit reqUndo(); }
 void StudioController::redo() { emit reqRedo(); }
 void StudioController::clearError() { setError({}); }
 void StudioController::setProperty(int id, int fx, const QString& prop, double v) { if (id > 0) emit reqSetProperty(quint32(id), fx, prop, v); }
+void StudioController::nudgeClip(int id, double dx, double dy, double pixels) {
+    if (id > 0) emit reqNudgeClip(quint32(id), dx, dy, pixels);
+}
 void StudioController::toggleKeyframe(int id, int fx, const QString& prop) { if (id > 0) emit reqToggleKeyframe(quint32(id), fx, prop); }
 void StudioController::toggleKeyframes(int id, const QStringList& props, bool adding) { if (id > 0 && !props.isEmpty()) emit reqToggleKeyframes(quint32(id), props, adding); }
 void StudioController::resetProperty(int id, int fx, const QString& prop) { if (id > 0) emit reqResetProperty(quint32(id), fx, prop); }
@@ -442,6 +446,8 @@ void StudioController::lottieExported(bool ok, const QString& path, const QStrin
     emit lottieDone(ok, path, message, layers, warnings);
 }
 void StudioController::cancelExport() { emit reqCancelExport(); }
+
+void StudioController::selectClip(int clipId) { if (clipId >= 0) emit reqSelectClip(clipId); }
 
 double StudioController::exportBitrate(int w, int h, double fps, bool hevc, int quality, const QString& format) const {
     desktop::ExportSettings s;
