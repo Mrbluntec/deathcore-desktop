@@ -402,6 +402,8 @@ delante del **proceso** que lo rodea. Lo que se corrigió en esta ronda:
 | **El núcleo ya no depende de la GPU ni de la plataforma** | `core/timeline/effect_node.h`, `core/timeline/effect_factory.h`, `core/audio/audio_decoder_iface.h` | Los efectos se separaron en dos mitades: los DATOS (parámetros animables, ventana de tiempo, archivo) viven en el núcleo; el pipeline y los descriptor sets, en el render. El núcleo los crea por una fábrica abstracta que instala el lado del dibujo. Antes, `core/timeline/clip.h` arrastraba `vulkan.h` entero (1.245 cabeceras) y el COW de los snapshots creaba pipelines de Vulkan desde dentro de la capa "pura". Ahora el núcleo compila con **0 cabeceras de Vulkan** y la regla la hace cumplir el compilador, no un comentario. |
 | **Las miniaturas de animación las calcula el motor** | `app/studio/preview_worker.cpp`, `app/studio/AnimationPanel.qml` | Las fórmulas de cada estilo de animación estaban **copiadas en QML**: si el motor cambiaba un estilo, la miniatura seguía enseñando el viejo, en silencio. Ahora el motor aplica la animación a una copia del clip y devuelve la pose evaluada. |
 | **Curvas compartidas entre motor e interfaz** | `core/timeline/curves.h` | Las curvas de easing y el Catmull-Rom de las curvas de color estaban **copiados en QML**: si el motor cambiaba una fórmula, la vista previa seguía mostrando la antigua, en silencio. Ahora la pide al motor. |
+| **El recorte de trazados de Lottie** (`tm`) | `core/interchange/path_trim.cpp`, `core/interchange/lottie_shapes.cpp` | El «escribir en» de After Effects: el rango va en porcentajes de la **longitud real** del trazado, así que hay que medir la curva (no la polilínea de control) y cortarla en el punto exacto. Ahora se hace, con De Casteljau, y el rango que da la vuelta se dibuja en dos trozos. |
+| **Las formas cerradas de Lottie se dibujaban abiertas** | `core/serialize/json.h`, `core/interchange/lottie_shapes.cpp` | El campo «c» (cerrado) de un trazado es un **booleano** en JSON, y `asNum()` devolvía 0 para un booleano: toda forma cerrada perdía su último tramo (el rectángulo se dibujaba con tres lados, sin cerrar). Ahora un booleano se lee como número. |
 | **Regresión golden que falla** | `tools/golden.sh` | 60 casos por hash exacto de píxeles, en CTest. |
 | **CI + capas + formato** | `.github/workflows/ci.yml`, `tools/check_layers.py` | El núcleo no puede depender de la GPU sin que se note. |
 | **Licencias y oferta de fuente** | `licenses/` | El paquete se distribuye con LGPL, avisos de terceros y oferta de fuente. |
@@ -426,10 +428,10 @@ de commits, con su porqué):
 
 Lo que **queda**:
 
-- **Lottie**: el **recorte de trazados** (`tm`, el efecto de «escribir en»)
-  necesita la longitud del trazado (parametrización por longitud de arco) y no
-  está; la **fusión de caminos** (`mm`, operaciones booleanas) y los
-  **degradados** (`gf`/`gs`) tampoco. Se avisa y la forma se dibuja sin ellos.
+- **Lottie**: la **fusión de caminos** (`mm`, operaciones booleanas) y los
+  **degradados** (`gf`/`gs`) no están. Se avisa y la forma se dibuja sin ellos.
+  El **recorte de trazados** (`tm`, el efecto de «escribir en») **sí**: se mide
+  la longitud real de la curva y se corta en el punto exacto (`core/interchange/path_trim.cpp`).
 - **El espacio de trabajo es de 8 bits**: el HDR se ve bien pero las altas
   luces se recortan. El margen HDR real necesita texturas flotantes en todo el
   compositor: 2-3 semanas y tocar los 60+ shaders.

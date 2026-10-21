@@ -47,7 +47,13 @@ struct Value {
         for (auto& kv : obj) if (kv.first == key) return &kv.second;
         return nullptr;
     }
-    double asNum(double def = 0) const { return type == Type::Num ? num : def; }
+    // Un booleano también se lee como número (true = 1, false = 0): en
+    // Lottie hay campos que valen 0 o 1 según el archivo.
+    double asNum(double def = 0) const {
+        if (type == Type::Num) return num;
+        if (type == Type::Bool) return b ? 1.0 : 0.0;
+        return def;
+    }
     const std::string& asStr() const { return str; }
 };
 

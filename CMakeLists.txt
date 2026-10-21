@@ -46,6 +46,7 @@ add_library(dcore_core STATIC
     core/interchange/lottie.cpp          # exportación a Lottie
     core/interchange/lottie_import.cpp   # importación a Lottie
     core/interchange/lottie_shapes.cpp   # formas vectoriales de Lottie
+    core/interchange/path_trim.cpp       # recorte de trazados por longitud de arco
     core/presets/preset_loader.cpp
     core/timeline/effect_node.cpp     # datos de los efectos (sin Vulkan: el núcleo no lo conoce)
     engine/edit_session.cpp          # mitad de edición del Engine (escritorio)

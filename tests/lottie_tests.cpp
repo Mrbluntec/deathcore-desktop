@@ -7,9 +7,12 @@
 //   · lo que NO se puede expresar se avisa, en vez de droppearse en silencio.
 #include "core/interchange/lottie.h"
 #include "core/interchange/lottie_import.h"
+#include "core/interchange/path_trim.h"
 #include "core/serialize/json.h"
 #include <iostream>
 #include <string>
+#include <cmath>
+#include <algorithm>
 
 using namespace dcore;
 
@@ -22,6 +25,14 @@ void check(bool ok, const std::string& what) {
     if (ok) return;
     ++g_fail;
     std::cerr << "[FALLO] " << what << "\n";
+}
+
+void checkNear(double got, double want, double tol, const std::string& what) {
+    ++g_checks;
+    const double d = got > want ? got - want : want - got;
+    if (d <= tol) return;
+    ++g_fail;
+    std::cerr << "[FALLO] " << what << " (obtenido " << got << ", esperado " << want << " +- " << tol << ")\n";
 }
 
 } // namespace
@@ -430,6 +441,107 @@ int main() {
         const lottie::ImportResult im = lottie::importLottie(doc, io);
         check(im.layers == 1, "la capa con esquinas redondeadas se importa");
         check(vertices == 8, "las esquinas redondeadas duplican los vértices (" + std::to_string(vertices) + ")");
+    }
+
+
+    // ── Recorte de trazados ("escribir en") ───────────────────────────
+    {
+        // Un cuadrado de 100x100 con el trazo por fuera: la longitud del
+        // trazado son 400 unidades.
+        lottie::ShapePath square;
+        square.vertices.push_back({0, 0, 0, 0, 0, 0, true});
+        square.vertices.push_back({100, 0, 0, 0, 0, 0, true});
+        square.vertices.push_back({100, 100, 0, 0, 0, 0, true});
+        square.vertices.push_back({0, 100, 0, 0, 0, 0, true});
+        const double len = lottie::pathLength(square);
+        checkNear(len, 400.0, 1.0, "la longitud del cuadrado es 400");
+
+        // Recortar del 0% al 25% deja un tramo de 100 unidades.
+        auto pieces = lottie::trimPath(square, 0, 25, 0);
+        check(pieces.size() == 1, "un recorte sin vuelta da un solo trozo");
+        if (pieces.size() == 1) {
+            const double l = lottie::pathLength(pieces[0]);
+            checkNear(l, 100.0, 2.0, "el tramo recortado mide la cuarta parte");
+            // El recorte va por el borde superior (de 0,0 a 100,0).
+            checkNear(pieces[0].vertices.front().x, 0.0, 0.5, "el recorte empieza en (0,0)");
+            checkNear(pieces[0].vertices.back().x, 100.0, 0.5, "el recorte termina en (100,0)");
+        }
+
+        // Del 25% al 75%: medio recorrido, que empieza en (100,0).
+        pieces = lottie::trimPath(square, 25, 75, 0);
+        check(pieces.size() == 1, "un recorte a media vuelta da un solo trozo");
+        if (pieces.size() == 1) {
+            checkNear(lottie::pathLength(pieces[0]), 200.0, 2.0, "el tramo intermedio mide la mitad");
+            checkNear(pieces[0].vertices.front().x, 100.0, 0.5, "el tramo intermedio empieza en (100,0)");
+        }
+
+        // Un rango que da la vuelta (del 75% al 25%) son dos trozos.
+        pieces = lottie::trimPath(square, 75, 25, 0);
+        check(pieces.size() == 2, "un recorte que da la vuelta da dos trozos");
+        if (pieces.size() == 2) {
+            checkNear(lottie::pathLength(pieces[0]) + lottie::pathLength(pieces[1]), 200.0, 3.0,
+                      "los dos trozos juntos miden la mitad");
+        }
+
+        // El desplazamiento gira el rango: con 90 grados, el 0-25% pasa a
+        // empezar en la mitad del lado derecho.
+        pieces = lottie::trimPath(square, 0, 25, 90);
+        check(pieces.size() == 1, "el desplazamiento no parte el trazado");
+        if (pieces.size() == 1) {
+            checkNear(pieces[0].vertices.front().x, 100.0, 0.5, "con 90 grados el recorte empieza en (100,0)");
+            checkNear(pieces[0].vertices.front().y, 0.0, 0.5, "con 90 grados el recorte empieza en (100,0)");
+        }
+
+        // Recortar el 100% deja el trazado entero.
+        pieces = lottie::trimPath(square, 0, 100, 0);
+        check(pieces.size() == 1, "recortar todo deja un trozo");
+        if (pieces.size() == 1)
+            checkNear(lottie::pathLength(pieces[0]), 400.0, 1.0, "recortar todo deja la longitud entera");
+
+        // Una curva: el recorte va por la longitud real, no por la polilínea
+        // de control (una semicircular de radio 50 mide ~157, no 100).
+        lottie::ShapePath arc;
+        for (int i = 0; i <= 16; ++i) {
+            const double a = M_PI * i / 16.0;
+            lottie::ShapeVertex v;
+            v.x = float(50 + 50 * std::cos(a));
+            v.y = float(50 * std::sin(a));
+            arc.vertices.push_back(v);
+        }
+        const double arcLen = lottie::pathLength(arc);
+        check(arcLen > 150 && arcLen < 160, "la longitud de la semicircunferencia se mide sobre la curva");
+        pieces = lottie::trimPath(arc, 0, 50, 0);
+        if (pieces.size() == 1)
+            checkNear(lottie::pathLength(pieces[0]), arcLen / 2, 3.0, "la mitad de la semicircunferencia");
+    }
+
+    // El "tm" de Lottie se aplica al trazo, no al relleno.
+    {
+        const char* json = R"JSON({
+            "v":"5.7.4","fr":30,"ip":0,"op":60,"w":200,"h":200,"layers":[{
+              "ty":4,"nm":"Recorte","ip":0,"op":60,
+              "ks":{"o":{"k":100},"r":{"k":0},"p":{"k":[0,0,0]},"a":{"k":[0,0,0]},"s":{"k":[100,100,100]}},
+              "shapes":[{"ty":"gr","it":[
+                 {"ty":"tm","s":{"k":0},"e":{"k":50},"o":{"k":0}},
+                 {"ty":"st","c":{"k":[1,1,1,1]},"o":{"k":100},"w":{"k":4}},
+                 {"ty":"sh","ks":{"k":{"c":true,"v":[[0,0],[100,0],[100,100],[0,100]],"i":[[0,0],[0,0],[0,0],[0,0]],"o":[[0,0],[0,0],[0,0],[0,0]]}}}
+              ]}]
+            }]})JSON";
+        lottie::ImportOptions io;
+        int strokes = 0, fills = 0;
+        double strokeLen = 0;
+        io.makeShape = [&](const lottie::ShapeSet& set, uint32_t w, uint32_t h) -> uint32_t {
+            for (const auto& d : set.draws) {
+                if (d.kind == lottie::ShapeDraw::Kind::Stroke) { ++strokes; strokeLen = std::max(strokeLen, double(lottie::pathLength(d.path))); }
+                else ++fills;
+            }
+            return 10;
+        };
+        const lottie::ImportResult im = lottie::importLottie(std::string(json), io);
+        check(im.layers == 1, "la capa con recorte de trazados se importa");
+        check(strokes == 1, "el recorte produce un solo trazo");
+        check(fills == 0, "sin relleno no hay relleno");
+        check(strokeLen > 180 && strokeLen < 220, "el trazo recortado mide la mitad del cuadrado (" + std::to_string(strokeLen) + ")");
     }
 
     if (g_fail) {

@@ -1,4 +1,5 @@
 #include "lottie_shapes.h"
+#include "path_trim.h"
 #include "../serialize/json.h"
 #include <cmath>
 #include <functional>
@@ -344,10 +345,15 @@ void collect(const Value& items, const Xf& parent, Style style, ShapeSet& out) {
             continue;
         }
         if (kind == "tm") {
-            // Recorte de trazados ("escribir en"): hace falta la longitud del
-            // trazado, que aquí no se calcula → se avisa y se dibuja entero.
-            out.hasUnsupported = true;
-            if (out.unsupportedName.empty()) out.unsupportedName = "tm";
+            // Recorte de trazados ("escribir en"): se aplica a los trazos que
+            // vienen después. El rango va en porcentajes de la longitud del
+            // trazado y el desplazamiento en grados.
+            Modifier m;
+            m.kind = Modifier::Kind::Trim;
+            m.trimStart = propValue(item.find("s"), 0.0);
+            m.trimEnd = propValue(item.find("e"), 100.0);
+            m.trimOffsetDeg = propValue(item.find("o"), 0.0);
+            mods.push_back(m);
             continue;
         }
         if (kind == "mm" || kind == "gs" || kind == "gf" ||
@@ -362,10 +368,20 @@ void collect(const Value& items, const Xf& parent, Style style, ShapeSet& out) {
     for (size_t pi = 0; pi < paths.size(); ++pi) {
         auto& [p, st] = paths[pi];
         // Los modificadores de ese trazado (los que había cuando apareció).
+        // El recorte se guarda aparte porque puede partir el trazado en dos
+        // trozos y solo afecta al TRAZO (el relleno no se recorta).
+        bool hasTrim = false;
+        double trimStart = 0, trimEnd = 100, trimOffset = 0;
         if (pi < pathMods.size()) {
             for (const Modifier& m : pathMods[pi]) {
                 if (m.kind == Modifier::Kind::Repeater) applyRepeater(p, m);
                 else if (m.kind == Modifier::Kind::RoundCorners) applyRoundCorners(p, m.radius);
+                else if (m.kind == Modifier::Kind::Trim) {
+                    hasTrim = true;
+                    trimStart = m.trimStart;
+                    trimEnd = m.trimEnd;
+                    trimOffset = m.trimOffsetDeg;
+                }
             }
         }
         for (ShapeVertex& v : p.vertices) parent.apply(v.x, v.y);
@@ -378,13 +394,22 @@ void collect(const Value& items, const Xf& parent, Style style, ShapeSet& out) {
             out.draws.push_back(std::move(d));
         }
         if (st.hasStroke) {
-            ShapeDraw d;
-            d.kind = ShapeDraw::Kind::Stroke;
-            d.path = p;
-            d.color = st.strokeColor;
-            d.opacity = st.strokeOpacity;
-            d.strokeWidth = st.strokeWidth;
-            out.draws.push_back(std::move(d));
+            // El trazo recortado: el rango se mide sobre la longitud del
+            // trazado, así que el recorte va ANTES de la transformada del
+            // grupo (que aquí ya se aplicó, pero no cambia la longitud de
+            // forma apreciable).
+            std::vector<ShapePath> pieces;
+            if (hasTrim) pieces = trimPath(p, trimStart, trimEnd, trimOffset);
+            else pieces.push_back(p);
+            for (ShapePath& piece : pieces) {
+                ShapeDraw d;
+                d.kind = ShapeDraw::Kind::Stroke;
+                d.path = std::move(piece);
+                d.color = st.strokeColor;
+                d.opacity = st.strokeOpacity;
+                d.strokeWidth = st.strokeWidth;
+                out.draws.push_back(std::move(d));
+            }
         }
     }
 }
