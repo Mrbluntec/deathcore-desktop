@@ -409,6 +409,7 @@ delante del **proceso** que lo rodea. Lo que se corrigió en esta ronda:
 | **La fusión de caminos de Lottie** (`mm`) | `core/interchange/lottie_shapes.cpp`, `app/studio/preview_worker.cpp` | El «combinar trazados» de After Effects: unión, resta, intersección y exclusión. El núcleo lleva los operandos y la operación (no sabe de geometría) y quien dibuja hace la operación booleana. Al implementarlo salió un bug: al hornear la posición de la capa en el dibujo, solo se movía el trazado, no los operandos de la fusión, así que la forma salía en la esquina. |
 | **Las flechas mueven el clip** (como en After Effects) | `engine/edit_session.cpp`, `app/studio/Main.qml` | Mover un clip con el teclado era cosa de arrastrar el tirador. Ahora las flechas lo mueven un píxel de la composición (con ⇧, diez) y, si hay claves elegidas en la vista de capas, las mueven en el tiempo. El movimiento es una operación del motor (un gesto de deshacer ✓) y hay una orden (`nudge_clip`) para que la IA y los agentes lo hagan sin ratón. |
 | **Las formas se exportan a Lottie como vectores** | `core/interchange/lottie.cpp`, `app/studio/preview_worker.cpp` | Antes una forma salía en el Lottie como una imagen rasterizada (un PNG embebido). Ahora sale como **vectores** (capa de formas, tipo 4): el trazado, el relleno y el trazo, más el recorte de trazados (`tm`). El archivo pesa menos y se puede editar en cualquier programa. Al hacerlo han salido dos bugs de la exportación: la **posición animada se exportaba mal** (solo la X, y como lista de una dimensión: Lottie la quiere multidimensional, con los dos componentes en la misma clave) y la posición no tenía en cuenta el centro del lienzo. |
+| **El espacio de trabajo flotante** (RGBA16F) | `render/frame_renderer.*`, `render/vk/effect_node.cpp` | El lienzo de trabajo era de 8 bits: las altas luces se recortaban antes de poder mapear los tonos. Ahora los intermedios del compositor son **RGBA16F** y el pasado de display los baja a la pantalla. Va con interruptor (por defecto apagado ✓) y **en SDR da los mismos píxeles** que antes (comprobado por hash ✓). El formato va en la clave del caché de programas: el mismo efecto en 8 y en 16 bits son dos pipelines distintos. |
 | **Regresión golden que falla** | `tools/golden.sh` | 60 casos por hash exacto de píxeles, en CTest. |
 | **CI + capas + formato** | `.github/workflows/ci.yml`, `tools/check_layers.py` | El núcleo no puede depender de la GPU sin que se note. |
 | **Licencias y oferta de fuente** | `licenses/` | El paquete se distribuye con LGPL, avisos de terceros y oferta de fuente. |
@@ -437,9 +438,15 @@ de commits, con su porqué):
 
 Lo que **queda** (y por qué no está):
 
-- **El espacio de trabajo es de 8 bits**: el HDR se ve bien pero las altas
-  luces se recortan. El margen HDR real necesita texturas flotantes en todo el
-  compositor: 2-3 semanas y tocar los 60+ shaders.
+- **El espacio de trabajo sigue siendo de 8 bits por defecto**: el lienzo
+  flotante (RGBA16F) **ya está implementado** (`FrameRenderer::setFloatWorkspace` ✓,
+  se activa con `DCORE_FLOAT_WORKSPACE=1`): los intermedios del compositor son
+  flotantes y el pasado de display los baja a la pantalla. En SDR da
+  **exactamente los mismos píxeles** que el camino de 8 bits (comprobado por
+  hash ✓), así que se puede activar sin miedo. Lo que falta para que se vea
+  el margen HDR de verdad: que las fuentes se decodifiquen a 10 bits (hoy a 8)
+  y que la **exportación** lea el lienzo flotante (hoy lee 8 bits ✗) — que es
+  justo lo que el ProRes 4444 de 10 bits podría llevar.
 - **El preview copia cada fotograma a la CPU** (33 MB por fotograma a 4K). La
   vista previa adaptativa lo mitiga; el arreglo de fondo es un swapchain
   sobre el handle nativo de la ventana. Choca con que Qt Quick tenga su

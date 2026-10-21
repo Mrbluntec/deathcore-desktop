@@ -29,6 +29,9 @@ bool FrameRenderer::init(VulkanContext& ctx, uint32_t w, uint32_t h,
                          const uint32_t* compVs, size_t compVsSize,
                          const uint32_t* compFs, size_t compFsSize) {
     ctx_ = &ctx; w_ = w; h_ = h;
+    // El contexto sabe el formato del lienzo: los pipelines de los efectos
+    // se compilan para él (el compositor y los efectos usan el mismo).
+    ctx.workspaceFormat = workspaceFormat();
     // 5 workers persistentes = tope de capas concurrentes soportado por los
     // 5 sets de scratch (pingA_.._pingA5_, ver FASE 2 en render()).
     decodePool_.start(5);
@@ -41,31 +44,32 @@ bool FrameRenderer::init(VulkanContext& ctx, uint32_t w, uint32_t h,
                               VK_IMAGE_USAGE_SAMPLED_BIT |
                               VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
                               VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-    pingA_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
-    pingB_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
-    fxFinal_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
-    pingA2_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
-    pingB2_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
-    fxFinal2_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
-    pingA3_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
-    pingB3_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
-    fxFinal3_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
-    pingA4_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
-    pingB4_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
-    fxFinal4_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
-    pingA5_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
-    pingB5_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
-    fxFinal5_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
-    finalTarget_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
-    maskScratch_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
-    layerNorm_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
-    maskBlendOut_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
+    const VkFormat ws = workspaceFormat();
+    pingA_ = GpuImage::create(ctx, w, h, ws, usage);
+    pingB_ = GpuImage::create(ctx, w, h, ws, usage);
+    fxFinal_ = GpuImage::create(ctx, w, h, ws, usage);
+    pingA2_ = GpuImage::create(ctx, w, h, ws, usage);
+    pingB2_ = GpuImage::create(ctx, w, h, ws, usage);
+    fxFinal2_ = GpuImage::create(ctx, w, h, ws, usage);
+    pingA3_ = GpuImage::create(ctx, w, h, ws, usage);
+    pingB3_ = GpuImage::create(ctx, w, h, ws, usage);
+    fxFinal3_ = GpuImage::create(ctx, w, h, ws, usage);
+    pingA4_ = GpuImage::create(ctx, w, h, ws, usage);
+    pingB4_ = GpuImage::create(ctx, w, h, ws, usage);
+    fxFinal4_ = GpuImage::create(ctx, w, h, ws, usage);
+    pingA5_ = GpuImage::create(ctx, w, h, ws, usage);
+    pingB5_ = GpuImage::create(ctx, w, h, ws, usage);
+    fxFinal5_ = GpuImage::create(ctx, w, h, ws, usage);
+    finalTarget_ = GpuImage::create(ctx, w, h, ws, usage);
+    maskScratch_ = GpuImage::create(ctx, w, h, ws, usage);
+    layerNorm_ = GpuImage::create(ctx, w, h, ws, usage);
+    maskBlendOut_ = GpuImage::create(ctx, w, h, ws, usage);
     usage_ = usage;
     matteOuts_.clear(); matteOuts_.reserve(8);
     if (!ctx.advancedBlendSupported()) {   // opcional: sin él, esos modos caen a Normal como antes
         blendFx_ = EffectRegistry::create("blend_composite", ctx);
-        blendLayer_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
-        blendOut_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
+        blendLayer_ = GpuImage::create(ctx, w, h, ws, usage);
+        blendOut_ = GpuImage::create(ctx, w, h, ws, usage);
     }
     maskFx_ = EffectRegistry::create("mask_composite", ctx);
     matteFx_ = EffectRegistry::create("matte_composite", ctx);
@@ -73,8 +77,8 @@ bool FrameRenderer::init(VulkanContext& ctx, uint32_t w, uint32_t h,
     // PQ/HLG; para sRGB no se toca nada.
     displayFx_ = EffectRegistry::create("display_transform", ctx);   // opcional: sin él, se usa el modo de Android
     // FIX B4: crear scratch dedicados para el canal de ajuste (Effects/ColorAdjust)
-    adjA_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
-    adjB_ = GpuImage::create(ctx, w, h, VK_FORMAT_R8G8B8A8_UNORM, usage);
+    adjA_ = GpuImage::create(ctx, w, h, ws, usage);
+    adjB_ = GpuImage::create(ctx, w, h, ws, usage);
     layers_.reserve(16);
     return pingA_.image && pingB_.image && fxFinal_.image && finalTarget_.image &&
            pingA2_.image && pingB2_.image && fxFinal2_.image &&
@@ -83,7 +87,7 @@ bool FrameRenderer::init(VulkanContext& ctx, uint32_t w, uint32_t h,
            pingA5_.image && pingB5_.image && fxFinal5_.image &&
            maskScratch_.image && layerNorm_.image && maskBlendOut_.image &&
            adjA_.image && adjB_.image && maskFx_ &&
-           compositor_.init(ctx, VK_FORMAT_R8G8B8A8_UNORM,
+           compositor_.init(ctx, ws,
                             compVs, compVsSize, compFs, compFsSize);
 }
 
@@ -350,7 +354,7 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
                     GpuImage* mout = &maskBlendOut_;
                     if (matteCount > 0) {
                         while (matteOuts_.size() < matteCount)
-                            matteOuts_.push_back(GpuImage::create(*ctx_, w_, h_, VK_FORMAT_R8G8B8A8_UNORM, usage_));
+                            matteOuts_.push_back(GpuImage::create(*ctx_, w_, h_, workspaceFormat(), usage_));
                         if (matteOuts_[matteCount - 1].image) mout = &matteOuts_[matteCount - 1];
                     }
                     ++matteCount;
@@ -422,7 +426,7 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
             }
             if (spread > 1e-4f) {
                 while (mbOuts_.size() <= mbCount)
-                    mbOuts_.push_back(GpuImage::create(*ctx_, w_, h_, VK_FORMAT_R8G8B8A8_UNORM, usage_));
+                    mbOuts_.push_back(GpuImage::create(*ctx_, w_, h_, workspaceFormat(), usage_));
                 GpuImage& out = mbOuts_[mbCount];
                 if (out.image) {
                     ++mbCount;
@@ -525,7 +529,11 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
     // se veía lavado. Aquí se deshace la curva, se mapean los tonos y se
     // vuelve a codificar a sRGB. Para sRGB no se hace nada (el proyecto sale
     // idéntico a como salía antes).
-    displayActive_ = displayTrc_ > 0 && displayFx_ && displayFx_->isValid();
+    // Con el espacio flotante el pasado de display se aplica SIEMPRE: es el
+    // que baja el valor lineal a la pantalla (con su mapeo de tonos) y el
+    // que deja el resultado en 8 bits para la lectura. Sin él, los valores
+    // por encima de 1 se recortarían al guardarse.
+    displayActive_ = (displayTrc_ > 0 || floatWorkspace_) && displayFx_ && displayFx_->isValid();
     if (displayActive_) {
         if (!displayTarget_.image)
             displayTarget_ = GpuImage::create(*ctx_, w_, h_, VK_FORMAT_R8G8B8A8_UNORM, usage_);

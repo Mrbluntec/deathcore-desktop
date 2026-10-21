@@ -52,6 +52,17 @@ public:
     // Con PQ o HLG, el lienzo se convierte al espacio de la pantalla antes de
     // mostrarlo o exportarlo (si no, se ve lavado).
     void setDisplayTransfer(int transfer) { displayTrc_ = transfer; }
+    // Espacio de trabajo flotante (HDR con margen real): el lienzo de trabajo
+    // pasa a ser RGBA16F, así los valores por encima de 1.0 (las altas luces
+    // de un video HDR, un resplandor, una exposición) no se recortan. Al
+    // final, el pasado de display los baja a la pantalla con su mapeo de
+    // tonos. Por defecto está apagado (RGBA8, como siempre).
+    void setFloatWorkspace(bool on) { floatWorkspace_ = on; }
+    bool floatWorkspace() const { return floatWorkspace_; }
+    // El formato del lienzo de trabajo.
+    VkFormat workspaceFormat() const {
+        return floatWorkspace_ ? VK_FORMAT_R16G16B16A16_SFLOAT : VK_FORMAT_R8G8B8A8_UNORM;
+    }
     int displayTransfer() const { return displayTrc_; }
     uint32_t width() const { return w_; }
     uint32_t height() const { return h_; }
@@ -60,6 +71,7 @@ public:
     std::unique_ptr<GpuEffectNode> displayFx_;
     GpuImage displayTarget_;
     int displayTrc_ = 0;
+    bool floatWorkspace_ = false;
     bool displayActive_ = false;
     // Desenfoque de movimiento de las capas que lo activan: obturador (µs,
     // 180° = media duración de fotograma) y muestras (vista previa 6, exportar 16).

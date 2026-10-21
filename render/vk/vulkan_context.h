@@ -27,6 +27,11 @@ public:
     // Sin esto cada vkCreateGraphicsPipelines recompila SPIR-V→ISA desde cero;
     // con cache, el driver reusa el resultado para el mismo shader+estado.
     VkPipelineCache pipelineCache() const { return pipelineCache_; }
+    // El formato del lienzo de trabajo: RGBA8 (por defecto) o RGBA16F si el
+    // espacio de trabajo es flotante (HDR con margen real). Lo fija el
+    // renderizador antes de crear los efectos, y los pipelines se compilan
+    // para ese formato (el formato va en la clave del caché de programas).
+    VkFormat workspaceFormat = VK_FORMAT_R8G8B8A8_UNORM;
 
     VkCommandBuffer beginOneShot();
     void endOneShot(VkCommandBuffer cmd);

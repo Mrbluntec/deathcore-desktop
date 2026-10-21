@@ -1,5 +1,6 @@
 #include <unordered_set>
 #include "desktop_renderer.h"
+#include <cstdlib>
 #include "gpu_transfer.h"
 #include <android/log.h>
 #include <algorithm>
@@ -43,6 +44,10 @@ bool DesktopRenderer::initCommon(VulkanContext& ctx, const std::string& assetsDi
     if (vs.empty() || fs.empty()) { LOGE("no se encontraron los shaders en %s/shaders", assetsDir.c_str()); return false; }
     if (!sync_.init(ctx)) { LOGE("TimelineSync falló"); return false; }
     if (!pool_.init(ctx, kFramesInFlight, 256)) { LOGE("DescriptorPool falló"); return false; }
+    // El espacio de trabajo flotante (HDR con margen real) se puede activar
+    // con DCORE_FLOAT_WORKSPACE=1 (todavía experimental).
+    if (std::getenv("DCORE_FLOAT_WORKSPACE") != nullptr)
+        renderer_.setFloatWorkspace(true);
     if (!renderer_.init(ctx, w, h, vs.data(), vs.size() * 4, fs.data(), fs.size() * 4)) {
         LOGE("FrameRenderer falló (%ux%u)", w, h);
         return false;

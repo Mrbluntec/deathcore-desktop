@@ -170,8 +170,10 @@ public:
                DescriptorPool& pool, TimeUs t) override {
         if (!isValid()) { fallbackCopy(cmd, in, out); return; } // pipeline rota → passthrough
         if (!scratch_.image || scratch_.width != in.width || scratch_.height != in.height) {
+            // El scratch tiene el formato de la imagen de entrada (RGBA8 o
+            // RGBA16F si el espacio de trabajo es flotante).
             scratch_ = GpuImage::create(*ctx_, in.width, in.height,
-                VK_FORMAT_R8G8B8A8_UNORM,
+                in.format != VK_FORMAT_UNDEFINED ? in.format : VK_FORMAT_R8G8B8A8_UNORM,
                 VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
         }
         if (!scratch_.image) { fallbackCopy(cmd, in, out); return; } // OOM scratch → passthrough
