@@ -260,7 +260,46 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                    return Commands::ok({{"note", "El id de la forma nueva aparece en created_clips."}});
                }});
         CommandParam st2 = st; st2.required = true;
-        R.add({"set_shape_style", "Estilo de la forma", "Formas", "Cambia tamaño, colores, contorno, el trazo animado o el recorte de trazados de una forma (también type).",
+        R.add({"add_mask", "Añadir máscara", "Máscaras",
+           "Añade una máscara vectorial a una capa (como en After Effects): recorta el alfa de la capa con un camino.",
+           {clipP()}, true, true, false, false,
+           [s](const QVariantMap& a) {
+               s->addMask(a.value("clip").toInt());
+               return Commands::ok();
+           }});
+    R.add({"set_mask", "Cambiar una máscara", "Máscaras",
+           "Cambia una máscara de una capa: difuminado (feather), engorde (expansion), opacidad, inversión o modo (sumar, restar, intersecar, diferencia).",
+           {clipP(), P("index", "number", "número de máscara (0 = la primera)"),
+            P("feather", "number", "difuminado del borde, en píxeles"),
+            P("expansion", "number", "engorde (+) o adelgazamiento (−), en píxeles"),
+            P("opacity", "number", "opacidad (0..1)"), P("inverted", "boolean", "invertir"),
+            P("mode", "string", "modo", false, {"add", "subtract", "intersect", "difference"})},
+           true, true, false, false,
+           [s](const QVariantMap& a) {
+               QVariantMap ch;
+               for (const char* k : {"feather", "expansion", "opacity", "inverted"}) {
+                   if (a.contains(k)) ch[k] = a.value(k);
+               }
+               if (a.contains("mode")) {
+                   const QString m = a.value("mode").toString();
+                   int mode = 0;
+                   if (m == QLatin1String("subtract")) mode = 1;
+                   else if (m == QLatin1String("intersect")) mode = 2;
+                   else if (m == QLatin1String("difference")) mode = 3;
+                   ch["mode"] = mode;
+               }
+               s->setMask(a.value("clip").toInt(), a.value("index", 0).toInt(), ch);
+               return Commands::ok();
+           }});
+    R.add({"remove_mask", "Quitar una máscara", "Máscaras",
+           "Quita una máscara vectorial de una capa.",
+           {clipP(), P("index", "number", "número de máscara (0 = la primera)")},
+           true, true, false, false,
+           [s](const QVariantMap& a) {
+               s->removeMask(a.value("clip").toInt(), a.value("index", 0).toInt());
+               return Commands::ok();
+           }});
+    R.add({"set_shape_style", "Estilo de la forma", "Formas", "Cambia tamaño, colores, contorno, el trazo animado o el recorte de trazados de una forma (también type).",
                {clipP(), st2, P("type", "string", "cambiar de forma", false, {"rect", "ellipse", "line", "star", "polygon", "arrow"})},
                true, true, false, true,
                [s, clipOk, noClip](const QVariantMap& a) {

@@ -919,6 +919,7 @@ public:
         }
         vkUpdateDescriptorSets(ctx_->device(), 2, writes, 0, nullptr);
 
+
         in.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         out.transition(cmd, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
@@ -1532,16 +1533,26 @@ public:
 
 class MaskCompositeEffect : public GpuEffectNode {
 public:
+    Property<float> mode{0.f};      // 0 sumar · 1 restar · 2 intersecar · 3 diferencia
+    Property<float> opacity{1.f};   // opacidad de la máscara
+
     explicit MaskCompositeEffect(VulkanContext& ctx) {
         init(ctx, "shaders/fullscreen.vert.spv", "shaders/mask_composite.frag.spv",
-             /*pushSize=*/0, "mask_composite", /*extraCombinedSamplers=*/1);
+             /*pushSize=*/sizeof(int) + sizeof(float), "mask_composite", /*extraCombinedSamplers=*/1);
+        addParam("mode", &mode);
+        addParam("opacity", &opacity);
     }
-    void fillParams(TimeUs, void*) override {}
+    void fillParams(TimeUs t, void* out) override {
+        // int mode + float opacity (el shader los lee asi ✓).
+        int* p = static_cast<int*>(out);
+        p[0] = int(mode.evaluate(t) + 0.5f);
+        *reinterpret_cast<float*>(p + 1) = opacity.evaluate(t);
+    }
 
     void setMaskView(VkImageView view, VkSampler sampler) override { maskView_ = view; maskSampler_ = sampler; }
 
     void apply(VkCommandBuffer cmd, GpuImage& in, GpuImage& out,
-              DescriptorPool& pool, TimeUs) override {
+              DescriptorPool& pool, TimeUs t) override {
         if (!isValid()) { fallbackCopy(cmd, in, out); return; }
         if (!maskView_) { fallbackCopy(cmd, in, out); return; }
 
@@ -1561,6 +1572,11 @@ public:
             writes[i].pImageInfo = &infos[i];
         }
         vkUpdateDescriptorSets(ctx_->device(), 2, writes, 0, nullptr);
+
+        // Los push constants (modo y opacidad de la máscara ✓): este apply
+        // pisa el de la base, así que los tiene que empujar él ✓.
+        uint8_t pushBlock[kMaxPush] = {};
+        fillParams(t, pushBlock);
 
         in.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         out.transition(cmd, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
@@ -1584,6 +1600,8 @@ public:
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, prog_->pipeline);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, prog_->layout,
                                 0, 1, &set, 0, nullptr);
+        if (prog_->pushSize > 0)
+            vkCmdPushConstants(cmd, prog_->layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, uint32_t(prog_->pushSize), pushBlock);
         vkCmdDraw(cmd, 3, 1, 0, 0);
         vkCmdEndRendering(cmd);
         maskView_ = VK_NULL_HANDLE;

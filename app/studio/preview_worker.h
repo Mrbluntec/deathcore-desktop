@@ -153,6 +153,12 @@ public slots:
     void openProject(const QString& path, bool recovered);
     void setCanvas(int w, int h);                       // proporción (lado corto 1080)
     void setFloatWorkspace(bool on);                    // RGBA16F (HDR con margen)
+    // Las máscaras vectoriales de las capas: se rasterizan a un medio y se
+    // le pasan al renderizador ✓ (que recorta el alfa de la capa).
+    void refreshMasks(const Timeline& tl);
+    void addMask(quint32 clipId);
+    void setMask(quint32 clipId, int index, const QVariantMap& changes);
+    void removeMask(quint32 clipId, int index);
     void setComposition(const QVariantMap& m);          // ajustes de composición (preview_worker_comp.cpp)
     void cancelExport();
 
@@ -343,6 +349,7 @@ private:
     bool exportCancel_ = false;
     QElapsedTimer exportClock_, exportEmit_;
     std::vector<uint16_t> exportWide_;     // el lienzo de display en 16 bits (exportación)
+    std::map<ClipId, uint64_t> maskSigs_;  // la firma de cada máscara (para no redibujarla)
     std::vector<uint16_t> previewWide_;   // el lienzo de display en 16 bits (espacio flotante)
     std::unique_ptr<LiveAudio> audio_;      // sonido del visor (hilo propio)
     qint64 playDelayUs_ = 0;

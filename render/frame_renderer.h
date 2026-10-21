@@ -10,6 +10,7 @@
 #include "../core/util/thread_pool.h"
 #include <functional>
 #include <memory>
+#include <map>
 #include <vector>
 
 struct AHardwareBuffer; // ESCRITORIO: solo el nombre; en escritorio siempre es nullptr
@@ -55,6 +56,11 @@ public:
     // Con PQ o HLG, el lienzo se convierte al espacio de la pantalla antes de
     // mostrarlo o exportarlo (si no, se ve lavado).
     void setDisplayTransfer(int transfer) { displayTrc_ = transfer; }
+    // La máscara vectorial de una capa: el medio con el dibujo del camino
+    // (la app lo rasteriza ✓). El compositor recorta el alfa de la capa con
+    // él, como en After Effects ✓.
+    void setClipMask(ClipId clip, SourceId src) { clipMasks_[clip] = src; }
+    void clearClipMasks() { clipMasks_.clear(); }
     // Espacio de trabajo flotante (HDR con margen real): el lienzo de trabajo
     // pasa a ser RGBA16F, así los valores por encima de 1.0 (las altas luces
     // de un video HDR, un resplandor, una exposición) no se recortan. Al
@@ -75,6 +81,7 @@ public:
     GpuImage displayTarget_;
     int displayTrc_ = 0;
     bool floatWorkspace_ = false;
+    std::map<ClipId, SourceId> clipMasks_;   // máscaras vectoriales por capa
     bool displayActive_ = false;
     // Desenfoque de movimiento de las capas que lo activan: obturador (µs,
     // 180° = media duración de fotograma) y muestras (vista previa 6, exportar 16).

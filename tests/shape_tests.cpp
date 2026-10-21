@@ -5,6 +5,7 @@
 // Effects) recorta el contorno por su longitud: el área dibujada baja en la
 // misma proporción que el rango, y el relleno NO se recorta.
 #include "shape_render.h"
+#include "mask_render.h"
 
 #include <cmath>
 #include <cstdio>
@@ -102,6 +103,43 @@ int main() {
     std::fill(px.begin(), px.end(), 0);
     renderShapeFrame(ft, 0.0, W, H, px.data());
     check(painted(px) > filled * 0.95, "el recorte no recorta el relleno");
+
+
+    // ── Máscaras vectoriales ──────────────────────────────────────────
+    {
+        // La máscara por defecto: la mitad del lienzo, centrada ✓.
+        const dcore::Path p = defaultMaskPath(400, 400);
+        check(p.vertices.size() == 4, "la máscara por defecto es un rectángulo de 4 vértices");
+        // El camino está en el espacio del lienzo; al rasterizarlo se escala
+        // al tamaño del dibujo ✓ (aquí, la mitad ✓).
+        dcore::Path scaled = p;
+        const int Mw = 200, Mh = 200;   // el tamaño del dibujo ✓
+        const double k = double(Mw) / 400.0;   // del lienzo al dibujo ✓
+        for (dcore::PathVertex& v : scaled.vertices) { v.x = float(v.x * k); v.y = float(v.y * k); }
+
+        // Al rasterizarla: dentro hay alfa (255) y fuera no (0) ✓.
+        std::vector<uint8_t> px(size_t(Mw) * Mh * 4, 0);
+        check(renderMask(scaled, Mw, Mh, 0.f, 0.f, 1.f, false, px.data()), "la máscara se rasteriza");
+        auto alfa = [&](int x, int y) { return px[(size_t(y) * Mw + x) * 4 + 3]; };
+        // El rectángulo escalado cubre de x=50 a x=100 (la mitad derecha del
+        // centro ✓) y toda la altura ✓.
+        check(alfa(70, 100) == 255, "dentro de la máscara hay cobertura");
+        check(alfa(20, 100) == 0, "fuera de la máscara no hay cobertura");
+        check(alfa(70, 60) == 255, "tambien arriba");
+        check(alfa(70, 140) == 255, "tambien abajo");
+        check(alfa(70, 180) == 0, "y por debajo del rectángulo, no");
+
+        // Invertida: al revés ✓.
+        std::fill(px.begin(), px.end(), 0);
+        renderMask(scaled, Mw, Mh, 0.f, 0.f, 1.f, true, px.data());
+        check(alfa(70, 100) == 0, "la máscara invertida quita la cobertura de dentro");
+        check(alfa(20, 100) == 255, "la máscara invertida la pone fuera");
+
+        // Con opacidad: la cobertura baja ✓.
+        std::fill(px.begin(), px.end(), 0);
+        renderMask(scaled, Mw, Mh, 0.f, 0.f, 0.5f, false, px.data());
+        check(alfa(70, 100) > 120 && alfa(70, 100) < 136, "la opacidad de la máscara se aplica");
+    }
 
     if (g_fail) {
         std::printf("dcore_shape_tests: %d fallos de %d comprobaciones\n", g_fail, g_checks);

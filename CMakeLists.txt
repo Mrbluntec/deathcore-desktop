@@ -47,6 +47,7 @@ add_library(dcore_core STATIC
     core/interchange/lottie_import.cpp   # importación a Lottie
     core/interchange/lottie_shapes.cpp   # formas vectoriales de Lottie
     core/interchange/path_trim.cpp       # recorte de trazados por longitud de arco
+    core/graphics/path.cpp               # caminos vectoriales (Bézier) del núcleo
     core/presets/preset_loader.cpp
     core/timeline/effect_node.cpp     # datos de los efectos (sin Vulkan: el núcleo no lo conoce)
     engine/edit_session.cpp          # mitad de edición del Engine (escritorio)
@@ -186,9 +187,10 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
         # Dibujo de formas (y su recorte de trazados): necesita Qt (QPainter).
         if(Qt6_FOUND)
             add_executable(dcore_shape_tests tests/shape_tests.cpp app/studio/shape_render.cpp
-                                                app/studio/text_render.cpp app/studio/text_letters.cpp)
+                                                app/studio/text_render.cpp app/studio/text_letters.cpp
+                                                app/studio/mask_render.cpp)
             target_include_directories(dcore_shape_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/app/studio)
-            target_link_libraries(dcore_shape_tests PRIVATE Qt6::Gui)
+            target_link_libraries(dcore_shape_tests PRIVATE Qt6::Gui dcore_core)
             dcore_warnings(dcore_shape_tests)
             add_test(NAME dcore_shape_tests COMMAND dcore_shape_tests)
         endif()

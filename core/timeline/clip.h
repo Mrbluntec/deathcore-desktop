@@ -1,4 +1,5 @@
 #pragma once
+#include "../graphics/path.h"
 #include "time_map.h"
 #include "property.h"
 #include "behavior.h"
@@ -102,6 +103,17 @@ struct FrameRequest {
 };
 
 // Unidad de edición: todo es dato; nada toca GPU hasta que FrameRenderer jala.
+// Una máscara vectorial de una capa (After Effects ✓).
+struct Mask {
+    enum class Mode { Add, Subtract, Intersect, Difference };
+    Path path;                   // el camino (en el espacio de la capa ✓)
+    Mode mode = Mode::Add;       // cómo se combina con las anteriores ✓
+    float feather = 0.f;         // difuminado del borde, en px ✓
+    float expansion = 0.f;       // engorde (positivo) o adelgazamiento ✓
+    float opacity = 1.f;         // 0..1 ✓
+    bool inverted = false;       // invertir la máscara ✓
+};
+
 class Clip {
 public:
     Clip() = default; // copy ctor declarado suprime el default implícito
@@ -135,6 +147,10 @@ public:
     // Effects, en el lienzo y con la transformación del mate: 1 alfa,
     // 2 alfa invertido, 3 luminancia, 4 luminancia invertida.
     uint8_t matteMode = 0;
+    // Las máscaras vectoriales de la capa (como en After Effects ✓): un
+    // camino Bézier que recorta el alfa de la capa. El camino está en el
+    // espacio de la capa (origen en el centro del lienzo ✓).
+    std::vector<Mask> masks;
     // Audio del clip (ver AudioMixer). `muted` es un corte duro independiente
     // de `volume`: silenciar no borra el volumen configurado (se preserva
     // para cuando se des-silencie), simplemente el mixer salta el clip por

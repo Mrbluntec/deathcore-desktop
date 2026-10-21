@@ -305,6 +305,52 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
             }
         }
 
+        // Máscara vectorial de la capa (After Effects ✓): el app rasteriza el
+        // camino a un medio y aquí se recorta el alfa de la capa con él.
+        if (auto it = clipMasks_.find(item.clip->id); it != clipMasks_.end() && maskFx_ && maskFx_->isValid()) {
+            FrameRequest mreq{};
+            mreq.src = it->second;
+            mreq.type = SourceType::Image;
+            mreq.fx = nullptr;
+            mreq.opacity = 1.f;
+            mreq.blend = BlendMode::Normal;
+            const SourceFrame msrc = provider(mreq);
+            if (msrc.view) {
+                if (msrc.image != VK_NULL_HANDLE) {
+                    VkImageMemoryBarrier2 b{};
+                    b.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+                    b.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+                    b.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
+                    b.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+                    b.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+                    b.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+                    b.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                    b.image = msrc.image;
+                    b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+                    VkDependencyInfo dep{};
+                    dep.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+                    dep.imageMemoryBarrierCount = 1;
+                    dep.pImageMemoryBarriers = &b;
+                    vkCmdPipelineBarrier2(cmd, &dep);
+                }
+                // La máscara va al tamaño del lienzo ✓ (el camino está en ese
+                // espacio ✓) y la capa se normaliza antes de aplicarla ✓.
+                maskScratch_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                compositor_.convert(cmd, msrc.view, msrc.sampler, msrc.srcW, msrc.srcH, maskScratch_, pool,
+                                    msrc.rotationDeg);
+                maskScratch_.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+                layerNorm_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                compositor_.convert(cmd, layerView, layerSampler, layerSrcW, layerSrcH, layerNorm_, pool, layerRotationDeg);
+                maskFx_->setMaskView(maskScratch_.view, compositor_.regularSampler());
+                maskBlendOut_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                maskFx_->apply(cmd, layerNorm_, maskBlendOut_, pool, item.evalT);
+                maskBlendOut_.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+                layerView = maskBlendOut_.view;
+                layerSampler = compositor_.regularSampler();
+                layerSrcW = w_; layerSrcH = h_; layerRotationDeg = 0;
+            }
+        }
+
         // Modulación por máscara si aplica
         bool matteApplied = false;   // ESCRITORIO: la capa ya va compuesta en el lienzo
         if (item.clip->maskClipId != 0) {

@@ -85,6 +85,9 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
     connect(this, &StudioController::reqFence, W, &PreviewWorker::fence);
     connect(this, &StudioController::reqAddShape, W, &PreviewWorker::addShape);
     connect(this, &StudioController::reqSetShapeStyle, W, &PreviewWorker::setShapeStyle);
+    connect(this, &StudioController::reqAddMask, W, &PreviewWorker::addMask);
+    connect(this, &StudioController::reqSetMask, W, &PreviewWorker::setMask);
+    connect(this, &StudioController::reqRemoveMask, W, &PreviewWorker::removeMask);
     connect(this, &StudioController::reqSetTrackMatte, W, &PreviewWorker::setTrackMatte);
     connect(this, &StudioController::reqSetBlendMode, W, &PreviewWorker::setBlendMode);
     connect(this, &StudioController::reqSetClipMuted, W, &PreviewWorker::setClipMuted);
@@ -325,6 +328,9 @@ void StudioController::setKeyAt(int id, int fx, const QString& prop, double at, 
 void StudioController::stagger(const QVariantList& ids, double stepUs) { if (ids.size() > 1) emit reqStagger(ids, qint64(stepUs)); }
 void StudioController::addShape(const QVariantMap& opts) { emit reqAddShape(opts); }
 void StudioController::setShapeStyle(int id, const QVariantMap& m) { if (id > 0) emit reqSetShapeStyle(quint32(id), m); }
+void StudioController::addMask(int clipId) { if (clipId > 0) emit reqAddMask(quint32(clipId)); }
+void StudioController::setMask(int clipId, int index, const QVariantMap& changes) { if (clipId > 0) emit reqSetMask(quint32(clipId), index, changes); }
+void StudioController::removeMask(int clipId, int index) { if (clipId > 0) emit reqRemoveMask(quint32(clipId), index); }
 void StudioController::activateComp(const QVariantList& path) { emit reqActivateComp(path); }
 void StudioController::setParentClip(int id, int parent) { if (id > 0) emit reqSetParentClip(quint32(id), quint32(std::max(0, parent))); }
 void StudioController::setMotionBlur(int id, bool on) { if (id > 0) emit reqSetMotionBlur(quint32(id), on); }

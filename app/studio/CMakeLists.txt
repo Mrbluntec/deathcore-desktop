@@ -26,6 +26,8 @@ qt_add_qml_module(dcore_studio
         media_strips.h media_strips.cpp
         text_render.h text_render.cpp text_letters.cpp
         shape_render.h shape_render.cpp
+        mask_render.h mask_render.cpp
+        preview_worker_masks.cpp
         preview_worker_extra.cpp
         preview_worker_cmds.cpp
         preview_worker_shapes.cpp

@@ -100,6 +100,8 @@ public:
 
     GpuImage& target() { return renderer_.target(); }
     GpuImage& workspaceTarget() { return renderer_.workspaceTarget(); }
+    // La máscara vectorial de una capa (el medio con el camino dibujado ✓).
+    void setClipMask(ClipId clip, SourceId src) { renderer_.setClipMask(clip, src); }
     TimelineSync& sync() { return sync_; }
     uint32_t width() const { return renderer_.width(); }
     uint32_t height() const { return renderer_.height(); }

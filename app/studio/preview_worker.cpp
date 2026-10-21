@@ -580,6 +580,8 @@ void PreviewWorker::renderAt(qint64 us) {
     renderedRevision_ = session_->revision();
     const PipelineStats before = renderer_->pipelineStats();
     renderer_->setScrubbing(scrubbing());
+    // Las máscaras vectoriales (solo se redibujan si han cambiado ✓).
+    refreshMasks(*snap);
     const uint64_t v = renderer_->render(*snap, TimeUs(us));      // preparar: decodificar si falta, títulos, comandos
     const double prepMs = msSince(t0);
     if (renderer_->tookShortcut()) shortcutPending_ = true;

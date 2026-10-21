@@ -211,6 +211,30 @@ Value clipToJson(const Clip& c) {
     o.set("hidden", Value::makeNum(c.hidden ? 1 : 0));
     if (c.maskClipId != 0) o.set("maskClipId", Value::makeNum((double)c.maskClipId));
     if (c.matteMode != 0) o.set("matteMode", Value::makeNum((double)c.matteMode));
+    // Las máscaras vectoriales de la capa.
+    if (!c.masks.empty()) {
+        Value ms = Value::makeArr();
+        for (const Mask& m : c.masks) {
+            Value mv = Value::makeObj();
+            mv.set("mode", Value::makeNum((double)m.mode));
+            mv.set("feather", Value::makeNum(m.feather));
+            mv.set("expansion", Value::makeNum(m.expansion));
+            mv.set("opacity", Value::makeNum(m.opacity));
+            mv.set("inverted", Value::makeNum(m.inverted ? 1 : 0));
+            Value verts = Value::makeArr();
+            for (const PathVertex& v : m.path.vertices) {
+                Value p = Value::makeArr();
+                p.push(Value::makeNum(v.x)); p.push(Value::makeNum(v.y));
+                p.push(Value::makeNum(v.inX)); p.push(Value::makeNum(v.inY));
+                p.push(Value::makeNum(v.outX)); p.push(Value::makeNum(v.outY));
+                p.push(Value::makeNum(v.closed ? 1 : 0));
+                verts.push(std::move(p));
+            }
+            mv.set("path", std::move(verts));
+            ms.push(std::move(mv));
+        }
+        o.set("masks", std::move(ms));
+    }
     o.set("volume", propToJson(c.volume));
     // Fase W: EQ/pitch/reverb/noise gate — ver comentario en clip.h.
     o.set("eqLowDb", propToJson(c.eqLowDb));
@@ -307,6 +331,32 @@ std::unique_ptr<Clip> clipFromJson(const Value& o) {
     if (auto* v = o.find("hidden")) c->hidden = v->asNum() != 0;
     if (auto* v = o.find("maskClipId")) c->maskClipId = numToUs(v);
     if (auto* v = o.find("matteMode")) c->matteMode = (uint8_t)std::clamp(v->asNum(), 0.0, 4.0);
+    // Las máscaras vectoriales de la capa.
+    if (auto* ms = o.find("masks"); ms && ms->type == json::Value::Type::Arr) {
+        for (const auto& mv : ms->arr) {
+            Mask m;
+            if (auto* v = mv.find("mode")) m.mode = (Mask::Mode)std::clamp(v->asNum(), 0.0, 3.0);
+            if (auto* v = mv.find("feather")) m.feather = float(v->asNum());
+            if (auto* v = mv.find("expansion")) m.expansion = float(v->asNum());
+            if (auto* v = mv.find("opacity")) m.opacity = float(std::clamp(v->asNum(), 0.0, 1.0));
+            if (auto* v = mv.find("inverted")) m.inverted = v->asNum() != 0;
+            if (auto* verts = mv.find("path"); verts && verts->type == json::Value::Type::Arr) {
+                for (const auto& p : verts->arr) {
+                    if (p.type != json::Value::Type::Arr || p.arr.size() < 6) continue;
+                    PathVertex vtx;
+                    vtx.x = float(p.arr[0].asNum());
+                    vtx.y = float(p.arr[1].asNum());
+                    vtx.inX = float(p.arr[2].asNum());
+                    vtx.inY = float(p.arr[3].asNum());
+                    vtx.outX = float(p.arr[4].asNum());
+                    vtx.outY = float(p.arr[5].asNum());
+                    vtx.closed = p.arr.size() > 6 && p.arr[6].asNum() != 0;
+                    m.path.vertices.push_back(vtx);
+                }
+            }
+            if (!m.path.vertices.empty()) c->masks.push_back(std::move(m));
+        }
+    }
     jsonToProp(o.find("volume"), c->volume);
     jsonToProp(o.find("eqLowDb"), c->eqLowDb);
     jsonToProp(o.find("eqMidDb"), c->eqMidDb);

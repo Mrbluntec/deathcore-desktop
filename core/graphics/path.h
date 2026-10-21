@@ -1,0 +1,48 @@
+#pragma once
+// ESCRITORIO · Caminos vectoriales (Bézier) del núcleo.
+//
+// Un camino es una lista de vértices con sus tangentes: cada vértice tiene la
+// tangente de entrada (hacia el anterior) y la de salida (hacia el
+// siguiente) ✓. Es el mismo modelo que usa el importador de Lottie ✓
+// (`core/interchange/lottie_shapes.h` ✓): al compartirlo, el importador y
+// el exportador no son dos verdades ✓ y las máscaras de las capas (que son
+// caminos ✓) usan el mismo.
+//
+// Las coordenadas están en el espacio de la capa: el origen (0,0) es el
+// centro del lienzo y la unidad es el píxel.
+#include <cstdint>
+#include <vector>
+
+namespace dcore {
+
+// Un vértice de un camino.
+struct PathVertex {
+    float x = 0, y = 0;          // el punto
+    float inX = 0, inY = 0;      // tangente de entrada (relativa al punto)
+    float outX = 0, outY = 0;    // tangente de salida (relativa al punto)
+    bool closed = false;         // el camino cierra (el último punto une con el primero)
+};
+
+// Un camino: una lista de vértices (mínimo 3 para tener área ✓).
+struct Path {
+    std::vector<PathVertex> vertices;
+
+    bool empty() const { return vertices.size() < 3; }
+    // La caja que encierra los vértices (no las curvas ✓).
+    void bounds(float& x0, float& y0, float& x1, float& y1) const;
+};
+
+// Un rectángulo con las esquinas redondeadas (la máscara por defecto ✓).
+Path rectanglePath(float cx, float cy, float w, float h, float radius = 0.f);
+
+// La longitud del camino (la de la curva ✓, no la de la polilínea de
+// control): hace falta para el recorte de trazados ✓.
+float pathLength(const Path& p);
+
+// Recorta el camino: deja visible el tramo que va del `startPct`% al
+// `endPct`% de la longitud, desplazado `offsetDeg` grados alrededor del
+// camino (el "escribir en" de After Effects ✓). Devuelve los trozos
+// resultantes (uno, o dos si el rango da la vuelta ✓).
+std::vector<Path> trimPath(const Path& p, double startPct, double endPct, double offsetDeg);
+
+} // namespace dcore

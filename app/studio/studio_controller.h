@@ -215,6 +215,10 @@ public:
     // formas animadas
     Q_INVOKABLE void addShape(const QVariantMap& opts);
     Q_INVOKABLE void setShapeStyle(int clipId, const QVariantMap& changes);
+    // Las máscaras vectoriales de una capa (After Effects ✓).
+    Q_INVOKABLE void addMask(int clipId);
+    Q_INVOKABLE void setMask(int clipId, int index, const QVariantMap& changes);
+    Q_INVOKABLE void removeMask(int clipId, int index);
     Q_INVOKABLE void setTrackMatte(int clipId, int mode, int matteClip = 0);
     Q_INVOKABLE void setBlendMode(int clipId, int mode);
     Q_INVOKABLE void setParentClip(int clipId, int parentId);   // «Seguir a»; 0 = suelta
@@ -364,6 +368,9 @@ signals:
     void reqEditKey(quint32 clipId, const QString& prop, qint64 fromUs, qint64 toUs, double value, bool remove);
     void reqAddShape(const QVariantMap& opts);
     void reqSetShapeStyle(quint32 clipId, const QVariantMap& changes);
+    void reqAddMask(quint32 clipId);
+    void reqSetMask(quint32 clipId, int index, const QVariantMap& changes);
+    void reqRemoveMask(quint32 clipId, int index);
     void reqSetTrackMatte(quint32 clipId, int mode, quint32 matteClip);
     void reqSetBlendMode(quint32 clipId, int mode);
     void reqSetParentClip(quint32 clipId, quint32 parentId);
