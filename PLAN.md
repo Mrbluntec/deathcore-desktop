@@ -143,7 +143,9 @@ editable **sobre la capa**.
    **Malla plana lista** ✓: `buildPathMesh` entrega los vértices del relleno
    y del trazo en listas separadas ✓ (tres por triángulo, sin índices ✓),
    que es justo lo que sube un `VkBuffer` ✓. **Lo que sigue faltando**: el
-   `stencil` y la tubería Vulkan; hoy las formas y las máscaras se rasterizan
+   `stencil` y la tubería Vulkan; los shaders (`shaders/path.vert` y
+   `path.frag` ✓) y la malla ya están ✓, falta el `VkPipeline` con el anexo de
+   stencil y subir los vértices. Hoy las formas y las máscaras se rasterizan
    en CPU ✗.
 
 10. El **camino libre de las formas** ✓ (hecho): el modelo es el mismo
