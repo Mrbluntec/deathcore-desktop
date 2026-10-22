@@ -137,9 +137,11 @@ editable **sobre la capa**.
    **Relleno listo para la GPU** ✓: `fillTriangles` (`core/graphics/path.cpp` ✓)
    triangula el camino por oído (cóncavo incluido ✓) y devuelve los triángulos
    en el espacio de la capa ✓ (pruebas de área en `dcore_shape_tests` ✓).
-   **Lo que sigue faltando**: subir esos triángulos a la GPU y el **trazo**
-   (`stencil` de Vulkan ✓); hoy las formas y las máscaras se rasterizan en
-   CPU ✗.
+   **Trazo listo para la GPU** ✓: `strokeTriangles` genera tramos, uniones y
+   tapas redondas ✓ (los solapes son intencionados: con el `stencil` de
+   Vulkan no suman alfa ✓; pruebas de cobertura en `dcore_shape_tests` ✓).
+   **Lo que sigue faltando**: subir relleno y trazo a la GPU (`stencil`);
+   hoy las formas y las máscaras se rasterizan en CPU ✗.
 
 10. El **camino libre de las formas** ✓ (hecho): el modelo es el mismo
     `core/graphics/path.h` ✓ y ahora manda el camino ✓ — `type: "path"` ✓,

@@ -366,6 +366,44 @@ int main(int argc, char** argv) {
     checkNear(ellArea, 64.0, 1e-3, "la L cóncava se cubre con su área exacta");
     check(ellTris.size() == 4, "la L cóncava se triangula en cuatro triángulos");
 
+    // Trazo: una línea de 10 px con 2 px de ancho cubre la banda (incluidas
+    // las tapas redondas) y no se sale de su caja.
+    dcore::Path line;
+    { dcore::PathVertex a; a.x = 0; a.y = 0; dcore::PathVertex b; b.x = 10; b.y = 0;
+      line.vertices = {a, b}; }
+    const auto lineTris = dcore::strokeTriangles(line, 2.f);
+    check(!lineTris.empty(), "el trazo de una linea genera triangulos");
+    float lx0 = 1e9f, ly0 = 1e9f, lx1 = -1e9f, ly1 = -1e9f;
+    for (const auto& t : lineTris) for (const auto& q : {t.a, t.b, t.c}) {
+        lx0 = std::min(lx0, q.x); ly0 = std::min(ly0, q.y);
+        lx1 = std::max(lx1, q.x); ly1 = std::max(ly1, q.y);
+    }
+    check(lx0 >= -1.01f && lx1 <= 11.01f && ly0 >= -1.01f && ly1 <= 1.01f,
+          "el trazo de la linea respeta el ancho y las tapas");
+    auto inTri = [](const dcore::PathTriangle& t, float px, float py) {
+        auto cr = [](const dcore::PathPoint& a, const dcore::PathPoint& b, float x, float y) {
+            return (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x);
+        };
+        const float d1 = cr(t.a, t.b, px, py), d2 = cr(t.b, t.c, px, py), d3 = cr(t.c, t.a, px, py);
+        return (d1 >= 0 && d2 >= 0 && d3 >= 0) || (d1 <= 0 && d2 <= 0 && d3 <= 0);
+    };
+    auto covered = [&](float x, float y) {
+        for (const auto& t : lineTris) if (inTri(t, x, y)) return true;
+        return false;
+    };
+    check(covered(5, 0.9f) && covered(5, -0.9f), "el trazo cubre el ancho completo");
+    check(!covered(5, 1.2f), "el trazo no se pasa del ancho");
+    check(covered(-0.5f, 0) && covered(10.5f, 0), "las tapas redondas cierran los extremos");
+
+    // Un cuadrado cerrado deja el centro sin cubrir (es un anillo).
+    const auto ringTris = dcore::strokeTriangles(dcore::rectanglePath(0, 0, 20, 20), 4.f);
+    auto ringCovered = [&](float x, float y) {
+        for (const auto& t : ringTris) if (inTri(t, x, y)) return true;
+        return false;
+    };
+    check(ringCovered(0, 10), "el trazo cubre el borde del cuadrado");
+    check(!ringCovered(0, 0), "el trazo del cuadrado no rellena el centro");
+
     if (g_fail) {
         std::printf("dcore_shape_tests: %d fallos de %d comprobaciones\n", g_fail, g_checks);
         return 1;

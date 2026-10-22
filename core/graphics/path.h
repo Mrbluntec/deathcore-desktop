@@ -72,4 +72,10 @@ struct PathTriangle {
 // pueda triangular).
 std::vector<PathTriangle> fillTriangles(const Path& p, float tolerance = 0.5f);
 
+// Triangula el TRAZO de ancho `width` (centrado en el camino). Los tramos y
+// las uniones se solapan a propósito: el renderizador los usa con el
+// `stencil` (invertir la cobertura), así que el solape no suma alfa. Los
+// extremos abiertos llevan tapa redonda.
+std::vector<PathTriangle> strokeTriangles(const Path& p, float width, float tolerance = 0.5f);
+
 } // namespace dcore

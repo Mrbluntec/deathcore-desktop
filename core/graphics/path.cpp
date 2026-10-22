@@ -189,6 +189,62 @@ std::vector<PathTriangle> fillTriangles(const Path& p, float tolerance) {
     return out;
 }
 
+std::vector<PathTriangle> strokeTriangles(const Path& p, float width, float tolerance) {
+    std::vector<PathTriangle> out;
+    std::vector<PathPoint> pts = tessellate(p, tolerance);
+    if (pts.size() < 2 || width <= 0) return out;
+    if (std::hypot(pts.front().x - pts.back().x, pts.front().y - pts.back().y) <= 1e-5f) pts.pop_back();
+    if (pts.size() < 2) return out;
+    const bool closed = p.vertices.front().closed;
+    const float h = width * 0.5f;
+    auto add = [&](const PathPoint& a, const PathPoint& b, const PathPoint& c) {
+        if (std::abs(cross(a, b, c)) > 1e-7) out.push_back({a, b, c});
+    };
+    auto quad = [&](const PathPoint& a, const PathPoint& b, const PathPoint& c, const PathPoint& d) {
+        add(a, b, c); add(a, c, d);
+    };
+    auto fan = [&](const PathPoint& c, double a0, double a1) {
+        constexpr int kSteps = 8;
+        PathPoint prev{c.x + float(std::cos(a0)) * h, c.y + float(std::sin(a0)) * h};
+        for (int i = 1; i <= kSteps; ++i) {
+            const double a = a0 + (a1 - a0) * double(i) / kSteps;
+            PathPoint cur{c.x + float(std::cos(a)) * h, c.y + float(std::sin(a)) * h};
+            add(c, prev, cur);
+            prev = cur;
+        }
+    };
+
+    const size_t n = pts.size();
+    const size_t segs = closed ? n : n - 1;
+    for (size_t i = 0; i < segs; ++i) {
+        const PathPoint& a = pts[i];
+        const PathPoint& b = pts[(i + 1) % n];
+        const double dx = double(b.x) - a.x, dy = double(b.y) - a.y;
+        const double len = std::hypot(dx, dy);
+        if (len < 1e-6) continue;
+        const double nx = -dy / len * h, ny = dx / len * h;
+        const PathPoint a0{a.x + float(nx), a.y + float(ny)};
+        const PathPoint a1{a.x - float(nx), a.y - float(ny)};
+        const PathPoint b0{b.x + float(nx), b.y + float(ny)};
+        const PathPoint b1{b.x - float(nx), b.y - float(ny)};
+        quad(a0, b0, b1, a1);
+    }
+    // Uniones: un disco pequeño en cada vértice (solape permitido con stencil).
+    for (size_t i = 0; i < n; ++i) {
+        if (!closed && (i == 0 || i + 1 == n)) continue;
+        fan(pts[i], 0, 2 * 3.14159265358979323846);
+    }
+    if (!closed) {   // tapas redondas
+        const PathPoint& a = pts.front();
+        const PathPoint& b = pts.back();
+        const double aAng = std::atan2(double(pts[1].y) - a.y, double(pts[1].x) - a.x);
+        const double bAng = std::atan2(double(b.y) - pts[n - 2].y, double(b.x) - pts[n - 2].x);
+        fan(a, aAng + 1.5707963267948966, aAng + 4.71238898038468985769);
+        fan(b, bAng - 1.5707963267948966, bAng + 1.5707963267948966);
+    }
+    return out;
+}
+
 std::vector<Path> trimPath(const Path& p, double startPct, double endPct, double offsetDeg) {
     std::vector<Path> out;
     for (const lottie::ShapePath& piece : lottie::trimPath(toLottie(p), startPct, endPct, offsetDeg))
