@@ -52,8 +52,13 @@ tamaño, es por dependencia: cada fase deja la anterior usable.
    un proyecto flotante: ProRes 4444 de 640×360, 240 fotogramas,
    `yuva444p12le` ✓ y contenido correcto ✓.
 
-4. El **ProRes con el HDR codificado** (PQ/HLG) sigue pendiente: el export
-   entrega hoy la imagen ya traducida a sRGB ✓.
+4. El **ProRes con el HDR codificado** ya sale ✓: con espacio flotante y un
+   proyecto PQ/HLG, el export escribe la señal **tal cual** (sin el pasado de
+   display a SDR ✓) y marca el archivo como **BT.2020 / PQ** (o HLG ✓). La
+   conversión manual a YUV usa la matriz BT.2020 y el rango limitado ✓, y
+   respeta los **12 bits** de ProRes 4444 ✓ (antes escribía códigos de 10 bits
+   en un plano de 12 ✓). Comprobado con un HEVC PQ de 2 s: el MOV sale
+   `bt2020nc / smpte2084 / tv` ✓.
 
 **Cómo se comprueba (lo que hay)**
 - En SDR, el camino flotante da **exactamente los mismos píxeles** que el de
@@ -332,7 +337,8 @@ un test del ducking (la envolvente de la voz ✓).
 
 ## Los diez siguientes pasos concretos
 
-1. El ProRes 4444 codificado en PQ/HLG (fase 0.4): hoy sale en SDR.
+1. El renderizador de caminos en la GPU (fases 1.2 y 2.2): formas y
+   máscaras siguen rasterizándose en CPU.
 2. El ProRes 4444 codificado en PQ (fase 0.4 ✓).
 3. `core/graphics/path.h`: promover el modelo de caminos del Lottie al
    núcleo (fase 1.1 ✓).

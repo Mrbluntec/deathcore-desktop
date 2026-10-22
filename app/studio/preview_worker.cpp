@@ -1485,6 +1485,8 @@ void PreviewWorker::startExport(const QVariantMap& m) {
     // El ProRes con el espacio de trabajo con margen: los fotogramas van en
     // 16 bits por canal y salen a 10 bits (el H.264/HEVC son de 8 bits).
     s.wide = (s.format == "prores") && floatWorkspace_;
+    s.hdr = s.wide && projectTransfer() > 0;
+    s.transfer = projectTransfer();
     exportTl_ = mainSession_->snapshot();   // siempre el proyecto entero, aunque haya una precomposición abierta
     s.startUs = std::max<qint64>(0, m.value("start", 0).toLongLong());
     const qint64 end = m.value("end", 0).toLongLong();
@@ -1506,7 +1508,9 @@ void PreviewWorker::startExport(const QVariantMap& m) {
     exportRenderer_ = std::make_unique<DesktopRenderer>();
     // El export también necesita la transformación de display si el proyecto
     // es HDR: el archivo sale en BT.709 (SDR), como siempre.
-    exportRenderer_->setDisplayTransfer(projectTransfer());
+    // En HDR se exporta la señal PQ/HLG tal cual (transfer 0): la conversión
+    // a SDR es solo para la pantalla.
+    exportRenderer_->setDisplayTransfer(s.hdr ? 0 : projectTransfer());
     exportRenderer_->setWideDisplay(s.wide);
     if (!exportRenderer_->initShared(*ctx_, assets_.toStdString(), s.width, s.height, *renderer_))
         return failNow(tr("la GPU no pudo preparar el dibujo a %1×%2").arg(s.width).arg(s.height));

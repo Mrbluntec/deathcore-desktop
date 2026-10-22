@@ -319,9 +319,10 @@ bool Exporter::begin(const ExportSettings& s, std::shared_ptr<const Timeline> tl
             ctx->rc_buffer_size = int(std::min<int64_t>(INT32_MAX, bitrate * 2));
         }
         ctx->gop_size = std::max(1, int(std::lround(s_.fps * 2)));   // un fotograma clave cada 2 s
-        ctx->color_primaries = AVCOL_PRI_BT709;
-        ctx->color_trc = AVCOL_TRC_BT709;
-        ctx->colorspace = AVCOL_SPC_BT709;
+        ctx->color_primaries = s_.hdr ? AVCOL_PRI_BT2020 : AVCOL_PRI_BT709;
+        ctx->color_trc = s_.hdr ? (s_.transfer == 2 ? AVCOL_TRC_ARIB_STD_B67 : AVCOL_TRC_SMPTE2084)
+                                : AVCOL_TRC_BT709;
+        ctx->colorspace = s_.hdr ? AVCOL_SPC_BT2020_NCL : AVCOL_SPC_BT709;
         ctx->color_range = AVCOL_RANGE_MPEG;
         ctx->thread_count = 0;
         if (d_->oc->oformat->flags & AVFMT_GLOBALHEADER) ctx->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
@@ -387,9 +388,10 @@ bool Exporter::begin(const ExportSettings& s, std::shared_ptr<const Timeline> tl
     d_->vframe->width = int(s_.width);
     d_->vframe->height = int(s_.height);
     d_->vframe->color_range = AVCOL_RANGE_MPEG;
-    d_->vframe->colorspace = AVCOL_SPC_BT709;
-    d_->vframe->color_primaries = AVCOL_PRI_BT709;
-    d_->vframe->color_trc = AVCOL_TRC_BT709;
+    d_->vframe->colorspace = s_.hdr ? AVCOL_SPC_BT2020_NCL : AVCOL_SPC_BT709;
+    d_->vframe->color_primaries = s_.hdr ? AVCOL_PRI_BT2020 : AVCOL_PRI_BT709;
+    d_->vframe->color_trc = s_.hdr ? (s_.transfer == 2 ? AVCOL_TRC_ARIB_STD_B67 : AVCOL_TRC_SMPTE2084)
+                                   : AVCOL_TRC_BT709;
     if (av_frame_get_buffer(d_->vframe, 0) < 0) return bad("sin memoria para el fotograma");
     d_->vpkt = av_packet_alloc();
 
@@ -524,6 +526,17 @@ void Exporter::videoLoop() {
             const int uStride = d_->vframe->linesize[1] / 2;
             const int vStride = d_->vframe->linesize[2] / 2;
             const int aStride = d_->vframe->linesize[3] / 2;
+            // El codificador puede pedir 10 o 12 bits (ProRes 4444 usa 12):
+            // la escala del plano tiene que ser la suya, no 1023 fijo.
+            const int bits = (d_->venc->pix_fmt == AV_PIX_FMT_YUVA444P12LE ||
+                              d_->venc->pix_fmt == AV_PIX_FMT_YUV444P12LE) ? 12 : 10;
+            const double depthScale = double(int64_t(1) << (bits - 10));
+            const double maxCode = double((int64_t(1) << bits) - 1);
+            const double yOff = 64.0 * depthScale, yRange = 876.0 * depthScale;
+            const double cOff = 512.0 * depthScale, cRange = 448.0 * depthScale;
+            // BT.2020 para HDR; BT.709 para el resto.
+            const double kr = s_.hdr ? 0.2627 : 0.2126;
+            const double kb = s_.hdr ? 0.0593 : 0.0722;
             for (uint32_t y = 0; y < s_.height; ++y) {
                 uint16_t* yp = reinterpret_cast<uint16_t*>(d_->vframe->data[0]) + size_t(y) * yStride;
                 uint16_t* up = reinterpret_cast<uint16_t*>(d_->vframe->data[1]) + size_t(y) * uStride;
@@ -534,11 +547,13 @@ void Exporter::videoLoop() {
                     const double r = row[x * 4 + 0] / 65535.0;
                     const double g = row[x * 4 + 1] / 65535.0;
                     const double b = row[x * 4 + 2] / 65535.0;
-                    const double luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-                    yp[x] = uint16_t(std::clamp(luma, 0.0, 1.0) * 1023.0 + 0.5);
-                    up[x] = uint16_t(std::clamp((b - luma) / (2 * (1 - 0.0722)) + 0.5, 0.0, 1.0) * 1023.0 + 0.5);
-                    vp[x] = uint16_t(std::clamp((r - luma) / (2 * (1 - 0.2126)) + 0.5, 0.0, 1.0) * 1023.0 + 0.5);
-                    ap[x] = row[x * 4 + 3];
+                    const double luma = kr * r + (1 - kr - kb) * g + kb * b;
+                    const double u = (b - luma) / (2 * (1 - kb));
+                    const double v = (r - luma) / (2 * (1 - kr));
+                    yp[x] = uint16_t(std::clamp(yOff + yRange * luma, 0.0, maxCode) + 0.5);
+                    up[x] = uint16_t(std::clamp(cOff + cRange * u, 0.0, maxCode) + 0.5);
+                    vp[x] = uint16_t(std::clamp(cOff + cRange * v, 0.0, maxCode) + 0.5);
+                    ap[x] = uint16_t((unsigned(row[x * 4 + 3]) * ((1u << bits) - 1) + 32767) / 65535);
                 }
             }
         } else if (av_frame_make_writable(d_->vframe) < 0 ||

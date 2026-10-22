@@ -455,8 +455,9 @@ está en **[PLAN.md](PLAN.md)** ✓.
   de 16 bits** (`R16G16B16A16_UNORM`, no el lienzo flotante: esa copia se
   cuelga en MoltenVK ✓) y la conversión a YUV se hace a mano ✓ (`swscale` se
   rompe con un origen de 16 bits ✓). El ProRes sale a 10 bits
-  (`yuva444p12le`) ✓. Queda el HDR codificado en PQ/HLG: el archivo sigue
-  saliendo en SDR ✓. Detalle en **[PLAN.md](PLAN.md)** ✓.
+  (`yuva444p12le`) ✓. Con un proyecto PQ/HLG el archivo conserva la señal y
+  se marca **BT.2020 / PQ (o HLG)** ✓, sin pasar por SDR ✓. Detalle en
+  **[PLAN.md](PLAN.md)** ✓.
 - **El preview copia cada fotograma a la CPU** (33 MB por fotograma a 4K). La
   vista previa adaptativa lo mitiga; el arreglo de fondo es un swapchain
   sobre el handle nativo de la ventana. Choca con que Qt Quick tenga su

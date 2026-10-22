@@ -36,6 +36,10 @@ struct ExportSettings {
     // es lo que permite que el video conserve la precisión de una fuente de
     // 10 bits (el espacio de trabajo con margen).
     bool wide = false;
+    // HDR: el archivo lleva la señal PQ/HLG (BT.2020) tal cual, sin el
+    // pasado de display a SDR. Solo con ProRes y espacio flotante.
+    bool hdr = false;
+    int transfer = 0;                      // 0 sRGB · 1 PQ · 2 HLG
     int quality = 1;                      // 0 normal · 1 alta · 2 máxima
     bool audio = true;
     TimeUs startUs = 0, endUs = 0;        // tramo [inicio, fin) de la línea de tiempo
