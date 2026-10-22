@@ -443,7 +443,7 @@ bool Exporter::begin(const ExportSettings& s, std::shared_ptr<const Timeline> tl
     if (r < 0) return bad("no se pudo escribir la cabecera: " + avErr(r));
     d_->headerWritten = true;
 
-    const size_t frameBytes = size_t(s_.width) * s_.height * 4;
+    const size_t frameBytes = size_t(s_.width) * s_.height * (s_.wide ? 8 : 4);
     for (size_t i = 0; i < kQueueFrames + 2; ++i) {
         buffers_.push_back(std::make_unique<std::vector<uint8_t>>(frameBytes));
         free_.push_back(buffers_.back().get());

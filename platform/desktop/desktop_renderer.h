@@ -58,6 +58,8 @@ public:
     // Curva de transferencia del proyecto (0 = sRGB, 1 = PQ, 2 = HLG): con PQ
     // o HLG el lienzo se convierte al espacio de la pantalla al mostrarlo.
     void setDisplayTransfer(int transfer) { renderer_.setDisplayTransfer(transfer); }
+    // Destino de display de 16 bits (exportar a 10 bits con espacio flotante).
+    void setWideDisplay(bool on) { renderer_.setWideDisplay(on); }
     void setNested(NestedTest isNested, NestedRender render) { isNested_ = std::move(isNested); nestedRender_ = std::move(render); }
 
     // Fuentes GENERADAS (títulos animados letra a letra, formas): la app da

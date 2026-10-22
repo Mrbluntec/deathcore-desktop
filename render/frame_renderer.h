@@ -48,7 +48,8 @@ public:
 
     // El lienzo que hay que mostrar: el de trabajo, o el pasado por el
     //|display transform| si el proyecto es HDR (PQ/HLG).
-    GpuImage& target() { return displayActive_ ? displayTarget_ : finalTarget_; }
+    GpuImage& target() { return displayWide_ && displayWideTarget_.image ? displayWideTarget_
+                           : (displayActive_ ? displayTarget_ : finalTarget_); }
     // El lienzo de TRABAJO (antes del pasado de display): es el que lleva
     // los valores en float. La exportación lo lee para no perder precisión.
     GpuImage& workspaceTarget() { return finalTarget_; }
@@ -56,6 +57,9 @@ public:
     // Con PQ o HLG, el lienzo se convierte al espacio de la pantalla antes de
     // mostrarlo o exportarlo (si no, se ve lavado).
     void setDisplayTransfer(int transfer) { displayTrc_ = transfer; }
+    // Destino de display de 16 bits para exportar a 10 bits (RGBA16 UNORM).
+    // El lienzo flotante no se puede leer a la CPU en MoltenVK.
+    void setWideDisplay(bool on) { displayWide_ = on; }
     // La máscara vectorial de una capa: el medio con el dibujo del camino
     // (la app lo rasteriza ✓). El compositor recorta el alfa de la capa con
     // él, como en After Effects ✓.
@@ -83,6 +87,9 @@ public:
     // Efecto del pasado de display (nulo si no hace falta).
     std::unique_ptr<GpuEffectNode> displayFx_;
     GpuImage displayTarget_;
+    GpuImage displayWideTarget_;
+    std::unique_ptr<GpuEffectNode> displayWideFx_;
+    bool displayWide_ = false;
     int displayTrc_ = 0;
     bool floatWorkspace_ = false;
     std::map<ClipId, SourceId> clipMasks_;   // máscaras vectoriales por capa

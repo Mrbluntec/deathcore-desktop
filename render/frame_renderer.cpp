@@ -76,6 +76,7 @@ bool FrameRenderer::init(VulkanContext& ctx, uint32_t w, uint32_t h,
     // El pasado de display (HDR → pantalla). Solo se usa si el proyecto es
     // PQ/HLG; para sRGB no se toca nada.
     displayFx_ = EffectRegistry::create("display_transform", ctx);   // opcional: sin él, se usa el modo de Android
+    displayWideFx_ = EffectRegistry::create("display_transform_wide", ctx);
     // FIX B4: crear scratch dedicados para el canal de ajuste (Effects/ColorAdjust)
     adjA_ = GpuImage::create(ctx, w, h, ws, usage);
     adjB_ = GpuImage::create(ctx, w, h, ws, usage);
@@ -591,6 +592,15 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
             displayActive_ = false;
         }
     }
+    if (displayWide_ && displayWideFx_ && displayWideFx_->isValid()) {
+        if (!displayWideTarget_.image)
+            displayWideTarget_ = GpuImage::create(*ctx_, w_, h_, VK_FORMAT_R16G16B16A16_UNORM, usage_);
+        if (displayWideTarget_.image) {
+            displayWideFx_->params().at("transfer")->setKeys({{0, float(displayTrc_), Interp::Linear}});
+            finalTarget_.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+            displayWideFx_->apply(cmd, finalTarget_, displayWideTarget_, pool, 0);
+        }
+    }
 
     return cmd;
 }
@@ -642,7 +652,9 @@ void FrameRenderer::destroy() {
     compositor_.destroy();
     hasValidFrame_ = false;
     displayFx_.reset();
+    displayWideFx_.reset();
     displayTarget_.destroy();
+    displayWideTarget_.destroy();
     pingA_.destroy(); pingB_.destroy(); fxFinal_.destroy(); finalTarget_.destroy();
     pingA2_.destroy(); pingB2_.destroy(); fxFinal2_.destroy();
     pingA3_.destroy(); pingB3_.destroy(); fxFinal3_.destroy();

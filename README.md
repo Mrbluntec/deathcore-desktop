@@ -451,14 +451,12 @@ está en **[PLAN.md](PLAN.md)** ✓.
   **16 bits por canal** ✓ (una fuente de 10 bits no se recorta a 8 por el
   camino ✓). En SDR da **exactamente los mismos píxeles** que el camino de 8
   bits (hash ✓).
-  Lo que falta: la **exportación** en ese modo — está localizada ✓: el hilo
-  del codificador del exportador se queda bloqueado esperando el mutex de la
-  cola de fotogramas ✗ (con las capas de validación no sale ningún error ✗,
-  así que no es un uso inválido de Vulkan ✗). Con el espacio flotante, la
-  exportación **avisa y no sale** en vez de colgarse ✓; la normal sigue por
-  la vía de 8 bits ✓. La vía que falta está escrita: el destino de display
-  en 16 bits ✓ y la conversión a YUV a mano ✓ (`swscale` se rompe con un
-  origen de 16 bits ✓). Detalle en **[PLAN.md](PLAN.md)** ✓.
+  La **exportación** en ese modo ya sale ✓: se lee un **destino de display
+  de 16 bits** (`R16G16B16A16_UNORM`, no el lienzo flotante: esa copia se
+  cuelga en MoltenVK ✓) y la conversión a YUV se hace a mano ✓ (`swscale` se
+  rompe con un origen de 16 bits ✓). El ProRes sale a 10 bits
+  (`yuva444p12le`) ✓. Queda el HDR codificado en PQ/HLG: el archivo sigue
+  saliendo en SDR ✓. Detalle en **[PLAN.md](PLAN.md)** ✓.
 - **El preview copia cada fotograma a la CPU** (33 MB por fotograma a 4K). La
   vista previa adaptativa lo mitiga; el arreglo de fondo es un swapchain
   sobre el handle nativo de la ventana. Choca con que Qt Quick tenga su

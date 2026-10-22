@@ -42,24 +42,15 @@ tamaño, es por dependencia: cada fase deja la anterior usable.
    (y la textura de la GPU va en `R16G16B16A16_UNORM` ✓).
 
 **Lo que falta** ✗ y por qué (esto es lo importante)
-3. **La exportación a 10 bits no funciona todavía**, y el motivo está
-   localizado ✓: en el modo flotante, el **hilo del codificador del
-   exportador se queda bloqueado esperando el mutex de la cola** de
-   fotogramas (`Exporter::qMtx_` ✓) — el fotograma llega ✓ (el hilo del motor
-   lo entrega ✓) pero el hilo del codificador no llega a tomarlo ✓. Con las
-   capas de validación activadas **no sale ningún error** ✓, así que no es un
-   uso inválido de Vulkan ✗: parece un problema de sincronización ✗.
-   OJO: el mismo código funciona con el lienzo de 8 bits ✓, así que lo que
-   queda por averiguar es por qué el hilo del codificador no avanza ✗ (el
-   `floatWorkspace_` del worker ✗ y el orden en que se crea el exportador ✗
-   son las pistas ✓).
-   Por ahora, con el espacio flotante la exportación **falla con un aviso
-   claro** ✓ en vez de colgarse ✓ (y la exportación normal sigue por la vía
-   de 8 bits ✓).
-   La vía que falta (ya escrita ✓): un destino de display de 16 bits
-   (`R16G16B16A16_UNORM` ✓) y la conversión a YUV **a mano** ✓ (está en
-   `platform/desktop/exporter.cpp` ✓, porque `swscale` se rompe con un origen
-   de 16 bits: se cuelga o peta ✓).
+3. **La exportación a 10 bits ya sale** ✓: el exportador lee un **destino de
+   display de 16 bits** (`R16G16B16A16_UNORM`) en vez del lienzo flotante ✓
+   (la copia del RGBA16F a la CPU se cuelga en MoltenVK ✗, por eso se
+   descartó ✓). La conversión a YUV se hace a mano ✓ (`swscale` se rompe con
+   un origen de 16 bits ✓). La variante `display_transform_wide` comparte el
+   shader y escribe en UNORM16 ✓; el exportador reserva los búferes de 8
+   bytes por píxel ✓ y `FrameReadback::read16` los copia ✓. Comprobado con
+   un proyecto flotante: ProRes 4444 de 640×360, 240 fotogramas,
+   `yuva444p12le` ✓ y contenido correcto ✓.
 
 4. El **ProRes con el HDR codificado** (PQ/HLG) sigue pendiente: el export
    entrega hoy la imagen ya traducida a sRGB ✓.
@@ -341,8 +332,7 @@ un test del ducking (la envolvente de la voz ✓).
 
 ## Los diez siguientes pasos concretos
 
-1. Averiguar por qué MoltenVK se cuelga al leer una imagen de 16 bits a la
-   CPU (fase 0.3 ✓): hasta entonces, la exportación a 10 bits no sale.
+1. El ProRes 4444 codificado en PQ/HLG (fase 0.4): hoy sale en SDR.
 2. El ProRes 4444 codificado en PQ (fase 0.4 ✓).
 3. `core/graphics/path.h`: promover el modelo de caminos del Lottie al
    núcleo (fase 1.1 ✓).

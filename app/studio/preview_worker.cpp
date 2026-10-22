@@ -1498,16 +1498,8 @@ void PreviewWorker::startExport(const QVariantMap& m) {
         emit exportFinished(false, path, why);
     };
     if (s.path.empty()) return failNow(tr("falta el archivo de destino"));
-    // El espacio de trabajo con margen todavía no se puede exportar: en
-    // MoltenVK, la lectura del lienzo flotante a la CPU no termina (ni con
-    // las capas de validación aparece un error, así que parece un cuelgue
-    // del driver). Mejor avisar que colgarse.
-    // El espacio de trabajo con margen todavía no se puede exportar: en
-    // MoltenVK, el hilo del codificador se queda bloqueado esperando el
-    // mutex de la cola (con las capas de validación no sale ningún error, así
-    // que parece un cuelgue del driver). Mejor avisar que colgarse.
-    if (floatWorkspace_)
-        return failNow(tr("el espacio de trabajo flotante todavía no se puede exportar (quítalo en el menú del lienzo)"));
+    // Con espacio flotante el export usa el destino de display de 16 bits
+    // (no se lee el lienzo RGBA16F: esa copia se cuelga en MoltenVK).
     QDir().mkpath(QFileInfo(path).absolutePath());
 
     // Dibujante de exportación: otro tamaño, mismas fuentes y misma caché que el visor.
@@ -1515,6 +1507,7 @@ void PreviewWorker::startExport(const QVariantMap& m) {
     // El export también necesita la transformación de display si el proyecto
     // es HDR: el archivo sale en BT.709 (SDR), como siempre.
     exportRenderer_->setDisplayTransfer(projectTransfer());
+    exportRenderer_->setWideDisplay(s.wide);
     if (!exportRenderer_->initShared(*ctx_, assets_.toStdString(), s.width, s.height, *renderer_))
         return failNow(tr("la GPU no pudo preparar el dibujo a %1×%2").arg(s.width).arg(s.height));
     exportRenderer_->setMotionBlur(TimeUs(0.5e6 / s.fps), 16);   // 180°, calidad de entrega
@@ -1562,24 +1555,13 @@ void PreviewWorker::exportStep() {
         const TimeUs at = exporter_->frameTime(exportNext_);
         const uint64_t v = exportRenderer_->render(*exportTl_, at);
         // La exportación lee el lienzo YA TRADUCIDO A PANTALLA (el pasado de
-        // display): así el archivo sale en sRGB, como siempre.
-        //
-        // OJO: leer el lienzo flotante (RGBA16F) directo a la CPU se queda
-        // colgado en MoltenVK con un búfer de 16 MB, y el que funciona (la
-        // vista previa) trunca la lectura. Por eso el export sigue por la
-        // vía de 8 bits y el ProRes de 10 bits queda pendiente: la vía sería
-        // un destino de display de 16 bits (R16G16B16A16_UNORM) en vez del
-        // flotante.
-        // La exportación lee el lienzo YA TRADUCIDO A PANTALLA (el pasado de
-        // display): así el archivo sale en sRGB, como siempre.
-        //
-        // PENDIENTE: leer el lienzo en 16 bits (para que el video salga a 10
-        // bits) se queda colgado en MoltenVK con un búfer de 16 MB (con 3,7
-        // MB va bien). Y `swscale` se rompe con un origen de 16 bits (hay una
-        // conversion a YUV a mano en el exportador, lista para cuando la
-        // lectura funcione).
-        if (!v || !exportRenderer_->wait(v) ||
-            !exportReadback_.read(exportRenderer_->target(), buf->data())) {
+        // display): así el archivo sale en sRGB, como siempre. A 10 bits se
+        // lee el destino de display de 16 bits, no el lienzo flotante (esa
+        // copia se cuelga en MoltenVK).
+        const bool readOk = v && exportRenderer_->wait(v) &&
+            (exportSettings_.wide ? exportReadback_.read16(exportRenderer_->target(), reinterpret_cast<uint16_t*>(buf->data()))
+                    : exportReadback_.read(exportRenderer_->target(), buf->data()));
+        if (!readOk) {
             return finishExport(false, tr("la GPU no pudo dibujar el fotograma %1").arg(exportNext_));
         }
         exportRenderer_->prefetch(*exportTl_, at, true);    // los hilos de lectura van por delante

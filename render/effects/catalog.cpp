@@ -1514,11 +1514,14 @@ public:
     Property<float> whitePoint{4.f};   // del mapeo de tonos
     Property<float> exposure{0.f};     // stops
 
-    explicit DisplayTransformEffect(VulkanContext& ctx) {
+    explicit DisplayTransformEffect(VulkanContext& ctx,
+                                    VkFormat format = VK_FORMAT_R8G8B8A8_UNORM,
+                                    const char* key = "display_transform") {
         // El display escribe en la pantalla: 8 bits, aunque el lienzo de
-        // trabajo sea flotante.
+        // trabajo sea flotante. La exportación a 10 bits usa una variante
+        // que escribe en R16G16B16A16_UNORM.
         init(ctx, "shaders/fullscreen.vert.spv", "shaders/display_transform.frag.spv",
-             sizeof(float) * 3, "display_transform", 0, nullptr, VK_FORMAT_R8G8B8A8_UNORM);
+             sizeof(float) * 3, key, 0, nullptr, format);
         addParam("transfer", &transfer);
         addParam("whitePoint", &whitePoint);
         addParam("exposure", &exposure);
@@ -1701,6 +1704,10 @@ void registerCatalog([[maybe_unused]] VulkanContext& ctx) {
     EffectRegistry::reg("mask_shape", [](VulkanContext& c){ return std::make_unique<MaskShapeEffect>(c); });
     // El pasado de display lo instancia el dibujante, no el usuario.
     EffectRegistry::reg("display_transform", [](VulkanContext& c){ return std::make_unique<DisplayTransformEffect>(c); });
+    // Variante de 16 bits por canal: la exportación de 10 bits lee este
+    // destino (leer el lienzo flotante se cuelga en MoltenVK).
+    EffectRegistry::reg("display_transform_wide", [](VulkanContext& c){
+        return std::make_unique<DisplayTransformEffect>(c, VK_FORMAT_R16G16B16A16_UNORM, "display_transform_wide"); });
 }
 
 // La fábrica que ve el núcleo: crea el efecto con GPU a partir de su tipo.
