@@ -8,6 +8,8 @@
 #include "../../core/timeline/clip.h"
 #include <QColor>
 #include <QImage>
+#include <QPainterPath>
+#include <QPointF>
 #include <QRectF>
 #include <QString>
 #include <QVariantMap>
@@ -51,6 +53,11 @@ struct LetterAnim {
     double dur = 0.5;                       // s de la entrada de cada grupo
     double outDur = 0.35;                   // s de la salida de cada grupo
     double loopAmt = 1.0;
+    // Rango de grupos (0..1) al que se aplica la animación, como el selector
+    // de rango de After Effects. El retardo se cuenta dentro del rango, así
+    // que animar solo la última palabra no deja medio segundo en blanco.
+    double rangeStart = 0.0;
+    double rangeEnd = 1.0;
     double clipDur = 3.0;                   // s; lo pone el motor (la salida se cuenta desde el final)
     bool isNone() const { return in == QLatin1String("none") && out == QLatin1String("none") && loop == QLatin1String("none"); }
     QVariantMap toMap() const;
@@ -69,6 +76,13 @@ struct TextStyle {
     bool stroke = false;  QColor strokeColor = QColor(0, 0, 0);  double strokeWidth = 6;
     bool shadow = true;   QColor shadowColor = QColor(0, 0, 0, 150);  double shadowDist = 6;
     bool box = false;     QColor boxColor = QColor(10, 11, 15, 210);  double boxPad = 28;  double boxRadius = 14;
+    // Texto sobre un camino (como la herramienta de After Effects): las
+    // letras se colocan a lo largo del trazado, giradas con su tangente. El
+    // camino vive en fracciones del lado corto del lienzo, con el origen en
+    // el centro (el mismo espacio que las formas libres).
+    bool onPath = false;
+    dcore::Path path;
+    double pathStart = 0.0;           // 0..1: dónde empieza el texto en el camino
     AnimSpec anim{QStringLiteral("pop"), QStringLiteral("fade"), 0.6, 0.4, QStringLiteral("none"), 1.0};
     LetterAnim letters;
 
@@ -78,6 +92,23 @@ struct TextStyle {
     std::string toClipString() const;                     // "style:{json}"
     static bool fromClip(const Clip& c, TextStyle* out);  // false si el clip no es un texto
 };
+
+// El camino por defecto al activar «Sobre un camino»: un arco abierto y
+// suave, del ancho del lienzo. Se puede editar punto a punto en el visor.
+dcore::Path defaultTextPath();
+
+// El camino del texto ya en píxeles del lienzo w×h, y la longitud de la curva.
+struct TextPathLayout {
+    QPainterPath outline;
+    double length = 0.0;
+    bool closed = false;
+    bool valid() const { return length > 0.5 && !outline.isEmpty(); }
+    // Punto y ángulo (grados, sentido de la tangente) a `along` píxeles del
+    // principio. En un camino cerrado da la vuelta; en uno abierto, fuera del
+    // rango devuelve false (la letra no se dibuja).
+    bool place(double along, QPointF* at, double* angleDeg) const;
+};
+TextPathLayout textPathLayout(const TextStyle& s, int w, int h);
 
 struct RenderedText {
     QImage image;     // RGBA premultiplicado, proporción del lienzo

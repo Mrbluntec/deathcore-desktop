@@ -14,7 +14,8 @@ namespace dcore::studio {
 
 QVariantMap LetterAnim::toMap() const {
     return QVariantMap{{"in", in}, {"out", out}, {"by", by}, {"loop", loop}, {"stagger", stagger}, {"dur", dur},
-                       {"outDur", outDur}, {"loopAmt", loopAmt}, {"clipDur", clipDur}};
+                       {"outDur", outDur}, {"loopAmt", loopAmt}, {"rangeStart", rangeStart}, {"rangeEnd", rangeEnd},
+                       {"clipDur", clipDur}};
 }
 
 LetterAnim LetterAnim::fromMap(const QVariantMap& m, const LetterAnim& b) {
@@ -24,6 +25,7 @@ LetterAnim LetterAnim::fromMap(const QVariantMap& m, const LetterAnim& b) {
     str("in", a.in); str("out", a.out); str("by", a.by); str("loop", a.loop);
     num("stagger", a.stagger, 0.0, 2.0); num("dur", a.dur, 0.02, 5.0); num("outDur", a.outDur, 0.02, 5.0);
     num("loopAmt", a.loopAmt, 0.0, 3.0); num("clipDur", a.clipDur, 0.05, 36000.0);
+    num("rangeStart", a.rangeStart, 0.0, 1.0); num("rangeEnd", a.rangeEnd, 0.0, 1.0);
     return a;
 }
 
@@ -85,7 +87,9 @@ bool renderTextFrame(const TextStyle& s, double t, int w, int h, uint8_t* rgba) 
 
     // ── composición (igual que renderText) ──
     double k = double(std::min(w, h)) / 1080.0;
-    const QStringList lines = s.text.split(QLatin1Char('\n'));
+    // Sobre un camino se compone UNA línea (los saltos pasan a espacios).
+    const QString joined = QString(s.text).replace(QLatin1Char('\n'), QLatin1Char(' '));
+    const QStringList lines = s.onPath ? QStringList{joined} : s.text.split(QLatin1Char('\n'));
     QFont font(s.family);
     font.setWeight(QFont::Weight(s.weight));
     font.setHintingPreference(QFont::PreferNoHinting);
@@ -95,7 +99,13 @@ bool renderTextFrame(const TextStyle& s, double t, int w, int h, uint8_t* rgba) 
     };
     auto widest = [&] { const QFontMetricsF m(font); double bw = 0; for (const QString& l : lines) bw = std::max(bw, m.horizontalAdvance(l)); return bw; };
     setScale(k);
-    if (const double bw = widest(), maxW = w * 0.90; bw > maxW) { k *= maxW / bw; setScale(k); }
+    const TextPathLayout onPath = s.onPath ? textPathLayout(s, w, h) : TextPathLayout{};
+    if (s.onPath && onPath.valid()) {
+        if (const double bw = widest(), maxW = onPath.length * 0.95; bw > maxW && bw > 0) { k *= maxW / bw; setScale(k); }
+    } else if (const double bw = widest(), maxW = w * 0.90; bw > maxW) {
+        k *= maxW / bw;
+        setScale(k);
+    }
     const QFontMetricsF fm(font);
     const double lineH = fm.height() * s.lineHeight;
     const double blockW = widest(), blockH = lineH * lines.size();
@@ -108,7 +118,8 @@ bool renderTextFrame(const TextStyle& s, double t, int w, int h, uint8_t* rgba) 
     for (int li = 0; li < lines.size(); ++li) {
         const QString& line = lines[li];
         const double lw = fm.horizontalAdvance(line);
-        const double lx = s.align == 0 ? x0 : s.align == 2 ? x0 + blockW - lw : x0 + (blockW - lw) / 2;
+        // Sobre un camino el reparto lo manda la curva: la alineación no aplica.
+        const double lx = s.onPath ? x0 : s.align == 0 ? x0 : s.align == 2 ? x0 + blockW - lw : x0 + (blockW - lw) / 2;
         const double base = y0 + li * lineH + fm.ascent() + (lineH - fm.height()) / 2;
         bool prevSpace = true;
         for (int i = 0; i < line.size(); ++i) {
@@ -133,9 +144,19 @@ bool renderTextFrame(const TextStyle& s, double t, int w, int h, uint8_t* rgba) 
     int groups = 0;
     for (const auto& g : glyphs) groups = std::max(groups, g.group + 1);
 
-    // ── tiempos ──
-    const double inEnd = a.in == QLatin1String("none") ? 0 : (groups - 1) * a.stagger + a.dur;
-    const double outStart = std::max(inEnd, a.clipDur - (a.out == QLatin1String("none") ? 0 : (groups - 1) * a.stagger + a.outDur));
+    // ── rango y tiempos ──
+    // Cada grupo recibe un puesto dentro del rango (0, 1, 2…); fuera del
+    // rango el grupo se queda quieto y visible. Así el retardo y las olas
+    // empiezan en el primer grupo elegido, no en el primero del título.
+    std::vector<int> rank(size_t(groups), -1);
+    int selected = 0;
+    const double rlo = std::min(a.rangeStart, a.rangeEnd), rhi = std::max(a.rangeStart, a.rangeEnd);
+    for (int gi = 0; gi < groups; ++gi) {
+        const double f = groups > 1 ? double(gi) / double(groups - 1) : 0.5;
+        if (f >= rlo - 1e-9 && f <= rhi + 1e-9) rank[size_t(gi)] = selected++;
+    }
+    const double inEnd = a.in == QLatin1String("none") || selected == 0 ? 0 : (selected - 1) * a.stagger + a.dur;
+    const double outStart = std::max(inEnd, a.clipDur - (a.out == QLatin1String("none") || selected == 0 ? 0 : (selected - 1) * a.stagger + a.outDur));
     const double cx = w / 2.0;
     static const QString kScramble = QStringLiteral("ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#$%&*@");
 
@@ -145,8 +166,11 @@ bool renderTextFrame(const TextStyle& s, double t, int w, int h, uint8_t* rgba) 
     double maxO = 0;
     int typedCount = 0;
     for (const auto& g : glyphs) {
-        const double gin = a.in == QLatin1String("none") ? 1 : clamp01((t - g.group * a.stagger) / a.dur);
-        const double gout = a.out == QLatin1String("none") ? 0 : clamp01((t - outStart - g.group * a.stagger) / a.outDur);
+        const int r = rank[size_t(g.group)];
+        const bool sel = r >= 0;
+        const double delay = sel ? r * a.stagger : 0;
+        const double gin = !sel || a.in == QLatin1String("none") ? 1 : clamp01((t - delay) / a.dur);
+        const double gout = !sel || a.out == QLatin1String("none") ? 0 : clamp01((t - outStart - delay) / a.outDur);
         const double gcx = g.x + g.w / 2;
         Pose pi = poseFor(a.in, gin, em, (gcx - cx) * 1.6);
         Pose po = a.out == QLatin1String("none") ? Pose{} : poseFor(a.out, 1 - easeIn(gout), em, (gcx - cx) * 1.6);
@@ -154,23 +178,32 @@ bool renderTextFrame(const TextStyle& s, double t, int w, int h, uint8_t* rgba) 
         Pose p;
         p.dx = pi.dx + po.dx; p.dy = pi.dy + po.dy; p.s = pi.s * po.s; p.sx = pi.sx * po.sx;
         p.rot = pi.rot + po.rot; p.o = pi.o * po.o; p.scramble = pi.scramble || po.scramble;
-        // movimiento continuo
-        if (a.loop == QLatin1String("wave")) p.dy += std::sin(2 * kPi * (t * 0.8 - g.group * 0.11)) * 0.12 * em * a.loopAmt;
-        else if (a.loop == QLatin1String("bounce")) p.dy -= std::fabs(std::sin(kPi * (t * 1.2 - g.group * 0.09))) * 0.16 * em * a.loopAmt;
-        else if (a.loop == QLatin1String("jitter")) {
+        // movimiento continuo (solo dentro del rango)
+        if (sel && a.loop == QLatin1String("wave")) p.dy += std::sin(2 * kPi * (t * 0.8 - r * 0.11)) * 0.12 * em * a.loopAmt;
+        else if (sel && a.loop == QLatin1String("bounce")) p.dy -= std::fabs(std::sin(kPi * (t * 1.2 - r * 0.09))) * 0.16 * em * a.loopAmt;
+        else if (sel && a.loop == QLatin1String("jitter")) {
             const uint32_t step = uint32_t(std::floor(t * 12));
-            p.dx += (hash01(uint32_t(g.group) * 2 + 1, step) * 2 - 1) * 0.035 * em * a.loopAmt;
-            p.dy += (hash01(uint32_t(g.group) * 2 + 2, step) * 2 - 1) * 0.035 * em * a.loopAmt;
+            p.dx += (hash01(uint32_t(r) * 2 + 1, step) * 2 - 1) * 0.035 * em * a.loopAmt;
+            p.dy += (hash01(uint32_t(r) * 2 + 2, step) * 2 - 1) * 0.035 * em * a.loopAmt;
         }
         if (p.o <= 0.002) continue;
-        if (a.in == QLatin1String("typewriter") && gin > 0) ++typedCount;
+        if (sel && a.in == QLatin1String("typewriter") && gin > 0) ++typedCount;
         QString ch = g.ch;
         if (p.scramble) ch = kScramble.mid(int(hash01(uint32_t(g.group) + 7, uint32_t(std::floor(t * 20))) * kScramble.size()) % kScramble.size(), 1);
         QPainterPath path;
         path.addText(QPointF(-g.w / 2, 0), font, ch);         // origen: centro de la base del glifo
         const double midY = -fm.ascent() * 0.35;               // gira y escala por el centro óptico
         QTransform tf;
-        tf.translate(gcx + p.dx, g.baseline + p.dy + midY);
+        QPointF anchor(gcx, g.baseline);
+        double pathAngle = 0;
+        if (s.onPath && onPath.valid()) {
+            // La letra va donde el camino manda (su centro, no su caja) y
+            // gira con la tangente; la pose de la animación se aplica encima.
+            if (!onPath.place(s.pathStart * onPath.length + (g.x + g.w / 2 - x0), &anchor, &pathAngle)) continue;
+        }
+        tf.translate(anchor.x() + p.dx, anchor.y() + p.dy);
+        tf.rotate(pathAngle);
+        tf.translate(0, midY);
         tf.rotate(p.rot);
         tf.scale(p.s * p.sx, p.s);
         tf.translate(0, -midY);
@@ -184,6 +217,11 @@ bool renderTextFrame(const TextStyle& s, double t, int w, int h, uint8_t* rgba) 
     // caja de fondo: aparece con la primera letra
     if (s.box && maxO > 0) {
         QRectF bounds(x0, y0, blockW, blockH);
+        if (s.onPath && onPath.valid()) {
+            bounds = QRectF();
+            for (const auto& g : placed) bounds = bounds.united(g.tf.map(g.path).boundingRect());
+            if (bounds.isEmpty()) bounds = QRectF(x0, y0, blockW, blockH);
+        }
         const double pad = s.boxPad * k;
         pt.setOpacity(std::clamp(maxO, 0.0, 1.0));
         pt.setPen(Qt::NoPen);
@@ -212,7 +250,7 @@ bool renderTextFrame(const TextStyle& s, double t, int w, int h, uint8_t* rgba) 
     pt.setBrush(s.color);
     for (const auto& g : placed) { pt.setOpacity(g.o); pt.drawPath(g.tf.map(g.path)); }
     // cursor de la máquina de escribir mientras escribe
-    if (a.in == QLatin1String("typewriter") && t < inEnd + 0.6 && typedCount < int(glyphs.size()) + 1 && std::fmod(t, 0.8) < 0.5) {
+    if (!s.onPath && a.in == QLatin1String("typewriter") && t < inEnd + 0.6 && typedCount < int(glyphs.size()) + 1 && std::fmod(t, 0.8) < 0.5) {
         const Glyph& last = glyphs[size_t(std::clamp(typedCount - 1, 0, int(glyphs.size()) - 1))];
         const double x = typedCount == 0 ? last.x : last.x + last.w + 2 * k;
         pt.setOpacity(1);

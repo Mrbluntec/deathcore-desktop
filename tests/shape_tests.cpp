@@ -7,6 +7,7 @@
 #include "shape_render.h"
 #include "mask_render.h"
 #include "core/graphics/path.h"
+#include <QGuiApplication>
 
 #include <cmath>
 #include <cstdio>
@@ -42,7 +43,8 @@ size_t painted(const std::vector<uint8_t>& px) {
 }
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    QGuiApplication app(argc, argv);
     const int W = 1080, H = 1080;
     std::vector<uint8_t> px(size_t(W) * H * 4, 0);
 
@@ -141,6 +143,61 @@ int main() {
         check(pc2.size() < pc.size(), "con mas tolerancia, menos puntos");
     }
 
+    // ── Camino libre (Bézier editable) ────────────────────────────────
+    {
+        ShapeStyle fp;
+        fp.type = QStringLiteral("path");
+        fp.path = defaultFreePath();
+        fp.fill = true;
+        fp.fillColor = QColor(255, 255, 255);
+        fp.stroke = false;
+        std::fill(px.begin(), px.end(), 0);
+        check(renderShapeFrame(fp, 0.0, W, H, px.data()), "el camino libre se dibuja");
+        check(painted(px) > 1000, "el camino libre tiene área");
+
+        // El triángulo por defecto: 0,36 de ancho y 0,32 de alto (fracciones
+        // del lado corto, centrado).
+        const QRectF b = shapeBounds(fp, W, H);
+        checkNear(b.width(), 0.36, 0.01, "el camino libre ocupa el ancho que dice");
+        checkNear(b.height(), 0.32, 0.01, "el camino libre ocupa el alto que dice");
+
+        // La serialización del camino sobrevive al viaje de ida y vuelta.
+        const ShapeStyle copy = ShapeStyle::fromMap(fp.toMap());
+        check(copy.type == QStringLiteral("path"), "el tipo camino se guarda");
+        check(copy.path.vertices.size() == 3, "los puntos del camino se guardan");
+        check(copy.path.vertices.size() == 3 && copy.path.vertices[0].closed, "el cierre del camino se guarda");
+        check(copy.path.vertices.size() == 3 && std::fabs(copy.path.vertices[1].x - 0.18) < 1e-4,
+              "las coordenadas del camino se guardan");
+
+        // Convertir una forma paramétrica: el rectángulo da cuatro puntos
+        // cerrados; la elipse conserva sus curvas (tangentes); la línea es un
+        // camino abierto de dos puntos.
+        ShapeStyle rect;
+        rect.type = QStringLiteral("rect");
+        rect.w = 0.6; rect.h = 0.4; rect.radius = 0.0;
+        dcore::Path rp;
+        check(rect.toFreePath(&rp), "el rectángulo se convierte en camino");
+        check(rp.vertices.size() == 4, "el rectángulo da cuatro puntos");
+        check(rp.vertices.size() == 4 && rp.vertices[0].closed, "el rectángulo convertido queda cerrado");
+
+        ShapeStyle ell;
+        ell.type = QStringLiteral("ellipse");
+        dcore::Path ep;
+        check(ell.toFreePath(&ep), "la elipse se convierte en camino");
+        check(ep.vertices.size() >= 4, "la elipse da al menos cuatro puntos");
+        bool hasTangent = false;
+        for (const auto& v : ep.vertices) hasTangent = hasTangent || std::fabs(v.outX) + std::fabs(v.outY) > 0.01f;
+        check(hasTangent, "la elipse conserva sus tangentes Bézier");
+        check(!ep.vertices.empty() && ep.vertices[0].closed, "la elipse convertida queda cerrada");
+
+        ShapeStyle line;
+        line.type = QStringLiteral("line");
+        dcore::Path lp;
+        check(line.toFreePath(&lp), "la línea se convierte en camino");
+        check(lp.vertices.size() == 2, "la línea da dos puntos");
+        check(!lp.vertices.empty() && !lp.vertices[0].closed, "la línea convertida queda abierta");
+    }
+
     // ── Máscaras vectoriales ──────────────────────────────────────────
     {
         // La máscara por defecto: la mitad del lienzo, centrada ✓.
@@ -176,6 +233,94 @@ int main() {
         renderMask(scaled, Mw, Mh, 0.f, 0.f, 0.5f, false, px.data());
         check(alfa(70, 100) > 120 && alfa(70, 100) < 136, "la opacidad de la máscara se aplica");
     }
+
+    // ── Texto sobre un camino ─────────────────────────────────────────
+    {
+        TextStyle t;
+        t.text = QStringLiteral("CAMINO");
+        t.size = 96;
+        t.shadow = false;
+        t.anim = AnimSpec{};   // sin animación: el dibujo fijo
+        const RenderedText straight = renderText(t, W, H, W);
+        check(!straight.image.isNull(), "el título recto se dibuja");
+        t.onPath = true;       // sin camino: nace el arco de fábrica
+        const RenderedText curved = renderText(t, W, H, W);
+        check(!curved.image.isNull(), "el título sobre un camino se dibuja");
+        check(curved.uv != straight.uv, "el camino cambia la caja del título");
+        check(curved.uv.width() > 0.30, "el arco reparte el título a lo ancho");
+        check(curved.uv.height() < 0.45, "el arco no lo estira a lo alto");
+
+        // Un camino vertical: las letras giran con la tangente y el bloque
+        // queda alto y estrecho (si no giraran, seguiría siendo horizontal).
+        TextStyle v = t;
+        v.path.vertices.clear();
+        v.path.vertices.push_back({0.0f, -0.45f, 0, 0, 0, 0, false});
+        v.path.vertices.push_back({0.0f, 0.45f, 0, 0, 0, 0, false});
+        const RenderedText turned = renderText(v, W, H, W);
+        check(turned.uv.height() > turned.uv.width() * 1.5, "las letras giran con la tangente del camino");
+        // El sentido: con el camino hacia abajo, el «arriba» de las letras
+        // queda a la derecha (giran en el sentido de la tangente, no al revés).
+        double sx = 0, n = 0;
+        for (int y = 0; y < H; ++y)
+            for (int x = 0; x < W; ++x) {
+                const int a = turned.image.pixelColor(x, y).alpha();
+                if (a > 16) { sx += x; n += 1; }
+            }
+        check(n > 0 && sx / n > W / 2.0 + 2.0, "las letras miran al lado correcto del camino");
+
+        // El inicio en el camino desplaza el texto.
+        TextStyle late = t;
+        late.pathStart = 0.5;
+        const RenderedText shifted = renderText(late, W, H, W);
+        check(shifted.uv.left() > curved.uv.left() + 0.10, "el inicio en el camino desplaza el título");
+
+        // El estilo (el camino y su inicio) sobrevive al viaje de ida y vuelta.
+        const TextStyle copy = TextStyle::fromMap(t.toMap());
+        check(copy.onPath, "el texto sobre camino se guarda");
+        check(copy.path.vertices.size() == 3, "los puntos del camino del título se guardan");
+        check(std::fabs(copy.path.vertices[0].y - 0.12) < 1e-4, "las coordenadas del camino del título se guardan");
+        checkNear(copy.pathStart, 0.0, 1e-6, "el inicio del camino se guarda");
+
+        // Animado por letra sobre el camino: se pinta en cada fotograma.
+        TextStyle a = t;
+        a.letters.in = QStringLiteral("rise");
+        a.letters.clipDur = 1.0;
+        std::vector<uint8_t> frame(size_t(W) * H * 4, 0);
+        check(renderTextFrame(a, 0.55, W, H, frame.data()), "el título animado sobre el camino se pinta");
+        check(painted(frame) > 1000, "el título animado sobre el camino tiene letras");
+    }
+
+    // Rango por palabra: al empezar solo se ve la palabra que NO se anima
+    // (la primera queda quieta); la elegida entra después.
+    TextStyle ranked;
+    ranked.text = QStringLiteral("UNO DOS");
+    ranked.size = 140;
+    ranked.letters.in = QStringLiteral("pop");
+    ranked.letters.by = QStringLiteral("word");
+    ranked.letters.stagger = 0.10;
+    ranked.letters.dur = 0.40;
+    ranked.letters.clipDur = 2.0;
+    ranked.letters.rangeStart = 0.5;
+    ranked.letters.rangeEnd = 1.0;
+    std::vector<uint8_t> partial(size_t(W) * H * 4, 0);
+    check(renderTextFrame(ranked, 0.0, W, H, partial.data()), "el rango por palabra se pinta");
+    const size_t firstOnly = painted(partial);
+    std::vector<uint8_t> settled(size_t(W) * H * 4, 0);
+    check(renderTextFrame(ranked, 1.0, W, H, settled.data()), "el rango por palabra termina");
+    const size_t both = painted(settled);
+    check(firstOnly > 500 && both > firstOnly, "solo la palabra fuera del rango se ve al empezar");
+    check(both > firstOnly * 3 / 2, "el rango deja entrar la palabra elegida");
+
+    TextStyle noRange = ranked;
+    noRange.letters.rangeStart = 0.0;
+    noRange.letters.rangeEnd = 1.0;
+    std::vector<uint8_t> none(size_t(W) * H * 4, 0);
+    check(renderTextFrame(noRange, 0.0, W, H, none.data()), "sin rango se pinta el fotograma");
+    check(painted(none) == 0, "sin rango ninguna palabra está quieta al empezar");
+
+    const TextStyle rangedCopy = TextStyle::fromMap(ranked.toMap());
+    checkNear(rangedCopy.letters.rangeStart, 0.5, 1e-6, "el inicio del rango se guarda");
+    checkNear(rangedCopy.letters.rangeEnd, 1.0, 1e-6, "el fin del rango se guarda");
 
     if (g_fail) {
         std::printf("dcore_shape_tests: %d fallos de %d comprobaciones\n", g_fail, g_checks);

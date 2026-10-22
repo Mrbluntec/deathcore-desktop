@@ -134,6 +134,49 @@ Item {
         const ndc = apply(m, (p.x + dx) / (cw / 2), (p.y + dy) / (ch / 2))
         return toPx(ndc)
     }
+    // ── Camino de una forma o de un título: sus puntos, en el lienzo ──
+    // Las coordenadas viven en fracciones del lado corto del lienzo, con el
+    // origen en el centro (el mismo espacio para las dos ✓).
+    readonly property bool shapePathActive: active && !!clip && clip.kind === "shape" && !!clip.shape
+                                            && clip.shape.type === "path" && !!clip.shape.path && clip.shape.path.length >= 2
+    readonly property bool textPathActive: active && !!clip && clip.kind === "text" && !!clip.text
+                                           && !!clip.text.onPath && !!clip.text.path && clip.text.path.length >= 2
+    readonly property bool freePathActive: shapePathActive || textPathActive
+    readonly property var freePath: textPathActive ? clip.text.path : shapePathActive ? clip.shape.path : null
+    readonly property real shapeUnit: Math.max(1, Math.min(cw, ch))
+    function freePointPx(i) {
+        const p = freePath ? freePath[i] : null
+        if (!p) return Qt.point(0, 0)
+        const m = world(clip, t), u = shapeUnit
+        const ndc = apply(m, p.x * u / (cw / 2), p.y * u / (ch / 2))
+        return toPx(ndc)
+    }
+    function pxToFreePath(x, y) {
+        const ndc = toNdc(x, y)
+        const m = inv(world(clip, t))
+        const p = apply(m, ndc.x, ndc.y)
+        const u = shapeUnit
+        return { x: p.x * (cw / 2) / u, y: p.y * (ch / 2) / u }
+    }
+    property int freePointSel: -1
+    function freeTangentPx(i, which) {
+        const p = freePath ? freePath[i] : null
+        if (!p) return Qt.point(0, 0)
+        const m = world(clip, t)
+        const dx = which === "in" ? p.inX : p.outX
+        const dy = which === "in" ? p.inY : p.outY
+        const u = shapeUnit
+        const ndc = apply(m, (p.x + dx) * u / (cw / 2), (p.y + dy) * u / (ch / 2))
+        return toPx(ndc)
+    }
+    // Los gestos van al camino que toque (forma o título): el lienzo es el mismo.
+    function freePathAdd(x, y) { if (textPathActive) Studio.addTextPathPoint(ov.clipId, x, y); else Studio.addShapePoint(ov.clipId, x, y) }
+    function freePathMove(i, x, y) { if (textPathActive) Studio.editTextPathPoint(ov.clipId, i, x, y); else Studio.editShapePoint(ov.clipId, i, x, y) }
+    function freePathTangent(i, isIn, x, y, sym) {
+        if (textPathActive) Studio.editTextPathTangent(ov.clipId, i, isIn, x, y, sym)
+        else Studio.editShapeTangent(ov.clipId, i, isIn, x, y, sym)
+    }
+    function freePathRemove(i) { if (textPathActive) Studio.removeTextPathPoint(ov.clipId, i); else Studio.removeShapePoint(ov.clipId, i) }
     readonly property bool posAnimated: !!clip && (Project.animated(clip.props.pos_x) || Project.animated(clip.props.pos_y))
     // trayectoria del punto de anclaje entre la primera y la última clave
     function pathPoints() {
@@ -514,6 +557,176 @@ Item {
                     // Simétrica: al mover una tangente, la otra va en sentido
                     // contrario ✓ (el nodo de curva de After Effects ✓).
                     Studio.editMaskTangent(ov.clipId, ov.maskIndex, ov.maskPointSel, tangentHandle.isIn, q.x, q.y, true)
+                }
+                onReleased: Studio.endGesture(true)
+            }
+        }
+    }
+
+    // ── El camino libre de una forma: su contorno y sus puntos ──────
+    Canvas {
+        id: shapePathCanvas
+        visible: ov.freePathActive
+        anchors.fill: parent
+        z: 3
+        // El camino llega y cambia con el proyecto: hay que repintar.
+        property var pts: ov.freePath
+        onPtsChanged: requestPaint()
+        onVisibleChanged: requestPaint()
+        MouseArea {
+            anchors.fill: parent
+            z: 3
+            acceptedButtons: Qt.LeftButton
+            // El plumín: con ⌥ se añade un punto; al arrastrar, el arrastre
+            // pone las dos tangentes (simétricas, como en After Effects).
+            property bool penActive: false
+            property real penX: 0
+            property real penY: 0
+            onPressed: (m) => {
+                if (!ov.freePathActive) return
+                if (!(m.modifiers & Qt.AltModifier)) return
+                const g = mapToItem(ov, m.x, m.y)
+                const q = ov.pxToFreePath(g.x, g.y)
+                Studio.beginGesture()
+                ov.freePathAdd(q.x, q.y)
+                ov.penActive = true
+                ov.penX = q.x
+                ov.penY = q.y
+            }
+            onPositionChanged: (m) => {
+                if (!penActive || !ov.freePathActive) return
+                const g = mapToItem(ov, m.x, m.y)
+                const q = ov.pxToFreePath(g.x, g.y)
+                const n = ov.freePath ? ov.freePath.length : 0
+                if (n === 0) return
+                const i = n - 1
+                const dx = q.x - ov.penX, dy = q.y - ov.penY
+                ov.freePathMove(i, q.x, q.y)
+                ov.freePathTangent(i, false, q.x + dx, q.y + dy, false)
+                ov.freePathTangent(i, true, q.x - dx, q.y - dy, false)
+            }
+            onReleased: {
+                if (!penActive) return
+                penActive = false
+                Studio.endGesture(true)
+            }
+        }
+        onPaint: {
+            const ctx = getContext("2d")
+            ctx.reset()
+            if (!ov.freePathActive || !ov.freePath) return
+            const n = ov.freePath.length
+            if (n < 2) return
+            const closed = n > 2 && ov.freePath[0] && ov.freePath[0].closed
+            ctx.strokeStyle = "#34e5a0"
+            ctx.lineWidth = 1.5
+            ctx.beginPath()
+            for (let i = 0; i < n; ++i) {
+                if (i === n - 1 && !closed) break;
+                const a = ov.freePointPx(i)
+                const b = ov.freePointPx((i + 1) % n)
+                if (i === 0) ctx.moveTo(a.x, a.y)
+                const c1 = ov.freeTangentPx(i, "out")
+                const c2 = ov.freeTangentPx((i + 1) % n, "in")
+                ctx.bezierCurveTo(c1.x, c1.y, c2.x, c2.y, b.x, b.y)
+            }
+            if (closed) ctx.closePath()
+            ctx.stroke()
+        }
+    }
+    Repeater {
+        model: ov.freePath ? ov.freePath.length : 0
+        delegate: Rectangle {
+            id: shapePoint
+            required property int index
+            readonly property var p: ov.freePath ? ov.freePath[index] : null
+            visible: ov.freePathActive && p !== null
+            x: ov.freePointPx(index).x - 5
+            y: ov.freePointPx(index).y - 5
+            width: 10; height: 10
+            radius: 2
+            color: Theme.surface0
+            border.color: "#34e5a0"
+            border.width: 1.5
+            z: 4
+            MouseArea {
+                anchors.fill: parent
+                anchors.margins: -3
+                cursorShape: Qt.SizeAllCursor
+                onPressed: (m) => {
+                    if (m.modifiers & Qt.AltModifier) {
+                        Studio.beginGesture()
+                        ov.freePathRemove(shapePoint.index)
+                        Studio.endGesture(true)
+                        return
+                    }
+                    ov.freePointSel = shapePoint.index
+                    Studio.beginGesture()
+                }
+                onPositionChanged: (m) => {
+                    if (!pressed) return
+                    const g = mapToItem(ov, m.x, m.y)
+                    const q = ov.pxToFreePath(g.x, g.y)
+                    ov.freePathMove(shapePoint.index, q.x, q.y)
+                }
+                onReleased: Studio.endGesture(true)
+            }
+        }
+    }
+    Canvas {
+        id: shapeTangentCanvas
+        visible: ov.freePathActive && ov.freePointSel >= 0
+        anchors.fill: parent
+        z: 3
+        onPaint: {
+            const ctx = getContext("2d")
+            ctx.reset()
+            const i = ov.freePointSel
+            const p = ov.freePath ? ov.freePath[i] : null
+            if (!p) return
+            const base = ov.freePointPx(i)
+            ctx.strokeStyle = "#f59e0b"
+            ctx.lineWidth = 1
+            for (const which of ["in", "out"]) {
+                const tip = ov.freeTangentPx(i, which)
+                if (Math.abs(tip.x - base.x) < 0.5 && Math.abs(tip.y - base.y) < 0.5) continue
+                ctx.beginPath()
+                ctx.moveTo(base.x, base.y)
+                ctx.lineTo(tip.x, tip.y)
+                ctx.stroke()
+            }
+        }
+    }
+    Repeater {
+        model: {
+            if (!ov.freePathActive || ov.freePointSel < 0) return []
+            const p = ov.freePath ? ov.freePath[ov.freePointSel] : null
+            if (!p) return []
+            const out = []
+            if (Math.abs(p.outX) > 0.5 || Math.abs(p.outY) > 0.5) out.push({ which: "out" })
+            if (Math.abs(p.inX) > 0.5 || Math.abs(p.inY) > 0.5) out.push({ which: "in" })
+            return out
+        }
+        delegate: Rectangle {
+            id: shapeTangentHandle
+            required property var modelData
+            readonly property bool isIn: modelData.which === "in"
+            visible: ov.freePathActive && ov.freePointSel >= 0
+            x: ov.freeTangentPx(ov.freePointSel, modelData.which).x - 4
+            y: ov.freeTangentPx(ov.freePointSel, modelData.which).y - 4
+            width: 8; height: 8
+            radius: 4
+            color: "#f59e0b"
+            z: 5
+            MouseArea {
+                anchors.fill: parent
+                anchors.margins: -4
+                cursorShape: Qt.SizeAllCursor
+                onPressed: Studio.beginGesture()
+                onPositionChanged: (m) => {
+                    const g = mapToItem(ov, m.x, m.y)
+                    const q = ov.pxToFreePath(g.x, g.y)
+                    ov.freePathTangent(ov.freePointSel, shapeTangentHandle.isIn, q.x, q.y, true)
                 }
                 onReleased: Studio.endGesture(true)
             }

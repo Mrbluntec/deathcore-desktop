@@ -21,6 +21,7 @@
 #include <QStringList>
 #include <QTimer>
 #include <QVariantList>
+#include <functional>
 #include <map>
 #include <memory>
 
@@ -127,6 +128,18 @@ public slots:
     // formas animadas (preview_worker_shapes.cpp)
     void addShape(const QVariantMap& opts);
     void setShapeStyle(quint32 clipId, const QVariantMap& changes);
+    // El camino libre de una forma (type == "path"), editable en el lienzo:
+    // coordenadas en fracciones del lado corto, con el origen en el centro.
+    void editShapePoint(quint32 clipId, int point, double x, double y);
+    void editShapeTangent(quint32 clipId, int point, bool inTangent, double x, double y, bool symmetric = false);
+    void addShapePoint(quint32 clipId, double x, double y);
+    void removeShapePoint(quint32 clipId, int point);
+    // El camino del texto sobre un trazado (las mismas coordenadas que el de
+    // una forma: fracciones del lado corto, origen en el centro).
+    void editTextPathPoint(quint32 clipId, int point, double x, double y);
+    void editTextPathTangent(quint32 clipId, int point, bool inTangent, double x, double y, bool symmetric = false);
+    void addTextPathPoint(quint32 clipId, double x, double y);
+    void removeTextPathPoint(quint32 clipId, int point);
     void setTrackMatte(quint32 clipId, int mode, quint32 matteClip);
     void setBlendMode(quint32 clipId, int mode);
     void setParentClip(quint32 clipId, quint32 parentId);
@@ -252,6 +265,9 @@ private:
     static QVariantList describeBehaviors(const Clip& c);
     SourceId shapeSource(const ShapeStyle& s, SourceId reuse);
     bool refreshShape(Clip& c, bool force);
+    // Mutar el camino libre y rehacer la fuente en un solo paso de deshacer.
+    void editShapePath(quint32 clipId, const std::function<void(dcore::Path&)>& fn, const QString& what);
+    void editTextPath(quint32 clipId, const std::function<void(dcore::Path&)>& fn, const QString& what);
     // Revisión de TODO el proyecto (principal + precomposiciones): "sin guardar" y autoguardado.
     uint64_t projectRevision() const;
     bool renderComp(SourceId id, TimeUs t, uint32_t w, uint32_t h, SourceFrame* out, int depth);

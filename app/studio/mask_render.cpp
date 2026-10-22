@@ -1,4 +1,5 @@
 #include "mask_render.h"
+#include "path_painter.h"
 #include <QImage>
 #include <QPainter>
 #include <QPainterPath>
@@ -8,21 +9,6 @@
 namespace dcore::studio {
 
 namespace {
-
-// El camino del núcleo, como lo entiende QPainter.
-QPainterPath toPainterPath(const dcore::Path& p) {
-    QPainterPath qp;
-    if (p.vertices.size() < 2) return qp;
-    const auto& v = p.vertices;
-    qp.moveTo(v[0].x, v[0].y);
-    for (size_t i = 1; i < v.size(); ++i) {
-        const auto& prev = v[i - 1];
-        const auto& cur = v[i];
-        qp.cubicTo(prev.x + prev.outX, prev.y + prev.outY, cur.x + cur.inX, cur.y + cur.inY, cur.x, cur.y);
-    }
-    if (v[0].closed) qp.closeSubpath();
-    return qp;
-}
 
 // Un desenfoque de caja separable (para el difuminado del borde ✓). Va sobre
 // el canal ALPHA de una imagen de 8 bits.
@@ -79,7 +65,7 @@ bool renderMask(const dcore::Path& path, int w, int h, float featherPx, float ex
         p.setRenderHint(QPainter::Antialiasing, true);
         p.setPen(Qt::NoPen);
         p.setBrush(QColor(255, 255, 255));
-        p.drawPath(toPainterPath(path));
+        p.drawPath(painterPath(path));
     }
     // El difuminado y el engorde: un desenfoque y un nivel ✓ (la aproximación
     // clásica: el engorde desplaza el nivel del 50 %).

@@ -4,272 +4,272 @@
 <context>
     <name>AnimationPanel</name>
     <message>
-        <location filename="../AnimationPanel.qml" line="35"/>
-        <location filename="../AnimationPanel.qml" line="52"/>
+        <location filename="../AnimationPanel.qml" line="44"/>
+        <location filename="../AnimationPanel.qml" line="61"/>
         <source>Ninguna</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="36"/>
+        <location filename="../AnimationPanel.qml" line="45"/>
         <source>Aparecer</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="37"/>
-        <location filename="../AnimationPanel.qml" line="54"/>
+        <location filename="../AnimationPanel.qml" line="46"/>
+        <location filename="../AnimationPanel.qml" line="63"/>
         <source>Elevar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="38"/>
+        <location filename="../AnimationPanel.qml" line="47"/>
         <source>Rebote</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="39"/>
+        <location filename="../AnimationPanel.qml" line="48"/>
         <source>Sello</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="40"/>
+        <location filename="../AnimationPanel.qml" line="49"/>
         <source>Muelle</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="41"/>
-        <location filename="../AnimationPanel.qml" line="56"/>
+        <location filename="../AnimationPanel.qml" line="50"/>
+        <location filename="../AnimationPanel.qml" line="65"/>
         <source>Subir</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="42"/>
-        <location filename="../AnimationPanel.qml" line="57"/>
+        <location filename="../AnimationPanel.qml" line="51"/>
+        <location filename="../AnimationPanel.qml" line="66"/>
         <source>Bajar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="43"/>
+        <location filename="../AnimationPanel.qml" line="52"/>
         <source>Desde la der.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="44"/>
+        <location filename="../AnimationPanel.qml" line="53"/>
         <source>Desde la izq.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="45"/>
-        <location filename="../AnimationPanel.qml" line="60"/>
+        <location filename="../AnimationPanel.qml" line="54"/>
+        <location filename="../AnimationPanel.qml" line="69"/>
         <source>Zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="46"/>
-        <location filename="../AnimationPanel.qml" line="61"/>
+        <location filename="../AnimationPanel.qml" line="55"/>
+        <location filename="../AnimationPanel.qml" line="70"/>
         <source>Caer</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="47"/>
-        <location filename="../AnimationPanel.qml" line="62"/>
+        <location filename="../AnimationPanel.qml" line="56"/>
+        <location filename="../AnimationPanel.qml" line="71"/>
         <source>Voltear</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="48"/>
-        <location filename="../AnimationPanel.qml" line="63"/>
+        <location filename="../AnimationPanel.qml" line="57"/>
+        <location filename="../AnimationPanel.qml" line="72"/>
         <source>Girar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="49"/>
+        <location filename="../AnimationPanel.qml" line="58"/>
         <source>Escribir</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="53"/>
+        <location filename="../AnimationPanel.qml" line="62"/>
         <source>Desvanecer</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="55"/>
+        <location filename="../AnimationPanel.qml" line="64"/>
         <source>Encoger</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="58"/>
+        <location filename="../AnimationPanel.qml" line="67"/>
         <source>A la izq.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="59"/>
+        <location filename="../AnimationPanel.qml" line="68"/>
         <source>A la der.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="64"/>
+        <location filename="../AnimationPanel.qml" line="73"/>
         <source>Borrar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="67"/>
+        <location filename="../AnimationPanel.qml" line="76"/>
         <source>Ninguno</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="68"/>
+        <location filename="../AnimationPanel.qml" line="77"/>
         <source>Flotar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="69"/>
+        <location filename="../AnimationPanel.qml" line="78"/>
         <source>Respirar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="70"/>
+        <location filename="../AnimationPanel.qml" line="79"/>
         <source>Latido</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="71"/>
+        <location filename="../AnimationPanel.qml" line="80"/>
         <source>Péndulo</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="72"/>
+        <location filename="../AnimationPanel.qml" line="81"/>
         <source>Temblor</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="73"/>
+        <location filename="../AnimationPanel.qml" line="82"/>
         <source>Ken Burns</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="74"/>
+        <location filename="../AnimationPanel.qml" line="83"/>
         <source>Rotar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="78"/>
+        <location filename="../AnimationPanel.qml" line="87"/>
         <source>Comercial</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="79"/>
+        <location filename="../AnimationPanel.qml" line="88"/>
         <source>Elegante</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="80"/>
+        <location filename="../AnimationPanel.qml" line="89"/>
         <source>Impacto</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="81"/>
+        <location filename="../AnimationPanel.qml" line="90"/>
         <source>Precio</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="82"/>
+        <location filename="../AnimationPanel.qml" line="91"/>
         <source>Historia</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="83"/>
+        <location filename="../AnimationPanel.qml" line="92"/>
         <source>Máquina</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="304"/>
+        <location filename="../AnimationPanel.qml" line="313"/>
         <source>Estilos</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="305"/>
+        <location filename="../AnimationPanel.qml" line="314"/>
         <source>entrada · bucle · salida en un clic</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="319"/>
+        <location filename="../AnimationPanel.qml" line="328"/>
         <source>Estilo %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="323"/>
+        <location filename="../AnimationPanel.qml" line="332"/>
         <source>%1 → %2 → %3</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="351"/>
+        <location filename="../AnimationPanel.qml" line="360"/>
         <source>Cronograma: entrada %1 s, salida %2 s, clip %3 s</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="421"/>
-        <location filename="../AnimationPanel.qml" line="447"/>
+        <location filename="../AnimationPanel.qml" line="430"/>
+        <location filename="../AnimationPanel.qml" line="456"/>
         <source>Entrada</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="422"/>
+        <location filename="../AnimationPanel.qml" line="431"/>
         <source>clip · %1 s</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="423"/>
-        <location filename="../AnimationPanel.qml" line="449"/>
+        <location filename="../AnimationPanel.qml" line="432"/>
+        <location filename="../AnimationPanel.qml" line="458"/>
         <source>Salida</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="426"/>
+        <location filename="../AnimationPanel.qml" line="435"/>
         <source>Suelte para aplicar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="426"/>
+        <location filename="../AnimationPanel.qml" line="435"/>
         <source>Arrastre las asas para cambiar los tiempos</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="448"/>
+        <location filename="../AnimationPanel.qml" line="457"/>
         <source>Continuo</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="518"/>
+        <location filename="../AnimationPanel.qml" line="527"/>
         <source>Intensidad</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="518"/>
+        <location filename="../AnimationPanel.qml" line="527"/>
         <source>Duración</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="532"/>
+        <location filename="../AnimationPanel.qml" line="541"/>
         <source>Intensidad del movimiento continuo</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="532"/>
+        <location filename="../AnimationPanel.qml" line="541"/>
         <source>Duración de la animación</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="566"/>
+        <location filename="../AnimationPanel.qml" line="575"/>
         <source>Ver la animación del clip</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="572"/>
+        <location filename="../AnimationPanel.qml" line="581"/>
         <source>Ver animación</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../AnimationPanel.qml" line="587"/>
+        <location filename="../AnimationPanel.qml" line="596"/>
         <source>Quitar</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1473,7 +1473,7 @@
     </message>
     <message>
         <location filename="../InspectorPanel.qml" line="109"/>
-        <location filename="../InspectorPanel.qml" line="617"/>
+        <location filename="../InspectorPanel.qml" line="742"/>
         <source>Efectos</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1535,6 +1535,7 @@
     </message>
     <message>
         <location filename="../InspectorPanel.qml" line="278"/>
+        <location filename="../InspectorPanel.qml" line="715"/>
         <source>Opacidad</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1621,6 +1622,7 @@
     </message>
     <message>
         <location filename="../InspectorPanel.qml" line="399"/>
+        <location filename="../InspectorPanel.qml" line="663"/>
         <source>Sumar</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1671,6 +1673,7 @@
     </message>
     <message>
         <location filename="../InspectorPanel.qml" line="401"/>
+        <location filename="../InspectorPanel.qml" line="663"/>
         <source>Diferencia</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1736,12 +1739,13 @@
     </message>
     <message>
         <location filename="../InspectorPanel.qml" line="405"/>
+        <location filename="../InspectorPanel.qml" line="663"/>
         <source>Restar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../InspectorPanel.qml" line="406"/>
-        <location filename="../InspectorPanel.qml" line="785"/>
+        <location filename="../InspectorPanel.qml" line="910"/>
         <source>Dividir</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2133,122 +2137,192 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="624"/>
-        <source>Sin efectos. Abra la pestaña Efectos de la biblioteca y haga doble clic en uno.</source>
+        <location filename="../InspectorPanel.qml" line="616"/>
+        <source>Máscaras</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="656"/>
-        <source>Quitar efecto</source>
+        <location filename="../InspectorPanel.qml" line="619"/>
+        <source>Añadir una máscara a la capa</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="660"/>
-        <source>Sin parámetros ajustables.</source>
+        <location filename="../InspectorPanel.qml" line="628"/>
+        <source>Sin máscaras. Una máscara recorta la capa con un camino (como en After Effects).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="685"/>
-        <source>Sin LUT cargada</source>
+        <location filename="../InspectorPanel.qml" line="650"/>
+        <source>Máscara %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../InspectorPanel.qml" line="652"/>
+        <source>%1 puntos</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../InspectorPanel.qml" line="654"/>
+        <source>Quitar la máscara</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../InspectorPanel.qml" line="663"/>
+        <source>Intersecar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../InspectorPanel.qml" line="689"/>
-        <source>Cargar LUT…</source>
+        <source>Difuminado</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="718"/>
-        <source>Tiempo</source>
+        <location filename="../InspectorPanel.qml" line="695"/>
+        <source>Difuminado de la máscara</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="719"/>
-        <source>Entrada</source>
+        <location filename="../InspectorPanel.qml" line="702"/>
+        <source>Engorde</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="720"/>
-        <source>Duración</source>
+        <location filename="../InspectorPanel.qml" line="708"/>
+        <source>Engorde de la máscara</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../InspectorPanel.qml" line="721"/>
+        <source>Opacidad de la máscara</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../InspectorPanel.qml" line="727"/>
+        <source>Invertir</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../InspectorPanel.qml" line="731"/>
+        <source>Invertir la máscara</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../InspectorPanel.qml" line="749"/>
+        <source>Sin efectos. Abra la pestaña Efectos de la biblioteca y haga doble clic en uno.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../InspectorPanel.qml" line="781"/>
+        <source>Quitar efecto</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../InspectorPanel.qml" line="785"/>
+        <source>Sin parámetros ajustables.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../InspectorPanel.qml" line="810"/>
+        <source>Sin LUT cargada</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../InspectorPanel.qml" line="814"/>
+        <source>Cargar LUT…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../InspectorPanel.qml" line="843"/>
+        <source>Tiempo</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../InspectorPanel.qml" line="844"/>
+        <source>Entrada</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../InspectorPanel.qml" line="845"/>
+        <source>Duración</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../InspectorPanel.qml" line="846"/>
         <source>Desde la fuente</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="723"/>
+        <location filename="../InspectorPanel.qml" line="848"/>
         <source>Tipo</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="724"/>
+        <location filename="../InspectorPanel.qml" line="849"/>
         <source>Video</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="724"/>
+        <location filename="../InspectorPanel.qml" line="849"/>
         <source>Imagen</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="724"/>
+        <location filename="../InspectorPanel.qml" line="849"/>
         <source>Título</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="724"/>
+        <location filename="../InspectorPanel.qml" line="849"/>
         <source>Audio</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="724"/>
+        <location filename="../InspectorPanel.qml" line="849"/>
         <source>Precomposición</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="729"/>
+        <location filename="../InspectorPanel.qml" line="854"/>
         <source>Abrir la precomposición</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="732"/>
+        <location filename="../InspectorPanel.qml" line="857"/>
         <source>Keyframes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="738"/>
+        <location filename="../InspectorPanel.qml" line="863"/>
         <source>Velocidad</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="756"/>
+        <location filename="../InspectorPanel.qml" line="881"/>
         <source>Visible</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="761"/>
+        <location filename="../InspectorPanel.qml" line="886"/>
         <source>Clip visible</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="779"/>
+        <location filename="../InspectorPanel.qml" line="904"/>
         <source>Acciones</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="786"/>
+        <location filename="../InspectorPanel.qml" line="911"/>
         <source>Duplicar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="787"/>
+        <location filename="../InspectorPanel.qml" line="912"/>
         <source>Eliminar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="788"/>
+        <location filename="../InspectorPanel.qml" line="913"/>
         <source>Y cerrar hueco</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2650,7 +2724,7 @@
     <name>LettersPanel</name>
     <message>
         <location filename="../LettersPanel.qml" line="19"/>
-        <location filename="../LettersPanel.qml" line="184"/>
+        <location filename="../LettersPanel.qml" line="186"/>
         <source>Ninguna</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2755,22 +2829,32 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LettersPanel.qml" line="183"/>
-        <source>Salida</source>
+        <location filename="../LettersPanel.qml" line="180"/>
+        <source>Desde</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../LettersPanel.qml" line="181"/>
+        <source>Hasta</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../LettersPanel.qml" line="185"/>
+        <source>Salida</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../LettersPanel.qml" line="187"/>
         <source>Igual, al revés</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LettersPanel.qml" line="190"/>
+        <location filename="../LettersPanel.qml" line="192"/>
         <source>Mientras</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LettersPanel.qml" line="201"/>
+        <location filename="../LettersPanel.qml" line="203"/>
         <source>Se combina con la animación del bloque (sección Animación): el bloque entra y, dentro, cada letra hace lo suyo.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3468,59 +3552,64 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="112"/>
+        <location filename="../commands_builtin.cpp" line="115"/>
         <source>Ese clip no existe en el proyecto (o no está en la composición abierta).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="184"/>
-        <location filename="../commands_builtin.cpp" line="193"/>
-        <location filename="../commands_builtin.cpp" line="212"/>
+        <location filename="../commands_builtin.cpp" line="189"/>
+        <location filename="../commands_builtin.cpp" line="198"/>
+        <location filename="../commands_builtin.cpp" line="219"/>
+        <location filename="../commands_builtin.cpp" line="243"/>
+        <location filename="../commands_builtin.cpp" line="257"/>
+        <location filename="../commands_builtin.cpp" line="270"/>
+        <location filename="../commands_builtin.cpp" line="280"/>
         <source>Ese clip no es un título.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="268"/>
+        <location filename="../commands_builtin.cpp" line="409"/>
+        <location filename="../commands_builtin.cpp" line="457"/>
         <source>Ese clip no es una forma.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="321"/>
+        <location filename="../commands_builtin.cpp" line="510"/>
         <source>No hay comportamiento n.º %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="364"/>
+        <location filename="../commands_builtin.cpp" line="553"/>
         <source>Elija al menos dos clips (⇧clic en la línea de tiempo).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="545"/>
+        <location filename="../commands_builtin.cpp" line="734"/>
         <source>No existe el efecto «%1».</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="787"/>
+        <location filename="../commands_builtin.cpp" line="976"/>
         <source>Falta la ruta del archivo Lottie.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="788"/>
+        <location filename="../commands_builtin.cpp" line="977"/>
         <source>No existe el archivo %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="848"/>
+        <location filename="../commands_builtin.cpp" line="1037"/>
         <source>Tecla desconocida: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="858"/>
+        <location filename="../commands_builtin.cpp" line="1047"/>
         <source>No hay ventana para la tecla.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="884"/>
+        <location filename="../commands_builtin.cpp" line="1073"/>
         <source>Ya hay una exportación en curso.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3584,6 +3673,11 @@
     </message>
     <message>
         <location filename="../preview_worker_shapes.cpp" line="18"/>
+        <source>Camino</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../preview_worker_shapes.cpp" line="19"/>
         <source>Rectángulo</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3719,95 +3813,105 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ShapePanel.qml" line="87"/>
+        <location filename="../ShapePanel.qml" line="84"/>
+        <source>Camino</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ShapePanel.qml" line="92"/>
+        <source>Camino Bézier editable: arrastra los puntos en el lienzo y las tangentes para curvar. Con ⌥ clic añades un punto (y al arrastrar pones la curva); con ⌥ clic sobre un punto lo quitas.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ShapePanel.qml" line="96"/>
         <source>Ancho</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ShapePanel.qml" line="88"/>
+        <location filename="../ShapePanel.qml" line="97"/>
         <source>Alto</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ShapePanel.qml" line="89"/>
+        <location filename="../ShapePanel.qml" line="98"/>
         <source>Esquinas</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ShapePanel.qml" line="90"/>
+        <location filename="../ShapePanel.qml" line="99"/>
         <source>Puntas</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ShapePanel.qml" line="95"/>
-        <location filename="../ShapePanel.qml" line="96"/>
+        <location filename="../ShapePanel.qml" line="104"/>
+        <location filename="../ShapePanel.qml" line="105"/>
         <source>Relleno</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ShapePanel.qml" line="102"/>
-        <location filename="../ShapePanel.qml" line="103"/>
+        <location filename="../ShapePanel.qml" line="111"/>
+        <location filename="../ShapePanel.qml" line="112"/>
         <source>Contorno</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ShapePanel.qml" line="106"/>
+        <location filename="../ShapePanel.qml" line="115"/>
         <source>Grosor</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ShapePanel.qml" line="108"/>
+        <location filename="../ShapePanel.qml" line="117"/>
         <source>Dibujar trazo</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ShapePanel.qml" line="113"/>
+        <location filename="../ShapePanel.qml" line="122"/>
         <source>No</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ShapePanel.qml" line="113"/>
+        <location filename="../ShapePanel.qml" line="122"/>
         <source>Al entrar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ShapePanel.qml" line="113"/>
+        <location filename="../ShapePanel.qml" line="122"/>
         <source>Entrar y salir</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ShapePanel.qml" line="117"/>
+        <location filename="../ShapePanel.qml" line="126"/>
         <source>Duración</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ShapePanel.qml" line="121"/>
+        <location filename="../ShapePanel.qml" line="130"/>
         <source>Como «Recortar trazados» de After Effects: el contorno se dibuja solo y el relleno aparece al cerrarse.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ShapePanel.qml" line="130"/>
-        <location filename="../ShapePanel.qml" line="134"/>
+        <location filename="../ShapePanel.qml" line="139"/>
+        <location filename="../ShapePanel.qml" line="143"/>
         <source>Recorte de trazados</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ShapePanel.qml" line="139"/>
+        <location filename="../ShapePanel.qml" line="148"/>
         <source>Inicio</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ShapePanel.qml" line="144"/>
+        <location filename="../ShapePanel.qml" line="153"/>
         <source>Fin</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ShapePanel.qml" line="149"/>
+        <location filename="../ShapePanel.qml" line="158"/>
         <source>Giro</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ShapePanel.qml" line="156"/>
+        <location filename="../ShapePanel.qml" line="165"/>
         <source>Como en After Effects: el recorte se mide sobre la longitud del trazado y solo afecta al contorno, no al relleno.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4095,49 +4199,74 @@
     </message>
     <message>
         <location filename="../TextPanel.qml" line="168"/>
-        <source>Alineación</source>
+        <source>Sobre un camino</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TextPanel.qml" line="178"/>
-        <source>Alinear a la izquierda</source>
+        <location filename="../TextPanel.qml" line="172"/>
+        <source>Texto sobre un camino</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TextPanel.qml" line="178"/>
-        <source>Centrar</source>
+        <location filename="../TextPanel.qml" line="181"/>
+        <source>Inicio en el camino</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TextPanel.qml" line="178"/>
-        <source>Alinear a la derecha</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../TextPanel.qml" line="182"/>
-        <source>Color</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../TextPanel.qml" line="188"/>
         <location filename="../TextPanel.qml" line="189"/>
-        <source>Contorno</source>
+        <source>Dónde empieza el texto en el camino</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TextPanel.qml" line="195"/>
-        <source>Grosor del contorno</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../TextPanel.qml" line="199"/>
-        <location filename="../TextPanel.qml" line="200"/>
-        <source>Sombra</source>
+        <location filename="../TextPanel.qml" line="193"/>
+        <source>Arrastra los puntos en el visor; con ⌥ añades uno y con ⌥ clic lo quitas. El texto va en una línea y se ajusta al camino.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../TextPanel.qml" line="204"/>
-        <location filename="../TextPanel.qml" line="205"/>
+        <source>Alineación</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../TextPanel.qml" line="214"/>
+        <source>Alinear a la izquierda</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../TextPanel.qml" line="214"/>
+        <source>Centrar</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../TextPanel.qml" line="214"/>
+        <source>Alinear a la derecha</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../TextPanel.qml" line="218"/>
+        <source>Color</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../TextPanel.qml" line="224"/>
+        <location filename="../TextPanel.qml" line="225"/>
+        <source>Contorno</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../TextPanel.qml" line="231"/>
+        <source>Grosor del contorno</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../TextPanel.qml" line="235"/>
+        <location filename="../TextPanel.qml" line="236"/>
+        <source>Sombra</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../TextPanel.qml" line="240"/>
+        <location filename="../TextPanel.qml" line="241"/>
         <source>Caja de fondo</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4695,7 +4824,7 @@
     <name>TimelinePanel</name>
     <message>
         <location filename="../TimelinePanel.qml" line="37"/>
-        <location filename="../TimelinePanel.qml" line="378"/>
+        <location filename="../TimelinePanel.qml" line="379"/>
         <source>Música y voz</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4802,62 +4931,67 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="271"/>
+        <location filename="../TimelinePanel.qml" line="260"/>
+        <source>Camino (editable)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../TimelinePanel.qml" line="272"/>
         <source>Precomponer %1 clips (⇧⌘C)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="271"/>
+        <location filename="../TimelinePanel.qml" line="272"/>
         <source>Precomponer la selección (⇧⌘C) · ⇧clic para elegir varios</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="278"/>
+        <location filename="../TimelinePanel.qml" line="279"/>
         <source>%1 · %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="278"/>
+        <location filename="../TimelinePanel.qml" line="279"/>
         <source>Sin selección</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="283"/>
+        <location filename="../TimelinePanel.qml" line="284"/>
         <source>Alejar (⌘−)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="290"/>
+        <location filename="../TimelinePanel.qml" line="291"/>
         <source>Zoom de la línea de tiempo</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="303"/>
+        <location filename="../TimelinePanel.qml" line="304"/>
         <source>Acercar (⌘+)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="307"/>
+        <location filename="../TimelinePanel.qml" line="308"/>
         <source>Pistas</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="310"/>
+        <location filename="../TimelinePanel.qml" line="311"/>
         <source>Modo editor: V1 principal, cierre de huecos, transiciones</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="314"/>
+        <location filename="../TimelinePanel.qml" line="315"/>
         <source>Capas</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="317"/>
+        <location filename="../TimelinePanel.qml" line="318"/>
         <source>Modo After Effects: una capa por fila, interruptores, propiedades desplegables y atajos [ ] P S R T U</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location filename="../TimelinePanel.qml" line="378"/>
+        <location filename="../TimelinePanel.qml" line="379"/>
         <source>Bloqueada · %n clip(s)</source>
         <translation type="unfinished">
             <numerusform></numerusform>
@@ -4865,7 +4999,7 @@
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../TimelinePanel.qml" line="378"/>
+        <location filename="../TimelinePanel.qml" line="379"/>
         <source>%n clip(s)</source>
         <translation type="unfinished">
             <numerusform></numerusform>
@@ -4873,442 +5007,442 @@
         </translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="394"/>
+        <location filename="../TimelinePanel.qml" line="395"/>
         <source>Desbloquear la pista %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="394"/>
+        <location filename="../TimelinePanel.qml" line="395"/>
         <source>Bloquear la pista %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="397"/>
+        <location filename="../TimelinePanel.qml" line="398"/>
         <source>Pista bloqueada: no se mueve al cerrar huecos en otras pistas</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="397"/>
+        <location filename="../TimelinePanel.qml" line="398"/>
         <source>Bloquear: que no se mueva al cerrar huecos en otras pistas</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="529"/>
+        <location filename="../TimelinePanel.qml" line="530"/>
         <source>Clip %1 en %2, desde %3</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="623"/>
+        <location filename="../TimelinePanel.qml" line="624"/>
         <source>Transición %1: editar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="624"/>
+        <location filename="../TimelinePanel.qml" line="625"/>
         <source>Añadir transición entre %1 y %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="646"/>
+        <location filename="../TimelinePanel.qml" line="647"/>
         <source>%1 · %2 s · clic para cambiar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="647"/>
+        <location filename="../TimelinePanel.qml" line="648"/>
         <source>Añadir transición</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="654"/>
+        <location filename="../TimelinePanel.qml" line="655"/>
         <source>Arrastra aquí música o locución (mp3, wav, m4a…) desde la biblioteca. El audio de cada video ya va dentro de su clip.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="857"/>
+        <location filename="../TimelinePanel.qml" line="858"/>
         <source>Cortar en el cabezal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="858"/>
+        <location filename="../TimelinePanel.qml" line="859"/>
         <source>Copiar %1 clips</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="858"/>
+        <location filename="../TimelinePanel.qml" line="859"/>
         <source>Copiar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="859"/>
+        <location filename="../TimelinePanel.qml" line="860"/>
         <source>Pegar en el cabezal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="860"/>
+        <location filename="../TimelinePanel.qml" line="861"/>
         <source>Pegar atributos (efectos, animación, fusión)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="861"/>
+        <location filename="../TimelinePanel.qml" line="862"/>
         <source>Duplicar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="863"/>
+        <location filename="../TimelinePanel.qml" line="864"/>
         <source>Editar texto</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="864"/>
+        <location filename="../TimelinePanel.qml" line="865"/>
         <source>Abrir la precomposición</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="865"/>
+        <location filename="../TimelinePanel.qml" line="866"/>
         <source>Precomponer %1 clips</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="865"/>
+        <location filename="../TimelinePanel.qml" line="866"/>
         <source>Precomponer</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="866"/>
+        <location filename="../TimelinePanel.qml" line="867"/>
         <source>Transición con el siguiente…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="868"/>
+        <location filename="../TimelinePanel.qml" line="869"/>
         <source>Mostrar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="868"/>
+        <location filename="../TimelinePanel.qml" line="869"/>
         <source>Ocultar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="871"/>
+        <location filename="../TimelinePanel.qml" line="872"/>
         <source>Quitar silencios (cortes al ritmo de la voz)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="876"/>
+        <location filename="../TimelinePanel.qml" line="877"/>
         <source>Silenciar el audio</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="881"/>
+        <location filename="../TimelinePanel.qml" line="882"/>
         <source>Velocidad</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="898"/>
+        <location filename="../TimelinePanel.qml" line="899"/>
         <source>Encuadre</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="900"/>
+        <location filename="../TimelinePanel.qml" line="901"/>
         <source>Ajustar (todo visible)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="901"/>
+        <location filename="../TimelinePanel.qml" line="902"/>
         <source>Rellenar (sin bandas)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="903"/>
+        <location filename="../TimelinePanel.qml" line="904"/>
         <source>Restablecer posición, escala y giro</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="906"/>
+        <location filename="../TimelinePanel.qml" line="907"/>
         <source>Animación</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="911"/>
+        <location filename="../TimelinePanel.qml" line="912"/>
         <source>Comercial</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="911"/>
+        <location filename="../TimelinePanel.qml" line="912"/>
         <source>Impacto</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="911"/>
+        <location filename="../TimelinePanel.qml" line="912"/>
         <source>Elegante</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="912"/>
+        <location filename="../TimelinePanel.qml" line="913"/>
         <source>Precio</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="912"/>
+        <location filename="../TimelinePanel.qml" line="913"/>
         <source>Historia</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="912"/>
+        <location filename="../TimelinePanel.qml" line="913"/>
         <source>Máquina de escribir</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="918"/>
+        <location filename="../TimelinePanel.qml" line="919"/>
         <source>Añadir comportamiento</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="929"/>
+        <location filename="../TimelinePanel.qml" line="930"/>
         <source>Desenfoque de movimiento</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="934"/>
+        <location filename="../TimelinePanel.qml" line="935"/>
         <source>Fusión</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="940"/>
+        <location filename="../TimelinePanel.qml" line="941"/>
         <source>Normal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="940"/>
+        <location filename="../TimelinePanel.qml" line="941"/>
         <source>Disolver</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="940"/>
+        <location filename="../TimelinePanel.qml" line="941"/>
         <source>Disolver bailando</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="941"/>
+        <location filename="../TimelinePanel.qml" line="942"/>
         <source>Oscurecer</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="941"/>
+        <location filename="../TimelinePanel.qml" line="942"/>
         <source>Multiplicar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="941"/>
+        <location filename="../TimelinePanel.qml" line="942"/>
         <source>Subexponer color</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="942"/>
+        <location filename="../TimelinePanel.qml" line="943"/>
         <source>Subexponer color (clásico)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="942"/>
+        <location filename="../TimelinePanel.qml" line="943"/>
         <source>Subexponer lineal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="942"/>
+        <location filename="../TimelinePanel.qml" line="943"/>
         <source>Color más oscuro</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="943"/>
+        <location filename="../TimelinePanel.qml" line="944"/>
         <source>Sumar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="943"/>
+        <location filename="../TimelinePanel.qml" line="944"/>
         <source>Aclarar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="943"/>
+        <location filename="../TimelinePanel.qml" line="944"/>
         <source>Pantalla</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="943"/>
+        <location filename="../TimelinePanel.qml" line="944"/>
         <source>Sobreexponer color</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="944"/>
+        <location filename="../TimelinePanel.qml" line="945"/>
         <source>Sobreexponer color (clásico)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="944"/>
+        <location filename="../TimelinePanel.qml" line="945"/>
         <source>Sumar (lineal)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="944"/>
+        <location filename="../TimelinePanel.qml" line="945"/>
         <source>Color más claro</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="945"/>
+        <location filename="../TimelinePanel.qml" line="946"/>
         <source>Superponer</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="945"/>
+        <location filename="../TimelinePanel.qml" line="946"/>
         <source>Luz suave</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="945"/>
+        <location filename="../TimelinePanel.qml" line="946"/>
         <source>Luz fuerte</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="945"/>
+        <location filename="../TimelinePanel.qml" line="946"/>
         <source>Luz lineal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="946"/>
+        <location filename="../TimelinePanel.qml" line="947"/>
         <source>Luz intensa</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="946"/>
+        <location filename="../TimelinePanel.qml" line="947"/>
         <source>Luz fija</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="946"/>
+        <location filename="../TimelinePanel.qml" line="947"/>
         <source>Mezcla fuerte</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="947"/>
+        <location filename="../TimelinePanel.qml" line="948"/>
         <source>Diferencia</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="947"/>
+        <location filename="../TimelinePanel.qml" line="948"/>
         <source>Diferencia (clásica)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="947"/>
+        <location filename="../TimelinePanel.qml" line="948"/>
         <source>Exclusión</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="948"/>
+        <location filename="../TimelinePanel.qml" line="949"/>
         <source>Restar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="948"/>
+        <location filename="../TimelinePanel.qml" line="949"/>
         <source>Dividir</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="949"/>
+        <location filename="../TimelinePanel.qml" line="950"/>
         <source>Tono</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="949"/>
+        <location filename="../TimelinePanel.qml" line="950"/>
         <source>Saturación</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="949"/>
+        <location filename="../TimelinePanel.qml" line="950"/>
         <source>Color</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="949"/>
+        <location filename="../TimelinePanel.qml" line="950"/>
         <source>Luminancia</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="960"/>
+        <location filename="../TimelinePanel.qml" line="961"/>
         <source>Máscara con la capa de arriba</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="965"/>
+        <location filename="../TimelinePanel.qml" line="966"/>
         <source>Sin máscara</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="965"/>
+        <location filename="../TimelinePanel.qml" line="966"/>
         <source>Dentro de la forma (alfa)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="965"/>
+        <location filename="../TimelinePanel.qml" line="966"/>
         <source>Fuera de la forma</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="965"/>
+        <location filename="../TimelinePanel.qml" line="966"/>
         <source>Donde es clara (luminancia)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="965"/>
+        <location filename="../TimelinePanel.qml" line="966"/>
         <source>Donde es oscura</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="976"/>
+        <location filename="../TimelinePanel.qml" line="977"/>
         <source>Seguir a</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="978"/>
+        <location filename="../TimelinePanel.qml" line="979"/>
         <source>Ninguna (movimiento propio)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="999"/>
+        <location filename="../TimelinePanel.qml" line="1000"/>
         <source>Pedir al asistente sobre este clip…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="999"/>
+        <location filename="../TimelinePanel.qml" line="1000"/>
         <source>Sobre «%1»: </source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="1001"/>
+        <location filename="../TimelinePanel.qml" line="1002"/>
         <source>Eliminar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="1002"/>
+        <location filename="../TimelinePanel.qml" line="1003"/>
         <source>Eliminar y cerrar el hueco</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="1009"/>
+        <location filename="../TimelinePanel.qml" line="1010"/>
         <source>Pegar aquí</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="1011"/>
+        <location filename="../TimelinePanel.qml" line="1012"/>
         <source>Añadir título aquí</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="1012"/>
+        <location filename="../TimelinePanel.qml" line="1013"/>
         <source>Añadir forma aquí</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../TimelinePanel.qml" line="1014"/>
+        <location filename="../TimelinePanel.qml" line="1015"/>
         <source>Pedir al asistente…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5816,13 +5950,13 @@
     </message>
     <message>
         <location filename="../preview_worker.cpp" line="157"/>
-        <location filename="../preview_worker.cpp" line="1708"/>
+        <location filename="../preview_worker.cpp" line="1736"/>
         <source>Carta de ajuste</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../preview_worker.cpp" line="157"/>
-        <location filename="../preview_worker.cpp" line="1708"/>
+        <location filename="../preview_worker.cpp" line="1736"/>
         <source>Generada · %1×%2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5833,13 +5967,13 @@
     </message>
     <message>
         <location filename="../preview_worker.cpp" line="170"/>
-        <location filename="../preview_worker.cpp" line="1714"/>
+        <location filename="../preview_worker.cpp" line="1742"/>
         <source>Insignia</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../preview_worker.cpp" line="170"/>
-        <location filename="../preview_worker.cpp" line="1714"/>
+        <location filename="../preview_worker.cpp" line="1742"/>
         <source>Generada · 640×360 · transparencia</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5860,212 +5994,212 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="430"/>
-        <location filename="../preview_worker_shapes.cpp" line="27"/>
+        <location filename="../preview_worker.cpp" line="439"/>
+        <location filename="../preview_worker_shapes.cpp" line="28"/>
         <source>Forma</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="443"/>
+        <location filename="../preview_worker.cpp" line="469"/>
         <source>Principal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="443"/>
+        <location filename="../preview_worker.cpp" line="469"/>
         <source>Capa %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="452"/>
+        <location filename="../preview_worker.cpp" line="478"/>
         <source>Música y voz</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="452"/>
+        <location filename="../preview_worker.cpp" line="478"/>
         <source>Audio %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="715"/>
+        <location filename="../preview_worker.cpp" line="743"/>
         <location filename="../preview_worker_menu.cpp" line="163"/>
         <source>%1 no está en el disco.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="735"/>
+        <location filename="../preview_worker.cpp" line="763"/>
         <source>No se pudo añadir %1 a la línea de tiempo.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="743"/>
+        <location filename="../preview_worker.cpp" line="771"/>
         <source>El cabezal no está dentro del clip: no hay nada que dividir.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="771"/>
+        <location filename="../preview_worker.cpp" line="799"/>
         <source>El hueco no se cerró: otra pista tiene material en ese tramo y se desfasaría. Bloquee las pistas que no deban moverse (candado) para cerrarlo solo aquí.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="772"/>
+        <location filename="../preview_worker.cpp" line="800"/>
         <source>El hueco se cerró en parte (%1 s): es lo que cabe en todas las pistas sin desfasarlas.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="788"/>
+        <location filename="../preview_worker.cpp" line="816"/>
         <source>Seleccione un clip para aplicarle el efecto.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="790"/>
+        <location filename="../preview_worker.cpp" line="818"/>
         <location filename="../preview_worker_color.cpp" line="134"/>
         <source>El efecto %1 no se pudo crear en la GPU.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1029"/>
+        <location filename="../preview_worker.cpp" line="1057"/>
         <source>No hay nada que deshacer.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1033"/>
+        <location filename="../preview_worker.cpp" line="1061"/>
         <source>No hay nada que rehacer.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1041"/>
+        <location filename="../preview_worker.cpp" line="1069"/>
         <source>No se pudo leer la imagen %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1045"/>
+        <location filename="../preview_worker.cpp" line="1073"/>
         <source>No se pudo subir la imagen a la GPU.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1102"/>
+        <location filename="../preview_worker.cpp" line="1130"/>
         <source>No hay proyecto donde importar.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1107"/>
+        <location filename="../preview_worker.cpp" line="1135"/>
         <source>No se pudo leer %1: %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1242"/>
+        <location filename="../preview_worker.cpp" line="1270"/>
         <source>Formas</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1243"/>
+        <location filename="../preview_worker.cpp" line="1271"/>
         <source>Vectoriales · %1×%2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1252"/>
+        <location filename="../preview_worker.cpp" line="1280"/>
         <source>Sólida</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1253"/>
+        <location filename="../preview_worker.cpp" line="1281"/>
         <source>%1×%2 · %3,%4,%5</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1267"/>
+        <location filename="../preview_worker.cpp" line="1295"/>
         <source>No se pudo importar el archivo Lottie.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1291"/>
+        <location filename="../preview_worker.cpp" line="1319"/>
         <source>No se pudieron añadir las capas al proyecto.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1299"/>
+        <location filename="../preview_worker.cpp" line="1327"/>
         <source>%1 capas importadas de %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1307"/>
+        <location filename="../preview_worker.cpp" line="1335"/>
         <source>No hay proyecto que exportar.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1417"/>
+        <location filename="../preview_worker.cpp" line="1445"/>
         <source>No se pudo generar el documento Lottie.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1424"/>
+        <location filename="../preview_worker.cpp" line="1452"/>
         <source>No se pudo escribir %1: %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1429"/>
+        <location filename="../preview_worker.cpp" line="1457"/>
         <source>No se pudo guardar %1: %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1439"/>
+        <location filename="../preview_worker.cpp" line="1467"/>
         <source>%1 capas exportadas a %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1472"/>
+        <location filename="../preview_worker.cpp" line="1500"/>
         <source>falta el archivo de destino</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1482"/>
+        <location filename="../preview_worker.cpp" line="1510"/>
         <source>el espacio de trabajo flotante todavía no se puede exportar (quítalo en el menú del lienzo)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1491"/>
+        <location filename="../preview_worker.cpp" line="1519"/>
         <source>la GPU no pudo preparar el dibujo a %1×%2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1496"/>
+        <location filename="../preview_worker.cpp" line="1524"/>
         <source>sin memoria de GPU para leer los fotogramas</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1531"/>
-        <location filename="../preview_worker.cpp" line="1601"/>
+        <location filename="../preview_worker.cpp" line="1559"/>
+        <location filename="../preview_worker.cpp" line="1629"/>
         <source>cancelada</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1555"/>
+        <location filename="../preview_worker.cpp" line="1583"/>
         <source>la GPU no pudo dibujar el fotograma %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1595"/>
+        <location filename="../preview_worker.cpp" line="1623"/>
         <source>%1 · %2 en %3 s (%4× tiempo real)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1752"/>
+        <location filename="../preview_worker.cpp" line="1780"/>
         <source>el archivo no es un proyecto válido</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1822"/>
+        <location filename="../preview_worker.cpp" line="1850"/>
         <source>No se encuentra · %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1849"/>
-        <location filename="../preview_worker.cpp" line="1852"/>
+        <location filename="../preview_worker.cpp" line="1877"/>
+        <location filename="../preview_worker.cpp" line="1880"/>
         <source>Precomposición</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location filename="../preview_worker.cpp" line="1875"/>
+        <location filename="../preview_worker.cpp" line="1903"/>
         <source>Faltan %n archivo(s): %1</source>
         <translation type="unfinished">
             <numerusform></numerusform>
@@ -6073,7 +6207,7 @@
         </translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1930"/>
+        <location filename="../preview_worker.cpp" line="1958"/>
         <source>La GPU no pudo preparar un lienzo de %1×%2.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6149,22 +6283,22 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker_extra.cpp" line="519"/>
+        <location filename="../preview_worker_extra.cpp" line="591"/>
         <source>Proyecto</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker_extra.cpp" line="538"/>
+        <location filename="../preview_worker_extra.cpp" line="610"/>
         <source>Elija uno o más clips de vídeo para precomponer.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker_extra.cpp" line="561"/>
+        <location filename="../preview_worker_extra.cpp" line="633"/>
         <source>Precomposición %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location filename="../preview_worker_extra.cpp" line="567"/>
+        <location filename="../preview_worker_extra.cpp" line="639"/>
         <source>Precomposición · %n clip(s)</source>
         <translation type="unfinished">
             <numerusform></numerusform>
@@ -6217,32 +6351,42 @@
             <numerusform></numerusform>
         </translation>
     </message>
+    <message>
+        <location filename="../preview_worker_masks.cpp" line="234"/>
+        <source>Máscara</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../preview_worker_masks.cpp" line="235"/>
+        <source>%1×%2</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>dcore::studio::StudioController</name>
     <message>
-        <location filename="../studio_controller.cpp" line="147"/>
+        <location filename="../studio_controller.cpp" line="162"/>
         <source>Vulkan · composición %1×%2 · vista previa %3×%4</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../studio_controller.cpp" line="154"/>
+        <location filename="../studio_controller.cpp" line="169"/>
         <source>No se pudo abrir el proyecto: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../studio_controller.cpp" line="235"/>
+        <location filename="../studio_controller.cpp" line="250"/>
         <source>La interfaz recibió %1 fotogramas y mostró %2 · espera hasta la interfaz media %3 ms (peor %4 ms) · subir a pantalla %5 ms</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../studio_controller.cpp" line="253"/>
-        <location filename="../studio_controller.cpp" line="297"/>
+        <location filename="../studio_controller.cpp" line="268"/>
+        <location filename="../studio_controller.cpp" line="312"/>
         <source>No existe el archivo %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../studio_controller.cpp" line="292"/>
+        <location filename="../studio_controller.cpp" line="307"/>
         <source>Proyecto sin título</source>
         <translation type="unfinished"></translation>
     </message>

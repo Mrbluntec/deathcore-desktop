@@ -224,6 +224,14 @@ public:
     Q_INVOKABLE void editMaskTangent(int clipId, int maskIndex, int point, bool inTangent, double x, double y, bool symmetric = false);
     Q_INVOKABLE void addMaskPoint(int clipId, int maskIndex, double x, double y);
     Q_INVOKABLE void removeMaskPoint(int clipId, int maskIndex, int point);
+    Q_INVOKABLE void editShapePoint(int clipId, int point, double x, double y);
+    Q_INVOKABLE void editShapeTangent(int clipId, int point, bool inTangent, double x, double y, bool symmetric = false);
+    Q_INVOKABLE void addShapePoint(int clipId, double x, double y);
+    Q_INVOKABLE void removeShapePoint(int clipId, int point);
+    Q_INVOKABLE void editTextPathPoint(int clipId, int point, double x, double y);
+    Q_INVOKABLE void editTextPathTangent(int clipId, int point, bool inTangent, double x, double y, bool symmetric = false);
+    Q_INVOKABLE void addTextPathPoint(int clipId, double x, double y);
+    Q_INVOKABLE void removeTextPathPoint(int clipId, int point);
     Q_INVOKABLE void setTrackMatte(int clipId, int mode, int matteClip = 0);
     Q_INVOKABLE void setBlendMode(int clipId, int mode);
     Q_INVOKABLE void setParentClip(int clipId, int parentId);   // «Seguir a»; 0 = suelta
@@ -380,6 +388,14 @@ signals:
     void reqEditMaskTangent(quint32 clipId, int maskIndex, int point, bool inTangent, double x, double y, bool symmetric);
     void reqAddMaskPoint(quint32 clipId, int maskIndex, double x, double y);
     void reqRemoveMaskPoint(quint32 clipId, int maskIndex, int point);
+    void reqEditShapePoint(quint32 clipId, int point, double x, double y);
+    void reqEditShapeTangent(quint32 clipId, int point, bool inTangent, double x, double y, bool symmetric);
+    void reqAddShapePoint(quint32 clipId, double x, double y);
+    void reqRemoveShapePoint(quint32 clipId, int point);
+    void reqEditTextPathPoint(quint32 clipId, int point, double x, double y);
+    void reqEditTextPathTangent(quint32 clipId, int point, bool inTangent, double x, double y, bool symmetric);
+    void reqAddTextPathPoint(quint32 clipId, double x, double y);
+    void reqRemoveTextPathPoint(quint32 clipId, int point);
     void reqSetTrackMatte(quint32 clipId, int mode, quint32 matteClip);
     void reqSetBlendMode(quint32 clipId, int mode);
     void reqSetParentClip(quint32 clipId, quint32 parentId);

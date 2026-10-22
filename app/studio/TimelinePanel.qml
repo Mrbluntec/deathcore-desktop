@@ -256,12 +256,13 @@ Rectangle {
                         y: shapeBtn.height + 4
                         Repeater {
                             model: [["rect", qsTr("Rectángulo (fondo de rótulo)")], ["ellipse", qsTr("Elipse")], ["line", qsTr("Línea (subrayado)")],
-                                    ["star", qsTr("Estrella")], ["polygon", qsTr("Polígono")], ["arrow", qsTr("Flecha")]]
+                                    ["star", qsTr("Estrella")], ["polygon", qsTr("Polígono")], ["arrow", qsTr("Flecha")],
+                                    ["path", qsTr("Camino (editable)")]]
                             MenuItem {
                                 required property var modelData
                                 text: modelData[1]
                                 onTriggered: Studio.addShape({ type: modelData[0], style: modelData[0] === "line" || modelData[0] === "arrow"
-                                                               ? { w: 0.5, h: 0.12, draw: "in" } : (modelData[0] === "rect" ? {} : { w: 0.35, h: 0.35 }) })
+                                                               ? { w: 0.5, h: 0.12, draw: "in" } : (modelData[0] === "rect" || modelData[0] === "path" ? {} : { w: 0.35, h: 0.35 }) })
                             }
                         }
                     }

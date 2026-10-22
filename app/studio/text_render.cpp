@@ -1,4 +1,5 @@
 #include "text_render.h"
+#include "path_painter.h"
 #include "../../render/effects/effect_registry.h"
 #include <QFont>
 #include <QFontMetricsF>
@@ -6,6 +7,7 @@
 #include <QJsonObject>
 #include <QPainter>
 #include <QPainterPath>
+#include <QTransform>
 #include <algorithm>
 #include <cmath>
 
@@ -50,7 +52,8 @@ QVariantMap TextStyle::toMap() const {
         {"align", align}, {"lineHeight", lineHeight}, {"tracking", tracking},
         {"stroke", stroke}, {"strokeColor", colorStr(strokeColor)}, {"strokeWidth", strokeWidth},
         {"shadow", shadow}, {"shadowColor", colorStr(shadowColor)}, {"shadowDist", shadowDist},
-        {"box", box}, {"boxColor", colorStr(boxColor)}, {"boxPad", boxPad}, {"boxRadius", boxRadius}};
+        {"box", box}, {"boxColor", colorStr(boxColor)}, {"boxPad", boxPad}, {"boxRadius", boxRadius},
+        {"onPath", onPath}, {"path", pathToVariant(path)}, {"pathStart", pathStart}};
     m.insert(anim.toMap());
     if (!letters.isNone()) m["letters"] = letters.toMap();      // solo si hay: estilos viejos no cambian
     return m;
@@ -68,6 +71,11 @@ TextStyle TextStyle::fromMap(const QVariantMap& m, const TextStyle& b) {
     bo("stroke", s.stroke); col("strokeColor", s.strokeColor); num("strokeWidth", s.strokeWidth);
     bo("shadow", s.shadow); col("shadowColor", s.shadowColor); num("shadowDist", s.shadowDist);
     bo("box", s.box); col("boxColor", s.boxColor); num("boxPad", s.boxPad); num("boxRadius", s.boxRadius);
+    bo("onPath", s.onPath);
+    if (m.contains("path")) s.path = pathFromVariant(m.value("path"));
+    if (m.contains("pathStart")) s.pathStart = std::clamp(m.value("pathStart").toDouble(), 0.0, 1.0);
+    // Al activarlo sin trazado, nace el arco de fábrica (editable en el visor).
+    if (s.onPath && s.path.vertices.size() < 2) s.path = defaultTextPath();
     s.anim = AnimSpec::fromMap(m, s.anim);
     if (m.contains("letters")) s.letters = LetterAnim::fromMap(m.value("letters").toMap(), s.letters);
     s.size = std::clamp(s.size, 8.0, 600.0);
@@ -88,6 +96,40 @@ bool TextStyle::fromClip(const Clip& c, TextStyle* out) {
     return true;
 }
 
+dcore::Path defaultTextPath() {
+    dcore::Path p;
+    p.vertices.push_back({-0.46f, 0.12f, 0.0f, 0.0f, 0.20f, -0.15f, false});
+    p.vertices.push_back({0.0f, -0.06f, -0.20f, 0.0f, 0.20f, 0.0f, false});
+    p.vertices.push_back({0.46f, 0.12f, -0.20f, -0.15f, 0.0f, 0.0f, false});
+    return p;
+}
+
+TextPathLayout textPathLayout(const TextStyle& s, int w, int h) {
+    TextPathLayout out;
+    const dcore::Path& p = s.path.vertices.size() >= 2 ? s.path : defaultTextPath();
+    out.outline = painterPath(p, w / 2.0, h / 2.0, std::min(w, h));
+    out.length = out.outline.length();
+    out.closed = !p.vertices.empty() && p.vertices.front().closed;
+    return out;
+}
+
+bool TextPathLayout::place(double along, QPointF* at, double* angleDeg) const {
+    if (!valid()) return false;
+    double d = along;
+    if (closed) {
+        d = std::fmod(d, length);
+        if (d < 0) d += length;
+    } else if (d < 0 || d > length) {
+        return false;
+    }
+    const double pct = std::clamp(d / length, 0.0, 1.0);
+    const double a = std::max(0.0, pct - 0.001), b = std::min(1.0, pct + 0.001);
+    const QPointF pa = outline.pointAtPercent(a), pb = outline.pointAtPercent(b);
+    if (at) *at = outline.pointAtPercent(pct);
+    if (angleDeg) *angleDeg = std::atan2(pb.y() - pa.y(), pb.x() - pa.x()) * 180.0 / M_PI;
+    return true;
+}
+
 RenderedText renderText(const TextStyle& s, int canvasW, int canvasH, int longSide) {
     const double aspect = double(std::max(1, canvasW)) / std::max(1, canvasH);
     const int w = aspect >= 1 ? longSide : std::max(16, int(std::lround(longSide * aspect)));
@@ -98,7 +140,9 @@ RenderedText renderText(const TextStyle& s, int canvasW, int canvasH, int longSi
     QImage img(w, h, QImage::Format_RGBA8888_Premultiplied);
     img.fill(Qt::transparent);
 
-    const QStringList lines = s.text.split(QLatin1Char('\n'));
+    // Sobre un camino el título es UNA línea (los saltos pasan a espacios).
+    const QString joined = QString(s.text).replace(QLatin1Char('\n'), QLatin1Char(' '));
+    const QStringList lines = s.onPath ? QStringList{joined} : s.text.split(QLatin1Char('\n'));
     QFont font(s.family);
     font.setWeight(QFont::Weight(s.weight));
     font.setHintingPreference(QFont::PreferNoHinting);
@@ -108,9 +152,17 @@ RenderedText renderText(const TextStyle& s, int canvasW, int canvasH, int longSi
     };
     auto widest = [&] { const QFontMetricsF m(font); double bw = 0; for (const QString& l : lines) bw = std::max(bw, m.horizontalAdvance(l)); return bw; };
     setScale(k);
-    // Margen seguro: si una línea no cabe en el 90 % del ancho, se reduce el
-    // título entero (como el "ajuste automático" de Premiere/CapCut).
-    if (const double bw = widest(), maxW = w * 0.90; bw > maxW) { k *= maxW / bw; setScale(k); }
+    const TextPathLayout onPath = s.onPath ? textPathLayout(s, w, h) : TextPathLayout{};
+    if (s.onPath && onPath.valid()) {
+        // El título se ajusta al camino (95 % de su longitud) igual que se
+        // ajusta al ancho del lienzo cuando va recto.
+        if (const double bw = widest(), maxW = onPath.length * 0.95; bw > maxW && bw > 0) { k *= maxW / bw; setScale(k); }
+    } else if (const double bw = widest(), maxW = w * 0.90; bw > maxW) {
+        // Margen seguro: si una línea no cabe en el 90 % del ancho, se reduce
+        // el título entero (como el "ajuste automático" de Premiere/CapCut).
+        k *= maxW / bw;
+        setScale(k);
+    }
     const QFontMetricsF fm(font);
     const double lineH = fm.height() * s.lineHeight;
     double blockW = widest();
@@ -118,10 +170,29 @@ RenderedText renderText(const TextStyle& s, int canvasW, int canvasH, int longSi
     const double x0 = (w - blockW) / 2, y0 = (h - blockH) / 2;
 
     QPainterPath path;
-    for (int i = 0; i < lines.size(); ++i) {
-        const double lw = fm.horizontalAdvance(lines[i]);
-        const double lx = s.align == 0 ? x0 : s.align == 2 ? x0 + blockW - lw : x0 + (blockW - lw) / 2;
-        path.addText(QPointF(lx, y0 + i * lineH + fm.ascent() + (lineH - fm.height()) / 2), font, lines[i]);
+    if (s.onPath && onPath.valid()) {
+        double along = s.pathStart * onPath.length;
+        for (int i = 0; i < joined.size(); ++i) {
+            const QString ch = joined.mid(i, 1);
+            const double adv = fm.horizontalAdvance(joined.left(i + 1)) - fm.horizontalAdvance(joined.left(i));
+            QPointF at;
+            double ang = 0;
+            if (onPath.place(along + adv / 2, &at, &ang)) {
+                QPainterPath glyph;
+                glyph.addText(QPointF(-adv / 2, 0), font, ch);
+                QTransform tf;
+                tf.translate(at.x(), at.y());
+                tf.rotate(ang);
+                path.addPath(tf.map(glyph));
+            }
+            along += adv;
+        }
+    } else {
+        for (int i = 0; i < lines.size(); ++i) {
+            const double lw = fm.horizontalAdvance(lines[i]);
+            const double lx = s.align == 0 ? x0 : s.align == 2 ? x0 + blockW - lw : x0 + (blockW - lw) / 2;
+            path.addText(QPointF(lx, y0 + i * lineH + fm.ascent() + (lineH - fm.height()) / 2), font, lines[i]);
+        }
     }
     QRectF bounds = path.boundingRect();
     if (bounds.isEmpty()) bounds = QRectF(w / 2.0, h / 2.0, 1, 1);

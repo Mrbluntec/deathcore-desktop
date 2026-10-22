@@ -269,6 +269,78 @@ void PreviewWorker::setTextStyle(quint32 clipId, const QVariantMap& changes) {
     publish();
 }
 
+// El camino del título: cada arrastre rehace la imagen (y su fuente) en UN
+// paso de deshacer, igual que el camino libre de las formas.
+void PreviewWorker::editTextPath(quint32 clipId, const std::function<void(dcore::Path&)>& fn, const QString& what) {
+    if (!session_) return;
+    auto snap = session_->snapshot();
+    const Clip* c = EditSession::findClip(*snap, clipId);
+    TextStyle s;
+    if (!c || !TextStyle::fromClip(*c, &s) || !s.onPath) return;
+    fn(s.path);
+    s.letters.clipDur = double(c->duration) / 1e6;
+    const SourceId reuse = inGesture_ && gestureTextSource_ && c->sourceId == gestureTextSource_ ? gestureTextSource_ : 0;
+    QRectF uv;
+    const SourceId src = textSource(s, &uv, reuse);
+    if (!src) return;
+    if (inGesture_) {
+        gestureTextSource_ = src;
+        ++gestureSteps_;
+        gestureWhat_ = what;
+    }
+    session_->edit([&](Timeline& tl) {
+        Clip* m = EditSession::findClipMut(tl, clipId);
+        if (!m) return false;
+        m->sourceId = src;
+        setTextKind(*m, s);
+        m->text.text = s.text.toStdString();
+        m->text.fontFamily = s.family.toStdString();
+        m->text.bitmapPath = s.toClipString();
+        applyAnimation(*m, s.anim, ctx_.get(), uv, letterCount(s.text));
+        return true;
+    });
+    if (!inGesture_) logEdit(what);
+    dirty_ = true;
+    publish();
+}
+
+void PreviewWorker::editTextPathPoint(quint32 clipId, int point, double x, double y) {
+    editTextPath(clipId, [&](dcore::Path& p) {
+        if (point < 0 || size_t(point) >= p.vertices.size()) return;
+        p.vertices[size_t(point)].x = float(x);
+        p.vertices[size_t(point)].y = float(y);
+    }, QStringLiteral("Punto del camino del título movido"));
+}
+
+void PreviewWorker::editTextPathTangent(quint32 clipId, int point, bool inTangent, double x, double y, bool symmetric) {
+    editTextPath(clipId, [&](dcore::Path& p) {
+        if (point < 0 || size_t(point) >= p.vertices.size()) return;
+        dcore::PathVertex& v = p.vertices[size_t(point)];
+        if (inTangent) { v.inX = float(x - v.x); v.inY = float(y - v.y); }
+        else { v.outX = float(x - v.x); v.outY = float(y - v.y); }
+        if (symmetric) {
+            if (inTangent) { v.outX = -v.inX; v.outY = -v.inY; }
+            else { v.inX = -v.outX; v.inY = -v.outY; }
+        }
+    }, QStringLiteral("Tangente del camino del título movida"));
+}
+
+void PreviewWorker::addTextPathPoint(quint32 clipId, double x, double y) {
+    editTextPath(clipId, [&](dcore::Path& p) {
+        dcore::PathVertex v;
+        v.x = float(x);
+        v.y = float(y);
+        p.vertices.push_back(v);
+    }, QStringLiteral("Punto añadido al camino del título"));
+}
+
+void PreviewWorker::removeTextPathPoint(quint32 clipId, int point) {
+    editTextPath(clipId, [&](dcore::Path& p) {
+        if (point < 0 || size_t(point) >= p.vertices.size() || p.vertices.size() <= 2) return;
+        p.vertices.erase(p.vertices.begin() + point);
+    }, QStringLiteral("Punto quitado del camino del título"));
+}
+
 // Vuelve a generar las claves de animación de un clip (tras recortarlo, por ejemplo).
 void PreviewWorker::reapplyAnimIn(Clip& c) {
     if (refreshShape(c, false)) return;

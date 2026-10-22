@@ -5,6 +5,7 @@
 // El estilo va dentro del clip (Clip::text.bitmapPath = "shape:{json}"),
 // igual que los títulos: deshacer, duplicar y guardar lo llevan solos.
 #pragma once
+#include "../../core/graphics/path.h"
 #include "text_render.h"
 #include <QColor>
 #include <QString>
@@ -12,8 +13,12 @@
 
 namespace dcore::studio {
 
+// El camino libre por defecto: un triángulo centrado (editable en el lienzo).
+// Es lo que nace al elegir «Camino» y no hay trazado todavía.
+dcore::Path defaultFreePath();
+
 struct ShapeStyle {
-    QString type = QStringLiteral("rect");   // rect · ellipse · line · star · polygon · arrow
+    QString type = QStringLiteral("rect");   // rect · ellipse · line · star · polygon · arrow · path
     double w = 0.6, h = 0.35;                 // tamaño en fracciones del lado corto del lienzo
     double radius = 0.12;                     // esquinas redondeadas (fracción del lado menor)
     int points = 5;                           // estrella y polígono
@@ -33,6 +38,10 @@ struct ShapeStyle {
     double trimStart = 0.0, trimEnd = 1.0;
     double trimOffset = 0.0;                 // grados
     double clipDur = 3.0;                     // s; lo pone el motor
+    // El camino libre (type == "path"): vértices con sus tangentes, en
+    // fracciones del lado corto del lienzo y con el origen en el centro
+    // (el mismo espacio que ShapeStyle::w/h).
+    dcore::Path path;
     AnimSpec anim{QStringLiteral("pop"), QStringLiteral("fade"), 0.5, 0.35, QStringLiteral("none"), 1.0};
 
     QVariantMap toMap() const;
@@ -40,6 +49,11 @@ struct ShapeStyle {
     static ShapeStyle fromMap(const QVariantMap& m);
     std::string toClipString() const;                     // "shape:{json}"
     static bool fromClip(const Clip& c, ShapeStyle* out);
+
+    // Convierte la forma paramétrica en un camino libre con sus curvas
+    // («Convertir en trazado Bézier» de After Effects). Solo el primer
+    // subtrazado: la flecha tiene dos y se queda con el cuerpo.
+    bool toFreePath(dcore::Path* out) const;
 };
 
 // El contorno de la forma en el lienzo w×h (QPainter). Lo usa el exportador

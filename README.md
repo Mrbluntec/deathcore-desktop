@@ -253,7 +253,7 @@ Ejecutable: `build/app/studio/Deathcore Studio.app` (macOS).
 
 ## Títulos, animación estilo After Effects y precomposiciones (2026-10-10)
 
-  · Títulos: `app/studio/text_render.*`. Estilo (texto, familia, tamaño a lado corto 1080, peso, color, alineación, interlineado, tracking, contorno, sombra, caja) en JSON dentro del clip (`Clip::text.bitmapPath = "style:{json}"`), así deshacer/duplicar/guardar lo llevan solos. Cada estilo = una fuente de imagen oculta (kind "text") dibujada por QPainter a lado largo 2560 con la proporción del lienzo; dentro de un gesto se reutiliza. Ajuste automático: si una línea no cabe en el 90 % del ancho se reduce todo el título. Se regeneran al abrir y al cambiar el lienzo. UI: TextPanel.qml (TextArea con 120 ms, fuentes del sistema, tamaño, Regular/Semi/Bold/Extra, alineación, 8 colores, contorno/sombra/caja). T = título nuevo en el cabezal (pista libre, 3 s); doble clic en el clip = editar el texto.
+  · Títulos: `app/studio/text_render.*`. Estilo (texto, familia, tamaño a lado corto 1080, peso, color, alineación, interlineado, tracking, contorno, sombra, caja) en JSON dentro del clip (`Clip::text.bitmapPath = "style:{json}"`), así deshacer/duplicar/guardar lo llevan solos. Cada estilo = una fuente de imagen oculta (kind "text") dibujada por QPainter a lado largo 2560 con la proporción del lienzo; dentro de un gesto se reutiliza. Ajuste automático: si una línea no cabe en el 90 % del ancho se reduce todo el título. Se regeneran al abrir y al cambiar el lienzo. UI: TextPanel.qml (TextArea con 120 ms, fuentes del sistema, tamaño, Regular/Semi/Bold/Extra, alineación, 8 colores, contorno/sombra/caja). **Texto sobre un camino** (como la herramienta de After Effects): el arco de fábrica se activa con un interruptor, se edita punto a punto en el visor (⌥ añade, ⌥ clic quita) y el título se ajusta al 95 % de la curva y gira con la tangente letra a letra, también con la animación por letra; «Inicio en el camino» (0-100 %) desplaza el texto. Órdenes: `edit_text_path_point`, `edit_text_path_tangent`, `add_text_path_point`, `remove_text_path_point` y `onPath`/`pathStart` en `set_text_style`. T = título nuevo en el cabezal (pista libre, 3 s); doble clic en el clip = editar el texto.
   · Animación estilo AE (cualquier clip; en textos va en el estilo, en otros en "anim:{json}"): Entrada fade, slide ↑↓←→, pop (Back), elastic, zoom, drop (Bounce), spin, typewriter (máscara lineal con claves Hold, letra a letra); Salida equivalentes; Movimiento continuo wiggle (8 Hz con semilla), pulse, kenburns, float, spin + intensidad 0-3. Genera claves REALES (editables). AnimationPanel.qml. Se reaplica al recortar.
   · Curvas de keyframe: `Interp` ampliado a Linear, Hold, EaseInOut, EaseIn, EaseOut, Back, Elastic, Bounce (`easeCurve` en core/timeline/property.h, editado en el Mac; project_io acepta 0..7; Project.qml `ease()` idéntica). Inspector: "Curva del keyframe" (8 chips + "A todas"); F9 = suavizar todas las claves del clip. Rombos arrastrables en la línea de tiempo (`moveKeyframes`, la clave arrastrada gana; un paso de deshacer).
   · Precomposiciones: Comp {nombre, EditSession propia, renderers por tamaño}; la fuente es un id de `allocateId()`; el clip de comp es SourceType::Video y se dibuja en una pasada previa (`DesktopRenderer::setNested`, `renderComp`, anidamiento ≤ 4). Audio de dentro: `flattenForAudio`. ⇧clic = multiselección; ⇧⌘C o botón = precomponer; doble clic = entrar; ruta Proyecto › Comp en la barra; Esc = salir. Se guardan en `app.comps` del .dcproj. "Sin guardar" usa `projectRevision()` (principal + comps).
@@ -276,8 +276,8 @@ Ejecutable: `build/app/studio/Deathcore Studio.app` (macOS).
 
 ## Texto por letra, formas y máscara de capa (2026-10-11)
 - **Fuentes generadas** (`DesktopRenderer::setGenerator`): la app pinta el fotograma de cada instante y el motor lo trata como un video (vista previa, exportar, precomposiciones).
-- **Texto por letra** (`app/studio/text_letters.cpp`, `LettersPanel.qml`): Cascada, Subir, Rebote, Caer, Voltear, Girar, Expandir, Descifrar y Máquina, por letra, palabra o línea, con retardo, salida y ola, saltos o temblor.
-- **Formas animadas** (`shape_render.*`, `ShapePanel.qml`): rectángulo, elipse, línea, estrella, polígono y flecha, con relleno, contorno y "Dibujar trazo" (Trim Paths).
+- **Texto por letra** (`app/studio/text_letters.cpp`, `LettersPanel.qml`): Cascada, Subir, Rebote, Caer, Voltear, Girar, Expandir, Descifrar y Máquina, por letra, palabra o línea, con retardo, salida, rango «Desde/Hasta» (solo anima esos grupos, con el retardo contado dentro del rango) y ola, saltos o temblor.
+- **Formas animadas** (`shape_render.*`, `ShapePanel.qml`): rectángulo, elipse, línea, estrella, polígono y flecha, con relleno, contorno y "Dibujar trazo" (Trim Paths). Y **camino libre Bézier** (`type: "path"`): cualquier forma se convierte en un trazado editable (los puntos y sus tangentes se arrastran en el lienzo, con ⌥ se añade un punto) y se exporta a Lottie como vector.
 - **Máscara de capa** (`Clip::matteMode`, `shaders/matte_composite.frag`): mate de seguimiento en el lienzo (alfa, luminancia y sus inversas). El modo 0 conserva el comportamiento de Android.
 
 ## Espacios de trabajo: Color, Audio y Subtítulos (2026-10-13)
@@ -474,8 +474,10 @@ está en **[PLAN.md](PLAN.md)** ✓.
 - **3D, rotoscopia y trackers**: no están. Son los que separan un editor de
   motion graphics de uno de vídeo, y son trabajo de meses, no de una tarde.
   (Las **máscaras vectoriales** sí están ✓ — con el recorte del alfa ✓, los
-  modos de After Effects ✓ y el panel ✓ —; lo que falta es el **editor de
-  caminos** ✓, que va con el plumín de la fase 2 ✓.)
+  modos de After Effects ✓, el panel ✓ y el **editor de caminos** en el
+  lienzo ✓ — y las **formas de camino libre** también ✓: se convierten en
+  trazados Bézier editables y se exportan a Lottie como vectores ✓; y el
+  **texto sobre un camino** ✓, con su editor en el lienzo ✓.)
 - `TimelinePanel.qml` y `LayerTimeline.qml` siguen siendo dos vistas de la
   línea de tiempo (pistas y capas). Lo que estaba **copiado** (la regla: el
   paso entre marcas, los palos y el formato del tiempo) ya es un componente

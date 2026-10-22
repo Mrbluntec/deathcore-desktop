@@ -92,6 +92,14 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
     connect(this, &StudioController::reqEditMaskTangent, W, &PreviewWorker::editMaskTangent);
     connect(this, &StudioController::reqAddMaskPoint, W, &PreviewWorker::addMaskPoint);
     connect(this, &StudioController::reqRemoveMaskPoint, W, &PreviewWorker::removeMaskPoint);
+    connect(this, &StudioController::reqEditShapePoint, W, &PreviewWorker::editShapePoint);
+    connect(this, &StudioController::reqEditShapeTangent, W, &PreviewWorker::editShapeTangent);
+    connect(this, &StudioController::reqAddShapePoint, W, &PreviewWorker::addShapePoint);
+    connect(this, &StudioController::reqRemoveShapePoint, W, &PreviewWorker::removeShapePoint);
+    connect(this, &StudioController::reqEditTextPathPoint, W, &PreviewWorker::editTextPathPoint);
+    connect(this, &StudioController::reqEditTextPathTangent, W, &PreviewWorker::editTextPathTangent);
+    connect(this, &StudioController::reqAddTextPathPoint, W, &PreviewWorker::addTextPathPoint);
+    connect(this, &StudioController::reqRemoveTextPathPoint, W, &PreviewWorker::removeTextPathPoint);
     connect(this, &StudioController::reqSetTrackMatte, W, &PreviewWorker::setTrackMatte);
     connect(this, &StudioController::reqSetBlendMode, W, &PreviewWorker::setBlendMode);
     connect(this, &StudioController::reqSetClipMuted, W, &PreviewWorker::setClipMuted);
@@ -339,6 +347,14 @@ void StudioController::editMaskPoint(int clipId, int maskIndex, int point, doubl
 void StudioController::editMaskTangent(int clipId, int maskIndex, int point, bool inTangent, double x, double y, bool symmetric) { if (clipId > 0) emit reqEditMaskTangent(quint32(clipId), maskIndex, point, inTangent, x, y, symmetric); }
 void StudioController::addMaskPoint(int clipId, int maskIndex, double x, double y) { if (clipId > 0) emit reqAddMaskPoint(quint32(clipId), maskIndex, x, y); }
 void StudioController::removeMaskPoint(int clipId, int maskIndex, int point) { if (clipId > 0) emit reqRemoveMaskPoint(quint32(clipId), maskIndex, point); }
+void StudioController::editShapePoint(int clipId, int point, double x, double y) { if (clipId > 0) emit reqEditShapePoint(quint32(clipId), point, x, y); }
+void StudioController::editShapeTangent(int clipId, int point, bool inTangent, double x, double y, bool symmetric) { if (clipId > 0) emit reqEditShapeTangent(quint32(clipId), point, inTangent, x, y, symmetric); }
+void StudioController::addShapePoint(int clipId, double x, double y) { if (clipId > 0) emit reqAddShapePoint(quint32(clipId), x, y); }
+void StudioController::removeShapePoint(int clipId, int point) { if (clipId > 0) emit reqRemoveShapePoint(quint32(clipId), point); }
+void StudioController::editTextPathPoint(int clipId, int point, double x, double y) { if (clipId > 0) emit reqEditTextPathPoint(quint32(clipId), point, x, y); }
+void StudioController::editTextPathTangent(int clipId, int point, bool inTangent, double x, double y, bool symmetric) { if (clipId > 0) emit reqEditTextPathTangent(quint32(clipId), point, inTangent, x, y, symmetric); }
+void StudioController::addTextPathPoint(int clipId, double x, double y) { if (clipId > 0) emit reqAddTextPathPoint(quint32(clipId), x, y); }
+void StudioController::removeTextPathPoint(int clipId, int point) { if (clipId > 0) emit reqRemoveTextPathPoint(quint32(clipId), point); }
 void StudioController::activateComp(const QVariantList& path) { emit reqActivateComp(path); }
 void StudioController::setParentClip(int id, int parent) { if (id > 0) emit reqSetParentClip(quint32(id), quint32(std::max(0, parent))); }
 void StudioController::setMotionBlur(int id, bool on) { if (id > 0) emit reqSetMotionBlur(quint32(id), on); }

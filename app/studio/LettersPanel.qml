@@ -177,6 +177,8 @@ ColumnLayout {
         }
         Slide { label: qsTr("Retardo"); key: "stagger"; value: lp.cfg.stagger; from: 0; to: 0.3 }
         Slide { label: qsTr("Duración"); key: "dur"; value: lp.cfg.dur; from: 0.05; to: 1.5 }
+        Slide { label: qsTr("Desde"); key: "rangeStart"; value: lp.cfg.rangeStart !== undefined ? lp.cfg.rangeStart : 0; from: 0; to: 1; suffix: "" }
+        Slide { label: qsTr("Hasta"); key: "rangeEnd"; value: lp.cfg.rangeEnd !== undefined ? lp.cfg.rangeEnd : 1; from: 0; to: 1; suffix: "" }
         RowLayout {
             Layout.fillWidth: true
             spacing: 4

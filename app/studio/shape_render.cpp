@@ -1,21 +1,33 @@
 #include "shape_render.h"
+#include "path_painter.h"
 #include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPolygonF>
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace dcore::studio {
 
 static QString colorStr(const QColor& c) { return c.name(QColor::HexArgb); }
 
+dcore::Path defaultFreePath() {
+    dcore::Path p;
+    p.vertices.push_back({0.0f, -0.18f, 0, 0, 0, 0, true});
+    p.vertices.push_back({0.18f, 0.14f, 0, 0, 0, 0, false});
+    p.vertices.push_back({-0.18f, 0.14f, 0, 0, 0, 0, false});
+    return p;
+}
+
 QVariantMap ShapeStyle::toMap() const {
     QVariantMap m{{"type", type}, {"w", w}, {"h", h}, {"radius", radius}, {"points", points}, {"inner", inner},
                   {"fill", fill}, {"fillColor", colorStr(fillColor)}, {"stroke", stroke}, {"strokeColor", colorStr(strokeColor)},
                   {"strokeWidth", strokeWidth}, {"draw", draw}, {"drawIn", drawIn}, {"drawOut", drawOut}, {"clipDur", clipDur},
-                  {"trim", trim}, {"trimStart", trimStart}, {"trimEnd", trimEnd}, {"trimOffset", trimOffset}};
+                  {"trim", trim}, {"trimStart", trimStart}, {"trimEnd", trimEnd}, {"trimOffset", trimOffset},
+                  {"path", pathToVariant(path)}};
     m.insert(anim.toMap());
     return m;
 }
@@ -36,6 +48,7 @@ ShapeStyle ShapeStyle::fromMap(const QVariantMap& m, const ShapeStyle& b) {
     num("clipDur", s.clipDur, 0.05, 36000);
     bo("trim", s.trim); num("trimStart", s.trimStart, 0, 1); num("trimEnd", s.trimEnd, 0, 1);
     num("trimOffset", s.trimOffset, -360, 360);
+    if (m.contains("path")) s.path = pathFromVariant(m.value("path"));
     s.anim = AnimSpec::fromMap(m, s.anim);
     return s;
 }
@@ -57,6 +70,12 @@ static QPainterPath shapePath(const ShapeStyle& s, double cx, double cy, double 
     const double W = s.w * unit, H = s.h * unit;
     QPainterPath p;
     const QString& t = s.type;
+    if (t == QLatin1String("path")) {
+        // El camino libre, en fracciones del lado corto y centrado: el mismo
+        // espacio que el resto de las formas. Sin trazado, el triángulo.
+        const dcore::Path& fp = s.path.vertices.size() >= 2 ? s.path : defaultFreePath();
+        return painterPath(fp, cx, cy, unit);
+    }
     if (t == QLatin1String("ellipse")) p.addEllipse(QPointF(cx, cy), W / 2, H / 2);
     else if (t == QLatin1String("line")) { p.moveTo(cx - W / 2, cy); p.lineTo(cx + W / 2, cy); }
     else if (t == QLatin1String("star") || t == QLatin1String("polygon")) {
@@ -78,9 +97,83 @@ static QPainterPath shapePath(const ShapeStyle& s, double cx, double cy, double 
         p.lineTo(cx + W / 2 - head, cy + head * 0.6);
     } else {                                                   // rect
         const double r = s.radius * std::min(W, H);
-        p.addRoundedRect(QRectF(cx - W / 2, cy - H / 2, W, H), r, r);
+        // Sin esquinas redondeadas, un rectángulo de cuatro puntos exactos
+        // (addRoundedRect con radio 0 mete curvas degeneradas, y al
+        // convertirlo en camino libre salían puntos de más).
+        if (r > 0.01) p.addRoundedRect(QRectF(cx - W / 2, cy - H / 2, W, H), r, r);
+        else p.addRect(QRectF(cx - W / 2, cy - H / 2, W, H));
     }
     return p;
+}
+
+// La forma paramétrica, como camino libre con sus curvas. Los elementos de
+// QPainterPath dan las tangentes exactas: el primer control es la salida del
+// punto anterior y el segundo la entrada del siguiente.
+bool ShapeStyle::toFreePath(dcore::Path* out) const {
+    if (!out) return false;
+    if (type == QLatin1String("path")) {
+        *out = path.vertices.size() >= 2 ? path : defaultFreePath();
+        return true;
+    }
+    const QPainterPath qp = shapePath(*this, 0, 0, 1.0);
+    if (qp.isEmpty()) return false;
+    // El primer subtrazado (la flecha tiene dos). Un subtrazado cerrado
+    // repite el primer punto al final en la poligonización.
+    const QList<QPolygonF> polys = qp.toSubpathPolygons();
+    if (polys.isEmpty()) return false;
+    const QPolygonF& first = polys.front();
+    const bool closed = first.size() > 2 && first.front() == first.last();
+
+    dcore::Path p;
+    const int n = qp.elementCount();
+    int i = 0;
+    bool started = false;
+    while (i < n) {
+        const QPainterPath::Element e = qp.elementAt(i);
+        switch (e.type) {
+            case QPainterPath::MoveToElement:
+                if (started) { i = n; break; }   // solo el primer subtrazado
+                p.vertices.push_back({float(e.x), float(e.y), 0, 0, 0, 0, closed});
+                started = true;
+                ++i;
+                break;
+            case QPainterPath::LineToElement:
+                p.vertices.push_back({float(e.x), float(e.y), 0, 0, 0, 0, false});
+                ++i;
+                break;
+            case QPainterPath::CurveToElement: {
+                if (i + 2 >= n || p.vertices.empty()) { i = n; break; }
+                const QPainterPath::Element c1 = e;
+                const QPainterPath::Element c2 = qp.elementAt(i + 1);
+                const QPainterPath::Element end = qp.elementAt(i + 2);
+                dcore::PathVertex& prev = p.vertices.back();
+                prev.outX = float(c1.x - prev.x);
+                prev.outY = float(c1.y - prev.y);
+                p.vertices.push_back({float(end.x), float(end.y),
+                                      float(c2.x - end.x), float(c2.y - end.y), 0, 0, false});
+                i += 3;
+                break;
+            }
+            default:   // CurveToData (ya consumido) o CloseSubpath
+                ++i;
+                break;
+        }
+    }
+    if (p.vertices.size() < 2) return false;
+    // Un subtrazado cerrado repite el primer punto al final. Se quita ese
+    // duplicado, pero su tangente de entrada pasa al primer punto (es la que
+    // curva el tramo de cierre).
+    if (p.vertices.size() > 2) {
+        const dcore::PathVertex& a = p.vertices.front();
+        dcore::PathVertex& b = p.vertices.back();
+        if (std::hypot(a.x - b.x, a.y - b.y) < 1e-4f) {
+            p.vertices.front().inX = b.inX;
+            p.vertices.front().inY = b.inY;
+            p.vertices.pop_back();
+        }
+    }
+    *out = std::move(p);
+    return true;
 }
 
 // Tramo [a, b] (0..1 de la longitud) de un trazado, como Trim Paths.

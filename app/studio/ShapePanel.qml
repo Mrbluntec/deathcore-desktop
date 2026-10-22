@@ -80,12 +80,21 @@ ColumnLayout {
         rowSpacing: 4
         Repeater {
             model: [["rect", qsTr("Rectángulo")], ["ellipse", qsTr("Elipse")], ["line", qsTr("Línea")],
-                    ["star", qsTr("Estrella")], ["polygon", qsTr("Polígono")], ["arrow", qsTr("Flecha")]]
+                    ["star", qsTr("Estrella")], ["polygon", qsTr("Polígono")], ["arrow", qsTr("Flecha")],
+                    ["path", qsTr("Camino")]]
             ChoiceChip { required property var modelData; text: modelData[1]; current: !!sp.shape && sp.shape.type === modelData[0]; onClicked: sp.set("type", modelData[0]) }
         }
     }
-    Slide { label: qsTr("Ancho"); key: "w"; value: sp.shape ? sp.shape.w : 0.5; from: 0.02; to: 1.8 }
-    Slide { visible: !sp.isLine; label: qsTr("Alto"); key: "h"; value: sp.shape ? sp.shape.h : 0.3; from: 0.02; to: 1.8 }
+    Text {
+        visible: !!sp.shape && sp.shape.type === "path"
+        Layout.fillWidth: true
+        wrapMode: Text.WordWrap
+        text: qsTr("Camino Bézier editable: arrastra los puntos en el lienzo y las tangentes para curvar. Con ⌥ clic añades un punto (y al arrastrar pones la curva); con ⌥ clic sobre un punto lo quitas.")
+        color: Theme.text4
+        font { family: Theme.sans; pixelSize: Theme.fontMeta }
+    }
+    Slide { visible: !!sp.shape && sp.shape.type !== "path"; label: qsTr("Ancho"); key: "w"; value: sp.shape ? sp.shape.w : 0.5; from: 0.02; to: 1.8 }
+    Slide { visible: !sp.isLine && !!sp.shape && sp.shape.type !== "path"; label: qsTr("Alto"); key: "h"; value: sp.shape ? sp.shape.h : 0.3; from: 0.02; to: 1.8 }
     Slide { visible: !!sp.shape && sp.shape.type === "rect"; label: qsTr("Esquinas"); key: "radius"; value: sp.shape ? sp.shape.radius : 0.1; from: 0; to: 0.5 }
     Slide { visible: !!sp.shape && (sp.shape.type === "star" || sp.shape.type === "polygon"); label: qsTr("Puntas"); key: "points"; value: sp.shape ? sp.shape.points : 5; from: 3; to: 12; step: 1 }
 

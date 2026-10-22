@@ -15,6 +15,7 @@ static QString shapeName(const QString& type) {
     if (type == QLatin1String("star")) return QObject::tr("Estrella");
     if (type == QLatin1String("polygon")) return QObject::tr("Polígono");
     if (type == QLatin1String("arrow")) return QObject::tr("Flecha");
+    if (type == QLatin1String("path")) return QObject::tr("Camino");
     return QObject::tr("Rectángulo");
 }
 
@@ -33,6 +34,9 @@ void PreviewWorker::addShape(const QVariantMap& opts) {
     if (!session_) return;
     ShapeStyle s = ShapeStyle::fromMap(opts.value(QStringLiteral("style")).toMap());
     if (opts.contains(QStringLiteral("type"))) s.type = opts.value(QStringLiteral("type")).toString();
+    // Un camino libre sin trazado nace con el triángulo editable: una forma
+    // vacía no se podría ni seleccionar en el lienzo.
+    if (s.type == QLatin1String("path") && s.path.vertices.size() < 2) s.path = defaultFreePath();
     if (opts.contains(QStringLiteral("anim"))) s.anim = AnimSpec::fromMap(opts.value(QStringLiteral("anim")).toMap(), s.anim);
     const TimeUs at = opts.contains(QStringLiteral("startUs")) ? std::max<TimeUs>(0, opts.value(QStringLiteral("startUs")).toLongLong()) : position_;
     const TimeUs dur = std::clamp<TimeUs>(opts.value(QStringLiteral("durationUs"), qlonglong(3'000'000)).toLongLong(), 200'000, 600'000'000);
@@ -80,7 +84,16 @@ void PreviewWorker::setShapeStyle(quint32 clipId, const QVariantMap& changes) {
     const Clip* c = EditSession::findClip(*snap, clipId);
     ShapeStyle s;
     if (!c || !ShapeStyle::fromClip(*c, &s)) return;
+    // «Convertir en camino»: al pasar a camino libre sin dar el trazado, la
+    // forma paramétrica se convierte con sus curvas (las tangentes Bézier).
+    if (changes.contains(QStringLiteral("type")) &&
+        changes.value(QStringLiteral("type")).toString() == QLatin1String("path") &&
+        !changes.contains(QStringLiteral("path")) && s.type != QLatin1String("path")) {
+        dcore::Path fp;
+        s.path = s.toFreePath(&fp) ? fp : defaultFreePath();
+    }
     s = ShapeStyle::fromMap(changes, s);
+    if (s.type == QLatin1String("path") && s.path.vertices.size() < 2) s.path = defaultFreePath();
     s.clipDur = double(c->duration) / 1e6;
     // dentro de un gesto (deslizador) la fuente se rehace en su sitio; fuera, una nueva (deshacer limpio)
     const SourceId reuse = inGesture_ && gestureTextSource_ && c->sourceId == gestureTextSource_ ? gestureTextSource_ : 0;
@@ -97,6 +110,77 @@ void PreviewWorker::setShapeStyle(quint32 clipId, const QVariantMap& changes) {
     if (inGesture_) { ++gestureSteps_; gestureWhat_ = QStringLiteral("Forma %1").arg(clipLabel(clipId)); }
     else logEdit(QStringLiteral("Forma %1: %2").arg(clipLabel(clipId), changes.keys().join(QStringLiteral(", "))));
     publish();
+}
+
+// El camino libre: se muta y se rehace la fuente en el mismo paso de
+// deshacer. Dentro de un gesto (arrastre) la fuente se reutiliza en su sitio.
+void PreviewWorker::editShapePath(quint32 clipId, const std::function<void(dcore::Path&)>& fn, const QString& what) {
+    if (!session_) return;
+    auto snap = session_->snapshot();
+    const Clip* c = EditSession::findClip(*snap, clipId);
+    ShapeStyle s;
+    if (!c || !ShapeStyle::fromClip(*c, &s) || s.type != QLatin1String("path")) return;
+    fn(s.path);
+    s.clipDur = double(c->duration) / 1e6;
+    const SourceId reuse = inGesture_ && gestureTextSource_ && c->sourceId == gestureTextSource_ ? gestureTextSource_ : 0;
+    const SourceId src = shapeSource(s, reuse);
+    if (inGesture_) {
+        gestureTextSource_ = src;
+        ++gestureSteps_;
+        gestureWhat_ = what;
+    }
+    session_->edit([&](Timeline& tl) {
+        Clip* m = EditSession::findClipMut(tl, clipId);
+        if (!m) return false;
+        m->sourceId = src;
+        m->text.bitmapPath = s.toClipString();
+        applyAnimation(*m, s.anim, ctx_.get());
+        return true;
+    });
+    if (!inGesture_) logEdit(what);
+    publish();
+}
+
+// Mueve un punto del camino libre (coordenadas del camino).
+void PreviewWorker::editShapePoint(quint32 clipId, int point, double x, double y) {
+    editShapePath(clipId, [&](dcore::Path& p) {
+        if (point < 0 || size_t(point) >= p.vertices.size()) return;
+        p.vertices[size_t(point)].x = float(x);
+        p.vertices[size_t(point)].y = float(y);
+    }, QStringLiteral("Punto de la forma movido"));
+}
+
+// Mueve una tangente (la de entrada o la de salida) y, si es un nodo de
+// curva, la otra va en sentido contrario (como en After Effects).
+void PreviewWorker::editShapeTangent(quint32 clipId, int point, bool inTangent, double x, double y, bool symmetric) {
+    editShapePath(clipId, [&](dcore::Path& p) {
+        if (point < 0 || size_t(point) >= p.vertices.size()) return;
+        dcore::PathVertex& v = p.vertices[size_t(point)];
+        if (inTangent) { v.inX = float(x - v.x); v.inY = float(y - v.y); }
+        else { v.outX = float(x - v.x); v.outY = float(y - v.y); }
+        if (symmetric) {
+            if (inTangent) { v.outX = -v.inX; v.outY = -v.inY; }
+            else { v.inX = -v.outX; v.inY = -v.outY; }
+        }
+    }, QStringLiteral("Tangente de la forma movida"));
+}
+
+// Añade un punto al final del camino libre.
+void PreviewWorker::addShapePoint(quint32 clipId, double x, double y) {
+    editShapePath(clipId, [&](dcore::Path& p) {
+        dcore::PathVertex v;
+        v.x = float(x);
+        v.y = float(y);
+        p.vertices.push_back(v);
+    }, QStringLiteral("Punto añadido a la forma"));
+}
+
+// Quita un punto (un camino necesita dos puntos para dibujarse).
+void PreviewWorker::removeShapePoint(quint32 clipId, int point) {
+    editShapePath(clipId, [&](dcore::Path& p) {
+        if (point < 0 || size_t(point) >= p.vertices.size() || p.vertices.size() <= 2) return;
+        p.vertices.erase(p.vertices.begin() + point);
+    }, QStringLiteral("Punto quitado de la forma"));
 }
 
 // Tras recortar o al abrir: la salida del trazo se cuenta desde el final.

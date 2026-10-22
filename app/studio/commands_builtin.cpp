@@ -86,6 +86,9 @@ const QJsonObject kTextStyleSchema{
         {"stroke", QJsonObject{{"type", "boolean"}}}, {"strokeColor", QJsonObject{{"type", "string"}}}, {"strokeWidth", QJsonObject{{"type", "number"}}},
         {"shadow", QJsonObject{{"type", "boolean"}}}, {"shadowColor", QJsonObject{{"type", "string"}}},
         {"box", QJsonObject{{"type", "boolean"}, {"description", "caja de fondo detrás del texto"}}}, {"boxColor", QJsonObject{{"type", "string"}}},
+        {"onPath", QJsonObject{{"type", "boolean"}, {"description", "texto sobre un camino (una línea)"}}},
+        {"pathStart", QJsonObject{{"type", "number"}, {"description", "0-1: dónde empieza el texto en el camino"}}},
+        {"path", QJsonObject{{"type", "array"}, {"description", "camino: puntos {x,y,inX,inY,outX,outY,closed} en fracciones del lado corto, origen en el centro"}}},
     }}};
 
 QJsonObject animSchema() {
@@ -157,7 +160,7 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                "Saltos de línea con \\n. Por defecto: en el cabezal, 3 s, centrado, animación pop/fade.",
                {P("text", "string", "texto del título", true), P("start", "number", "inicio en segundos"), P("duration", "number", "segundos"),
                 P("x", "number", "posición horizontal −1..1 (0 = centro)"), P("y", "number", "posición vertical −1..1 (0 = centro, positivo = abajo)"),
-                style, anim, [] { CommandParam l = P("letters", "object", "animación por letra: {in, out, by, stagger, duration, loop} (ver set_text_letters)"); return l; }()},
+                style, anim, [] { CommandParam l = P("letters", "object", "animación por letra: {in, out, by, stagger, duration, loop, range_start, range_end} (ver set_text_letters)"); return l; }()},
                true, true, true, false,
                [s](const QVariantMap& a) {
                    QVariantMap o{{"text", a.value("text")}};
@@ -172,6 +175,8 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                        if (L.contains("duration")) L["dur"] = L.take("duration");
                        if (L.contains("out_duration")) L["outDur"] = L.take("out_duration");
                        if (L.contains("loop_amount")) L["loopAmt"] = L.take("loop_amount");
+                       if (L.contains("range_start")) L["rangeStart"] = L.take("range_start");
+                       if (L.contains("range_end")) L["rangeEnd"] = L.take("range_end");
                        o["letters"] = L;
                    }
                    s->addTitle(o);
@@ -186,7 +191,7 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                    return Commands::ok();
                }});
         CommandParam style2 = style; style2.required = true;
-        R.add({"set_text_style", "Estilo del título", "Títulos", "Cambia fuente, tamaño, peso, color, contorno, sombra o caja de un título.",
+        R.add({"set_text_style", "Estilo del título", "Títulos", "Cambia fuente, tamaño, peso, color, contorno, sombra, caja o el camino de un título.",
                {clipP(), style2}, true, true, false, true,
                [s, clipOk, noClip](const QVariantMap& a) {
                    QVariantMap st; if (!clipOk(a, &st)) return Commands::fail(noClip);
@@ -201,11 +206,13 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
            "Anima un título letra a letra (o por palabra o línea), como los animadores de texto de After Effects. "
            "in/out: none, fade, rise, cascade, pop, drop, flip, spin, spread, scramble (descifrar), typewriter. "
            "loop: none, wave, bounce, jitter. stagger = s entre letras (0.03-0.1 típico; typewriter 0.05-0.08 con duration 0.05). "
+           "range_start/range_end (0-1) limitan qué grupos se animan, como el selector de rango de AE; el retardo se cuenta dentro del rango. "
            "Se combina con set_animation (que mueve el bloque entero).",
            {clipP(), P("in", "string", "entrada por letra"), P("out", "string", "salida por letra (none o la misma)"),
             P("by", "string", "agrupar por", false, {"letter", "word", "line"}), P("stagger", "number", "s entre grupos"),
             P("duration", "number", "s de la entrada de cada grupo"), P("out_duration", "number", "s de la salida de cada grupo"),
-            P("loop", "string", "movimiento mientras está quieto", false, {"none", "wave", "bounce", "jitter"}), P("loop_amount", "number", "0-3")},
+            P("loop", "string", "movimiento mientras está quieto", false, {"none", "wave", "bounce", "jitter"}), P("loop_amount", "number", "0-3"),
+            P("range_start", "number", "0-1, primer grupo animado"), P("range_end", "number", "0-1, último grupo animado")},
            true, true, false, true,
            [s, clipOk, noClip](const QVariantMap& a) {
                QVariantMap st; if (!clipOk(a, &st)) return Commands::fail(noClip);
@@ -219,7 +226,59 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                if (a.contains("out_duration")) L["outDur"] = a.value("out_duration");
                if (a.contains("loop")) L["loop"] = a.value("loop");
                if (a.contains("loop_amount")) L["loopAmt"] = a.value("loop_amount");
+               if (a.contains("range_start")) L["rangeStart"] = a.value("range_start");
+               if (a.contains("range_end")) L["rangeEnd"] = a.value("range_end");
                s->setTextStyle(a.value("clip").toInt(), {{"letters", L}});
+               return Commands::ok();
+           }});
+
+    // El camino del texto sobre un trazado: los mismos gestos que el camino
+    // libre de las formas (fracciones del lado corto, origen en el centro).
+    R.add({"edit_text_path_point", "Mover un punto del camino del título", "Títulos",
+           "Mueve un punto del camino sobre el que va un título. Coordenadas en fracciones del lado corto del lienzo, con el origen en el centro (1 = todo el lado corto).",
+           {clipP(), P("point", "number", "número de punto"), P("x", "number", "posición X"), P("y", "number", "posición Y")},
+           true, true, false, false,
+           [s, clipOk, noClip](const QVariantMap& a) {
+               QVariantMap st; if (!clipOk(a, &st)) return Commands::fail(noClip);
+               if (st.value("kind").toString() != "text") return Commands::fail(QObject::tr("Ese clip no es un título."));
+               s->editTextPathPoint(a.value("clip").toInt(), a.value("point", 0).toInt(),
+                                    a.value("x").toDouble(), a.value("y").toDouble());
+               return Commands::ok();
+           }});
+    R.add({"edit_text_path_tangent", "Mover una tangente del camino del título", "Títulos",
+           "Mueve la tangente de entrada o de salida de un punto del camino de un título (mismas coordenadas que edit_text_path_point).",
+           {clipP(), P("point", "number", "número de punto"),
+            P("which", "string", "tangente", false, {"in", "out"}),
+            P("x", "number", "posición X"), P("y", "number", "posición Y"),
+            P("symmetric", "boolean", "mover la otra tangente en sentido contrario (nodo de curva)")},
+           true, true, false, false,
+           [s, clipOk, noClip](const QVariantMap& a) {
+               QVariantMap st; if (!clipOk(a, &st)) return Commands::fail(noClip);
+               if (st.value("kind").toString() != "text") return Commands::fail(QObject::tr("Ese clip no es un título."));
+               s->editTextPathTangent(a.value("clip").toInt(), a.value("point", 0).toInt(),
+                                      a.value("which", "out").toString() != QLatin1String("in"),
+                                      a.value("x").toDouble(), a.value("y").toDouble(),
+                                      a.value("symmetric", false).toBool());
+               return Commands::ok();
+           }});
+    R.add({"add_text_path_point", "Añadir un punto al camino del título", "Títulos",
+           "Añade un punto al final del camino de un título.",
+           {clipP(), P("x", "number", "posición X"), P("y", "number", "posición Y")},
+           true, true, false, false,
+           [s, clipOk, noClip](const QVariantMap& a) {
+               QVariantMap st; if (!clipOk(a, &st)) return Commands::fail(noClip);
+               if (st.value("kind").toString() != "text") return Commands::fail(QObject::tr("Ese clip no es un título."));
+               s->addTextPathPoint(a.value("clip").toInt(), a.value("x").toDouble(), a.value("y").toDouble());
+               return Commands::ok();
+           }});
+    R.add({"remove_text_path_point", "Quitar un punto del camino del título", "Títulos",
+           "Quita un punto del camino de un título (si quedan menos de dos, no se quita).",
+           {clipP(), P("point", "number", "número de punto")},
+           true, true, false, false,
+           [s, clipOk, noClip](const QVariantMap& a) {
+               QVariantMap st; if (!clipOk(a, &st)) return Commands::fail(noClip);
+               if (st.value("kind").toString() != "text") return Commands::fail(QObject::tr("Ese clip no es un título."));
+               s->removeTextPathPoint(a.value("clip").toInt(), a.value("point", 0).toInt());
                return Commands::ok();
            }});
 
@@ -243,9 +302,9 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
         CommandParam anim = P("animation", "object", "animación del bloque");
         anim.schema = animSchema();
         R.add({"add_shape", "Añadir forma", "Formas",
-               "Crea una forma animada en una capa libre: rectángulo (fondos de rótulos, barras), elipse, línea (subrayados), estrella, polígono o flecha. "
+               "Crea una forma animada en una capa libre: rectángulo (fondos de rótulos, barras), elipse, línea (subrayados), estrella, polígono, flecha o camino libre (editable en el lienzo). "
                "Combine con títulos para rótulos de precio, lower thirds o llamadas a la acción.",
-               {P("type", "string", "forma", true, {"rect", "ellipse", "line", "star", "polygon", "arrow"}), P("start", "number", "s"), P("duration", "number", "s"),
+               {P("type", "string", "forma", true, {"rect", "ellipse", "line", "star", "polygon", "arrow", "path"}), P("start", "number", "s"), P("duration", "number", "s"),
                 P("x", "number", "−1..1"), P("y", "number", "−1..1"), st, anim},
                true, true, true, false,
                [s](const QVariantMap& a) {
@@ -319,7 +378,7 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
            [s](const QVariantMap& a) {
                s->editMaskTangent(a.value("clip").toInt(), a.value("mask", 0).toInt(), a.value("point", 0).toInt(),
                                   a.value("which", "out").toString() != QLatin1String("in"),
-                                  a.value("x").toDouble(), a.value("y").toDouble());
+                                  a.value("x").toDouble(), a.value("y").toDouble(), a.value("symmetric", false).toBool());
                return Commands::ok();
            }});
     R.add({"add_mask_point", "Añadir un punto a la máscara", "Máscaras",
@@ -338,8 +397,60 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                s->removeMaskPoint(a.value("clip").toInt(), a.value("mask", 0).toInt(), a.value("point", 0).toInt());
                return Commands::ok();
            }});
+    // El camino libre de las formas: los mismos gestos que la máscara, pero
+    // en coordenadas de la forma (fracciones del lado corto, origen centro).
+    R.add({"convert_shape_to_path", "Convertir la forma en camino", "Formas",
+           "Convierte una forma paramétrica (rectángulo, elipse, estrella…) en un camino Bézier editable con sus curvas. "
+           "Después, los puntos se mueven con edit_shape_point y las tangentes con edit_shape_tangent.",
+           {clipP()},
+           true, true, false, true,
+           [s, clipOk, noClip](const QVariantMap& a) {
+               QVariantMap st; if (!clipOk(a, &st)) return Commands::fail(noClip);
+               if (st.value("kind").toString() != "shape") return Commands::fail(QObject::tr("Ese clip no es una forma."));
+               s->setShapeStyle(a.value("clip").toInt(), {{"type", "path"}});
+               return Commands::ok();
+           }});
+    R.add({"edit_shape_point", "Mover un punto de la forma", "Formas",
+           "Mueve un punto del camino libre de una forma. Las coordenadas son fracciones del lado corto del lienzo, con el origen en el centro (1 = todo el lado corto).",
+           {clipP(), P("point", "number", "número de punto"), P("x", "number", "posición X"), P("y", "number", "posición Y")},
+           true, true, false, false,
+           [s](const QVariantMap& a) {
+               s->editShapePoint(a.value("clip").toInt(), a.value("point", 0).toInt(),
+                                 a.value("x").toDouble(), a.value("y").toDouble());
+               return Commands::ok();
+           }});
+    R.add({"edit_shape_tangent", "Mover una tangente de la forma", "Formas",
+           "Mueve la tangente de entrada o de salida de un punto del camino libre (mismas coordenadas que edit_shape_point).",
+           {clipP(), P("point", "number", "número de punto"),
+            P("which", "string", "tangente", false, {"in", "out"}),
+            P("x", "number", "posición X"), P("y", "number", "posición Y"),
+            P("symmetric", "boolean", "mover la otra tangente en sentido contrario (nodo de curva)")},
+           true, true, false, false,
+           [s](const QVariantMap& a) {
+               s->editShapeTangent(a.value("clip").toInt(), a.value("point", 0).toInt(),
+                                   a.value("which", "out").toString() != QLatin1String("in"),
+                                   a.value("x").toDouble(), a.value("y").toDouble(),
+                                   a.value("symmetric", false).toBool());
+               return Commands::ok();
+           }});
+    R.add({"add_shape_point", "Añadir un punto a la forma", "Formas",
+           "Añade un punto al final del camino libre de una forma.",
+           {clipP(), P("x", "number", "posición X"), P("y", "number", "posición Y")},
+           true, true, false, false,
+           [s](const QVariantMap& a) {
+               s->addShapePoint(a.value("clip").toInt(), a.value("x").toDouble(), a.value("y").toDouble());
+               return Commands::ok();
+           }});
+    R.add({"remove_shape_point", "Quitar un punto de la forma", "Formas",
+           "Quita un punto del camino libre de una forma (si quedan menos de dos, no se quita: un camino necesita dos para dibujarse).",
+           {clipP(), P("point", "number", "número de punto")},
+           true, true, false, false,
+           [s](const QVariantMap& a) {
+               s->removeShapePoint(a.value("clip").toInt(), a.value("point", 0).toInt());
+               return Commands::ok();
+           }});
     R.add({"set_shape_style", "Estilo de la forma", "Formas", "Cambia tamaño, colores, contorno, el trazo animado o el recorte de trazados de una forma (también type).",
-               {clipP(), st2, P("type", "string", "cambiar de forma", false, {"rect", "ellipse", "line", "star", "polygon", "arrow"})},
+               {clipP(), st2, P("type", "string", "cambiar de forma", false, {"rect", "ellipse", "line", "star", "polygon", "arrow", "path"})},
                true, true, false, true,
                [s, clipOk, noClip](const QVariantMap& a) {
                    QVariantMap stt; if (!clipOk(a, &stt)) return Commands::fail(noClip);

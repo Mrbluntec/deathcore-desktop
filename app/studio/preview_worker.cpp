@@ -423,9 +423,18 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
         ShapeStyle ss;
         if (ShapeStyle::fromClip(c, &ss) && w_ && h_) {
             const double sh = std::min(w_, h_), pad = ss.stroke || ss.draw != QLatin1String("none") ? ss.strokeWidth / 1080.0 * sh : 0;
-            const bool thin = ss.type == QLatin1String("line") || ss.type == QLatin1String("arrow");
-            const double hx = (ss.w * sh + pad) / w_, hy = ((thin ? std::max(0.06, ss.h * 0.4) : ss.h) * sh + pad) / h_;
-            m["contentRect"] = QVariantList{-hx, -hy, hx, hy};
+            if (ss.type == QLatin1String("path")) {
+                // La caja del camino libre (en fracciones del lienzo) más el
+                // grosor del contorno.
+                const QRectF b = shapeBounds(ss, int(w_), int(h_));
+                const double px = pad / w_, py = pad / h_;
+                m["contentRect"] = QVariantList{2 * b.left() - 1 - px, 2 * b.top() - 1 - py,
+                                                2 * b.right() - 1 + px, 2 * b.bottom() - 1 + py};
+            } else {
+                const bool thin = ss.type == QLatin1String("line") || ss.type == QLatin1String("arrow");
+                const double hx = (ss.w * sh + pad) / w_, hy = ((thin ? std::max(0.06, ss.h * 0.4) : ss.h) * sh + pad) / h_;
+                m["contentRect"] = QVariantList{-hx, -hy, hx, hy};
+            }
         }
         if (ShapeStyle::fromClip(c, &ss)) { m["kind"] = QStringLiteral("shape"); m["shape"] = ss.toMap(); m["anim"] = ss.anim.toMap(); m["name"] = sources_.count(c.sourceId) ? sources_.at(c.sourceId).name : tr("Forma"); }
         if (!c.behaviors.empty()) m["behaviors"] = describeBehaviors(c);

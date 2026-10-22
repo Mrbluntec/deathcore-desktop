@@ -142,20 +142,24 @@ editable **sobre la capa**.
    `stencil` de Vulkan para el trazo ✓ + los triángulos del relleno ✓: hoy
    las formas y las máscaras se rasterizan en CPU ✗).
 
-10. El **camino libre de las formas** (no solo de las máscaras ✓): el modelo
-    ya está ✓ (el mismo `core/graphics/path.h` ✓) pero encaja con la forma
-    paramétrica ✗ — el ajuste al lienzo de la capa (`contentRect` ✓) y el
-    tamaño del dibujo ✓ salen de la forma paramétrica ✗, así que hay que
-    rehacerlos para que mande el camino ✓. Se empezó y se revirtió: a medio
-    hacer se dibujaba con la forma antigua ✗, y eso es peor que no
-    tenerlo ✓.
+10. El **camino libre de las formas** ✓ (hecho): el modelo es el mismo
+    `core/graphics/path.h` ✓ y ahora manda el camino ✓ — `type: "path"` ✓,
+    con sus puntos y tangentes editables en el lienzo ✓ (`TransformOverlay.qml`
+    ✓), «Convertir en camino» desde cualquier forma paramétrica ✓ (conserva
+    las curvas de la elipse ✓) y las órdenes `convert_shape_to_path`,
+    `edit_shape_point` / `edit_shape_tangent` / `add_shape_point` /
+    `remove_shape_point` ✓ para la IA y los agentes ✓. El `contentRect` ✓
+    sale de la caja del camino ✓ y el exportador a Lottie lo escribe como
+    vector ✓. Pruebas: `dcore_shape_tests` ✓ (dibujo, caja, serialización,
+    ida y vuelta de la conversión ✓).
 
 ## Fase 2 · Sistema de formas completo (2-3 semanas)
 
 **Qué falta**: las formas son paramétricas (rectángulo, elipse, línea,
-estrella, polígono, flecha ✓). No hay Bézier libre, ni plumín, ni grupos, ni
-el orden de las formas, ni el degradado/recorte/fusión en el propio editor
-(solo existen al importar Lottie ✓).
+estrella, polígono, flecha ✓) y ya hay **camino libre Bézier ✓** con su
+plumín en el lienzo ✓; lo que falta son los **grupos**, el orden de las
+formas y el degradado/recorte/fusión en el propio editor (solo existen al
+importar Lottie ✓).
 
 **Trabajo**
 1. **Modelo en el núcleo** (`core/graphics/shape_layer.h`): un árbol de
@@ -245,16 +249,23 @@ falta ✓ (el tracker de un punto solo ✓ ya aporta mucho ✓).
 
 ## Fase 5 · Texto fino (1-2 semanas)
 
-**Qué falta**: el texto sobre un camino ✗ y los animadores de texto ✗ (el
-"offset en rango" ✗, el por palabra ✗, el por línea con series ✗). El
-tipografía, el estilo, el contorno, la sombra, la caja, el ajuste automático
-y el typewriter ✓ ya están ✓.
+**Qué falta**: la serie de animadores apilados ✗ (el rango ✓; el por palabra y
+el por línea ya estaban ✓). La tipografía, el estilo, el contorno,
+la sombra, la caja, el ajuste automático, el typewriter ✓ y el **texto sobre
+un camino** ✓ ya están ✓.
 
 **Trabajo**
-1. Texto sobre un camino: reutilizar el motor de caminos de la fase 2 ✓
-   (el *layout* de la línea sobre la curva ✓ + la orientación por letra ✓).
-2. Animadores: el offset en rango ✓ (el desplazamiento de un rango de
-   caracteres ✓), el por palabra ✓ (las líneas de palabras ✓), la serie ✓.
+1. Texto sobre un camino ✓ (hecho): el `dcore::Path` vive en el estilo
+   (`onPath`, `path`, `pathStart` ✓), se maqueta con la longitud de arco ✓
+   (las letras giran con la tangente ✓ y se ajustan al 95 % de la curva ✓),
+   vale también para la animación por letra ✓ y se edita con el mismo plumín
+   del visor ✓ (⌥ añade, ⌥ clic quita ✓). Órdenes para la IA y los agentes:
+   `edit_text_path_point`, `edit_text_path_tangent`, `add_text_path_point`,
+   `remove_text_path_point` ✓. Pruebas: `dcore_shape_tests` ✓ (giro, ajuste,
+   inicio, ida y vuelta y fotograma animado ✓).
+2. Animadores: el por palabra y por línea ✓; el rango de grupos ✓
+   («Desde/Hasta» 0-1, como el selector de rango de AE, con el retardo
+   contado dentro del rango ✓). Queda la serie de animadores apilados ✗.
 
 **Cómo se comprueba**: los renders de referencia de cada animador ✓ (golden ✓).
 

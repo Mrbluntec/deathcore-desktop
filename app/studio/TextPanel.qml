@@ -162,9 +162,45 @@ ColumnLayout {
             }
         }
     }
+    // ── texto sobre un camino (como la herramienta de After Effects) ──
+    RowLayout {
+        Layout.fillWidth: true
+        Label2 { Layout.fillWidth: true; text: qsTr("Sobre un camino") }
+        Toggle {
+            checked: !!tp.style && !!tp.style.onPath
+            onToggled: tp.set("onPath", checked)
+            Accessible.name: qsTr("Texto sobre un camino")
+        }
+    }
+    ColumnLayout {
+        Layout.fillWidth: true
+        visible: !!tp.style && !!tp.style.onPath
+        spacing: Theme.s2
+        RowLayout {
+            Layout.fillWidth: true
+            Label2 { Layout.fillWidth: true; text: qsTr("Inicio en el camino") }
+            Text { text: tp.style ? Math.round((tp.style.pathStart || 0) * 100) + " %" : ""; color: Theme.text2; font { family: Theme.mono; pixelSize: Theme.fontMeta } }
+        }
+        SlimSlider {
+            Layout.fillWidth: true
+            from: 0; to: 100; stepSize: 1
+            value: tp.style ? (tp.style.pathStart || 0) * 100 : 0
+            onCommitted: (v) => tp.set("pathStart", v / 100)
+            Accessible.name: qsTr("Dónde empieza el texto en el camino")
+        }
+        Text {
+            Layout.fillWidth: true
+            text: qsTr("Arrastra los puntos en el visor; con ⌥ añades uno y con ⌥ clic lo quitas. El texto va en una línea y se ajusta al camino.")
+            color: Theme.text3
+            wrapMode: Text.WordWrap
+            font { family: Theme.sans; pixelSize: Theme.fontMeta }
+        }
+    }
     RowLayout {
         Layout.fillWidth: true
         spacing: 4
+        enabled: !tp.style || !tp.style.onPath
+        opacity: enabled ? 1 : 0.4
         Label2 { Layout.fillWidth: true; text: qsTr("Alineación") }
         Repeater {
             model: [[0, "⇤"], [1, "≡"], [2, "⇥"]]
