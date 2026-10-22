@@ -142,6 +142,14 @@ editable **sobre la capa**.
    `stencil` de Vulkan para el trazo ✓ + los triángulos del relleno ✓: hoy
    las formas y las máscaras se rasterizan en CPU ✗).
 
+10. El **camino libre de las formas** (no solo de las máscaras ✓): el modelo
+    ya está ✓ (el mismo `core/graphics/path.h` ✓) pero encaja con la forma
+    paramétrica ✗ — el ajuste al lienzo de la capa (`contentRect` ✓) y el
+    tamaño del dibujo ✓ salen de la forma paramétrica ✗, así que hay que
+    rehacerlos para que mande el camino ✓. Se empezó y se revirtió: a medio
+    hacer se dibujaba con la forma antigua ✗, y eso es peor que no
+    tenerlo ✓.
+
 ## Fase 2 · Sistema de formas completo (2-3 semanas)
 
 **Qué falta**: las formas son paramétricas (rectángulo, elipse, línea,

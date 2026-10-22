@@ -22,6 +22,15 @@ ColumnLayout {
     property string tab: "in"        // in · loop · out
     spacing: Theme.s3
 
+    // El reloj del vivo: las tarjetas que se mueven al pasar el raton
+    // reproducen el ciclo (el motor pone las poses ✓, el reloj solo marca
+    // el momento del ciclo ✓).
+    property real clock: 0
+    readonly property real cycle: 2.4
+    NumberAnimation on clock {
+        from: 0; to: 1; duration: ap.cycle * 1000
+        loops: Animation.Infinite
+    }
     readonly property real clipSec: clip ? Math.max(0.1, clip.duration / 1e6) : 3
     readonly property real maxDur: Math.max(0.1, Math.min(5, clipSec * 0.45))
     readonly property string sample: {
