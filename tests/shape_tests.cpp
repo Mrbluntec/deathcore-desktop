@@ -322,6 +322,26 @@ int main(int argc, char** argv) {
     checkNear(rangedCopy.letters.rangeStart, 0.5, 1e-6, "el inicio del rango se guarda");
     checkNear(rangedCopy.letters.rangeEnd, 1.0, 1e-6, "el fin del rango se guarda");
 
+    // Serie de pases: el pase base no anima; un segundo pase hace entrar solo
+    // la última palabra. Al empezar se ve la primera; al final, las dos.
+    TextStyle stacked;
+    stacked.text = QStringLiteral("UNO DOS");
+    stacked.size = 140;
+    stacked.letters.by = QStringLiteral("word");
+    stacked.letters.clipDur = 1.5;
+    stacked.letters.series << QVariantMap{{"in", "pop"}, {"by", "word"}, {"stagger", 0.0},
+                                          {"dur", 0.25}, {"rangeStart", 0.5}, {"rangeEnd", 1.0}};
+    check(!stacked.letters.isNone(), "un pase de la serie activa la animación");
+    std::vector<uint8_t> stackedStart(size_t(W) * H * 4, 0);
+    check(renderTextFrame(stacked, 0.0, W, H, stackedStart.data()), "la serie se pinta al empezar");
+    const size_t stackedFirst = painted(stackedStart);
+    std::vector<uint8_t> stackedEnd(size_t(W) * H * 4, 0);
+    check(renderTextFrame(stacked, 1.0, W, H, stackedEnd.data()), "la serie se pinta al final");
+    const size_t stackedBoth = painted(stackedEnd);
+    check(stackedFirst > 500 && stackedBoth > stackedFirst * 3 / 2, "el pase apilado anima solo su palabra");
+    const TextStyle stackedCopy = TextStyle::fromMap(stacked.toMap());
+    check(stackedCopy.letters.series.size() == 1, "la serie de pases se guarda");
+
     if (g_fail) {
         std::printf("dcore_shape_tests: %d fallos de %d comprobaciones\n", g_fail, g_checks);
         return 1;

@@ -276,7 +276,7 @@ Ejecutable: `build/app/studio/Deathcore Studio.app` (macOS).
 
 ## Texto por letra, formas y máscara de capa (2026-10-11)
 - **Fuentes generadas** (`DesktopRenderer::setGenerator`): la app pinta el fotograma de cada instante y el motor lo trata como un video (vista previa, exportar, precomposiciones).
-- **Texto por letra** (`app/studio/text_letters.cpp`, `LettersPanel.qml`): Cascada, Subir, Rebote, Caer, Voltear, Girar, Expandir, Descifrar y Máquina, por letra, palabra o línea, con retardo, salida, rango «Desde/Hasta» (solo anima esos grupos, con el retardo contado dentro del rango) y ola, saltos o temblor.
+- **Texto por letra** (`app/studio/text_letters.cpp`, `LettersPanel.qml`): Cascada, Subir, Rebote, Caer, Voltear, Girar, Expandir, Descifrar y Máquina, por letra, palabra o línea, con retardo, salida, rango «Desde/Hasta» (solo anima esos grupos, con el retardo contado dentro del rango), varios pases apilados (hasta 8, cada uno con su preset, grupo y rango) y ola, saltos o temblor.
 - **Formas animadas** (`shape_render.*`, `ShapePanel.qml`): rectángulo, elipse, línea, estrella, polígono y flecha, con relleno, contorno y "Dibujar trazo" (Trim Paths). Y **camino libre Bézier** (`type: "path"`): cualquier forma se convierte en un trazado editable (los puntos y sus tangentes se arrastran en el lienzo, con ⌥ se añade un punto) y se exporta a Lottie como vector.
 - **Máscara de capa** (`Clip::matteMode`, `shaders/matte_composite.frag`): mate de seguimiento en el lienzo (alfa, luminancia y sus inversas). El modo 0 conserva el comportamiento de Android.
 

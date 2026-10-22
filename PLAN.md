@@ -249,10 +249,10 @@ falta ✓ (el tracker de un punto solo ✓ ya aporta mucho ✓).
 
 ## Fase 5 · Texto fino (1-2 semanas)
 
-**Qué falta**: la serie de animadores apilados ✗ (el rango ✓; el por palabra y
-el por línea ya estaban ✓). La tipografía, el estilo, el contorno,
-la sombra, la caja, el ajuste automático, el typewriter ✓ y el **texto sobre
-un camino** ✓ ya están ✓.
+**Qué falta**: nada de esta fase. La tipografía, el estilo, el contorno, la
+sombra, la caja, el ajuste automático, el typewriter, el **texto sobre un
+camino**, el rango, el por palabra/línea y la **serie de pases apilados** ya
+están ✓.
 
 **Trabajo**
 1. Texto sobre un camino ✓ (hecho): el `dcore::Path` vive en el estilo
@@ -263,9 +263,10 @@ un camino** ✓ ya están ✓.
    `edit_text_path_point`, `edit_text_path_tangent`, `add_text_path_point`,
    `remove_text_path_point` ✓. Pruebas: `dcore_shape_tests` ✓ (giro, ajuste,
    inicio, ida y vuelta y fotograma animado ✓).
-2. Animadores: el por palabra y por línea ✓; el rango de grupos ✓
+2. Animadores ✓: el por palabra y por línea; el rango de grupos
    («Desde/Hasta» 0-1, como el selector de rango de AE, con el retardo
-   contado dentro del rango ✓). Queda la serie de animadores apilados ✗.
+   contado dentro del rango) y la serie de pases apilados ✓ (hasta 8, cada
+   pase con su preset, grupo y rango; las poses se suman o multiplican ✓).
 
 **Cómo se comprueba**: los renders de referencia de cada animador ✓ (golden ✓).
 

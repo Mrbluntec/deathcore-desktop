@@ -30,6 +30,21 @@ double rad(double deg) { return deg * M_PI / 180.0; }
 CommandParam P(const char* name, const char* type, const QString& desc, bool required = false, QStringList choices = {}) {
     return CommandParam{QString::fromLatin1(name), QString::fromLatin1(type), desc, required, std::move(choices), {}};
 }
+// Nombres de la API (snake_case) a las claves del estilo (camelCase).
+QVariantMap lettersFromArgs(QVariantMap L) {
+    if (L.contains("duration")) L["dur"] = L.take("duration");
+    if (L.contains("out_duration")) L["outDur"] = L.take("out_duration");
+    if (L.contains("loop_amount")) L["loopAmt"] = L.take("loop_amount");
+    if (L.contains("range_start")) L["rangeStart"] = L.take("range_start");
+    if (L.contains("range_end")) L["rangeEnd"] = L.take("range_end");
+    if (L.contains("series")) {
+        QVariantList out;
+        for (const QVariant& v : L.value("series").toList())
+            if (v.canConvert<QVariantMap>()) out << lettersFromArgs(v.toMap());
+        L["series"] = out;
+    }
+    return L;
+}
 CommandParam clipP() { return P("clip", "integer", QStringLiteral("id del clip (ver tracks en el estado del proyecto)"), true); }
 CommandParam clipsP() { return P("clips", "array", QStringLiteral("ids de clips"), true); }
 
@@ -170,15 +185,7 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                    if (a.contains("y")) o["pos_y"] = a.value("y");
                    if (a.contains("style")) o["style"] = a.value("style");
                    if (a.contains("animation")) o["anim"] = animFromArgs(a.value("animation").toMap());
-                   if (a.contains("letters")) {
-                       QVariantMap L = a.value("letters").toMap();
-                       if (L.contains("duration")) L["dur"] = L.take("duration");
-                       if (L.contains("out_duration")) L["outDur"] = L.take("out_duration");
-                       if (L.contains("loop_amount")) L["loopAmt"] = L.take("loop_amount");
-                       if (L.contains("range_start")) L["rangeStart"] = L.take("range_start");
-                       if (L.contains("range_end")) L["rangeEnd"] = L.take("range_end");
-                       o["letters"] = L;
-                   }
+                   if (a.contains("letters")) o["letters"] = lettersFromArgs(a.value("letters").toMap());
                    s->addTitle(o);
                    return Commands::ok({{"note", "El id del título nuevo aparece en created_clips y en el estado del proyecto."}});
                }});
@@ -207,12 +214,14 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
            "in/out: none, fade, rise, cascade, pop, drop, flip, spin, spread, scramble (descifrar), typewriter. "
            "loop: none, wave, bounce, jitter. stagger = s entre letras (0.03-0.1 típico; typewriter 0.05-0.08 con duration 0.05). "
            "range_start/range_end (0-1) limitan qué grupos se animan, como el selector de rango de AE; el retardo se cuenta dentro del rango. "
+           "series apila más pases (máx. 8) que se aplican a la vez; cada pase lleva su propio rango. "
            "Se combina con set_animation (que mueve el bloque entero).",
            {clipP(), P("in", "string", "entrada por letra"), P("out", "string", "salida por letra (none o la misma)"),
             P("by", "string", "agrupar por", false, {"letter", "word", "line"}), P("stagger", "number", "s entre grupos"),
             P("duration", "number", "s de la entrada de cada grupo"), P("out_duration", "number", "s de la salida de cada grupo"),
             P("loop", "string", "movimiento mientras está quieto", false, {"none", "wave", "bounce", "jitter"}), P("loop_amount", "number", "0-3"),
-            P("range_start", "number", "0-1, primer grupo animado"), P("range_end", "number", "0-1, último grupo animado")},
+            P("range_start", "number", "0-1, primer grupo animado"), P("range_end", "number", "0-1, último grupo animado"),
+            P("series", "array", "pases apilados; cada uno admite las mismas claves que este objeto")},
            true, true, false, true,
            [s, clipOk, noClip](const QVariantMap& a) {
                QVariantMap st; if (!clipOk(a, &st)) return Commands::fail(noClip);
@@ -228,6 +237,7 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                if (a.contains("loop_amount")) L["loopAmt"] = a.value("loop_amount");
                if (a.contains("range_start")) L["rangeStart"] = a.value("range_start");
                if (a.contains("range_end")) L["rangeEnd"] = a.value("range_end");
+               if (a.contains("series")) L["series"] = lettersFromArgs({{"series", a.value("series")}}).value("series");
                s->setTextStyle(a.value("clip").toInt(), {{"letters", L}});
                return Commands::ok();
            }});

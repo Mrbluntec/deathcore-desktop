@@ -12,7 +12,13 @@ ColumnLayout {
     property int clipId: 0
     property var style: null                 // estilo del título (incluye "letters" si hay)
     readonly property var cfg: style && style.letters ? style.letters
-                           : ({ "in": "none", out: "none", by: "letter", loop: "none", stagger: 0.05, dur: 0.5, outDur: 0.35, loopAmt: 1 })
+                           : ({ "in": "none", "out": "none", "by": "letter", "loop": "none", "stagger": 0.05, "dur": 0.5,
+                                "outDur": 0.35, "loopAmt": 1, "rangeStart": 0, "rangeEnd": 1 })
+    property int passIndex: 0                // 0 = pase base; 1+ = pases de la serie
+    readonly property int passCount: 1 + (cfg.series ? cfg.series.length : 0)
+    readonly property var editCfg: passIndex <= 0 || !cfg.series || passIndex > cfg.series.length ? cfg : cfg.series[passIndex - 1]
+    onClipIdChanged: passIndex = 0
+    onPassCountChanged: if (passIndex >= passCount) passIndex = Math.max(0, passCount - 1)
     spacing: Theme.s2
 
     readonly property var presets: [
@@ -25,9 +31,36 @@ ColumnLayout {
         { id: "none", name: qsTr("Quieto") }, { id: "wave", name: qsTr("Ola") }, { id: "bounce", name: qsTr("Saltos") }, { id: "jitter", name: qsTr("Temblor") }
     ]
     function set(changes) {
-        const m = Object.assign({}, lp.cfg, changes)
+        const m = Object.assign({}, lp.editCfg, changes)
         delete m.clipDur
-        Studio.setTextStyle(lp.clipId, { letters: m })
+        delete m.series
+        if (lp.passIndex <= 0) {
+            Studio.setTextStyle(lp.clipId, { letters: m })
+            return
+        }
+        const series = []
+        for (let i = 0; i < lp.cfg.series.length; ++i) series.push(Object.assign({}, lp.cfg.series[i]))
+        series[lp.passIndex - 1] = m
+        Studio.setTextStyle(lp.clipId, { letters: { series: series } })
+    }
+    function addPass() {
+        if (lp.passCount >= 9) return
+        const m = Object.assign({}, lp.editCfg)
+        delete m.clipDur
+        delete m.series
+        const series = []
+        for (let i = 0; i < (lp.cfg.series ? lp.cfg.series.length : 0); ++i) series.push(Object.assign({}, lp.cfg.series[i]))
+        series.push(m)
+        Studio.setTextStyle(lp.clipId, { letters: { series: series } })
+        lp.passIndex = series.length
+    }
+    function removePass() {
+        if (lp.passIndex <= 0 || !lp.cfg.series) return
+        const series = []
+        for (let i = 0; i < lp.cfg.series.length; ++i)
+            if (i !== lp.passIndex - 1) series.push(Object.assign({}, lp.cfg.series[i]))
+        Studio.setTextStyle(lp.clipId, { letters: { series: series } })
+        lp.passIndex = Math.max(0, lp.passIndex - 1)
     }
 
     // ── misma pose que el motor, para las miniaturas ──
@@ -60,7 +93,7 @@ ColumnLayout {
     component LetterCard: AbstractButton {
         id: card
         property var item
-        readonly property bool current: lp.cfg["in"] === item.id
+        readonly property bool current: lp.editCfg["in"] === item.id
         readonly property bool live: (hovered || current || visualFocus) && item.id !== "none"
         readonly property string word: "Hola"
         Layout.fillWidth: true
@@ -71,8 +104,8 @@ ColumnLayout {
         Accessible.role: Accessible.RadioButton
         Accessible.name: item.name
         Accessible.checked: current
-        onClicked: lp.set({ "in": item.id, out: item.id === "none" ? "none" : (lp.cfg.out === "none" ? "none" : item.id),
-                            stagger: item.id === "typewriter" ? 0.06 : lp.cfg.stagger, dur: item.id === "typewriter" ? 0.05 : (lp.cfg.dur < 0.1 ? 0.5 : lp.cfg.dur) })
+        onClicked: lp.set({ "in": item.id, out: item.id === "none" ? "none" : (lp.editCfg.out === "none" ? "none" : item.id),
+                            stagger: item.id === "typewriter" ? 0.06 : lp.editCfg.stagger, dur: item.id === "typewriter" ? 0.05 : (lp.editCfg.dur < 0.1 ? 0.5 : lp.editCfg.dur) })
         contentItem: ColumnLayout {
             spacing: 3
             Rectangle {
@@ -155,6 +188,23 @@ ColumnLayout {
         Text { Layout.preferredWidth: 40; horizontalAlignment: Text.AlignRight; text: sl.value.toFixed(2) + sr.suffix; color: Theme.text1; font { family: Theme.mono; pixelSize: Theme.fontMeta } }
     }
 
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 4
+        Lbl { Layout.preferredWidth: 70; text: qsTr("Pase") }
+        Repeater {
+            model: lp.passCount
+            ChoiceChip {
+                required property int index
+                text: (index + 1).toString()
+                current: lp.passIndex === index
+                onClicked: lp.passIndex = index
+            }
+        }
+        ChoiceChip { text: "+"; enabled: lp.passCount < 9; onClicked: lp.addPass() }
+        ChoiceChip { text: "−"; enabled: lp.passIndex > 0; onClicked: lp.removePass() }
+    }
+
     GridLayout {
         Layout.fillWidth: true
         columns: 3
@@ -162,8 +212,16 @@ ColumnLayout {
         rowSpacing: 6
         Repeater { model: lp.presets; LetterCard { required property var modelData; item: modelData } }
     }
+    Text {
+        Layout.fillWidth: true
+        wrapMode: Text.WordWrap
+        visible: lp.passCount > 1
+        text: qsTr("Los pases se aplican a la vez; dale a cada uno su rango para repartir el efecto.")
+        color: Theme.text4
+        font { family: Theme.sans; pixelSize: Theme.fontMeta }
+    }
     ColumnLayout {
-        visible: lp.cfg["in"] !== "none" || lp.cfg.loop !== "none"
+        visible: lp.editCfg["in"] !== "none" || lp.editCfg.loop !== "none"
         Layout.fillWidth: true
         spacing: 6
         RowLayout {
@@ -172,19 +230,19 @@ ColumnLayout {
             Lbl { Layout.preferredWidth: 70; text: qsTr("Por") }
             Repeater {
                 model: [["letter", qsTr("Letra")], ["word", qsTr("Palabra")], ["line", qsTr("Línea")]]
-                ChoiceChip { required property var modelData; text: modelData[1]; current: lp.cfg.by === modelData[0]; onClicked: lp.set({ by: modelData[0] }) }
+                ChoiceChip { required property var modelData; text: modelData[1]; current: lp.editCfg.by === modelData[0]; onClicked: lp.set({ by: modelData[0] }) }
             }
         }
-        Slide { label: qsTr("Retardo"); key: "stagger"; value: lp.cfg.stagger; from: 0; to: 0.3 }
-        Slide { label: qsTr("Duración"); key: "dur"; value: lp.cfg.dur; from: 0.05; to: 1.5 }
-        Slide { label: qsTr("Desde"); key: "rangeStart"; value: lp.cfg.rangeStart !== undefined ? lp.cfg.rangeStart : 0; from: 0; to: 1; suffix: "" }
-        Slide { label: qsTr("Hasta"); key: "rangeEnd"; value: lp.cfg.rangeEnd !== undefined ? lp.cfg.rangeEnd : 1; from: 0; to: 1; suffix: "" }
+        Slide { label: qsTr("Retardo"); key: "stagger"; value: lp.editCfg.stagger; from: 0; to: 0.3 }
+        Slide { label: qsTr("Duración"); key: "dur"; value: lp.editCfg.dur; from: 0.05; to: 1.5 }
+        Slide { label: qsTr("Desde"); key: "rangeStart"; value: lp.editCfg.rangeStart !== undefined ? lp.editCfg.rangeStart : 0; from: 0; to: 1; suffix: "" }
+        Slide { label: qsTr("Hasta"); key: "rangeEnd"; value: lp.editCfg.rangeEnd !== undefined ? lp.editCfg.rangeEnd : 1; from: 0; to: 1; suffix: "" }
         RowLayout {
             Layout.fillWidth: true
             spacing: 4
             Lbl { Layout.preferredWidth: 70; text: qsTr("Salida") }
-            ChoiceChip { text: qsTr("Ninguna"); current: lp.cfg.out === "none"; onClicked: lp.set({ out: "none" }) }
-            ChoiceChip { text: qsTr("Igual, al revés"); enabled: lp.cfg["in"] !== "none"; current: lp.cfg.out !== "none"; onClicked: lp.set({ out: lp.cfg["in"] }) }
+            ChoiceChip { text: qsTr("Ninguna"); current: lp.editCfg.out === "none"; onClicked: lp.set({ out: "none" }) }
+            ChoiceChip { text: qsTr("Igual, al revés"); enabled: lp.editCfg["in"] !== "none"; current: lp.editCfg.out !== "none"; onClicked: lp.set({ out: lp.editCfg["in"] }) }
         }
         RowLayout {
             Layout.fillWidth: true
@@ -192,14 +250,14 @@ ColumnLayout {
             Lbl { Layout.preferredWidth: 70; text: qsTr("Mientras") }
             Repeater {
                 model: lp.loopsList
-                ChoiceChip { required property var modelData; text: modelData.name; current: lp.cfg.loop === modelData.id; onClicked: lp.set({ loop: modelData.id }) }
+                ChoiceChip { required property var modelData; text: modelData.name; current: lp.editCfg.loop === modelData.id; onClicked: lp.set({ loop: modelData.id }) }
             }
         }
     }
     Text {
         Layout.fillWidth: true
         wrapMode: Text.WordWrap
-        visible: lp.cfg["in"] !== "none" || lp.cfg.loop !== "none"
+        visible: lp.editCfg["in"] !== "none" || lp.editCfg.loop !== "none"
         text: qsTr("Se combina con la animación del bloque (sección Animación): el bloque entra y, dentro, cada letra hace lo suyo.")
         color: Theme.text4
         font { family: Theme.sans; pixelSize: Theme.fontMeta }

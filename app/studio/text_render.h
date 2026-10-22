@@ -58,8 +58,13 @@ struct LetterAnim {
     // que animar solo la última palabra no deja medio segundo en blanco.
     double rangeStart = 0.0;
     double rangeEnd = 1.0;
+    // Serie de pases apilados (como varios animadores de texto de AE). Cada
+    // elemento es otro mapa con las mismas claves; se aplican en orden y sus
+    // poses se suman (posición, giro), multiplican (escala, opacidad) o
+    // combinan (descifrar). El primero es este mismo LetterAnim.
+    QVariantList series;
     double clipDur = 3.0;                   // s; lo pone el motor (la salida se cuenta desde el final)
-    bool isNone() const { return in == QLatin1String("none") && out == QLatin1String("none") && loop == QLatin1String("none"); }
+    bool isNone() const { return in == QLatin1String("none") && out == QLatin1String("none") && loop == QLatin1String("none") && series.isEmpty(); }
     QVariantMap toMap() const;
     static LetterAnim fromMap(const QVariantMap& m, const LetterAnim& base);
 };

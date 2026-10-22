@@ -2723,138 +2723,148 @@
 <context>
     <name>LettersPanel</name>
     <message>
-        <location filename="../LettersPanel.qml" line="19"/>
-        <location filename="../LettersPanel.qml" line="186"/>
+        <location filename="../LettersPanel.qml" line="23"/>
+        <location filename="../LettersPanel.qml" line="242"/>
         <source>Ninguna</source>
         <translation>None</translation>
     </message>
     <message>
-        <location filename="../LettersPanel.qml" line="19"/>
+        <location filename="../LettersPanel.qml" line="23"/>
         <source>Aparecer</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LettersPanel.qml" line="19"/>
+        <location filename="../LettersPanel.qml" line="23"/>
         <source>Subir</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LettersPanel.qml" line="20"/>
+        <location filename="../LettersPanel.qml" line="24"/>
         <source>Cascada</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LettersPanel.qml" line="20"/>
+        <location filename="../LettersPanel.qml" line="24"/>
         <source>Rebote</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LettersPanel.qml" line="20"/>
+        <location filename="../LettersPanel.qml" line="24"/>
         <source>Caer</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LettersPanel.qml" line="21"/>
+        <location filename="../LettersPanel.qml" line="25"/>
         <source>Voltear</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LettersPanel.qml" line="21"/>
+        <location filename="../LettersPanel.qml" line="25"/>
         <source>Girar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LettersPanel.qml" line="21"/>
+        <location filename="../LettersPanel.qml" line="25"/>
         <source>Expandir</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LettersPanel.qml" line="22"/>
+        <location filename="../LettersPanel.qml" line="26"/>
         <source>Descifrar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LettersPanel.qml" line="22"/>
+        <location filename="../LettersPanel.qml" line="26"/>
         <source>Máquina</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LettersPanel.qml" line="25"/>
+        <location filename="../LettersPanel.qml" line="29"/>
         <source>Quieto</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LettersPanel.qml" line="25"/>
+        <location filename="../LettersPanel.qml" line="29"/>
         <source>Ola</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LettersPanel.qml" line="25"/>
+        <location filename="../LettersPanel.qml" line="29"/>
         <source>Saltos</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LettersPanel.qml" line="25"/>
+        <location filename="../LettersPanel.qml" line="29"/>
         <source>Temblor</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LettersPanel.qml" line="172"/>
+        <location filename="../LettersPanel.qml" line="192"/>
+        <source>Pase</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../LettersPanel.qml" line="217"/>
+        <source>Los pases se aplican a la vez; dale a cada uno su rango para repartir el efecto.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../LettersPanel.qml" line="228"/>
         <source>Por</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LettersPanel.qml" line="174"/>
+        <location filename="../LettersPanel.qml" line="230"/>
         <source>Letra</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LettersPanel.qml" line="174"/>
+        <location filename="../LettersPanel.qml" line="230"/>
         <source>Palabra</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LettersPanel.qml" line="174"/>
+        <location filename="../LettersPanel.qml" line="230"/>
         <source>Línea</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LettersPanel.qml" line="178"/>
+        <location filename="../LettersPanel.qml" line="234"/>
         <source>Retardo</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LettersPanel.qml" line="179"/>
+        <location filename="../LettersPanel.qml" line="235"/>
         <source>Duración</source>
         <translation>Duration</translation>
     </message>
     <message>
-        <location filename="../LettersPanel.qml" line="180"/>
+        <location filename="../LettersPanel.qml" line="236"/>
         <source>Desde</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LettersPanel.qml" line="181"/>
+        <location filename="../LettersPanel.qml" line="237"/>
         <source>Hasta</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LettersPanel.qml" line="185"/>
+        <location filename="../LettersPanel.qml" line="241"/>
         <source>Salida</source>
         <translation>Output</translation>
     </message>
     <message>
-        <location filename="../LettersPanel.qml" line="187"/>
+        <location filename="../LettersPanel.qml" line="243"/>
         <source>Igual, al revés</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LettersPanel.qml" line="192"/>
+        <location filename="../LettersPanel.qml" line="248"/>
         <source>Mientras</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LettersPanel.qml" line="203"/>
+        <location filename="../LettersPanel.qml" line="259"/>
         <source>Se combina con la animación del bloque (sección Animación): el bloque entra y, dentro, cada letra hace lo suyo.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3552,64 +3562,64 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="115"/>
+        <location filename="../commands_builtin.cpp" line="130"/>
         <source>Ese clip no existe en el proyecto (o no está en la composición abierta).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="189"/>
-        <location filename="../commands_builtin.cpp" line="198"/>
-        <location filename="../commands_builtin.cpp" line="219"/>
-        <location filename="../commands_builtin.cpp" line="243"/>
-        <location filename="../commands_builtin.cpp" line="257"/>
-        <location filename="../commands_builtin.cpp" line="270"/>
+        <location filename="../commands_builtin.cpp" line="196"/>
+        <location filename="../commands_builtin.cpp" line="205"/>
+        <location filename="../commands_builtin.cpp" line="228"/>
+        <location filename="../commands_builtin.cpp" line="253"/>
+        <location filename="../commands_builtin.cpp" line="267"/>
         <location filename="../commands_builtin.cpp" line="280"/>
+        <location filename="../commands_builtin.cpp" line="290"/>
         <source>Ese clip no es un título.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="409"/>
-        <location filename="../commands_builtin.cpp" line="457"/>
+        <location filename="../commands_builtin.cpp" line="419"/>
+        <location filename="../commands_builtin.cpp" line="467"/>
         <source>Ese clip no es una forma.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="510"/>
+        <location filename="../commands_builtin.cpp" line="520"/>
         <source>No hay comportamiento n.º %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="553"/>
+        <location filename="../commands_builtin.cpp" line="563"/>
         <source>Elija al menos dos clips (⇧clic en la línea de tiempo).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="734"/>
+        <location filename="../commands_builtin.cpp" line="744"/>
         <source>No existe el efecto «%1».</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="976"/>
+        <location filename="../commands_builtin.cpp" line="986"/>
         <source>Falta la ruta del archivo Lottie.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="977"/>
+        <location filename="../commands_builtin.cpp" line="987"/>
         <source>No existe el archivo %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1037"/>
+        <location filename="../commands_builtin.cpp" line="1047"/>
         <source>Tecla desconocida: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1047"/>
+        <location filename="../commands_builtin.cpp" line="1057"/>
         <source>No hay ventana para la tecla.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1073"/>
+        <location filename="../commands_builtin.cpp" line="1083"/>
         <source>Ya hay una exportación en curso.</source>
         <translation type="unfinished"></translation>
     </message>
