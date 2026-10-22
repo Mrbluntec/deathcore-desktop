@@ -116,6 +116,79 @@ std::vector<PathPoint> tessellate(const Path& p, float tolerance) {
     return out;
 }
 
+namespace {
+double signedArea(const std::vector<PathPoint>& pts) {
+    double a = 0;
+    for (size_t i = 0; i < pts.size(); ++i) {
+        const PathPoint& p = pts[i];
+        const PathPoint& q = pts[(i + 1) % pts.size()];
+        a += double(p.x) * q.y - double(q.x) * p.y;
+    }
+    return a * 0.5;
+}
+
+double cross(const PathPoint& a, const PathPoint& b, const PathPoint& c) {
+    return double(b.x - a.x) * double(c.y - a.y) - double(b.y - a.y) * double(c.x - a.x);
+}
+
+bool pointInTriangle(const PathPoint& p, const PathPoint& a, const PathPoint& b, const PathPoint& c) {
+    const double d1 = cross(a, b, p), d2 = cross(b, c, p), d3 = cross(c, a, p);
+    const bool neg = d1 < -1e-6 || d2 < -1e-6 || d3 < -1e-6;
+    const bool pos = d1 > 1e-6 || d2 > 1e-6 || d3 > 1e-6;
+    return !(neg && pos);
+}
+} // namespace
+
+std::vector<PathTriangle> fillTriangles(const Path& p, float tolerance) {
+    std::vector<PathTriangle> out;
+    std::vector<PathPoint> pts = tessellate(p, tolerance);
+    if (pts.size() < 3) return out;
+
+    // Sin puntos repetidos (el último de un camino cerrado es el primero).
+    std::vector<PathPoint> q;
+    q.reserve(pts.size());
+    for (const PathPoint& pt : pts)
+        if (q.empty() || std::hypot(q.back().x - pt.x, q.back().y - pt.y) > 1e-5f) q.push_back(pt);
+    if (q.size() > 1 && std::hypot(q.front().x - q.back().x, q.front().y - q.back().y) <= 1e-5f) q.pop_back();
+    if (q.size() < 3) return out;
+    // Sentido antihorario: las pruebas de oído lo suponen.
+    if (signedArea(q) < 0) std::reverse(q.begin(), q.end());
+
+    std::vector<int> idx(q.size());
+    for (size_t i = 0; i < q.size(); ++i) idx[i] = int(i);
+    size_t guard = q.size() * q.size() + 1;
+    while (idx.size() > 3 && guard--) {
+        bool found = false;
+        for (size_t i = 0; i < idx.size(); ++i) {
+            const int ia = idx[(i + idx.size() - 1) % idx.size()];
+            const int ib = idx[i];
+            const int ic = idx[(i + 1) % idx.size()];
+            const PathPoint& a = q[size_t(ia)];
+            const PathPoint& b = q[size_t(ib)];
+            const PathPoint& c = q[size_t(ic)];
+            if (cross(a, b, c) <= 1e-6) continue;   // reflejo (o degenerado)
+            bool ear = true;
+            for (int j : idx) {
+                if (j == ia || j == ib || j == ic) continue;
+                if (pointInTriangle(q[size_t(j)], a, b, c)) { ear = false; break; }
+            }
+            if (!ear) continue;
+            out.push_back({a, b, c});
+            idx.erase(idx.begin() + ptrdiff_t(i));
+            found = true;
+            break;
+        }
+        if (!found) break;   // camino que se cruza: no hay oído limpio
+    }
+    if (idx.size() == 3) {
+        const PathPoint& a = q[size_t(idx[0])];
+        const PathPoint& b = q[size_t(idx[1])];
+        const PathPoint& c = q[size_t(idx[2])];
+        if (std::abs(cross(a, b, c)) > 1e-6) out.push_back({a, b, c});
+    }
+    return out;
+}
+
 std::vector<Path> trimPath(const Path& p, double startPct, double endPct, double offsetDeg) {
     std::vector<Path> out;
     for (const lottie::ShapePath& piece : lottie::trimPath(toLottie(p), startPct, endPct, offsetDeg))

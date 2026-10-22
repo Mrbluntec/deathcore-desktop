@@ -134,9 +134,12 @@ editable **sobre la capa**.
    Bézier en una polilínea con un error máximo dado ✓ — el paso previo del
    renderizador en la GPU ✓ (tests ✓: un cuadrado sale en sus cuatro puntos ✓
    y una curva sigue al círculo ✓).
-   **Lo que sigue faltando**: el **renderizador de caminos en la GPU** ✓ (el
-   `stencil` de Vulkan para el trazo ✓ + los triángulos del relleno ✓: hoy
-   las formas y las máscaras se rasterizan en CPU ✗).
+   **Relleno listo para la GPU** ✓: `fillTriangles` (`core/graphics/path.cpp` ✓)
+   triangula el camino por oído (cóncavo incluido ✓) y devuelve los triángulos
+   en el espacio de la capa ✓ (pruebas de área en `dcore_shape_tests` ✓).
+   **Lo que sigue faltando**: subir esos triángulos a la GPU y el **trazo**
+   (`stencil` de Vulkan ✓); hoy las formas y las máscaras se rasterizan en
+   CPU ✗.
 
 10. El **camino libre de las formas** ✓ (hecho): el modelo es el mismo
     `core/graphics/path.h` ✓ y ahora manda el camino ✓ — `type: "path"` ✓,

@@ -342,6 +342,30 @@ int main(int argc, char** argv) {
     const TextStyle stackedCopy = TextStyle::fromMap(stacked.toMap());
     check(stackedCopy.letters.series.size() == 1, "la serie de pases se guarda");
 
+    // Triangulación del relleno (la que alimentará el renderizador de la GPU):
+    // un cuadrado da dos triángulos y el área total coincide; una L cóncava
+    // también se cubre sin triángulos fuera.
+    auto triArea = [](const dcore::PathTriangle& t) {
+        return std::abs((double(t.b.x) - t.a.x) * (double(t.c.y) - t.a.y) -
+                        (double(t.b.y) - t.a.y) * (double(t.c.x) - t.a.x)) * 0.5;
+    };
+    const dcore::Path square = dcore::rectanglePath(0, 0, 10, 10);
+    const auto sqTris = dcore::fillTriangles(square);
+    check(sqTris.size() == 2, "el cuadrado se triangula en dos triángulos");
+    double sqArea = 0;
+    for (const auto& t : sqTris) sqArea += triArea(t);
+    checkNear(sqArea, 100.0, 1e-3, "el área del cuadrado triangulado es la suya");
+
+    dcore::Path ell;
+    for (const auto& pt : std::vector<std::pair<float, float>>{{0, 0}, {10, 0}, {10, 4}, {4, 4}, {4, 10}, {0, 10}}) {
+        dcore::PathVertex v; v.x = pt.first; v.y = pt.second; v.closed = true; ell.vertices.push_back(v);
+    }
+    const auto ellTris = dcore::fillTriangles(ell);
+    double ellArea = 0;
+    for (const auto& t : ellTris) ellArea += triArea(t);
+    checkNear(ellArea, 64.0, 1e-3, "la L cóncava se cubre con su área exacta");
+    check(ellTris.size() == 4, "la L cóncava se triangula en cuatro triángulos");
+
     if (g_fail) {
         std::printf("dcore_shape_tests: %d fallos de %d comprobaciones\n", g_fail, g_checks);
         return 1;

@@ -60,4 +60,16 @@ struct PathPoint {
 // triángulos ✓.
 std::vector<PathPoint> tessellate(const Path& p, float tolerance = 0.5f);
 
+// Un triángulo del relleno, en el espacio de la capa.
+struct PathTriangle {
+    PathPoint a, b, c;
+};
+
+// Triangula el RELLENO del camino (triangulación de oído). Es el paso que
+// convierte la polilínea en triángulos para la GPU: no hace falta un
+// rasterizador de caminos en el núcleo. Los caminos abiertos se cierran; los
+// agujeros y los caminos que se cruzan no están soportados (devuelve lo que
+// pueda triangular).
+std::vector<PathTriangle> fillTriangles(const Path& p, float tolerance = 0.5f);
+
 } // namespace dcore
