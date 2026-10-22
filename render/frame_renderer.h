@@ -61,6 +61,10 @@ public:
     // él, como en After Effects ✓.
     void setClipMask(ClipId clip, SourceId src) { clipMasks_[clip] = src; }
     void clearClipMasks() { clipMasks_.clear(); }
+    // Copia las máscaras de otro renderizador: el de la exportación es otro
+    // (mismo tamaño de lienzo, otro conjunto de imágenes ✓) y sin esto el
+    // video salia SIN las máscaras ✗ (el visor y el archivo no coinciden ✗).
+    void inheritClipMasks(const FrameRenderer& other) { clipMasks_ = other.clipMasks_; }
     // Espacio de trabajo flotante (HDR con margen real): el lienzo de trabajo
     // pasa a ser RGBA16F, así los valores por encima de 1.0 (las altas luces
     // de un video HDR, un resplandor, una exposición) no se recortan. Al

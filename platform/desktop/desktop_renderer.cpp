@@ -26,6 +26,9 @@ bool DesktopRenderer::initShared(VulkanContext& ctx, const std::string& assetsDi
     // vive ahí: si difieren, los programas compilados para un formato se
     // usan con el otro (y la GPU se cuelga).
     renderer_.setFloatWorkspace(from.renderer_.floatWorkspace());
+    // Las máscaras vectoriales de las capas: el dibujante de exportación es
+    // otro ✓, y sin heredarlas el video salía sin ellas ✗.
+    renderer_.inheritClipMasks(from.renderer_);
     sources_ = from.sources_;
     generators_ = from.generators_;
     pipeline_ = from.pipeline_;
