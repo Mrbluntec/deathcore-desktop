@@ -313,7 +313,8 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
            "Mueve la tangente de entrada o de salida de un punto del camino de una máscara (las coordenadas son las de la capa).",
            {clipP(), P("mask", "number", "número de máscara"), P("point", "number", "número de punto"),
             P("which", "string", "tangente", false, {"in", "out"}),
-            P("x", "number", "posición X"), P("y", "number", "posición Y")},
+            P("x", "number", "posición X"), P("y", "number", "posición Y"),
+            P("symmetric", "boolean", "mover la otra tangente en sentido contrario (nodo de curva)")},
            true, true, false, false,
            [s](const QVariantMap& a) {
                s->editMaskTangent(a.value("clip").toInt(), a.value("mask", 0).toInt(), a.value("point", 0).toInt(),

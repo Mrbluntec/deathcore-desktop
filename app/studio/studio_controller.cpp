@@ -336,7 +336,7 @@ void StudioController::addMask(int clipId) { if (clipId > 0) emit reqAddMask(qui
 void StudioController::setMask(int clipId, int index, const QVariantMap& changes) { if (clipId > 0) emit reqSetMask(quint32(clipId), index, changes); }
 void StudioController::removeMask(int clipId, int index) { if (clipId > 0) emit reqRemoveMask(quint32(clipId), index); }
 void StudioController::editMaskPoint(int clipId, int maskIndex, int point, double x, double y) { if (clipId > 0) emit reqEditMaskPoint(quint32(clipId), maskIndex, point, x, y); }
-void StudioController::editMaskTangent(int clipId, int maskIndex, int point, bool inTangent, double x, double y) { if (clipId > 0) emit reqEditMaskTangent(quint32(clipId), maskIndex, point, inTangent, x, y); }
+void StudioController::editMaskTangent(int clipId, int maskIndex, int point, bool inTangent, double x, double y, bool symmetric) { if (clipId > 0) emit reqEditMaskTangent(quint32(clipId), maskIndex, point, inTangent, x, y, symmetric); }
 void StudioController::addMaskPoint(int clipId, int maskIndex, double x, double y) { if (clipId > 0) emit reqAddMaskPoint(quint32(clipId), maskIndex, x, y); }
 void StudioController::removeMaskPoint(int clipId, int maskIndex, int point) { if (clipId > 0) emit reqRemoveMaskPoint(quint32(clipId), maskIndex, point); }
 void StudioController::activateComp(const QVariantList& path) { emit reqActivateComp(path); }

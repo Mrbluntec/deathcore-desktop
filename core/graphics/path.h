@@ -45,4 +45,19 @@ float pathLength(const Path& p);
 // resultantes (uno, o dos si el rango da la vuelta ✓).
 std::vector<Path> trimPath(const Path& p, double startPct, double endPct, double offsetDeg);
 
+// Un punto de la polilínea en que se descompone un camino ✓.
+struct PathPoint {
+    float x = 0, y = 0;
+};
+
+// Descompone el camino en una polilínea (la curva de verdad, con los puntos
+// de control ✓). `tolerance` es el error máximo admisible, en las mismas
+// unidades del camino (píxeles del lienzo ✓): cuanto menor, más puntos y
+// más fiel.
+//
+// Es el paso previo del renderizador de caminos en la GPU ✓: la GPU no sabe
+// de Bézier ✓, así que hay que descomponerla en CPU ✓ y enviarle los
+// triángulos ✓.
+std::vector<PathPoint> tessellate(const Path& p, float tolerance = 0.5f);
+
 } // namespace dcore

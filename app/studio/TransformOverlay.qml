@@ -511,7 +511,9 @@ Item {
                 onPositionChanged: (m) => {
                     const g = mapToItem(ov, m.x, m.y)
                     const q = ov.pxToMask(g.x, g.y)
-                    Studio.editMaskTangent(ov.clipId, ov.maskIndex, ov.maskPointSel, tangentHandle.isIn, q.x, q.y)
+                    // Simétrica: al mover una tangente, la otra va en sentido
+                    // contrario ✓ (el nodo de curva de After Effects ✓).
+                    Studio.editMaskTangent(ov.clipId, ov.maskIndex, ov.maskPointSel, tangentHandle.isIn, q.x, q.y, true)
                 }
                 onReleased: Studio.endGesture(true)
             }

@@ -68,7 +68,7 @@ void PreviewWorker::editMaskPoint(quint32 clipId, int maskIndex, int point, doub
 }
 
 // Mueve una tangente de un punto del camino (la de entrada o la de salida ✓).
-void PreviewWorker::editMaskTangent(quint32 clipId, int maskIndex, int point, bool inTangent, double x, double y) {
+void PreviewWorker::editMaskTangent(quint32 clipId, int maskIndex, int point, bool inTangent, double x, double y, bool symmetric) {
     if (!session_) return;
     bool ok = false;
     session_->edit([&](Timeline& tl) {
@@ -80,6 +80,12 @@ void PreviewWorker::editMaskTangent(quint32 clipId, int maskIndex, int point, bo
         // Las tangentes son RELATIVAS al punto ✓ (como en el modelo ✓).
         if (inTangent) { v.inX = float(x - v.x); v.inY = float(y - v.y); }
         else { v.outX = float(x - v.x); v.outY = float(y - v.y); }
+        // El nodo de curva: al mover una tangente, la otra se mueve en el
+        // sentido contrario ✓ (simétricas, como en After Effects ✓).
+        if (symmetric) {
+            if (inTangent) { v.outX = -v.inX; v.outY = -v.inY; }
+            else { v.inX = -v.outX; v.inY = -v.outY; }
+        }
         ok = true;
         return true;
     });

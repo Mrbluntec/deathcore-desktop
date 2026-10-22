@@ -132,9 +132,15 @@ editable **sobre la capa**.
    órdenes para hacerlo desde la IA o los agentes ✓ (`edit_mask_tangent` ✓).
 8. El **plumín que crea curvas** ✓: al añadir un punto con ⌥ y arrastrar, el
    arrastre pone las dos tangentes (simétricas ✓, como en After Effects ✓).
-   **Lo que sigue faltando**: el **path renderer en la GPU** ✓ (fase 2.2 ✓:
-   hoy las formas y las máscaras se rasterizan en CPU ✗) y el **Bézier con
-   nodos de curva** (aún no hay tiradores de nodo ✗, solo de tangente ✓).
+9. El **nodo de curva** ✓: al mover una tangente, la otra va en sentido
+   contrario ✓ (simétricas ✓, como en After Effects ✓).
+10. El **teselador** ✓ (`core/graphics/path.cpp` ✓): descompone un camino
+   Bézier en una polilínea con un error máximo dado ✓ — el paso previo del
+   renderizador en la GPU ✓ (tests ✓: un cuadrado sale en sus cuatro puntos ✓
+   y una curva sigue al círculo ✓).
+   **Lo que sigue faltando**: el **renderizador de caminos en la GPU** ✓ (el
+   `stencil` de Vulkan para el trazo ✓ + los triángulos del relleno ✓: hoy
+   las formas y las máscaras se rasterizan en CPU ✗).
 
 ## Fase 2 · Sistema de formas completo (2-3 semanas)
 

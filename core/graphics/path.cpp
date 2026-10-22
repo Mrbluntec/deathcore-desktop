@@ -2,6 +2,7 @@
 #include "../interchange/lottie_shapes.h"
 #include "../interchange/path_trim.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace dcore {
@@ -67,6 +68,53 @@ Path fromLottie(const lottie::ShapePath& p) {
 } // namespace
 
 float pathLength(const Path& p) { return lottie::pathLength(toLottie(p)); }
+
+std::vector<PathPoint> tessellate(const Path& p, float tolerance) {
+    std::vector<PathPoint> out;
+    const size_t n = p.vertices.size();
+    if (n < 2) return out;
+    const float tol = std::max(0.01f, tolerance);
+
+    // Un tramo de Bézier (cúbica) entre dos vértices ✓.
+    auto cubic = [&](size_t i) {
+        const PathVertex& a = p.vertices[i];
+        const PathVertex& b = p.vertices[(i + 1) % n];
+        return std::array<double, 8>{
+            double(a.x), double(a.y), double(a.x + a.outX), double(a.y + a.outY),
+            double(b.x + b.inX), double(b.y + b.inY), double(b.x), double(b.y)};
+    };
+    // El punto de la curva en t ✓.
+    auto at = [&](const std::array<double, 8>& c, double t) {
+        const double u = 1 - t;
+        return std::pair<double, double>{
+            u * u * u * c[0] + 3 * u * u * t * c[2] + 3 * u * t * t * c[4] + t * t * t * c[6],
+            u * u * u * c[1] + 3 * u * u * t * c[3] + 3 * u * t * t * c[5] + t * t * t * c[7]};
+    };
+
+    out.push_back({p.vertices[0].x, p.vertices[0].y});
+    const size_t segments = p.vertices[0].closed ? n : n - 1;
+    for (size_t i = 0; i < segments; ++i) {
+        const auto c = cubic(i);
+        // Cuántos tramos hacen falta: se prueban y se mide el error ✓ (la
+        // distancia del punto medio de la curva a la recta ✓).
+        // Cuantos trozos hacen falta: el error de una polilinea que sigue la
+        // curva es, aproximadamente, la desviacion del tramo (cuanto se separa
+        // de la recta entre sus extremos ✓) entre el numero de trozos al
+        // cuadrado ✓.
+        const auto m = at(c, 0.5);
+        const double dx = c[6] - c[0], dy = c[7] - c[1];
+        const double len = std::hypot(dx, dy);
+        const double flat = len > 1e-9 ? std::fabs((m.first - c[0]) * dy - (m.second - c[1]) * dx) / len
+                                       : std::hypot(m.first - c[0], m.second - c[1]);
+        int steps = 1;
+        while (steps < 64 && flat / double(steps * steps) > tol) ++steps;
+        for (int k = 1; k <= steps; ++k) {
+            const auto q = at(c, double(k) / steps);
+            out.push_back({float(q.first), float(q.second)});
+        }
+    }
+    return out;
+}
 
 std::vector<Path> trimPath(const Path& p, double startPct, double endPct, double offsetDeg) {
     std::vector<Path> out;

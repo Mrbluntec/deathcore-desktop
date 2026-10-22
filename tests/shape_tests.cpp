@@ -6,6 +6,7 @@
 // misma proporción que el rango, y el relleno NO se recorta.
 #include "shape_render.h"
 #include "mask_render.h"
+#include "core/graphics/path.h"
 
 #include <cmath>
 #include <cstdio>
@@ -104,6 +105,41 @@ int main() {
     renderShapeFrame(ft, 0.0, W, H, px.data());
     check(painted(px) > filled * 0.95, "el recorte no recorta el relleno");
 
+
+    // ── La teselación de los caminos ────────────────────────────────
+    {
+        // Un cuadrado (lineas rectas): la polilinea tiene sus cuatro
+        // vertices ✓ (y uno más al cerrar ✓).
+        dcore::Path r = dcore::rectanglePath(0, 0, 100, 100, 0.f);
+        auto poly = tessellate(r, 0.5f);
+        check(poly.size() == 5, "un cuadrado se descompone en sus cuatro puntos");
+        check(poly.size() == 5 && std::fabs(poly[0].x - (-50.f)) < 0.01f, "el primer punto es la esquina");
+
+        // Una curva (un cuarto de circulo con tangentes): hace falta mas de
+        // un punto por tramo ✓.
+        dcore::Path curva;
+        {
+            // Un circulo (centro 50,50 · radio 50 ✓) con las tangentes
+            // correctas ✓: el cuarto de circulo entre angulos ✓.
+            const float k = 0.5523f * 50.f;
+            curva.vertices.push_back({0, 50, 0, 0, 0, k, false});       // la tangente baja ✓
+            curva.vertices.push_back({50, 0, -k, 0, k, 0, false});      // entra por la izquierda, sale a la derecha ✓
+            curva.vertices.push_back({100, 50, 0, -k, 0, k, false});    // entra por arriba, sale hacia abajo ✓
+            curva.vertices.push_back({50, 100, k, 0, -k, 0, false});    // entra por la derecha, sale a la izquierda ✓
+        }
+        auto pc = tessellate(curva, 0.5f);
+        check(pc.size() > 8, "la curva se descompone en muchos puntos");
+        // Los puntos de la curva se Acercan al circulo: su distancia al
+        // centro (50,50) es el radio (50) ✓ (la Bézier no es el circulo
+        // exacto, pero se le acerca ✓).
+        double peor = 0;
+        for (const auto& q : pc)
+            peor = std::max(peor, std::fabs(std::hypot(q.x - 50.0, q.y - 50.0) - 50.0));
+        check(peor < 1.0, "los puntos de la curva siguen el circulo");
+        // Con una tolerancia mayor, menos puntos ✓.
+        auto pc2 = tessellate(curva, 5.f);
+        check(pc2.size() < pc.size(), "con mas tolerancia, menos puntos");
+    }
 
     // ── Máscaras vectoriales ──────────────────────────────────────────
     {
