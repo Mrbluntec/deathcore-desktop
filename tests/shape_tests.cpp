@@ -404,6 +404,21 @@ int main(int argc, char** argv) {
     check(ringCovered(0, 10), "el trazo cubre el borde del cuadrado");
     check(!ringCovered(0, 0), "el trazo del cuadrado no rellena el centro");
 
+    // La malla que se sube a la GPU: tres vértices por triángulo, relleno y
+    // trazo separados (el trazo va por el stencil).
+    const dcore::PathMesh mesh = dcore::buildPathMesh(square, 2.f);
+    check(mesh.fill.size() == 6, "la malla del cuadrado son dos triangulos");
+    check(mesh.stroke.size() % 3 == 0 && !mesh.stroke.empty(), "la malla del trazo son triangulos completos");
+    float mx0 = 1e9f, my0 = 1e9f, mx1 = -1e9f, my1 = -1e9f;
+    for (const auto& v : mesh.fill) {
+        mx0 = std::min(mx0, v.x); my0 = std::min(my0, v.y);
+        mx1 = std::max(mx1, v.x); my1 = std::max(my1, v.y);
+    }
+    checkNear(mx0, -5.0, 1e-4, "la malla conserva la caja del relleno");
+    checkNear(mx1, 5.0, 1e-4, "la malla conserva la caja del relleno");
+    checkNear(my0, -5.0, 1e-4, "la malla conserva la caja del relleno");
+    checkNear(my1, 5.0, 1e-4, "la malla conserva la caja del relleno");
+
     if (g_fail) {
         std::printf("dcore_shape_tests: %d fallos de %d comprobaciones\n", g_fail, g_checks);
         return 1;

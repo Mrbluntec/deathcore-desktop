@@ -140,8 +140,11 @@ editable **sobre la capa**.
    **Trazo listo para la GPU** ✓: `strokeTriangles` genera tramos, uniones y
    tapas redondas ✓ (los solapes son intencionados: con el `stencil` de
    Vulkan no suman alfa ✓; pruebas de cobertura en `dcore_shape_tests` ✓).
-   **Lo que sigue faltando**: subir relleno y trazo a la GPU (`stencil`);
-   hoy las formas y las máscaras se rasterizan en CPU ✗.
+   **Malla plana lista** ✓: `buildPathMesh` entrega los vértices del relleno
+   y del trazo en listas separadas ✓ (tres por triángulo, sin índices ✓),
+   que es justo lo que sube un `VkBuffer` ✓. **Lo que sigue faltando**: el
+   `stencil` y la tubería Vulkan; hoy las formas y las máscaras se rasterizan
+   en CPU ✗.
 
 10. El **camino libre de las formas** ✓ (hecho): el modelo es el mismo
     `core/graphics/path.h` ✓ y ahora manda el camino ✓ — `type: "path"` ✓,

@@ -78,4 +78,16 @@ std::vector<PathTriangle> fillTriangles(const Path& p, float tolerance = 0.5f);
 // extremos abiertos llevan tapa redonda.
 std::vector<PathTriangle> strokeTriangles(const Path& p, float width, float tolerance = 0.5f);
 
+// Los vértices que se suben a la GPU: una lista plana de triángulos (tres
+// vértices por triángulo, sin índices). El relleno y el trazo van en listas
+// separadas porque el trazo se dibuja con el `stencil`.
+struct PathMeshVertex {
+    float x = 0, y = 0;
+};
+struct PathMesh {
+    std::vector<PathMeshVertex> fill;
+    std::vector<PathMeshVertex> stroke;
+};
+PathMesh buildPathMesh(const Path& p, float strokeWidth, float tolerance = 0.5f);
+
 } // namespace dcore

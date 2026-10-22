@@ -245,6 +245,24 @@ std::vector<PathTriangle> strokeTriangles(const Path& p, float width, float tole
     return out;
 }
 
+namespace {
+void appendTriangles(std::vector<PathMeshVertex>& out, const std::vector<PathTriangle>& tris) {
+    out.reserve(out.size() + tris.size() * 3);
+    for (const PathTriangle& t : tris) {
+        out.push_back({t.a.x, t.a.y});
+        out.push_back({t.b.x, t.b.y});
+        out.push_back({t.c.x, t.c.y});
+    }
+}
+} // namespace
+
+PathMesh buildPathMesh(const Path& p, float strokeWidth, float tolerance) {
+    PathMesh m;
+    appendTriangles(m.fill, fillTriangles(p, tolerance));
+    if (strokeWidth > 0) appendTriangles(m.stroke, strokeTriangles(p, strokeWidth, tolerance));
+    return m;
+}
+
 std::vector<Path> trimPath(const Path& p, double startPct, double endPct, double offsetDeg) {
     std::vector<Path> out;
     for (const lottie::ShapePath& piece : lottie::trimPath(toLottie(p), startPct, endPct, offsetDeg))
