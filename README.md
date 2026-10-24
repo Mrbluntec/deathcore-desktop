@@ -15,8 +15,8 @@ Versión de escritorio de Deathcore Studio para **macOS (Apple Silicon, M1 a M5)
 | 5 | Exportar | **Hecho** (`platform/desktop/exporter.*`) |
 | 6 | Interfaz de escritorio (Qt 6) | **Hecho** (`app/studio/`) |
 
-Lo que falta (ver «Pendiente» al final): paquete `.app` autónomo, copia cero
-decodificador → GPU, 10 bits/HDR en GPU, pruebas de interfaz y Windows.
+Lo que falta (ver «Pendiente» al final): copia cero decodificador → GPU,
+10 bits/HDR a la GPU en el visor, y Windows.
 
 ## Compilar y probar en el Mac
 
@@ -342,8 +342,8 @@ cambio deliberado) y un commit en git.
 | 0 | Repositorio git y README al día — **Hecho** |
 | 1 | `.app` autónomo: Qt, `libvulkan` + MoltenVK + su ICD y shaders dentro del paquete; firma ad-hoc (`tools/package_macos.sh`, genera `.app` y `.dmg`) — **Hecho** |
 | 2 | Pruebas: 7 modos de fusión por shader contra fórmula W3C (`dcore_blend_tests`); `color_grade` no neutro; interfaz por `--action` en CTest (`dcore_studio_ui_tests`) — **Hecho** |
-| 3 | Rendimiento: vista previa a resolución interna adaptativa; copia cero CVPixelBuffer → IOSurface → Vulkan (`VK_EXT_metal_objects`) |
-| 4 | Formatos: 10 bits y 4:2:2 a la GPU sin pasar por CPU; HDR (HLG/PQ) con mapeo de tonos a BT.709 |
+| 3 | Rendimiento: vista previa a resolución interna adaptativa — **Hecho**; copia cero CVPixelBuffer → IOSurface → Vulkan (`VK_EXT_metal_objects`) — **Pendiente** |
+| 4 | Formatos: 10 bits y 4:2:2 a la GPU sin pasar por CPU; HDR (HLG/PQ) con mapeo de tonos a BT.709 — **Pendiente** (la exportación a 10 bits/HDR ya sale, pero el visor sigue subiendo RGBA a la GPU desde la CPU) |
 | 5 | Windows: compilar, FFmpeg LGPL con MSVC, decodificación D3D11 (necesita una máquina Windows) |
 
 ## Auditoría de madurez y qué se corrigió (20 oct 2026)
@@ -392,6 +392,7 @@ delante del **proceso** que lo rodea. Lo que se corrigió en esta ronda:
 | **Lottie: exportar E importar** | `core/interchange/lottie*.{h,cpp}` | After Effects **no** puede exportar a Lottie: es un diferencial real. Exporta capas de texto, imagen y sólida, con sus transformaciones animadas, sus curvas y sus modos de fusión. Importa un `.json` de Lottie (de After Effects con plugins, LottieFiles, Figma…) como capas del proyecto, con la imagen embebida escrita a disco y registrada como medio. Lo que no se puede expresar se avisa en vez de droppearse en silencio. |
 | **El DSP de audio, probado** (y con un bug real corregido) | `core/audio/audio_fx.h`, `tests/audio_fx_tests.cpp` | El corrimiento de tono **no cambiaba el tono** (1,5× en vez de 2× por una octava): el reinicio del grano deshacía el avance de la cabeza de lectura. Reescrito con el desplazador de línea de retardo de Dattorro y verificado con 14 comprobaciones. |
 | **Lottie: sólidas y precomposiciones** | `core/interchange/lottie_import.cpp` | Las precomposiciones se **aplanan** al importar (el modelo de comp vive en la app, no en el núcleo) y las sólidas se generan como imagen. La importación **conserva la animación** de la transformación (posición, escala, giro, opacidad con sus keyframes), no solo el primer valor. |
+| **Lottie: la transformada de la precomposición se perdía** | `core/interchange/lottie_import.cpp`, `tests/lottie_tests.cpp` | Al aplanar una precomposición, sus capas hijas entraban **sin** la transformada del padre: una precomp movida dejaba su contenido en el origen. Ahora se componen posición, giro, escala y opacidad (en las formas solo la opacidad, porque su posición ya va fundida en los vértices). Al verificarlo salió un segundo bug: los valores estáticos de Lottie (`{"k":[x,y]}`) se confundían con una lista de keyframes, así que no se generaba ninguna clave y la capa quedaba en el centro, con la Y a 0. Hay pruebas de regresión con giro, escala y opacidad. |
 | **PQ y HLG ya no se ven lavados** | `shaders/display_transform.frag`, `platform/desktop/video_source.cpp` | El decodificador **nunca leía la curva de transferencia**: un video PQ (ST 2084) se mostraba como si fuera sRGB. Ahora se lee la curva de la pista, se deshace (PQ/HLG), se aplica un mapeo de tonos y se vuelve a codificar a sRGB, en la vista previa **y** en la exportación. Ojo: el espacio de trabajo sigue siendo de 8 bits, así que esto arregla el COLOR, no el rango dinámico (el HDR con margen real es la fase 4). |
 | **La vista previa se adapta sola** | `app/studio/preview_worker.cpp` | Si el fotograma tarda más que el presupuesto, la vista previa se dibuja a la mitad o a un cuarto (y vuelve a subir cuando sobra margen). Es solo la vista previa: la composición y la exportación no se tocan. |
 | **La app ya no se cuelga al arrancar** | `app/studio/ai/assistant.cpp` | El asistente leía la **llavera de macOS** en el hilo principal al construirse (lo dispara el QML al abrir el panel). Esa llamada espera al servicio `securityd` y puede pedir permiso: si se quedaba esperando, la aplicación entera se congelaba al lanzar. Ahora la llave se lee en segundo plano y, si hace falta, bajo demanda. |

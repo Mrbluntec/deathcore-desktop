@@ -199,32 +199,32 @@ se puede empezar el 3D en paralelo ✓.
 ## Fase 3 · 3D (4-6 semanas)
 
 **Qué falta**: **nada** de 3D existe hoy (cero líneas con rotación X/Y, cámaras
-o luces ✓).
+o luces ✗).
 
 **Trabajo**
-1. **Transformaciones 3D** en el núcleo: rotación X/Y/Z con pivote ✓, la
-   orientación ✓, la posición en Z ✓ (`core/timeline/clip.h` ✓ +
-   `transform_world.h` ✓ ya tiene la matriz del mundo ✓).
-2. **Proyección perspectiva** en el compositor (`shaders/compositor.vert` ✓):
-   la matriz de vista-proyección desde la cámara ✓, el `z` para ordenar las
-   capas ✓ (el orden actual es por pista ✓ → con 3D hay que ordenar por
-   profundidad ✓).
-3. **Cámaras**: 1 punto, 2 puntos y 3 puntos ✓, con posición, orientación, FOV
-   ✓ y "profundidad de campo" ✓ (el desenfoque por profundidad ✗: es un
+1. **Transformaciones 3D** en el núcleo: rotación X/Y/Z con pivote ✗, la
+   orientación ✗, la posición en Z ✗ (`core/timeline/clip.h` ✗; `transform_world.h`
+   solo tiene la matriz 2D del mundo ✗).
+2. **Proyección perspectiva** en el compositor (`shaders/compositor.vert` ✗):
+   la matriz de vista-proyección desde la cámara ✗, el `z` para ordenar las
+   capas ✗ (el orden actual es por pista ✓ → con 3D hay que ordenar por
+   profundidad ✗).
+3. **Cámaras**: 1 punto, 2 puntos y 3 puntos ✗, con posición, orientación, FOV
+   ✗ y "profundidad de campo" ✗ (el desenfoque por profundidad ✗: es un
    post-proceso ✗).
-4. **Luces 3D**: difusa y especular en los materiales de las formas ✓ (los
-   shaders de las formas ✗ hay que escribirlos con luz ✓).
+4. **Luces 3D**: difusa y especular en los materiales de las formas ✗ (los
+   shaders de las formas ✗ hay que escribirlos con luz ✗).
 5. **Fusión 3D**: los modos que en AE se rompen con la cámara (los que usan
-   el espacio de la cámara ✓) se calculan en ese espacio ✓.
+   el espacio de la cámara ✗) se calculan en ese espacio ✗.
 
 **Cómo se comprueba**
 - Una escena 3D de referencia (cubo + cámara) con su render esperado por
-  hash ✓ (el golden ✓ ya tiene esa infraestructura ✓).
+  hash ✗ (el golden ✓ ya tiene esa infraestructura ✓).
 - Medir: los 60 casos golden siguen idénticos ✓ (el 3D no toca el camino 2D ✓).
 
-**Riesgo**: el orden de las capas y la mezcla con 2D es lo que másodybugs
-trae ✗. Mitigación: empezar por las transformaciones 3D **sin** cámara (la
-capa gira en el sitio ✓) y luego la cámara ✓.
+**Riesgo**: el orden de las capas y la mezcla con 2D es lo que más bugs
+trae. Mitigación: empezar por las transformaciones 3D **sin** cámara (la
+capa gira en el sitio) y luego la cámara.
 
 ---
 
@@ -357,5 +357,5 @@ un test del ducking (la envolvente de la voz ✓).
 6. El modelo de formas en el núcleo, compartido con Lottie (fase 2.1 ✓).
 7. El path renderer en Vulkan: el relleno y el trazo (fase 2.2 ✓).
 8. El plumín y los puntos de control (fase 2.3 ✓).
-9. Las cámaras y la proyección perspectiva (fase 3.2 ✓).
-10. La luz en los materiales de las formas (fase 3.4 ✓).
+9. Las cámaras y la proyección perspectiva (fase 3.2).
+10. La luz en los materiales de las formas (fase 3.4).
