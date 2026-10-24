@@ -28,33 +28,6 @@ extern "C" {
 namespace dcore::desktop {
 
 namespace {
-// La conversion de RGB a YUV 4:4:4 de 10 bits, a mano (BT.709, rango
-// completo). `swscale` se rompe con un origen de 16 bits (se cuelga o peta),
-// y aqui no hace falta: es una matriz y un recorte.
-//
-// RGBA64LE (16 bits por canal) -> planos Y, U, V y A de 10 bits (en palabras
-// de 16 bits, como los espera el codificador).
-void rgba16ToYuv444p10(const uint16_t* rgba, uint16_t* yPlane, uint16_t* uPlane, uint16_t* vPlane,
-                        uint16_t* aPlane, uint32_t w, uint32_t h) {
-    // Matriz BT.709 (rec. 709 / BT.2100).
-    constexpr double kr = 0.2126, kb = 0.0722, kg = 1.0 - kr - kb;
-    constexpr double cb = kr / (2 * (1 - kb)), cr = kb / (2 * (1 - kr));
-    const size_t px = size_t(w) * h;
-    for (size_t i = 0; i < px; ++i) {
-        const double r = rgba[i * 4 + 0] / 65535.0;
-        const double g = rgba[i * 4 + 1] / 65535.0;
-        const double b = rgba[i * 4 + 2] / 65535.0;
-        const double luma = kr * r + kg * g + kb * b;
-        const double u = (b - luma) / (2 * (1 - kb)) + 0.5;
-        const double v = (r - luma) / (2 * (1 - kr)) + 0.5;
-        yPlane[i] = uint16_t(std::clamp(luma, 0.0, 1.0) * 1023.0 + 0.5);
-        uPlane[i] = uint16_t(std::clamp(u, 0.0, 1.0) * 1023.0 + 0.5);
-        vPlane[i] = uint16_t(std::clamp(v, 0.0, 1.0) * 1023.0 + 0.5);
-        aPlane[i] = uint16_t(rgba[i * 4 + 3]);   // el alfa ya va en 16 bits
-    }
-    (void)cb; (void)cr;
-}
-
 constexpr int kAudioRate = 48000;
 
 constexpr size_t kQueueFrames = 6;          // fotogramas dibujados esperando al codificador
