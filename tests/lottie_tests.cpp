@@ -264,7 +264,7 @@ int main() {
             ]})JSON";
         lottie::ImportOptions io;
         uint32_t solidId = 0;
-        io.makeSolid = [&solidId](uint32_t r, uint32_t g, uint32_t b, uint32_t w, uint32_t h) {
+        io.makeSolid = [&solidId](uint32_t, uint32_t, uint32_t, uint32_t, uint32_t) {
             solidId = 42;
             return 42;
         };
@@ -303,8 +303,56 @@ int main() {
             bool found = false;
             for (const auto& t : im.timeline->videoTracks())
                 for (const auto& c : t->clips_)
-                    if (c->sourceType == SourceType::Text && c->text.text == "Dentro") found = true;
+                    if (c->sourceType == SourceType::Text && c->text.text == "Dentro") {
+                        found = true;
+                        // La precomp está en (500,500) y la capa hija en
+                        // (50,50): su posición en el lienzo es (550,550).
+                        // Antes se perdía la transformada del padre.
+                        checkNear(c->px.evaluate(c->start), 550.0 * 2.0 / 1920.0 - 1.0, 1e-4,
+                                  "la posición de la precomp se suma a la de la capa hija (x)");
+                        checkNear(c->py.evaluate(c->start), 550.0 * 2.0 / 1080.0 - 1.0, 1e-4,
+                                  "la posición de la precomp se suma a la de la capa hija (y)");
+                    }
             check(found, "el contenido de la precomposición entra en el proyecto");
+        }
+    }
+    {
+        // Precomp con giro, escala y opacidad: se aplana y la transformada
+        // llega a la capa de dentro (posición, giro, escala y opacidad).
+        const char* doc = R"JSON({
+            "v":"5.7.4","fr":30,"ip":0,"op":60,"w":1000,"h":1000,
+            "assets":[{"id":"comp0","layers":[
+              {"ty":1,"nm":"Dentro","ip":0,"op":60,"sw":100,"sh":100,"sc":"#ff0000",
+               "ks":{"a":{"k":[0,0]},"p":{"k":[10,0]},"s":{"k":[100,100]},"r":{"k":0},"o":{"k":100}}}]}],
+            "layers":[
+              {"ty":0,"nm":"Precomp","refId":"comp0","ip":0,"op":60,
+               "ks":{"a":{"k":[0,0]},"p":{"k":[100,50]},"s":{"k":[200,200]},"r":{"k":90},"o":{"k":50}}}
+            ]})JSON";
+        lottie::ImportOptions io;
+        io.makeSolid = [](uint32_t, uint32_t, uint32_t, uint32_t, uint32_t) { return 1u; };
+        const lottie::ImportResult im = lottie::importLottie(doc, io);
+        check(im.ok(), "una precomp con giro y escala se importa");
+        if (im.timeline) {
+            const Clip* solid = nullptr;
+            for (const auto& t : im.timeline->videoTracks())
+                for (const auto& c : t->clips_)
+                    if (c->sourceId == 1) solid = c.get();
+            check(solid != nullptr, "la sólida de dentro de la precomp entra");
+            if (solid) {
+                // R(90°)·S(2) aplicado a (10,0) = (0,20); + (100,50).
+                checkNear(solid->px.evaluate(solid->start), 100.0 * 2.0 / 1000.0 - 1.0, 1e-4,
+                          "el giro y la escala de la precomp colocan la capa (x)");
+                checkNear(solid->py.evaluate(solid->start), 70.0 * 2.0 / 1000.0 - 1.0, 1e-4,
+                          "el giro y la escala de la precomp colocan la capa (y)");
+                checkNear(solid->rot.evaluate(solid->start), float(M_PI / 2.0), 1e-4,
+                          "el giro de la precomp se suma al de la capa");
+                checkNear(solid->sx.evaluate(solid->start), 2.0, 1e-4,
+                          "la escala de la precomp se multiplica (x)");
+                checkNear(solid->sy.evaluate(solid->start), 2.0, 1e-4,
+                          "la escala de la precomp se multiplica (y)");
+                checkNear(solid->opacity.evaluate(solid->start), 0.5, 1e-4,
+                          "la opacidad de la precomp se aplica a la capa");
+            }
         }
     }
 
@@ -328,7 +376,7 @@ int main() {
         int shapeCalls = 0;
         size_t shapeDraws = 0;
         bool sawFill = false, sawStroke = false;
-        io.makeShape = [&](const lottie::ShapeSet& set, uint32_t w, uint32_t h) -> uint32_t {
+        io.makeShape = [&](const lottie::ShapeSet& set, uint32_t, uint32_t) -> uint32_t {
             ++shapeCalls;
             shapeDraws = set.draws.size();
             for (const auto& d : set.draws) {
@@ -381,7 +429,7 @@ int main() {
                        {"ty":"rc","p":{"k":[0,0]},"s":{"k":[600,600]},"r":{"k":0}}]}]})JSON";
         lottie::ImportOptions io;
         float minX = 1e9f, maxX = -1e9f, minY = 1e9f, maxY = -1e9f;
-        io.makeShape = [&](const lottie::ShapeSet& set, uint32_t w, uint32_t h) -> uint32_t {
+        io.makeShape = [&](const lottie::ShapeSet& set, uint32_t, uint32_t) -> uint32_t {
             for (const auto& d : set.draws) for (const auto& v : d.path.vertices) {
                 minX = std::min(minX, v.x); maxX = std::max(maxX, v.x);
                 minY = std::min(minY, v.y); maxY = std::max(maxY, v.y);
@@ -412,7 +460,7 @@ int main() {
              ]}]}]})JSON";
         lottie::ImportOptions io;
         size_t vertices = 0;
-        io.makeShape = [&](const lottie::ShapeSet& set, uint32_t w, uint32_t h) -> uint32_t {
+        io.makeShape = [&](const lottie::ShapeSet& set, uint32_t, uint32_t) -> uint32_t {
             for (const auto& d : set.draws) vertices = std::max(vertices, d.path.vertices.size());
             return 9;
         };
@@ -434,7 +482,7 @@ int main() {
              ]}]}]})JSON";
         lottie::ImportOptions io;
         size_t vertices = 0;
-        io.makeShape = [&](const lottie::ShapeSet& set, uint32_t w, uint32_t h) -> uint32_t {
+        io.makeShape = [&](const lottie::ShapeSet& set, uint32_t, uint32_t) -> uint32_t {
             for (const auto& d : set.draws) vertices = std::max(vertices, d.path.vertices.size());
             return 10;
         };
@@ -530,7 +578,7 @@ int main() {
         lottie::ImportOptions io;
         int strokes = 0, fills = 0;
         double strokeLen = 0;
-        io.makeShape = [&](const lottie::ShapeSet& set, uint32_t w, uint32_t h) -> uint32_t {
+        io.makeShape = [&](const lottie::ShapeSet& set, uint32_t, uint32_t) -> uint32_t {
             for (const auto& d : set.draws) {
                 if (d.kind == lottie::ShapeDraw::Kind::Stroke) { ++strokes; strokeLen = std::max(strokeLen, double(lottie::pathLength(d.path))); }
                 else ++fills;
@@ -561,7 +609,7 @@ int main() {
         lottie::ImportOptions io;
         int grads = 0, plainFills = 0;
         lottie::Gradient seen;
-        io.makeShape = [&](const lottie::ShapeSet& set, uint32_t w, uint32_t h) -> uint32_t {
+        io.makeShape = [&](const lottie::ShapeSet& set, uint32_t, uint32_t) -> uint32_t {
             for (const auto& d : set.draws) {
                 if (d.kind == lottie::ShapeDraw::Kind::GradientFill) { ++grads; seen = d.gradient; }
                 else if (d.kind == lottie::ShapeDraw::Kind::Fill) ++plainFills;
@@ -602,7 +650,7 @@ int main() {
         lottie::ImportOptions io;
         int gradStrokes = 0;
         bool radial = false;
-        io.makeShape = [&](const lottie::ShapeSet& set, uint32_t w, uint32_t h) -> uint32_t {
+        io.makeShape = [&](const lottie::ShapeSet& set, uint32_t, uint32_t) -> uint32_t {
             for (const auto& d : set.draws)
                 if (d.kind == lottie::ShapeDraw::Kind::GradientStroke) {
                     ++gradStrokes;
@@ -634,7 +682,7 @@ int main() {
         int merges = 0;
         lottie::ShapeDraw::MergeOp op = lottie::ShapeDraw::MergeOp::Add;
         size_t operands = 0;
-        io.makeShape = [&](const lottie::ShapeSet& set, uint32_t w, uint32_t h) -> uint32_t {
+        io.makeShape = [&](const lottie::ShapeSet& set, uint32_t, uint32_t) -> uint32_t {
             for (const auto& d : set.draws)
                 if (d.kind == lottie::ShapeDraw::Kind::Merge) {
                     ++merges;
@@ -669,7 +717,7 @@ int main() {
             lottie::ImportOptions io;
             lottie::ShapeDraw::MergeOp op = lottie::ShapeDraw::MergeOp::Add;
             bool found = false;
-            io.makeShape = [&](const lottie::ShapeSet& set, uint32_t w, uint32_t h) -> uint32_t {
+            io.makeShape = [&](const lottie::ShapeSet& set, uint32_t, uint32_t) -> uint32_t {
                 for (const auto& d : set.draws)
                     if (d.kind == lottie::ShapeDraw::Kind::Merge) { op = d.mergeOp; found = true; }
                 return 14;
@@ -697,7 +745,7 @@ int main() {
              ]}]}]})JSON";
         lottie::ImportOptions io;
         float minX = 1e9f, minY = 1e9f;
-        io.makeShape = [&](const lottie::ShapeSet& set, uint32_t w, uint32_t h) -> uint32_t {
+        io.makeShape = [&](const lottie::ShapeSet& set, uint32_t, uint32_t) -> uint32_t {
             for (const auto& d : set.draws)
                 for (const auto& op : d.operands)
                     for (const auto& v : op.vertices) { minX = std::min(minX, v.x); minY = std::min(minY, v.y); }
@@ -727,7 +775,7 @@ int main() {
         o2.height = 1080;
         o2.fps = 30;
         bool asked = false;
-        o2.shape = [&](const Clip& c, std::vector<lottie::ShapeDraw>& draws) -> bool {
+        o2.shape = [&](const Clip&, std::vector<lottie::ShapeDraw>& draws) -> bool {
             asked = true;
             lottie::ShapePath path;
             path.vertices.push_back({0, 0, 0, 0, 0, 0, true});

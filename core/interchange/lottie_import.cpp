@@ -88,12 +88,22 @@ void lottieToProperty(const Value* k, Property<float>& prop, double layerStartSe
     };
     if (k->type == Value::Type::Arr && !k->arr.empty()) {
         // Valor estático: puede ser un número o un array [x, y].
-        prop.setKey(TimeUs(std::llround(layerStartSec * 1e6)), valueOf(k->arr[0]));
+        prop.setKey(TimeUs(std::llround(layerStartSec * 1e6)), valueOf(*k));
         return;
     }
     if (k->type != Value::Type::Obj) return;
     const Value* keys = k->find("k");
-    if (!keys || keys->type != Value::Type::Arr) return;
+    if (!keys) return;
+    // Valor ESTÁTICO (no una lista de claves). Lottie lo escribe como
+    // {"k":0} para escalares y {"k":[x,y]} para vectores; sin esto no se
+    // generaba ninguna clave y la capa se quedaba en el centro, con la Y a 0.
+    if (keys->type == Value::Type::Num ||
+        (keys->type == Value::Type::Arr && (!keys->arr.empty() &&
+                                            keys->arr[0].type != Value::Type::Obj))) {
+        prop.setKey(TimeUs(std::llround(layerStartSec * 1e6)), valueOf(*keys));
+        return;
+    }
+    if (keys->type != Value::Type::Arr) return;
     for (const Value& kf : keys->arr) {
         const double t = kf.find("t") ? kf.find("t")->asNum() : 0.0;
         const Value* sv = kf.find("s");
@@ -136,9 +146,6 @@ double staticComponent(const Value* k, int component) {
 }
 
 
-// Lottie cuenta en fotogramas; nosotros en microsegundos.
-double frameToSec(double frames, double fps) { return fps > 0 ? frames / fps : frames; }
-
 std::string assetFileName(const std::string& id) {
     std::string out = "lottie_";
     for (char c : id) out += (std::isalnum((unsigned char)c) ? c : '_');
@@ -174,7 +181,99 @@ struct Affine {
         const double ny = b * x + d * y + f;
         x = nx; y = ny;
     }
+    bool isIdentity() const {
+        return std::abs(a - 1.0) < 1e-12 && std::abs(b) < 1e-12 &&
+               std::abs(c) < 1e-12 && std::abs(d - 1.0) < 1e-12 &&
+               std::abs(e) < 1e-9 && std::abs(f) < 1e-9;
+    }
 };
+
+// Componer la transformada del PADRE sobre un clip ya construido.
+//
+// El clip aplica T(p)·R(r)·S(s)·T(-a) (ver Clip::buildTransform). La
+// composición Q·(...)+t del padre se puede repartir así sin tocar el ancla:
+//
+//   p' = Q·p + t              (la posición, ya en píxeles)
+//   r' = r + giro(Q)          (el giro se suma)
+//   s' = s · escala(Q)        (la escala se multiplica)
+//
+// Es exacto cuando el padre gira o escala de forma uniforme, que es el caso
+// normal de una precomposición; con giro y escala no uniforme a la vez queda
+// una cizalla que nuestro modelo (sin skew) no puede representar y se
+// descarta. Las claves conservan su tiempo y su curva.
+//
+// `positionBaked`: las capas de FORMA ya llevan su posición fundida en los
+// vértices (la imagen es del tamaño del lienzo), así que solo se les compone
+// la opacidad; mover también su p/giro/escala las desplazaría dos veces.
+void composeParent(Clip& clip, const Affine& parent, double parentOpacity,
+                   double w, double h, bool positionBaked) {
+    if (!positionBaked && !parent.isIdentity() && w > 0 && h > 0) {
+        auto modeAt = [](const Property<float>& prop, TimeUs t) {
+            for (const auto& k : prop.keys())
+                if (k.t == t) return k.mode;
+            return Interp::Linear;
+        };
+        std::vector<TimeUs> times;
+        for (const auto& k : clip.px.keys()) times.push_back(k.t);
+        for (const auto& k : clip.py.keys()) times.push_back(k.t);
+        if (times.empty()) times.push_back(clip.start);
+        std::sort(times.begin(), times.end());
+        times.erase(std::unique(times.begin(), times.end()), times.end());
+        std::vector<Property<float>::Key> nx, ny;
+        nx.reserve(times.size());
+        ny.reserve(times.size());
+        for (TimeUs t : times) {
+            // NDC → píxeles (la misma conversión que lottieToProperty).
+            double x = (double(clip.px.evaluate(t)) + 1.0) * w / 2.0;
+            double y = (double(clip.py.evaluate(t)) + 1.0) * h / 2.0;
+            parent.apply(x, y);
+            nx.push_back({t, float(x * 2.0 / w - 1.0), modeAt(clip.px, t)});
+            ny.push_back({t, float(y * 2.0 / h - 1.0), modeAt(clip.py, t)});
+        }
+        clip.px.setKeys(std::move(nx));
+        clip.py.setKeys(std::move(ny));
+
+        const double parentRot = std::atan2(parent.b, parent.a);
+        const double parentSx = std::hypot(parent.a, parent.b);
+        const double parentSy = parentSx > 1e-12
+            ? (parent.a * parent.d - parent.b * parent.c) / parentSx : 1.0;
+
+        auto addRotation = [&](Property<float>& prop) {
+            auto keys = prop.keys();
+            if (keys.empty()) {
+                if (std::abs(parentRot) > 1e-9)
+                    keys.push_back({clip.start, prop.evaluate(clip.start) + float(parentRot), Interp::Linear});
+            } else {
+                for (auto& k : keys) k.value += float(parentRot);
+            }
+            prop.setKeys(std::move(keys));
+        };
+        auto mulScale = [&](Property<float>& prop, double factor) {
+            if (std::abs(factor - 1.0) < 1e-9) return;
+            auto keys = prop.keys();
+            if (keys.empty())
+                keys.push_back({clip.start, float(double(prop.evaluate(clip.start)) * factor), Interp::Linear});
+            else
+                for (auto& k : keys) k.value = float(double(k.value) * factor);
+            prop.setKeys(std::move(keys));
+        };
+        addRotation(clip.rot);
+        mulScale(clip.sx, parentSx);
+        mulScale(clip.sy, parentSy);
+    }
+
+    // La opacidad se multiplica siempre (una precomp al 50 % apaga a sus
+    // hijos, tengan o no su propia opacidad).
+    if (parentOpacity < 1.0 - 1e-9) {
+        auto keys = clip.opacity.keys();
+        if (keys.empty())
+            keys.push_back({clip.start, float(std::clamp(parentOpacity, 0.0, 1.0)), Interp::Linear});
+        else
+            for (auto& k : keys)
+                k.value = float(std::clamp(double(k.value) * parentOpacity, 0.0, 1.0));
+        clip.opacity.setKeys(std::move(keys));
+    }
+}
 
 } // namespace
 
@@ -260,15 +359,16 @@ ImportResult importLottie(const std::string& jsonText, const ImportOptions& opt)
             const Value* ko = ks ? ks->find("o") : nullptr;
             const double tx = staticComponent(kp, 0), ty2 = staticComponent(kp, 1);
             const double tanx = staticComponent(ka, 0), tany = staticComponent(ka, 1);
-            const double tsx = ksc ? staticComponent(ksc, 0) : 1.0;
-            const double tsy = ksc ? staticComponent(ksc, 1) : 1.0;
+            // Lottie da la escala y la opacidad en PORCENTAJE (100 = 1).
+            const double tsx = ksc ? staticComponent(ksc, 0) : 100.0;
+            const double tsy = ksc ? staticComponent(ksc, 1) : 100.0;
             const double trot = staticComponent(kr, 0);
-            const double topa = ko ? staticComponent(ko, 0) : 1.0;
+            const double topa = ko ? staticComponent(ko, 0) / 100.0 : 1.0;
             // La transformada completa de la capa, compuesta con la del padre
             // (para las precomposiciones aplanadas).
             const Affine local = Affine::translate(tx, ty2)
                                    .then(Affine::rotate(trot))
-                                   .then(Affine::scale(tsx, tsy))
+                                   .then(Affine::scale(tsx / 100.0, tsy / 100.0))
                                    .then(Affine::translate(-tanx, -tany));
             const Affine world = parent.then(local);
             // El origen de la capa (su punto 0,0 en su espacio) lleva al
@@ -277,11 +377,6 @@ ImportResult importLottie(const std::string& jsonText, const ImportOptions& opt)
             // veces desplazaba la capa al doble).
             double px = 0, py = 0;
             world.apply(px, py);
-            // El ancla es el punto de la capa que queda en la posición: en el
-            // padre, es la misma posición.
-            const double ax = px, ay = py;
-            // La escala de Lottie viene en porcentaje (100 = 1).
-            const double sx = tsx / 100.0, sy = tsy / 100.0, rot = trot;
             const double opacity = parentOpacity * topa;
 
             // ── precomposición: se aplana ───────────────────────────────
@@ -294,32 +389,9 @@ ImportResult importLottie(const std::string& jsonText, const ImportOptions& opt)
                 }
                 const Value* sub = pit->second->find("layers");
                 if (!sub) continue;
-                // La transformada de la capa precomp (la que acabamos de
-                // calcular) se aplica a las capas que contiene.
-                Affine pre;
-                if (ks) {
-                    auto component = [](const Value& v, int i) -> double {
-                        if (v.type == Value::Type::Arr) return (i < int(v.arr.size())) ? v.arr[size_t(i)].asNum() : 0.0;
-                        if (i == 0) return v.asNum();
-                        return 0.0;
-                    };
-                    double tx = 0, ty2 = 0, tanx = 0, tany = 0, tsx = 1, tsy = 1, trot = 0, trot2 = 0;
-                    auto fromKs = [&](const char* key, int idx, double& x, double& y) {
-                        const Value* v = ks->find(key);
-                        if (!v) return;
-                        if (v->type == Value::Type::Obj) {
-                            const Value* k = v->find("k");
-                            if (k && k->type == Value::Type::Arr && !k->arr.empty()) { x = component(k->arr[0], idx); y = component(k->arr[0], idx + 1); }
-                        } else if (v->type == Value::Type::Arr) { x = component(*v, idx); y = component(*v, idx + 1); }
-                    };
-                    fromKs("p", 0, tx, ty2);
-                    fromKs("a", 0, tanx, tany);
-                    fromKs("s", 0, tsx, tsy);
-                    fromKs("r", 0, trot, trot2);
-                    pre = parent.then(Affine::translate(tx, ty2).then(Affine::rotate(trot))
-                                   .then(Affine::scale(tsx, tsy)).then(Affine::translate(-tanx, -tany)));
-                }
-                importLayers(*sub, pre, opacity);
+                // Las capas de dentro se mueven en el espacio del padre: su
+                // transformada completa es la que acabamos de calcular.
+                importLayers(*sub, world, opacity);
                 continue;
             }
 
@@ -339,8 +411,10 @@ ImportResult importLottie(const std::string& jsonText, const ImportOptions& opt)
             lottieToProperty(ksc, clip->sy, startSec, fps, lSt, 1, 0.01f, 0.f);
             lottieToProperty(kr, clip->rot, startSec, fps, lSt, 0, float(M_PI / 180.0), 0.f);
             lottieToProperty(ko, clip->opacity, startSec, fps, lSt, 0, 0.01f, 0.f);
-            // Si la capa no traía opacidad, se aplica la del padre.
-            if (!ko) clip->opacity.setKey(clip->start, float(std::clamp(opacity, 0.0, 1.0)));
+            // Una precomposición aplanada deja su transformada en las capas
+            // que contiene. Las capas de forma ya llevan la posición fundida
+            // en los vértices: solo se les compone la opacidad.
+            composeParent(*clip, parent, parentOpacity, double(w), double(h), ty == 4);
 
             if (ty == 1) {
                 // Sólida: un rectángulo de color. Nuestro modelo no tiene
