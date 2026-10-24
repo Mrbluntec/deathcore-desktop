@@ -369,6 +369,7 @@ private:
         : id(o.id), sourceId(o.sourceId), sourceType(o.sourceType),
           start(o.start), in(o.in), duration(o.duration), timeMap(o.timeMap),
           blend(o.blend), opacity(o.opacity), hidden(o.hidden), maskClipId(o.maskClipId), matteMode(o.matteMode),
+          masks(o.masks),          // las máscaras vectoriales de la capa ✓
           muted(o.muted), volume(o.volume),
           eqLowDb(o.eqLowDb), eqMidDb(o.eqMidDb), eqHighDb(o.eqHighDb),
           pitchSemitones(o.pitchSemitones),
@@ -377,9 +378,9 @@ private:
           audioFadeInMs(o.audioFadeInMs), audioFadeOutMs(o.audioFadeOutMs),
           px(o.px), py(o.py),
           sx(o.sx), sy(o.sy), rot(o.rot), ax(o.ax), ay(o.ay),
-          parentId(o.parentId), motionBlur(o.motionBlur),
+          parentId(o.parentId),
+          motionBlur(o.motionBlur),
           behaviors(o.behaviors),
-          masks(o.masks),          // las máscaras vectoriales de la capa ✓
           transitionOutType(o.transitionOutType),
           transitionOutDurationUs(o.transitionOutDurationUs),
           transitionAlign(o.transitionAlign),
