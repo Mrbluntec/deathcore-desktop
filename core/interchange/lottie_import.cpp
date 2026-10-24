@@ -405,8 +405,11 @@ ImportResult importLottie(const std::string& jsonText, const ImportOptions& opt)
             const double lSt = L.find("st") ? L.find("st")->asNum(lIp) : lIp;
             lottieToProperty(kp, clip->px, startSec, fps, lSt, 0, float(2.0 / double(w)), -1.f);
             lottieToProperty(kp, clip->py, startSec, fps, lSt, 1, float(2.0 / double(h)), -1.f);
-            lottieToProperty(ka, clip->ax, startSec, fps, lSt, 0, float(2.0 / double(w)), -1.f);
-            lottieToProperty(ka, clip->ay, startSec, fps, lSt, 1, float(2.0 / double(h)), -1.f);
+            // El ancla es un DESPLAZAMIENTO respecto de la posición, no una
+            // coordenada: va sin el -1 (0 = sin desplazamiento). Con el -1,
+            // un ancla 0 en una capa escalada la movía media pantalla.
+            lottieToProperty(ka, clip->ax, startSec, fps, lSt, 0, float(2.0 / double(w)), 0.f);
+            lottieToProperty(ka, clip->ay, startSec, fps, lSt, 1, float(2.0 / double(h)), 0.f);
             lottieToProperty(ksc, clip->sx, startSec, fps, lSt, 0, 0.01f, 0.f);
             lottieToProperty(ksc, clip->sy, startSec, fps, lSt, 1, 0.01f, 0.f);
             lottieToProperty(kr, clip->rot, startSec, fps, lSt, 0, float(M_PI / 180.0), 0.f);

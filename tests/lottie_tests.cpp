@@ -352,6 +352,11 @@ int main() {
                           "la escala de la precomp se multiplica (y)");
                 checkNear(solid->opacity.evaluate(solid->start), 0.5, 1e-4,
                           "la opacidad de la precomp se aplica a la capa");
+                // El ancla 0 no es una coordenada: no debe convertirse en -1.
+                checkNear(solid->ax.evaluate(solid->start), 0.0, 1e-6,
+                          "un ancla 0 se queda en 0 (no se desplaza)");
+                checkNear(solid->ay.evaluate(solid->start), 0.0, 1e-6,
+                          "un ancla 0 se queda en 0 en Y");
             }
         }
     }
