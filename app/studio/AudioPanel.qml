@@ -53,6 +53,75 @@ ColumnLayout {
         font { family: Theme.sans; pixelSize: Theme.fontMeta }
     }
 
+    // ── mezcla del proyecto: ducking ───────────────────────────────────
+    // Ajuste GLOBAL (no del clip): la música cede cuando hay voz. Lo aplica
+    // el AudioMixer del núcleo, el mismo del visor y de la exportación.
+    Text {
+        Layout.fillWidth: true
+        text: qsTr("MEZCLA DEL PROYECTO")
+        color: Theme.text2
+        font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.DemiBold }
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 6
+        Text {
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            text: qsTr("Ducking: la música baja sola cuando hay voz")
+            color: Theme.text2
+            font { family: Theme.sans; pixelSize: Theme.fontMeta }
+        }
+        AppSwitch {
+            checked: Studio.ducking
+            onToggled: Studio.setDucking(checked, duckSlider.value)
+            Accessible.name: qsTr("Bajar la música cuando hay voz")
+        }
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        visible: Studio.ducking
+        spacing: 6
+        Text {
+            text: qsTr("Cuánto baja")
+            color: Theme.text3
+            font { family: Theme.sans; pixelSize: Theme.fontMeta }
+        }
+        Slider {
+            id: duckSlider
+            Layout.fillWidth: true
+            from: 0; to: 1; stepSize: 0.05
+            value: Studio.duckingAmount
+            // El valor del proyecto puede cambiar al abrir otro proyecto: se
+            // refresca sin pisar el arrastre en curso.
+            Connections {
+                target: Studio
+                function onDuckingChanged() { if (!duckSlider.pressed) duckSlider.value = Studio.duckingAmount }
+            }
+            onPressedChanged: if (!pressed) Studio.setDucking(true, value)
+            Keys.onReleased: (e) => { if (e.key === Qt.Key_Left || e.key === Qt.Key_Right) Studio.setDucking(true, value) }
+            Accessible.name: qsTr("Cuánto baja la música con voz")
+            background: Rectangle {
+                x: duckSlider.leftPadding; y: duckSlider.topPadding + duckSlider.availableHeight / 2 - 2
+                width: duckSlider.availableWidth; height: 4; radius: 2; color: Theme.surface3
+                Rectangle { width: duckSlider.visualPosition * parent.width; height: 4; radius: 2; color: "#b9a0ff" }
+            }
+            handle: Rectangle {
+                x: duckSlider.leftPadding + duckSlider.visualPosition * (duckSlider.availableWidth - width)
+                y: duckSlider.topPadding + duckSlider.availableHeight / 2 - 6
+                width: 12; height: 12; radius: 6; color: Theme.text1
+                border { width: duckSlider.visualFocus ? 2 : 0; color: Theme.interactive }
+            }
+        }
+        Text {
+            Layout.preferredWidth: 40
+            horizontalAlignment: Text.AlignRight
+            text: Math.round(duckSlider.value * 100) + " %"
+            color: Theme.text1
+            font { family: Theme.mono; pixelSize: Theme.fontMeta }
+        }
+    }
+
     // ── volumen ────────────────────────────────────────────────────────
     PropertyRow {
         visible: panel.hasAudio

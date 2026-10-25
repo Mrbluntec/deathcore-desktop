@@ -84,6 +84,7 @@ void LiveAudio::openSink() {
 
 void LiveAudio::setTimeline(std::shared_ptr<const Timeline> tl) { std::lock_guard lk(mtx_); tl_ = std::move(tl); }
 void LiveAudio::setPaths(std::map<SourceId, std::string> paths) { std::lock_guard lk(mtx_); paths_ = std::move(paths); }
+void LiveAudio::setDucking(bool enabled, float amount) { mixer_->setDucking(enabled, amount); }
 
 void LiveAudio::play(TimeUs fromUs) {
     playFrom_.store(fromUs);

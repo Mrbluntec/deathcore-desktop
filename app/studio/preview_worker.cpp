@@ -189,6 +189,7 @@ void PreviewWorker::start(const QString& initialVideo, const QStringList& initia
     connect(timer_, &QTimer::timeout, this, &PreviewWorker::tick);
     timer_->start();
     audio_ = std::make_unique<LiveAudio>();
+    audio_->setDucking(ducking_, float(duckingAmount_));
     audio_->startOutput();
     savedRevision_ = projectRevision();
     setupAutosave();
@@ -1482,6 +1483,8 @@ void PreviewWorker::startExport(const QVariantMap& m) {
     s.format = m.value("format", "").toString().toStdString();
     s.quality = m.value("quality", 1).toInt();
     s.audio = m.value("audio", true).toBool();
+    s.ducking = ducking_;
+    s.duckingAmount = float(duckingAmount_);
     // El ProRes con el espacio de trabajo con margen: los fotogramas van en
     // 16 bits por canal y salen a 10 bits (el H.264/HEVC son de 8 bits).
     s.wide = (s.format == "prores") && floatWorkspace_;
@@ -1651,6 +1654,10 @@ bool PreviewWorker::writeProject(const QString& path, QString* error) {
     if (bgColor_.alpha()) app.set("compBg", json::Value::makeStr(bgColor_.name(QColor::HexArgb).toStdString()));
     if (previewRes_) app.set("previewRes", json::Value::makeNum(previewRes_));
     if (floatWorkspace_) app.set("floatWorkspace", json::Value::makeNum(1));
+    if (ducking_) {
+        app.set("ducking", json::Value::makeNum(1));
+        app.set("duckingAmount", json::Value::makeNum(duckingAmount_));
+    }
     if (workEnd_ > 0) { json::Value wa = json::Value::makeArr(); wa.push(json::Value::makeNum(double(workStart_))); wa.push(json::Value::makeNum(double(workEnd_))); app.set("workArea", std::move(wa)); }
     if (!markers_.isEmpty()) {
         json::Value mk = json::Value::makeArr();
@@ -1783,6 +1790,9 @@ void PreviewWorker::openProject(const QString& path, bool recovered) {
         comp["background"] = app->find("compBg") ? QString::fromStdString(app->find("compBg")->asStr()) : QString();
         comp["preview"] = app->find("previewRes") ? int(app->find("previewRes")->asNum()) : 0;
         comp["floatWorkspace"] = app->find("floatWorkspace") && app->find("floatWorkspace")->asNum() != 0;
+        // Ducking del proyecto (los proyectos antiguos no lo traen: apagado).
+        setDucking(app->find("ducking") && app->find("ducking")->asNum() != 0,
+                   app->find("duckingAmount") ? app->find("duckingAmount")->asNum() : 0.6);
         workStart_ = workEnd_ = 0; markers_.clear();
         if (auto* wa = app->find("workArea"); wa && wa->type == json::Value::Type::Arr && wa->arr.size() >= 2) { workStart_ = qint64(wa->arr[0].asNum()); workEnd_ = qint64(wa->arr[1].asNum()); }
         if (auto* mk = app->find("markers"); mk && mk->type == json::Value::Type::Arr)

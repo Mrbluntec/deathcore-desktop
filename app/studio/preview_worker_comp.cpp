@@ -6,6 +6,7 @@
 // expresiones y de la exportación por defecto). La vista previa se dibuja a una
 // fracción de él (Auto: lado largo ≤ 1280) para ir fluida; la proporción es la misma.
 #include "preview_worker.h"
+#include "live_audio.h"
 #include "app_log.h"
 #include "expressions.h"
 #include <QColor>
@@ -24,7 +25,8 @@ QVariantMap PreviewWorker::compositionInfo() const {
     return QVariantMap{{"width", compW_}, {"height", compH_}, {"fps", fixedFps_}, {"detectedFps", fps_},
                        {"durationUs", double(fixedDurUs_)}, {"contentUs", double(contentDurUs_)},
                        {"background", bgColor_.alpha() == 0 ? QString() : bgColor_.name(QColor::HexArgb)},
-                       {"preview", previewRes_}, {"previewWidth", int(w_)}, {"previewHeight", int(h_)}};
+                       {"preview", previewRes_}, {"previewWidth", int(w_)}, {"previewHeight", int(h_)},
+                       {"floatWorkspace", floatWorkspace_}};
 }
 
 // Proporción elegida en la barra superior / por la IA: la composición pasa a
@@ -47,6 +49,24 @@ void PreviewWorker::setFloatWorkspace(bool on) {
     settingsDirty_ = true; settingsAutosaved_ = false;
     logAt(AppLog::Info, "Proyecto", QStringLiteral("Espacio de trabajo: %1").arg(on ? QStringLiteral("flotante (RGBA16F, HDR con margen)")
                                                                                   : QStringLiteral("8 bits")));
+}
+
+// ── ducking del proyecto ────────────────────────────────────────────────
+// La música baja sola cuando hay voz (AudioMixer::setDucking). Es un ajuste
+// del proyecto, no de un clip: se guarda con él y lo usan el visor y la
+// exportación (los dos mezclan con un AudioMixer del núcleo).
+void PreviewWorker::setDucking(bool on, double amount) {
+    const double amt = std::clamp(amount, 0.0, 1.0);
+    if (ducking_ == on && std::abs(duckingAmount_ - amt) < 1e-6) return;
+    ducking_ = on;
+    duckingAmount_ = amt;
+    if (audio_) audio_->setDucking(ducking_, float(duckingAmount_));
+    settingsDirty_ = true; settingsAutosaved_ = false;
+    emit duckingChanged(ducking_, duckingAmount_);
+    emitFileState();
+    logAt(AppLog::Info, "Audio", ducking_
+        ? QStringLiteral("Ducking activado: la música baja un %1 % mientras hay voz").arg(int(duckingAmount_ * 100))
+        : QStringLiteral("Ducking desactivado"));
 }
 
 void PreviewWorker::setComposition(const QVariantMap& m) {

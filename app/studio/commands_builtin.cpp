@@ -906,6 +906,18 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                                     {"note", QStringLiteral("Se aplica al reiniciar la aplicación.")}});
            }});
 
+    R.add({"set_ducking", "Ducking de la música", "Audio",
+           "Baja automáticamente la música cuando hay voz, como el «ducking» de una radio: la voz manda y la música cede. "
+           "amount es cuánto baja (0 = nada, 1 = silencio); sin amount se conserva el actual. Es un ajuste del proyecto: "
+           "lo usan el visor y la exportación, así que el archivo suena igual que lo que se oye.",
+           {P("on", "boolean", "activado"), P("amount", "number", "0-1 (cuánto baja)")},
+           false, true, false, false,
+           [s](const QVariantMap& a) {
+               const double amount = a.contains("amount") ? a.value("amount").toDouble() : s->duckingAmount();
+               if (amount < 0.0 || amount > 1.0) return Commands::fail(QStringLiteral("amount debe estar entre 0 y 1."));
+               s->setDucking(a.value("on").toBool(), amount);
+               return Commands::ok({{"ducking", s->ducking()}, {"duckingAmount", s->duckingAmount()}});
+           }});
     R.add({"set_float_workspace", "Espacio de trabajo flotante", "Proyecto",
            "Activa o desactiva el espacio de trabajo flotante (RGBA16F): el lienzo de trabajo guarda valores por encima de 1.0, así el video HDR conserva sus altas luces en vez de recortarlas.",
            {P("on", "boolean", "activado")},

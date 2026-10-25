@@ -166,6 +166,7 @@ public slots:
     void openProject(const QString& path, bool recovered);
     void setCanvas(int w, int h);                       // proporción (lado corto 1080)
     void setFloatWorkspace(bool on);                    // RGBA16F (HDR con margen)
+    void setDucking(bool on, double amount);            // ducking del proyecto (música bajo la voz)
     // Las máscaras vectoriales de las capas: se rasterizan a un medio y se
     // le pasan al renderizador ✓ (que recorta el alfa de la capa).
     void refreshMasks(const Timeline& tl);
@@ -204,6 +205,7 @@ signals:
     void exportFinished(bool ok, const QString& path, const QString& message);
     void canvasChanged(int compW, int compH, int previewW, int previewH);
     void compositionChanged(const QVariantMap& info);
+    void duckingChanged(bool on, double amount);
     void fileStateChanged(const QString& path, bool modified, qint64 savedAtMs);
     void projectSaved(bool ok, const QString& path, const QString& message);
     void projectOpened(bool ok, const QString& path, const QString& message);
@@ -333,6 +335,10 @@ private:
     void emitTimelineMeta();
     int previewRes_ = 0;                       // 0 auto · 1 completa · 2 mitad · 3 tercio · 4 cuarto
     bool floatWorkspace_ = false;              // el lienzo de trabajo en RGBA16F (HDR con margen)
+    // Ducking del proyecto (baja la música cuando hay voz). Vive en el
+    // AudioMixer del núcleo; aquí solo se guarda para el proyecto y el visor.
+    bool ducking_ = false;
+    double duckingAmount_ = 0.6;
     QVariantMap compositionInfo() const;
     void applyBackground();
     void applyPreviewSize();

@@ -155,8 +155,23 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
         projectPath_ = path; modified_ = mod; savedAt_ = at;
         emit fileChanged();
     });
-    connect(W, &PreviewWorker::compositionChanged, this, [this](const QVariantMap& m) { composition_ = m; emit compositionChanged(); });
+    connect(W, &PreviewWorker::compositionChanged, this, [this](const QVariantMap& m) {
+        composition_ = m;
+        // Al abrir un proyecto, el espacio de trabajo flotante llega aquí:
+        // sin esto, el interruptor de la barra seguía mostrando el anterior.
+        if (m.contains("floatWorkspace")) {
+            const bool on = m.value("floatWorkspace").toBool();
+            if (floatWorkspace_ != on) { floatWorkspace_ = on; emit floatWorkspaceChanged(); }
+        }
+        emit compositionChanged();
+    });
     connect(this, &StudioController::reqSetComposition, W, &PreviewWorker::setComposition);
+    connect(this, &StudioController::reqSetDucking, W, &PreviewWorker::setDucking);
+    connect(W, &PreviewWorker::duckingChanged, this, [this](bool on, double amount) {
+        if (ducking_ == on && std::abs(duckingAmount_ - amount) < 1e-6) return;
+        ducking_ = on; duckingAmount_ = amount;
+        emit duckingChanged();
+    });
     connect(W, &PreviewWorker::canvasChanged, this, [this](int w, int h, int pw, int ph) {
         w_ = w; h_ = h;
         engineInfo_ = tr("Vulkan · composición %1×%2 · vista previa %3×%4").arg(w).arg(h).arg(pw).arg(ph);
@@ -436,6 +451,14 @@ void StudioController::setFloatWorkspace(bool on) {
     floatWorkspace_ = on;
     emit floatWorkspaceChanged();
     emit reqSetComposition(QVariantMap{{"floatWorkspace", on}});
+}
+void StudioController::setDucking(bool on, double amount) {
+    const double amt = std::clamp(amount, 0.0, 1.0);
+    if (ducking_ == on && std::abs(duckingAmount_ - amt) < 1e-6) return;
+    ducking_ = on;
+    duckingAmount_ = amt;
+    emit duckingChanged();
+    emit reqSetDucking(ducking_, duckingAmount_);
 }
 void StudioController::setComposition(const QVariantMap& m) { emit reqSetComposition(m); }
 

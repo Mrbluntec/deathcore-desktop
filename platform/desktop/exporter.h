@@ -42,6 +42,11 @@ struct ExportSettings {
     int transfer = 0;                      // 0 sRGB · 1 PQ · 2 HLG
     int quality = 1;                      // 0 normal · 1 alta · 2 máxima
     bool audio = true;
+    // Ducking del proyecto: la música baja cuando hay voz. Se aplica al
+    // AudioMixer de la exportación (el mismo del visor) para que el archivo
+    // suene igual que lo que se oye.
+    bool ducking = false;
+    float duckingAmount = 0.6f;
     TimeUs startUs = 0, endUs = 0;        // tramo [inicio, fin) de la línea de tiempo
     // Color de fondo (0x00RRGGBB) sobre el que se compone la transparencia.
     // El compositor entrega RGBA PREMULTIPLICADO y el video no tiene canal

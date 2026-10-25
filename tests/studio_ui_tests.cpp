@@ -29,6 +29,7 @@ int main(int argc, char* argv[]) {
                       "--action effect:2:sepia "
                       "--action undo "
                       "--action redo "
+                      "--action ducking:1:0.4 "
                       "--action save:" + projOut + " "
                       "--capture " + captureOut + " "
                       "--capture-after 4500 > /dev/null 2>&1";
@@ -55,6 +56,11 @@ int main(int argc, char* argv[]) {
     if (content.find("videoTracks") == std::string::npos || content.find("test_clip.mp4") == std::string::npos) {
         std::cerr << "[ERROR] El contenido del proyecto guardado no contiene los clips esperados.\n";
         return 4;
+    }
+    // El ducking es un ajuste del proyecto: tiene que llegar al archivo.
+    if (content.find("\"ducking\"") == std::string::npos || content.find("\"duckingAmount\"") == std::string::npos) {
+        std::cerr << "[ERROR] El proyecto guardado no guardó el ducking.\n";
+        return 5;
     }
 
     std::filesystem::remove(projOut);

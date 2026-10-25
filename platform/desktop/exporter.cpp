@@ -576,6 +576,7 @@ void Exporter::audioLoop() {
     AudioMixer mixer;
     mixer.setSynchronousOpen(true);   // sin silencios mientras abre: aquí se puede esperar
     mixer.setPathLookup(paths_);
+    mixer.setDucking(s_.ducking, s_.duckingAmount);   // el archivo suena como el visor
     const int n = d_->aframe->nb_samples;
     const int64_t totalSamples = (s_.endUs - s_.startUs) * kAudioRate / 1'000'000;
     std::vector<float> mix;

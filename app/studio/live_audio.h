@@ -34,6 +34,9 @@ public:
 
     void setTimeline(std::shared_ptr<const Timeline> tl);
     void setPaths(std::map<SourceId, std::string> paths);
+    // Ducking (compresión de la música por la voz). Es atómico en el mixer,
+    // así que se puede llamar desde el hilo de la interfaz sin bloquear.
+    void setDucking(bool enabled, float amount);
     void play(TimeUs fromUs);                            // empieza (o salta) a ese instante
     void pause();
     // Retraso entre mezclar una muestra y oírla (búfer del sistema), en µs.
