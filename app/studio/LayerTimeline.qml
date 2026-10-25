@@ -305,6 +305,8 @@ Rectangle {
     Shortcut { enabled: lt.visible; sequence: "T"; onActivated: lt.withSel(c => lt.setExpanded(c.id, lt.expanded[c.id] === "T" ? "" : "T")) }
     Shortcut { enabled: lt.visible; sequence: "A"; onActivated: lt.withSel(c => lt.setExpanded(c.id, lt.expanded[c.id] === "A" ? "" : "A")) }
     Shortcut { enabled: lt.visible; sequence: "U"; onActivated: lt.withSel(c => lt.setExpanded(c.id, lt.expanded[c.id] === "anim" ? "" : "anim")) }
+    // Atajos Premiere: Q/W recortan al cabezal — registrados solo en TimelinePanel
+    // (modo Pistas) porque aquí layerMode siempre es true y los atajos nunca activarían.
     Shortcut {
         enabled: lt.visible
         sequence: "J"

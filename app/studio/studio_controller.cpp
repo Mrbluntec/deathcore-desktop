@@ -464,6 +464,10 @@ void StudioController::setDucking(bool on, double amount) {
     emit duckingChanged();
     emit reqSetDucking(ducking_, duckingAmount_);
 }
+void StudioController::setActiveTrackTarget(int idx) {
+    const int target = std::max(0, idx);
+    if (activeTrackTarget_ != target) { activeTrackTarget_ = target; emit activeTrackTargetChanged(); }
+}
 void StudioController::setComposition(const QVariantMap& m) { emit reqSetComposition(m); }
 
 void StudioController::startExport(const QVariantMap& s) { if (!exporting_) emit reqStartExport(s); }

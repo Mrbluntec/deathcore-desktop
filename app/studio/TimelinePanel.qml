@@ -41,6 +41,15 @@ Rectangle {
     signal editTextRequested(int clipId)
     signal assistantRequested(string text)
 
+    // ── atajos estilo Adobe Premiere (modo Pistas) ───────────────────
+    // Q = recorta borde izquierdo del clip seleccionado hasta el cabezal
+    // W = recorta borde derecho del clip seleccionado hasta el cabezal
+    function _sel() { const c = Project.find(tl.selectedClipId); return c ? c.clip : null }
+    Shortcut { enabled: !Studio.layerMode && tl.selectedClipId > 0; sequence: "Q"; onActivated: { Studio.beginGesture(); if (tl._sel()) Studio.trimClip(tl.selectedClipId, true, Studio.position); Studio.endGesture(true) } }
+    Shortcut { enabled: !Studio.layerMode && tl.selectedClipId > 0; sequence: "W"; onActivated: { Studio.beginGesture(); if (tl._sel()) Studio.trimClip(tl.selectedClipId, false, Studio.position); Studio.endGesture(true) } }
+    // Ctrl+B = cortar (split) en la posición del cabezal
+    Shortcut { enabled: !Studio.layerMode; sequence: "Ctrl+B"; onActivated: Studio.split(tl.selectedClipId) }
+
     // ── pestañas de composición (como After Effects) ─────────────────
     // Cada composición abierta (doble clic en un clip de precomposición) es una
     // pestaña sobre la línea de tiempo; la del proyecto siempre está. Cada
@@ -236,8 +245,8 @@ Rectangle {
                 IconButton { name: "cut"; tip: qsTr("Cortar con clic (C)"); checked: tl.tool === "cut"; onClicked: tl.tool = "cut" }
                 Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 20; color: Theme.lineStrong; Layout.leftMargin: 6; Layout.rightMargin: 6 }
                 IconButton { name: "split"; tip: qsTr("Dividir en el cabezal (⌘K)"); onClicked: Studio.split(tl.selectedClipId) }
-                IconButton { name: "trash"; tip: qsTr("Eliminar (⌫) · cerrando el hueco (⇧⌫)"); enabled: tl.selectedClipId > 0; onClicked: Studio.removeClip(tl.selectedClipId, false) }
-                IconButton { name: "close-gap"; tip: qsTr("Eliminar y cerrar el hueco (⇧⌫)"); enabled: tl.selectedClipId > 0; onClicked: Studio.removeClip(tl.selectedClipId, true) }
+                IconButton { name: "trash"; tip: qsTr("Eliminar · cerrar hueco (⌫)"); enabled: tl.selectedClipId > 0; onClicked: Studio.removeClip(tl.selectedClipId, true) }
+                IconButton { name: "close-gap"; tip: qsTr("Eliminar SIN cerrar hueco (⇧⌫)"); enabled: tl.selectedClipId > 0; onClicked: Studio.removeClip(tl.selectedClipId, false) }
                 Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 20; color: Theme.lineStrong; Layout.leftMargin: 6; Layout.rightMargin: 6 }
                 IconButton { name: "magnet"; tip: qsTr("Imán (N)"); checked: tl.snapping; onClicked: tl.snapping = !tl.snapping }
                 Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 20; color: Theme.lineStrong; Layout.leftMargin: 6; Layout.rightMargin: 6 }
@@ -409,6 +418,33 @@ Rectangle {
                                     }
                                     // cuerpo
                                     Rectangle { x: 5; y: 10; width: 14; height: 10; radius: 2; color: parent.ink }
+                                }
+                            }
+                            // track target (Premiere): botón numérico que marca la pista
+                            // destino para operaciones como "pegar aquí" o precomponer.
+                            // Solo pistas de vídeo reales (no placeholders).
+                            AbstractButton {
+                                id: tgt
+                                visible: !head.modelData.placeholder && head.modelData.kind === "video"
+                                anchors { right: parent.right; rightMargin: 40; verticalCenter: parent.verticalCenter }
+                                width: 22; height: 22
+                                focusPolicy: Qt.StrongFocus
+                                hoverEnabled: true
+                                property bool active: head.modelData.index == Studio.activeTrackTarget
+                                Accessible.role: Accessible.RadioButton
+                                Accessible.checked: active
+                                Accessible.name: on ? qsTr("Pista %1 activa como objetivo").arg(head.modelData.label) : qsTr("Hacer pista %1 objetivo").arg(head.modelData.label)
+                                ToolTip.visible: hovered
+                                ToolTip.delay: 500
+                                ToolTip.text: on ? qsTr("Objetivo activo: nueva operación va aquí") : qsTr("Clic para seleccionar esta pista como objetivo")
+                                onClicked: Studio.setActiveTrackTarget(head.modelData.index)
+                                background: Rectangle { radius: 4; color: tgt.hovered || tgt.visualFocus ? Theme.surface2 : "transparent"; border { width: tgt.visualFocus ? 2 : 0; color: Theme.interactive } }
+                                contentItem: Text {
+                                    text: head.modelData.index + 1
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                    font { family: Theme.mono; pixelSize: 11; weight: tgt.active ? Font.Bold : Font.Normal }
+                                    color: tgt.active ? Theme.snap : (tgt.on ? Theme.text2 : Theme.text4)
                                 }
                             }
                         }
@@ -855,7 +891,7 @@ Rectangle {
         function openFor(clip, r, t) { c = clip; row = r; at = t; open() }
         function run(name, args) { const r = Commands.run(name, Object.assign({ clip: c.id }, args || {})); if (r && r.ok === false) console.warn(r.error) }
 
-        Platform.MenuItem { text: qsTr("Cortar en el cabezal"); shortcut: "Ctrl+K"; enabled: clipMenu.underPlayhead; onTriggered: if (clipMenu.c) Studio.split(clipMenu.c.id) }
+        Platform.MenuItem { text: qsTr("Cortar en el cabezal"); shortcut: "Ctrl+B"; enabled: clipMenu.underPlayhead; onTriggered: if (clipMenu.c) Studio.split(clipMenu.c.id) }
         Platform.MenuItem { text: clipMenu.ids.length > 1 ? qsTr("Copiar %1 clips").arg(clipMenu.ids.length) : qsTr("Copiar"); shortcut: StandardKey.Copy; onTriggered: if (clipMenu.c) Studio.copyClips(clipMenu.ids) }
         Platform.MenuItem { text: qsTr("Pegar en el cabezal"); shortcut: StandardKey.Paste; enabled: Studio.clipboardCount > 0; onTriggered: if (clipMenu.c) Studio.pasteClips() }
         Platform.MenuItem { text: qsTr("Pegar atributos (efectos, animación, fusión)"); enabled: Studio.clipboardCount > 0; onTriggered: if (clipMenu.c) Studio.pasteAttributes(clipMenu.c.id) }
@@ -999,8 +1035,8 @@ Rectangle {
         Platform.MenuSeparator {}
         Platform.MenuItem { text: qsTr("Pedir al asistente sobre este clip…"); onTriggered: if (clipMenu.c) tl.assistantRequested(qsTr("Sobre «%1»: ").arg(clipMenu.c.kind === "text" && clipMenu.c.text ? clipMenu.c.text.text.split("\n")[0] : clipMenu.c.name)) }
         Platform.MenuSeparator {}
-        Platform.MenuItem { text: qsTr("Eliminar"); shortcut: "Backspace"; onTriggered: if (clipMenu.c) Studio.removeClip(clipMenu.c.id, false) }
-        Platform.MenuItem { text: qsTr("Eliminar y cerrar el hueco"); shortcut: "Shift+Backspace"; onTriggered: if (clipMenu.c) Studio.removeClip(clipMenu.c.id, true) }
+        Platform.MenuItem { text: qsTr("Eliminar · cerrar el hueco"); shortcut: "Backspace"; onTriggered: if (clipMenu.c) Studio.removeClip(clipMenu.c.id, true) }
+        Platform.MenuItem { text: qsTr("Eliminar sin cerrar hueco"); shortcut: "Shift+Backspace"; onTriggered: if (clipMenu.c) Studio.removeClip(clipMenu.c.id, false) }
     }
 
     // ── clic derecho en una zona vacía de la línea de tiempo ─────────

@@ -63,6 +63,8 @@ class StudioController : public QObject {
     // Ducking del proyecto: la música baja sola cuando hay voz.
     Q_PROPERTY(bool ducking READ ducking NOTIFY duckingChanged)
     Q_PROPERTY(double duckingAmount READ duckingAmount NOTIFY duckingChanged)
+    // Track target (Premiere): pista destino para operaciones de inserción
+    Q_PROPERTY(int activeTrackTarget READ activeTrackTarget NOTIFY activeTrackTargetChanged)
     Q_PROPERTY(int frameHeight READ frameHeight NOTIFY canvasChanged)
 
 public:
@@ -269,6 +271,8 @@ public:
     Q_INVOKABLE void setDucking(bool on, double amount);
     bool ducking() const { return ducking_; }
     double duckingAmount() const { return duckingAmount_; }
+    int activeTrackTarget() const { return activeTrackTarget_; }
+    Q_INVOKABLE void setActiveTrackTarget(int idx);
     // ajustes de composición (After Effects): width, height, fps (0 auto), durationUs (0 auto), background ("" = transparente), preview (0 auto…4)
     Q_INVOKABLE void setComposition(const QVariantMap& settings);
     QVariantMap composition() const { return composition_; }
@@ -315,6 +319,7 @@ signals:
     void canvasChanged();
     void floatWorkspaceChanged();
     void duckingChanged();
+    void activeTrackTargetChanged();
     void compositionChanged();
     void projectSaved(bool ok, const QString& path, const QString& message);
     void projectOpened(bool ok, const QString& path, const QString& message);
@@ -442,6 +447,7 @@ private:
     bool floatWorkspace_ = false;
     bool ducking_ = false;
     double duckingAmount_ = 0.6;
+    int activeTrackTarget_ = 0;
     QVariantList tracks_, media_;
     QStringList effectNames_;
     QVariantMap thumbVersions_;
