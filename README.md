@@ -232,7 +232,7 @@ Ejecutable: `build/app/studio/Deathcore Studio.app` (macOS).
 - El motor Vulkan vive en su propio hilo (`PreviewWorker`); la interfaz le habla por señales (`StudioController`, singleton `Studio` en QML). El fotograma se lee de la GPU y Qt lo vuelve a subir: provisional hasta la copia cero.
 - Funciona: importar video (botón, ⌘I o arrastrar), aplicar y quitar efectos, mostrar u ocultar la capa, reproducir, pausar, saltar, fotograma a fotograma, arrastrar el cabezal, zoom de la línea de tiempo, seleccionar clips, atajos (Espacio, J/K/L, ← →, ⇧← ⇧→, Inicio/Fin, ⌘+ ⌘−, ⇧Z, ?).
 - Edición (2026-10-10): `engine/edit_session.{h,cpp}` es la mitad de edición del Engine de Android, sin su mitad de medios: mismas operaciones y mismos clamps (cortar, recortar con ripple, mover sin solapar, cambiar de pista, mover grupo, duplicar, borrar con o sin cerrar hueco, efectos, velocidad, transiciones, visibilidad) sobre `core/timeline`. Diferencias con Android: los arrastres son un GESTO (un solo paso de deshacer que vuelve al estado de antes), una edición que no cambia nada no deja un paso de deshacer vacío (`SnapshotStore::editTrackedIf`), y los efectos se quitan por posición. Pruebas: `dcore_edit_tests` (82 comprobaciones).
-- En la interfaz: importar varios videos (se añaden al final de la pista principal), doble clic en la biblioteca para añadir, arrastrar clips (con imán a bordes y cabezal), recortar por los bordes, llevar un clip a otra pista, herramienta de corte (C), ⌘K, ⌫ / ⇧⌫, ⌘D, ⌘Z / ⇧⌘Z, efectos sobre el clip seleccionado, velocidad y visibilidad en el inspector.
+- En la interfaz: importar varios videos (se añaden al final de la pista principal), doble clic en la biblioteca para añadir, arrastrar clips (con imán a bordes y cabezal), recortar por los bordes, llevar un clip a otra pista, herramienta de corte (C), **Ctrl+B** (corta donde está el cabezal como Premiere), **⌫** borra y cierra hueco (ripple), **⇧⌫** borra sin cerrar hueco, **Q/W** recortan borde izquierdo/derecho del clip hasta el cabezal, ⌘D duplicar, ⌘Z / ⇧⌘Z deshacer/rehacer, efectos sobre el clip seleccionado, velocidad y visibilidad en el inspector. Botones de «objetivo de pista» (número +1…) al lado de cada pista, como Premiere.
 - (10 oct) Faltaban audio, exportar, guardar/abrir y miniaturas; todo se añadió después (ver abajo).
 - Prueba sin ratón: `--action import:ruta --action seek:3 --action split:1 --action effect:4:sepia --action drag:x1:y1:x2:y2 --action undo …` (ver `main.cpp`).
 - Opciones: `--video f.mp4 --effect nombre --seek s --play --capture ui.png --capture-after ms` (las capturas sin ventana: `QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software`).
@@ -355,6 +355,12 @@ solas) y los demás paneles se crean al entrar en su página y se sueltan al sal
   agregan como clases propias en `catalog.cpp` siguiendo el patrón existente: shader GLSL
   con push constants, estructura `Params`, propiedades animables, registro en
   `registerCatalog()`. Todos usan `fullscreen.vert.spv` y dibujan sin errores.
+- **Atajos estilo Adobe Premiere en pista** (2026-10-25): `Ctrl+B` corta el clip donde está
+  el cabezal (como Premiere; antes era ⌘K), `⌫` borra y cierra hueco (ripple por defecto),
+  `⇧⌫` borra SIN cerrar hueco (antes invertido), **Q/W** recortan borde izquierdo/derecho del
+  clip seleccionado hasta el cabezal (Premiere), botones de «objetivo de pista» (+1…) al lado
+  de cada pista para elegir la pista destino de operaciones (como Premiere). En modo CAPAS las
+  Q/W están desactivadas porque ya se usan con ⌥[ / ⌥].
 
 ## Pendiente (plan por fases, 20 oct 2026)
 
