@@ -699,6 +699,101 @@ private:
     struct Params { float amplitude, frequency, speed, uTime; };
 };
 
+// ── Stylize / Distort (nuevos) ────────────────────────────────────────────
+
+class TwirlEffect : public GpuEffectNode {
+public:
+    Property<float> strength{180.f}, radius{0.5f}, centerX{0.5f}, centerY{0.5f};
+
+    explicit TwirlEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/twirl.frag.spv",
+             sizeof(Params), "twirl");
+        addParam("strength", &strength);
+        addParam("radius", &radius);
+        addParam("centerX", &centerX);
+        addParam("centerY", &centerY);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->strength = strength.evaluate(t);
+        p->radius   = radius.evaluate(t);
+        p->centerX  = centerX.evaluate(t);
+        p->centerY  = centerY.evaluate(t);
+    }
+private:
+    struct Params { float strength, radius, centerX, centerY; };
+};
+
+class BulgeEffect : public GpuEffectNode {
+public:
+    Property<float> amount{1.f}, radius{0.4f}, centerX{0.5f}, centerY{0.5f};
+
+    explicit BulgeEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/bulge.frag.spv",
+             sizeof(Params), "bulge");
+        addParam("amount", &amount);
+        addParam("radius", &radius);
+        addParam("centerX", &centerX);
+        addParam("centerY", &centerY);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->amount   = amount.evaluate(t);
+        p->radius   = radius.evaluate(t);
+        p->centerX  = centerX.evaluate(t);
+        p->centerY  = centerY.evaluate(t);
+    }
+private:
+    struct Params { float amount, radius, centerX, centerY; };
+};
+
+class RoughenEffect : public GpuEffectNode {
+public:
+    Property<float> scale{60.f}, amplitude{0.02f}, octaves{4.f};
+
+    explicit RoughenEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/roughen.frag.spv",
+             sizeof(Params), "roughen");
+        addParam("scale", &scale);
+        addParam("amplitude", &amplitude);
+        addParam("octaves", &octaves);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->scale      = scale.evaluate(t);
+        p->amplitude  = amplitude.evaluate(t);
+        p->octaves    = octaves.evaluate(t);
+    }
+private:
+    struct Params { float scale, amplitude, octaves; };
+};
+
+class ChannelMixerEffect : public GpuEffectNode {
+public:
+    // Filas por defecto = identidad.
+    Property<float> rMixR{1.f}, rMixG{0.f}, rMixB{0.f};
+    Property<float> gMixR{0.f}, gMixG{1.f}, gMixB{0.f};
+    Property<float> bMixR{0.f}, bMixG{0.f}, bMixB{1.f};
+
+    explicit ChannelMixerEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/channel_mixer.frag.spv",
+             sizeof(Params), "channel_mixer");
+        addParam("rMixR", &rMixR);   addParam("rMixG", &rMixG);   addParam("rMixB", &rMixB);
+        addParam("gMixR", &gMixR);   addParam("gMixG", &gMixG);   addParam("gMixB", &gMixB);
+        addParam("bMixR", &bMixR);   addParam("bMixG", &bMixG);   addParam("bMixB", &bMixB);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->rMixR = rMixR.evaluate(t);     p->rMixG = rMixG.evaluate(t);     p->rMixB = rMixB.evaluate(t);
+        p->gMixR = gMixR.evaluate(t);     p->gMixG = gMixG.evaluate(t);     p->gMixB = gMixB.evaluate(t);
+        p->bMixR = bMixR.evaluate(t);     p->bMixG = bMixG.evaluate(t);     p->bMixB = bMixB.evaluate(t);
+    }
+private:
+    struct Params { float rMixR, rMixG, rMixB, gMixR, gMixG, gMixB, bMixR, bMixG, bMixB; };
+};
+
+// Fin de stylize/distort — continuar con el resto del catálogo existente.
+
 class AsciiArtEffect : public GpuEffectNode {
 public:
     Property<float> blockSize{12.f}, contrast{1.3f};
@@ -1684,6 +1779,11 @@ void registerCatalog([[maybe_unused]] VulkanContext& ctx) {
     EffectRegistry::reg("chromatic_shift",[](VulkanContext& c){ return std::make_unique<ChromaticShiftEffect>(c); });
     EffectRegistry::reg("old_film",       [](VulkanContext& c){ return std::make_unique<OldFilmEffect>(c); });
     EffectRegistry::reg("ripple",         [](VulkanContext& c){ return std::make_unique<RippleEffect>(c); });
+    // Stylize / Distort — nuevos.
+    EffectRegistry::reg("twirl",          [](VulkanContext& c){ return std::make_unique<TwirlEffect>(c); });
+    EffectRegistry::reg("bulge",          [](VulkanContext& c){ return std::make_unique<BulgeEffect>(c); });
+    EffectRegistry::reg("roughen",        [](VulkanContext& c){ return std::make_unique<RoughenEffect>(c); });
+    EffectRegistry::reg("channel_mixer",  [](VulkanContext& c){ return std::make_unique<ChannelMixerEffect>(c); });
     EffectRegistry::reg("ascii_art",      [](VulkanContext& c){ return std::make_unique<AsciiArtEffect>(c); });
     EffectRegistry::reg("heat_haze",      [](VulkanContext& c){ return std::make_unique<HeatHazeEffect>(c); });
     EffectRegistry::reg("filter_film_portra",   [](VulkanContext& c){ return std::make_unique<FilmPortraEffect>(c); });

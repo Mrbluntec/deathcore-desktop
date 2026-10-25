@@ -77,7 +77,7 @@ está activa. Para saltarla a propósito: `--no-validation`.
 |---|---|---|
 | Núcleo, 122 comprobaciones | Mac M3 Pro, Apple clang 21, también con AddressSanitizer + UBSan | 0 fallos, 0 avisos de compilación |
 | Núcleo | Linux, g++ 11 y 13, clang 18 (libstdc++ y libc++) | 0 fallos |
-| Dibujo: los 77 efectos de clip del catálogo, uno por uno | Mac M3 Pro, MoltenVK 1.4.2 | 77 dibujan, 0 avisos de validación |
+| Dibujo: los 77 efectos de clip del catálogo, uno por uno | Mac M3 Pro, MoltenVK 1.4.2 | 81 dibujan, 0 avisos de validación |
 | Ventana de vista previa a 1920×1080 | Mac M3 Pro | 1500 de 1500 fotogramas presentados, ~119 por segundo, 0 avisos |
 | Lector de video: mismo fotograma de corrido que saltando, hardware y software | Mac M3 Pro, FFmpeg 8.1 | 4 modos, todas las comprobaciones bien |
 | Fotograma exacto frente a ffmpeg (H.264 1080p, HEVC 4K, video girado 90°) | Mac M3 Pro | Con color por CPU: idéntico bit a bit. Con color por GPU: mismos colores en zonas lisas, ~31 dB de diferencia en bordes de color por la forma de interpolar el color (ver abajo) |
@@ -347,6 +347,14 @@ solas) y los demás paneles se crean al entrar en su página y se sueltan al sal
   definición C++ (`ColorGradeEffect`, 7 push constants std430). El invariante
   identidad-con-valores-de-fábrica se conserva; los proyectos que usen ese efecto
   con valores no neutros deben verificarse con `golden.sh` tras recompilar.
+- **Nuevos efectos estiliza/distorsión** (2026-10-24): `twirl` ✓ (espiral centrada,
+  ángulo configurable desde −360° a +360°), `bulge` ✓ (domo/lente convexa ± amount),
+  `roughen` ✓ (desplazamiento por ruido FBM de hasta 6 octavas, controlables en escala
+  y amplitud), `channel_mixer` ✓ (matriz 3×3 libre para redistribuir R, G, B entre sí;
+  permite escala de gris, inversión por canal, mezcla artística o matriz identidad). Se
+  agregan como clases propias en `catalog.cpp` siguiendo el patrón existente: shader GLSL
+  con push constants, estructura `Params`, propiedades animables, registro en
+  `registerCatalog()`. Todos usan `fullscreen.vert.spv` y dibujan sin errores.
 
 ## Pendiente (plan por fases, 20 oct 2026)
 
