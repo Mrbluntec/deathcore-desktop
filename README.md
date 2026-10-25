@@ -306,6 +306,13 @@ solas) y los demás paneles se crean al entrar en su página y se sueltan al sal
   con ◆ para animarlo. Silenciar y los interruptores de reverb/puerta van por
   `Studio.setClipMuted` y `Studio.setClipAudioFlags` (cortes duros que preservan los
   valores ya ajustados).
+- **Ducking del proyecto**: la música baja sola cuando hay voz. El DSP ya estaba en
+  el núcleo (`AudioMixer::setDucking`) pero el escritorio no lo tocaba; ahora es un
+  ajuste global (sección «Mezcla del proyecto» del espacio Audio, `Studio.setDucking`,
+  orden `set_ducking`) y no de un clip. Vive en `app.ducking` / `app.duckingAmount`
+  del `.dcproj` y lo aplican **el visor y la exportación** por igual, para que el
+  archivo suene como lo que se oye. La prueba de interfaz guarda un proyecto con
+  ducking y comprueba que llega al archivo.
 - **Audio y órdenes**: las órdenes nuevas del registro (⌘P y asistente de IA):
   `grade_stack` (prepara ruedas+curvas+LUT en un paso de deshacer), `set_audio`
   (fija o anima cualquiera de las diez propiedades, con unidades documentadas)
