@@ -3592,59 +3592,65 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="196"/>
-        <location filename="../commands_builtin.cpp" line="205"/>
+        <location filename="../commands_builtin.cpp" line="199"/>
+        <source>Falta la ruta del archivo de subtítulos.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../commands_builtin.cpp" line="228"/>
-        <location filename="../commands_builtin.cpp" line="253"/>
-        <location filename="../commands_builtin.cpp" line="267"/>
-        <location filename="../commands_builtin.cpp" line="280"/>
-        <location filename="../commands_builtin.cpp" line="290"/>
+        <location filename="../commands_builtin.cpp" line="237"/>
+        <location filename="../commands_builtin.cpp" line="260"/>
+        <location filename="../commands_builtin.cpp" line="285"/>
+        <location filename="../commands_builtin.cpp" line="299"/>
+        <location filename="../commands_builtin.cpp" line="312"/>
+        <location filename="../commands_builtin.cpp" line="322"/>
         <source>Ese clip no es un título.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="419"/>
-        <location filename="../commands_builtin.cpp" line="467"/>
+        <location filename="../commands_builtin.cpp" line="451"/>
+        <location filename="../commands_builtin.cpp" line="499"/>
         <source>Ese clip no es una forma.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="520"/>
+        <location filename="../commands_builtin.cpp" line="552"/>
         <source>No hay comportamiento n.º %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="563"/>
+        <location filename="../commands_builtin.cpp" line="595"/>
         <source>Elija al menos dos clips (⇧clic en la línea de tiempo).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="744"/>
+        <location filename="../commands_builtin.cpp" line="776"/>
         <source>No existe el efecto «%1».</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="998"/>
+        <location filename="../commands_builtin.cpp" line="1030"/>
         <source>Falta la ruta del archivo Lottie.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="999"/>
+        <location filename="../commands_builtin.cpp" line="200"/>
+        <location filename="../commands_builtin.cpp" line="1031"/>
         <source>No existe el archivo %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1059"/>
+        <location filename="../commands_builtin.cpp" line="1091"/>
         <source>Tecla desconocida: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1069"/>
+        <location filename="../commands_builtin.cpp" line="1101"/>
         <source>No hay ventana para la tecla.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1095"/>
+        <location filename="../commands_builtin.cpp" line="1127"/>
         <source>Ya hay una exportación en curso.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4160,32 +4166,67 @@
 <context>
     <name>SubtitlesPanel</name>
     <message>
-        <location filename="../SubtitlesPanel.qml" line="44"/>
+        <location filename="../SubtitlesPanel.qml" line="45"/>
         <source>SUBTÍTULOS Y TÍTULOS</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../SubtitlesPanel.qml" line="49"/>
+        <location filename="../SubtitlesPanel.qml" line="50"/>
         <source>Añadir en el cabezal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../SubtitlesPanel.qml" line="57"/>
+        <location filename="../SubtitlesPanel.qml" line="58"/>
+        <source>Importar SRT…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../SubtitlesPanel.qml" line="62"/>
+        <source>Exportar SRT…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../SubtitlesPanel.qml" line="71"/>
         <source>Aún no hay textos. «Añadir en el cabezal» crea uno en el instante actual; luego escríbalo aquí o en la pestaña Editar.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../SubtitlesPanel.qml" line="93"/>
+        <location filename="../SubtitlesPanel.qml" line="80"/>
+        <source>Importar subtítulos</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../SubtitlesPanel.qml" line="82"/>
+        <source>Subtítulos (*.srt *.vtt)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../SubtitlesPanel.qml" line="82"/>
+        <source>Todos los archivos (*)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../SubtitlesPanel.qml" line="87"/>
+        <source>Exportar subtítulos</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../SubtitlesPanel.qml" line="89"/>
+        <source>Subtítulos (*.srt)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../SubtitlesPanel.qml" line="130"/>
         <source>(vacío)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../SubtitlesPanel.qml" line="106"/>
+        <location filename="../SubtitlesPanel.qml" line="143"/>
         <source>Quitar este texto</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../SubtitlesPanel.qml" line="145"/>
+        <location filename="../SubtitlesPanel.qml" line="182"/>
         <source>Escriba el texto del subtítulo seleccionado…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6118,6 +6159,7 @@
     </message>
     <message>
         <location filename="../preview_worker.cpp" line="1136"/>
+        <location filename="../preview_worker_subtitles.cpp" line="58"/>
         <source>No se pudo leer %1: %2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6391,32 +6433,82 @@
         <source>%1×%2</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location filename="../preview_worker_subtitles.cpp" line="47"/>
+        <source>No se pudo abrir %1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../preview_worker_subtitles.cpp" line="51"/>
+        <source>El archivo de subtítulos es demasiado grande (más de 16 MB).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../preview_worker_subtitles.cpp" line="78"/>
+        <source>No se pudo dibujar ningún subtítulo de %1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../preview_worker_subtitles.cpp" line="119"/>
+        <source>No se pudo importar ningún subtítulo.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../preview_worker_subtitles.cpp" line="123"/>
+        <source>el proyecto</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../preview_worker_subtitles.cpp" line="123"/>
+        <source>la precomposición</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../preview_worker_subtitles.cpp" line="124"/>
+        <source>%1 subtítulos importados de %2.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../preview_worker_subtitles.cpp" line="141"/>
+        <source>No hay textos que exportar: cree títulos o importe subtítulos primero.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../preview_worker_subtitles.cpp" line="149"/>
+        <source>No se pudo escribir %1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../preview_worker_subtitles.cpp" line="153"/>
+        <source>%1 subtítulos exportados a %2.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>dcore::studio::StudioController</name>
     <message>
-        <location filename="../studio_controller.cpp" line="177"/>
+        <location filename="../studio_controller.cpp" line="179"/>
         <source>Vulkan · composición %1×%2 · vista previa %3×%4</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../studio_controller.cpp" line="184"/>
+        <location filename="../studio_controller.cpp" line="186"/>
         <source>No se pudo abrir el proyecto: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../studio_controller.cpp" line="265"/>
+        <location filename="../studio_controller.cpp" line="267"/>
         <source>La interfaz recibió %1 fotogramas y mostró %2 · espera hasta la interfaz media %3 ms (peor %4 ms) · subir a pantalla %5 ms</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../studio_controller.cpp" line="283"/>
-        <location filename="../studio_controller.cpp" line="327"/>
+        <location filename="../studio_controller.cpp" line="285"/>
+        <location filename="../studio_controller.cpp" line="329"/>
         <source>No existe el archivo %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../studio_controller.cpp" line="322"/>
+        <location filename="../studio_controller.cpp" line="324"/>
         <source>Proyecto sin título</source>
         <translation type="unfinished"></translation>
     </message>
