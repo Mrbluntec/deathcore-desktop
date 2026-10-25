@@ -16,11 +16,21 @@ int main(int argc, char* argv[]) {
     std::string clipPath = argc > 2 ? argv[2] : (std::filesystem::current_path() / "build" / "test_clip.mp4").string();
     const std::string projOut = "/tmp/dcore_ui_test_project.dcproj";
     const std::string captureOut = "/tmp/dcore_ui_test_capture.png";
+    const std::string subsIn = "/tmp/dcore_ui_test_subs.srt";
+    const std::string subsOut = "/tmp/dcore_ui_test_subs_out.srt";
 
     std::filesystem::remove(projOut);
     std::filesystem::remove(captureOut);
+    std::filesystem::remove(subsOut);
+    // Subtítulos de entrada: dos bloques, con acentos y una segunda línea.
+    {
+        std::ofstream s(subsIn, std::ios::binary);
+        s << "1\r\n00:00:00,500 --> 00:00:01,500\r\nHola, subtítulo\r\n\r\n"
+             "2\r\n00:00:02,000 --> 00:00:03,000\r\nSegunda línea\r\ncon dos renglones\r\n\r\n";
+    }
 
-    // Secuencia de prueba: importar, saltar, cortar, aplicar efecto, deshacer, rehacer, guardar
+    // Secuencia de prueba: importar, saltar, cortar, aplicar efecto, deshacer,
+    // rehacer, ducking, importar subtítulos, guardar y exportarlos.
     std::string cmd = "QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \"" + appPath + "\" "
                       "--profile TestUI "
                       "--action import:" + clipPath + " "
@@ -30,9 +40,11 @@ int main(int argc, char* argv[]) {
                       "--action undo "
                       "--action redo "
                       "--action ducking:1:0.4 "
+                      "--action import_subtitles:" + subsIn + " "
                       "--action save:" + projOut + " "
+                      "--action export_subtitles:" + subsOut + " "
                       "--capture " + captureOut + " "
-                      "--capture-after 4500 > /dev/null 2>&1";
+                      "--capture-after 6000 > /dev/null 2>&1";
 
     int ret = std::system(cmd.c_str());
     if (ret != 0) {
@@ -62,9 +74,32 @@ int main(int argc, char* argv[]) {
         std::cerr << "[ERROR] El proyecto guardado no guardó el ducking.\n";
         return 5;
     }
+    // Los subtítulos importados tienen que ser clips de texto del proyecto.
+    if (content.find("Hola, subt") == std::string::npos ||
+        content.find("Segunda l") == std::string::npos) {
+        std::cerr << "[ERROR] El proyecto guardado no contiene los subtítulos importados.\n";
+        return 6;
+    }
+    // Y la exportación SRT tiene que escribir los dos bloques con sus tiempos.
+    {
+        std::ifstream sf(subsOut, std::ios::binary);
+        if (!sf) {
+            std::cerr << "[ERROR] No se generó el archivo SRT exportado.\n";
+            return 7;
+        }
+        const std::string srt((std::istreambuf_iterator<char>(sf)), std::istreambuf_iterator<char>());
+        if (srt.find("00:00:00,500 --> 00:00:01,500") == std::string::npos ||
+            srt.find("00:00:02,000 --> 00:00:03,000") == std::string::npos ||
+            srt.find("Segunda línea") == std::string::npos) {
+            std::cerr << "[ERROR] El SRT exportado no tiene los subtítulos esperados.\n";
+            return 8;
+        }
+    }
 
     std::filesystem::remove(projOut);
     std::filesystem::remove(captureOut);
+    std::filesystem::remove(subsIn);
+    std::filesystem::remove(subsOut);
 
     std::cout << "dcore_studio_ui_tests: todas las comprobaciones de UI pasaron correctamente.\n";
     return 0;

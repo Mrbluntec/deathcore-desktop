@@ -178,6 +178,10 @@ public:
     // medios, títulos y animación
     Q_INVOKABLE void importMedia(const QUrl& url);
     Q_INVOKABLE void addText();
+    // Subtítulos: importar SRT/WebVTT (cada bloque = un clip de texto) y
+    // exportar los textos del proyecto a SRT.
+    Q_INVOKABLE void importSubtitles(const QString& path);
+    Q_INVOKABLE void exportSubtitles(const QString& path);
     Q_INVOKABLE void setTextStyle(int clipId, const QVariantMap& changes);
     Q_INVOKABLE void setFitMode(int clipId, int mode);
     Q_INVOKABLE void setClipAnimation(int clipId, const QVariantMap& changes);
@@ -355,6 +359,8 @@ signals:
     void reqNewProject();
     void reqImportMedia(const QString& path);
     void reqAddText();
+    void reqImportSubtitles(const QString& path);
+    void reqExportSubtitles(const QString& path);
     void reqSetTextStyle(quint32 clipId, const QVariantMap& changes);
     void reqSetFitMode(quint32 clipId, int mode);
     void reqSetClipAnimation(quint32 clipId, const QVariantMap& changes);

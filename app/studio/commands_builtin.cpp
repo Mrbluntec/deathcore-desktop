@@ -189,6 +189,38 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                    s->addTitle(o);
                    return Commands::ok({{"note", "El id del título nuevo aparece en created_clips y en el estado del proyecto."}});
                }});
+        R.add({"import_subtitles", "Importar subtítulos (.srt/.vtt)", "Títulos",
+               "Convierte un archivo SRT o WebVTT en clips de texto, uno por subtítulo, abajo y centrados. "
+               "La importación entera es UN paso de deshacer. Después se corrigen y se estilan como cualquier título.",
+               {P("path", "string", "ruta del archivo .srt o .vtt", true)},
+               true, true, false, true,
+               [s](const QVariantMap& a) {
+                   const QString path = a.value("path").toString().trimmed();
+                   if (path.isEmpty()) return Commands::fail(QObject::tr("Falta la ruta del archivo de subtítulos."));
+                   if (!QFileInfo::exists(path)) return Commands::fail(QObject::tr("No existe el archivo %1.").arg(path));
+                   s->importSubtitles(path);
+                   return Commands::ok({{"path", path}});
+               }});
+        R.add({"export_subtitles", "Exportar subtítulos (.srt)", "Títulos",
+               "Escribe todos los textos del proyecto en un archivo SRT, en orden cronológico, para entregarlo con el video "
+               "o subirlo a un reproductor. Si no se da ruta, se usa la carpeta de exportación y el nombre del proyecto.",
+               {P("path", "string", "ruta del .srt (opcional)"), P("name", "string", "nombre, sin extensión")},
+               false, true, false, false,
+               [s](const QVariantMap& a) {
+                   QString path = a.value("path").toString().trimmed();
+                   if (path.isEmpty()) {
+                       QString name = a.value("name").toString().trimmed();
+                       if (name.isEmpty()) name = s->projectName() + QStringLiteral("_subtitulos");
+                       name.replace(QRegularExpression(QStringLiteral("[/\\\\:]")), QStringLiteral("-"));
+                       const QString dir = s->defaultExportFolder();
+                       QDir().mkpath(dir);
+                       path = QDir(dir).filePath(name + QStringLiteral(".srt"));
+                   } else if (!path.endsWith(QStringLiteral(".srt"), Qt::CaseInsensitive)) {
+                       path += QStringLiteral(".srt");
+                   }
+                   s->exportSubtitles(path);
+                   return Commands::ok({{"path", path}});
+               }});
         R.add({"set_text", "Cambiar el texto del título", "Títulos", "Sustituye el texto de un título.",
                {clipP(), P("text", "string", "texto nuevo", true)}, true, true, false, true,
                [s, clipOk, noClip](const QVariantMap& a) {

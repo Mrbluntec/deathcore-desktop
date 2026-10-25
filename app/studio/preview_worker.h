@@ -97,6 +97,10 @@ public slots:
     // medios de cualquier tipo, títulos y animación
     void importMedia(const QString& path);
     void addText();
+    // Subtítulos: importar SRT/WebVTT como clips de texto (un paso de deshacer)
+    // y exportar los textos del proyecto a SRT.
+    void importSubtitles(const QString& path);
+    void exportSubtitles(const QString& path);
     void setTextStyle(quint32 clipId, const QVariantMap& changes);
     void setFitMode(quint32 clipId, int mode);                       // 0 ajustar · 1 rellenar
     void setClipAnimation(quint32 clipId, const QVariantMap& changes);

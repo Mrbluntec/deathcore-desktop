@@ -38,6 +38,7 @@ qt_add_qml_module(dcore_studio
     expressions.h expressions.cpp
     preview_worker_layers.cpp
     preview_worker_comp.cpp
+    preview_worker_subtitles.cpp
         commands.h commands.cpp commands_builtin.cpp
         mcp_server.h mcp_server.cpp
         ai/secret_store.h ai/secret_store.cpp

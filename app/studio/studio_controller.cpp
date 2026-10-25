@@ -71,6 +71,8 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
     connect(this, &StudioController::reqNewProject, W, &PreviewWorker::newProject);
     connect(this, &StudioController::reqImportMedia, W, &PreviewWorker::importMedia);
     connect(this, &StudioController::reqAddText, W, &PreviewWorker::addText);
+    connect(this, &StudioController::reqImportSubtitles, W, &PreviewWorker::importSubtitles);
+    connect(this, &StudioController::reqExportSubtitles, W, &PreviewWorker::exportSubtitles);
     connect(this, &StudioController::reqSetTextStyle, W, &PreviewWorker::setTextStyle);
     connect(this, &StudioController::reqSetFitMode, W, &PreviewWorker::setFitMode);
     connect(this, &StudioController::reqSetClipAnimation, W, &PreviewWorker::setClipAnimation);
@@ -329,6 +331,8 @@ void StudioController::importMedia(const QUrl& url) {
     emit reqImportMedia(path);
 }
 void StudioController::addText() { emit reqAddText(); }
+void StudioController::importSubtitles(const QString& path) { if (!path.isEmpty()) emit reqImportSubtitles(path); }
+void StudioController::exportSubtitles(const QString& path) { if (!path.isEmpty()) emit reqExportSubtitles(path); }
 void StudioController::setTextStyle(int id, const QVariantMap& m) { if (id > 0) emit reqSetTextStyle(quint32(id), m); }
 void StudioController::setFitMode(int id, int mode) { if (id > 0) emit reqSetFitMode(quint32(id), mode); }
 void StudioController::setClipAnimation(int id, const QVariantMap& m) { if (id > 0) emit reqSetClipAnimation(quint32(id), m); }

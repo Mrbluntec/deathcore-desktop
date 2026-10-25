@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import QtQuick.Dialogs
 import DeathcoreStudio
 
 // Espacio de trabajo Subtítulos: todos los textos del proyecto en orden
@@ -50,6 +51,19 @@ ColumnLayout {
             onClicked: Studio.addText()      // clipCreated lo selecciona solo
         }
     }
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 6
+        TextButton {
+            text: qsTr("Importar SRT…")
+            onClicked: srtImport.open()
+        }
+        TextButton {
+            text: qsTr("Exportar SRT…")
+            onClicked: srtExport.open()
+        }
+        Item { Layout.fillWidth: true }
+    }
     Text {
         visible: panel.items.length === 0
         Layout.fillWidth: true
@@ -57,6 +71,29 @@ ColumnLayout {
         text: qsTr("Aún no hay textos. «Añadir en el cabezal» crea uno en el instante actual; luego escríbalo aquí o en la pestaña Editar.")
         color: Theme.text3
         font { family: Theme.sans; pixelSize: Theme.fontMeta }
+    }
+
+    // Intercambio con reproductores y editores: SRT y WebVTT al entrar, SRT al
+    // salir (el formato que aceptan YouTube, VLC y cualquier editor).
+    FileDialog {
+        id: srtImport
+        title: qsTr("Importar subtítulos")
+        fileMode: FileDialog.OpenFile
+        nameFilters: [qsTr("Subtítulos (*.srt *.vtt)"), qsTr("Todos los archivos (*)")]
+        onAccepted: Studio.importSubtitles(selectedFile.toString().replace("file://", ""))
+    }
+    FileDialog {
+        id: srtExport
+        title: qsTr("Exportar subtítulos")
+        fileMode: FileDialog.SaveFile
+        nameFilters: [qsTr("Subtítulos (*.srt)")]
+        defaultSuffix: "srt"
+        currentFolder: Studio.defaultExportFolder()
+        onAccepted: {
+            let p = selectedFile.toString().replace("file://", "")
+            if (!p.toLowerCase().endsWith(".srt")) p += ".srt"
+            Studio.exportSubtitles(p)
+        }
     }
 
     ListView {

@@ -307,10 +307,11 @@ Lo que hay: mezcla ✓, EQ de 3 bandas ✓, gate de ruido ✓, reverb ✓, pitch
 granular ✓, volumen ✓, audio en vivo ✓, sincronía A/V ✓, audio dentro de
 precomps (aplanado ✓).
 
-Lo que falta: **ducking automático** ✗ (la voz manda sobre la música ✓),
-**sidechain** ✗, **normalización de sonoridad** (EBU R128 ✓ — la loudness
-target de las redes ✗), **multicanal** ✗ (5.1 ✗), y el **audio anidado en las
-precomposiciones** sin aplanar ✗.
+Lo que falta: **sidechain por clip** ✗ (el ducking global de la voz sobre la
+música ya está ✓, con su interruptor en el espacio Audio y aplicado igual en el
+visor y en la exportación), **normalización de sonoridad** (EBU R128 ✓ — la
+loudness target de las redes ✗), **multicanal** ✗ (5.1 ✗), y el **audio anidado
+en las precomposiciones** sin aplanar ✗.
 
 **Cómo se comprueba**: un test de loudness (con una señal de referencia ✓) y
 un test del ducking (la envolvente de la voz ✓).

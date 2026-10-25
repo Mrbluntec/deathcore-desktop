@@ -34,11 +34,12 @@ cmake --build build -j 8
 ctest --test-dir build --output-on-failure
 ```
 
-Resultado esperado: `100% tests passed, 0 tests failed out of 16` (núcleo 122, JSON 43,
+Resultado esperado: `100% tests passed, 0 tests failed out of 17` (núcleo 122, JSON 43,
 pool de hilos 8, edición 82, lector de video 1777, un fotograma real dibujado en la
 GPU con las capas de validación, la paridad de 30 modos de fusión con el shader real,
-el DSP de audio, el Lottie (exportar e importar), la interfaz por `--action`, el protocolo
-MCP, las traducciones y 60 casos de regresión golden; recuentos del 20 oct 2026).
+el DSP de audio, el Lottie (exportar e importar), los subtítulos SRT/WebVTT, la
+interfaz por `--action`, el protocolo MCP, las traducciones y 60 casos de regresión
+golden; recuentos del 24 oct 2026).
 
 Abrir la ventana de vista previa (Espacio pausa, ← → mueven medio segundo, Esc sale):
 
@@ -332,6 +333,14 @@ solas) y los demás paneles se crean al entrar en su página y se sueltan al sal
   primero el texto en curso). «Añadir en el cabezal» crea el texto y lo deja
   seleccionado; el renglón activo ofrece quitarlo sin cerrar hueco. Estilos y
   animación por letra siguen en el inspector del clip (pestaña Editar).
+- **Subtítulos SRT/WebVTT**: «Importar SRT…» convierte cada bloque del archivo en
+  un clip de texto (abajo y centrado, con fundido corto) y la importación entera es
+  **un paso de deshacer**; «Exportar SRT…» escribe todos los textos del proyecto en
+  orden cronológico. El analizador y el escritor viven en el núcleo
+  (`core/interchange/subtitles.*`, sin Qt): aceptan BOM, CRLF, milisegundos con coma
+  o punto, `[hh:]mm:ss`, WebVTT con cabecera, `NOTE`/`STYLE` y etiquetas o entidades
+  HTML; la salida es SRT con CRLF. Órdenes `import_subtitles` y `export_subtitles`
+  (⌘K y asistente de IA), con la exportación por defecto en la carpeta de entrega.
 - **Recuperación de `shaders/color_grade.frag`**: el fuente del efecto «Corrección
   de color» del catálogo se perdió por sobrescritura accidental; se reconstruyó a
   partir del contrato binario (el .spv de assets/shaders seguía vigente) y de la

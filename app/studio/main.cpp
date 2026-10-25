@@ -284,6 +284,8 @@ int main(int argc, char* argv[]) {
             else if (op == "closecomp") studio.closeComp(1);
             else if (op == "canvas") studio.setCanvas(a.value(1).toInt(), a.value(2).toInt());
             else if (op == "ducking") studio.setDucking(a.value(1) != "0", a.size() > 2 ? num(2) : studio.duckingAmount());
+            else if (op == "import_subtitles") studio.importSubtitles(QFileInfo(a.mid(1).join(':')).absoluteFilePath());
+            else if (op == "export_subtitles") studio.exportSubtitles(QFileInfo(a.mid(1).join(':')).absoluteFilePath());
             else if (op == "select") {
                 // Elegir un clip (como si se hubiera hecho clic): lo que
                 // depende de la selección (el inspector, los atajos) lo ve.
