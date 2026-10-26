@@ -84,6 +84,8 @@ public:
     // sus clips, en UN solo paso de deshacer. Es lo que hace falta en la
     // vista de capas, donde la capa es la pista.
     bool setLayerProperty(TrackId track, bool isAudio, const std::string& prop, float value, TimeUs at);
+    // El transform de la CAPA, en la pista: se compone con el de cada clip.
+    bool setLayerTransform(TrackId track, bool isAudio, const std::string& prop, float value);
     void clearTransition(ClipId a, ClipId b);
     void setClipSpeed(ClipId id, double speed);
     void setClipHidden(ClipId id, bool hidden);

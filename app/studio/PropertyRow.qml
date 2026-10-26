@@ -33,7 +33,7 @@ RowLayout {
         // pista del clip tiene más de un clip, la propiedad se aplica a todos
         // (la capa se anima como una unidad).
         if (fxIndex < 0 && row.layerTrack >= 0)
-            Studio.setLayerProperty(clipId, prop, v)
+            Studio.setLayerTransform(clipId, prop, v)
         else
             Studio.setProperty(clipId, fxIndex, prop, v)
     }

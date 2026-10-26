@@ -471,6 +471,14 @@ std::string toJson(const Timeline& tl, const SourceMap& sources) {
         t.set("muted", Value::makeNum(track->muted ? 1 : 0));
         if (track->locked) t.set("locked", Value::makeNum(1));
         if (track->ducked) t.set("ducked", Value::makeNum(1));
+        // El transform de la CAPA (la pista): se compone con el de cada clip.
+        if (track->hasLayerTransform()) {
+            t.set("tpx", Value::makeNum(track->tpx));
+            t.set("tpy", Value::makeNum(track->tpy));
+            t.set("tsx", Value::makeNum(track->tsx));
+            t.set("tsy", Value::makeNum(track->tsy));
+            t.set("trot", Value::makeNum(track->trot));
+        }
         Value clips = Value::makeArr();
         for (auto& c : track->clips_) clips.push(clipToJson(*c));
         t.set("clips", std::move(clips));
@@ -486,6 +494,14 @@ std::string toJson(const Timeline& tl, const SourceMap& sources) {
         t.set("muted", Value::makeNum(track->muted ? 1 : 0));
         if (track->locked) t.set("locked", Value::makeNum(1));
         if (track->ducked) t.set("ducked", Value::makeNum(1));
+        // El transform de la CAPA (la pista): se compone con el de cada clip.
+        if (track->hasLayerTransform()) {
+            t.set("tpx", Value::makeNum(track->tpx));
+            t.set("tpy", Value::makeNum(track->tpy));
+            t.set("tsx", Value::makeNum(track->tsx));
+            t.set("tsy", Value::makeNum(track->tsy));
+            t.set("trot", Value::makeNum(track->trot));
+        }
         Value clips = Value::makeArr();
         for (auto& c : track->clips_) clips.push(clipToJson(*c));
         t.set("clips", std::move(clips));
@@ -564,6 +580,13 @@ std::unique_ptr<Timeline> fromJson(const json::Value& rootIn, SourceMap* sources
                 if (auto* t = tl->findTrackMut(false, tid)) t->locked = lv->asNum() != 0;
             if (auto* dv = trackVal.find("ducked"))
                 if (auto* t = tl->findTrackMut(false, tid)) t->ducked = dv->asNum() != 0;
+            if (auto* t = tl->findTrackMut(false, tid)) {
+                if (auto* v = trackVal.find("tpx")) t->tpx = float(v->asNum());
+                if (auto* v = trackVal.find("tpy")) t->tpy = float(v->asNum());
+                if (auto* v = trackVal.find("tsx")) t->tsx = float(v->asNum());
+                if (auto* v = trackVal.find("tsy")) t->tsy = float(v->asNum());
+                if (auto* v = trackVal.find("trot")) t->trot = float(v->asNum());
+            }
             if (auto* clips = trackVal.find("clips")) {
                 for (auto& clipVal : clips->arr)
                     tl->addClip(tid, clipFromJson(clipVal), false, /*overwrite=*/false);
@@ -601,6 +624,13 @@ std::unique_ptr<Timeline> fromJson(const json::Value& rootIn, SourceMap* sources
             }
             if (auto* dv = trackVal.find("ducked"))
                 if (auto* t = tl->findTrackMut(true, tid)) t->ducked = dv->asNum() != 0;
+            if (auto* t = tl->findTrackMut(true, tid)) {
+                if (auto* v = trackVal.find("tpx")) t->tpx = float(v->asNum());
+                if (auto* v = trackVal.find("tpy")) t->tpy = float(v->asNum());
+                if (auto* v = trackVal.find("tsx")) t->tsx = float(v->asNum());
+                if (auto* v = trackVal.find("tsy")) t->tsy = float(v->asNum());
+                if (auto* v = trackVal.find("trot")) t->trot = float(v->asNum());
+            }
             if (auto* lv = trackVal.find("locked"))
                 if (auto* t = tl->findTrackMut(true, tid)) t->locked = lv->asNum() != 0;
             if (auto* clips = trackVal.find("clips")) {

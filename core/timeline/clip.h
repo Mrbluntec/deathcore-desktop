@@ -85,6 +85,20 @@ struct Mat3 { // affine 2D, column-major para GLSL
     static Mat3 identity() { return {{1,0,0, 0,1,0, 0,0,1}}; }
 };
 
+// p' = A·p + t, columnas: m[0..1] = col0, m[3..4] = col1, m[6..7] = t.
+// Vive aquí (y no en transform_world.h) porque el clip ya lo necesita para
+// componer con el transform de la pista.
+inline Mat3 mat3Mul(const Mat3& x, const Mat3& y) {
+    Mat3 r = Mat3::identity();
+    r.m[0] = x.m[0] * y.m[0] + x.m[3] * y.m[1];
+    r.m[1] = x.m[1] * y.m[0] + x.m[4] * y.m[1];
+    r.m[3] = x.m[0] * y.m[3] + x.m[3] * y.m[4];
+    r.m[4] = x.m[1] * y.m[3] + x.m[4] * y.m[4];
+    r.m[6] = x.m[0] * y.m[6] + x.m[3] * y.m[7] + x.m[6];
+    r.m[7] = x.m[1] * y.m[6] + x.m[4] * y.m[7] + x.m[7];
+    return r;
+}
+
 struct FrameRequest {
     ClipId clipId; // Fase E: subtítulos — el provider lo usa para buscar la textura rasterizada del clip de texto (ver Engine::textTextures_)
     SourceId src;
@@ -290,15 +304,19 @@ public:
         start = newStart;
     }
 
-    FrameRequest frameAt(TimeUs t) const {
+    // parent: la matriz del padre (la pista, si la capa tiene transform). Se
+    // compone con el del clip: el padre manda.
+    FrameRequest frameAt(TimeUs t, const Mat3* parent = nullptr) const {
         TimeUs local = (t - start) + transitionInLeadUs;
         TimeUs src = (sourceType == SourceType::Image)
             ? 0 : in + timeMap.toSource(local);
         TimeUs minP = (sourceType == SourceType::Image) ? 0 : in;
         float op = opacity.evaluate(t);
         if (!behaviors.empty()) op = applyBehaviors(behaviors, "opacity", op, t - start, duration);
+        Mat3 m = buildTransform(t);
+        if (parent) m = mat3Mul(*parent, m);
         return {id, sourceId, sourceType, src, minP, &fxChain,
-                op, buildTransform(t), blend};
+                op, m, blend};
     }
 
     // aspect = alto/ancho del lienzo: el giro se hace en píxeles reales.

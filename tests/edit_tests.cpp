@@ -181,6 +181,25 @@ static void testRollSlide() {
     CHECK_EQ(clip(f, z)->in, 2 * S);
     CHECK(wellFormed(*f.snapshot()));
 
+    // El transform de la CAPA vive en la PISTA y se compone con el de cada
+    // clip (así un clip con su propia animación no se pisa con la de la capa).
+    g_test = "transform de capa en la pista";
+    auto m2 = make();
+    const ClipId q1 = m2.addVideoClip(1, 0, 0);
+    const ClipId q2 = m2.addVideoClip(2, 0, 10 * S);
+    CHECK(m2.setLayerTransform(0, false, "pos_x", 0.25f));
+    // El clip NO se toca: el transform vive en la pista.
+    CHECK_EQ(clip(m2, q1)->px.keys().size(), size_t(0));
+    CHECK_EQ(clip(m2, q2)->px.keys().size(), size_t(0));
+    // La matriz de la pista lleva el desplazamiento.
+    const Mat3 tm = m2.snapshot()->videoTracks()[0]->buildTransform();
+    CHECK(std::fabs(tm.m[6] - 0.25f) < 0.001f);
+    // Y se compone con el transform del clip al construir el fotograma.
+    const FrameRequest fr = clip(m2, q1)->frameAt(0, &tm);
+    CHECK(std::fabs(fr.transform.m[6] - 0.25f) < 0.001f);
+    m2.undo();
+    CHECK(std::fabs(m2.snapshot()->videoTracks()[0]->tpx) < 0.0001f);
+
     // El transform de la CAPA: la misma propiedad en todos los clips de la pista.
     g_test = "transform de capa";
     auto h = make();

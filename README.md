@@ -314,6 +314,13 @@ solas) y los demás paneles se crean al entrar en su página y se sueltan al sal
   del `.dcproj` y lo aplican **el visor y la exportación** por igual, para que el
   archivo suene como lo que se oye. La prueba de interfaz guarda un proyecto con
   ducking y comprueba que llega al archivo.
+- **El transform de la CAPA, compuesto** (2026-10-25): el transform de la
+  capa no se copia a los clips: **vive en la pista** (`Track::tpx/tpy/tsx/tsy/trot`)
+  y el motor lo **compone** con el transform de cada clip (la pista es su
+  padre). Así un clip con su propia animación no se pisa con la de la capa, y
+  mover la capa mueve lo que tenga su propia animación sin perderla. Se guarda
+  en el `.dcproj` y por defecto es la identidad (el golden no cambia). Pruebas:
+  `dcore_edit_tests` (121 comprobaciones).
 - **Dos efectos más de la Fase 6** (2026-10-25): `mesh_warp` ✓ (la imagen se
   deforma como una malla elástica: el centro quieto y los bordes abombados, con
   ruido suave animado) y `channel_shuffle` ✓ (intercambia los canales: R←G,

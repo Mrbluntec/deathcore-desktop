@@ -12,17 +12,8 @@
 
 namespace dcore {
 
-// p' = A·p + t, columnas: m[0..1] = col0, m[3..4] = col1, m[6..7] = t.
-inline Mat3 mat3Mul(const Mat3& x, const Mat3& y) {
-    Mat3 r = Mat3::identity();
-    r.m[0] = x.m[0] * y.m[0] + x.m[3] * y.m[1];
-    r.m[1] = x.m[1] * y.m[0] + x.m[4] * y.m[1];
-    r.m[3] = x.m[0] * y.m[3] + x.m[3] * y.m[4];
-    r.m[4] = x.m[1] * y.m[3] + x.m[4] * y.m[4];
-    r.m[6] = x.m[0] * y.m[6] + x.m[3] * y.m[7] + x.m[6];
-    r.m[7] = x.m[1] * y.m[6] + x.m[4] * y.m[7] + x.m[7];
-    return r;
-}
+// mat3Mul vive en clip.h (junto a Mat3): el clip lo necesita para componer
+// con el transform de la pista.
 
 inline Mat3 mat3Inverse(const Mat3& x) {
     const float det = x.m[0] * x.m[4] - x.m[3] * x.m[1];

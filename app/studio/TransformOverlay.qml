@@ -30,7 +30,7 @@ Item {
                                       && (info.track.clips || []).length > 1
     // Poner una propiedad: en el clip o en la capa entera.
     function setProp(prop, value) {
-        if (layerEdit) Studio.setLayerProperty(ov.clipId, prop, value)
+        if (layerEdit) Studio.setLayerTransform(ov.clipId, prop, value)
         else Studio.setProperty(ov.clipId, -1, prop, value)
     }
 

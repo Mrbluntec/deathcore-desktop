@@ -588,7 +588,7 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                if (p == "rotation") v = rad(v);
                const int id = a.value("clip").toInt();
                const QString prop = p == "x" ? "pos_x" : p == "y" ? "pos_y" : p;
-               if (a.value("layer").toBool()) s->setLayerProperty(id, prop, v);
+               if (a.value("layer").toBool()) s->setLayerTransform(id, prop, v);
                else s->setProperty(id, -1, prop, v);
                return Commands::ok();
            }});

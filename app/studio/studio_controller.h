@@ -184,6 +184,8 @@ public:
     // El transform de la CAPA (la pista entera): la propiedad en todos los
     // clips de la pista del clip dado.
     Q_INVOKABLE void setLayerProperty(int clipId, const QString& prop, double value);
+    // El transform de la CAPA, en la pista (se compone con el de cada clip).
+    Q_INVOKABLE void setLayerTransform(int clipId, const QString& prop, double value);
     Q_INVOKABLE void clearTransition(int aId, int bId);
     Q_INVOKABLE void requestTransitionThumbs(int aId, int bId, double durUs);
     // exportar (ver PreviewWorker::startExport para las claves)
@@ -415,6 +417,7 @@ signals:
     void reqSetTrackLocked(int index, bool isAudio, bool locked);
     void reqSetTrackDucked(int index, bool isAudio, bool ducked);
     void reqSetLayerProperty(quint32 clipId, const QString& prop, double value);
+    void reqSetLayerTransform(quint32 clipId, const QString& prop, double value);
     void reqClearTransition(quint32 aId, quint32 bId);
     void reqTransitionThumbs(quint32 aId, quint32 bId, qint64 durUs);
     void reqStartExport(const QVariantMap& settings);

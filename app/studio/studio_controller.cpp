@@ -66,6 +66,7 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
     connect(this, &StudioController::reqSetTrackLocked, W, &PreviewWorker::setTrackLocked);
     connect(this, &StudioController::reqSetTrackDucked, W, &PreviewWorker::setTrackDucked);
     connect(this, &StudioController::reqSetLayerProperty, W, &PreviewWorker::setLayerProperty);
+    connect(this, &StudioController::reqSetLayerTransform, W, &PreviewWorker::setLayerTransform);
     connect(this, &StudioController::reqClearTransition, W, &PreviewWorker::clearTransition);
     connect(this, &StudioController::reqTransitionThumbs, W, &PreviewWorker::requestTransitionThumbs);
     connect(this, &StudioController::reqStartExport, W, &PreviewWorker::startExport);
@@ -346,6 +347,9 @@ void StudioController::setTrackLocked(int index, bool isAudio, bool locked) { em
 void StudioController::setTrackDucked(int index, bool isAudio, bool ducked) { emit reqSetTrackDucked(index, isAudio, ducked); }
 void StudioController::setLayerProperty(int clipId, const QString& prop, double value) {
     if (clipId > 0) emit reqSetLayerProperty(quint32(clipId), prop, value);
+}
+void StudioController::setLayerTransform(int clipId, const QString& prop, double value) {
+    if (clipId > 0) emit reqSetLayerTransform(quint32(clipId), prop, value);
 }
 void StudioController::clearTransition(int a, int b) { if (a > 0 && b > 0) emit reqClearTransition(quint32(a), quint32(b)); }
 void StudioController::requestTransitionThumbs(int a, int b, double dur) { if (a > 0 && b > 0) emit reqTransitionThumbs(quint32(a), quint32(b), qint64(dur)); }

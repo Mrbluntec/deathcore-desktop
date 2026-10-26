@@ -543,6 +543,26 @@ bool EditSession::setLayerProperty(TrackId track, bool isAudio, const std::strin
     });
 }
 
+// El transform de la CAPA: vive en la pista y se compone con el de cada
+// clip (así un clip con su propia animación no se pisa con la de la capa).
+bool EditSession::setLayerTransform(TrackId track, bool isAudio, const std::string& prop, float value) {
+    if (!std::isfinite(value)) return false;
+    return store_.editTrackedIf([&](Timeline& tl) -> bool {
+        auto& tracks = isAudio ? tl.audioTracks() : tl.videoTracks();
+        if (track >= tracks.size()) return false;
+        Track& t = *tracks[track];
+        if (prop == "pos_x") t.tpx = value;
+        else if (prop == "pos_y") t.tpy = value;
+        else if (prop == "scale") { t.tsx = value; t.tsy = value; }
+        else if (prop == "scale_x") t.tsx = value;
+        else if (prop == "scale_y") t.tsy = value;
+        else if (prop == "rotation") t.trot = value;
+        else if (prop == "anchor_x" || prop == "anchor_y" || prop == "opacity") return false;
+        else return false;
+        return true;
+    });
+}
+
 // La pista que "cede": su audio baja cuando hay voz (sidechain).
 void EditSession::setTrackDucked(TrackId track, bool ducked, bool isAudio) {
     store_.editTrackedIf([&](Timeline& tl) -> bool {

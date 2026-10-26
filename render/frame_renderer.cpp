@@ -161,6 +161,8 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
         }
         if (!clip || clip->hidden) continue; // eye-toggle: capa oculta
         if (!solo_.empty() && std::find(solo_.begin(), solo_.end(), clip->id) == solo_.end()) continue;   // solo
+        // La matriz de la CAPA (la pista): el padre de sus clips.
+        const Mat3 trackMat = track->buildTransform();
 
         // ¿Ventana de transición activa?
         Clip* partner = nullptr;
@@ -175,19 +177,24 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
             }
         }
 
+        // El transform de la CAPA (la pista) es el padre de sus clips: se
+        // compone con el de cada uno. Por defecto es la identidad, así que
+        // el resultado es el mismo de siempre.
+        const Mat3* trackM = track->hasLayerTransform() ? &trackMat : nullptr;
+
         if (!partner) {
-            items.push_back({clip, evalClipT, 1.f, 0, 0.f, 0, scratchCount++, isText, clip->frameAt(evalClipT), {}});
+            items.push_back({clip, evalClipT, 1.f, 0, 0.f, 0, scratchCount++, isText, clip->frameAt(evalClipT, trackM), {}});
             continue;
         }
 
         int type = clip->transitionOutType;
         if (type == 1) {
             // Fade real (cross-dissolve)
-            items.push_back({clip, evalClipT, 1.f, 0, 0.f, 0, scratchCount++, isText, clip->frameAt(evalClipT), {}});
-            items.push_back({partner, evalClipT, progress, 0, 0.f, 0, scratchCount++, isText, partner->frameAt(evalClipT), {}});
+            items.push_back({clip, evalClipT, 1.f, 0, 0.f, 0, scratchCount++, isText, clip->frameAt(evalClipT, trackM), {}});
+            items.push_back({partner, evalClipT, progress, 0, 0.f, 0, scratchCount++, isText, partner->frameAt(evalClipT, trackM), {}});
         } else {
-            items.push_back({clip, evalClipT, 1.f, type, progress, 0, scratchCount++, isText, clip->frameAt(evalClipT), {}});
-            items.push_back({partner, evalClipT, 1.f, type, progress, 1, scratchCount++, isText, partner->frameAt(evalClipT), {}});
+            items.push_back({clip, evalClipT, 1.f, type, progress, 0, scratchCount++, isText, clip->frameAt(evalClipT, trackM), {}});
+            items.push_back({partner, evalClipT, 1.f, type, progress, 1, scratchCount++, isText, partner->frameAt(evalClipT, trackM), {}});
         }
     }
 

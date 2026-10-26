@@ -1,6 +1,7 @@
 #pragma once
 #include "clip.h"
 #include <vector>
+#include <cmath>
 
 namespace dcore {
 
@@ -54,6 +55,22 @@ public:
     // opposite-track del ducking: la música se marca así y el resto (el
     // audio de los videos, la voz de otra pista) es lo que la hace bajar.
     bool ducked = false;
+    // El TRANSFORM de la CAPA: se compone con el de cada clip (la pista es
+    // su padre). Sin animación a propósito: es el transform de la CAPA, y
+    // animarlo exigiría claves a nivel de pista.
+    //   tpx/tpy: desplazamiento (fracciones del lienzo, como Clip::px/py)
+    //   tsx/tsy: escala (1 = sin cambio) · trot: giro (radianes)
+    float tpx = 0.f, tpy = 0.f, tsx = 1.f, tsy = 1.f, trot = 0.f;
+    bool hasLayerTransform() const {
+        return tpx != 0.f || tpy != 0.f || tsx != 1.f || tsy != 1.f || trot != 0.f;
+    }
+    // La matriz de la pista (el padre de sus clips). Misma fórmula que
+    // Clip::buildTransform, sin animación ni pivote.
+    Mat3 buildTransform() const {
+        const float c = std::cos(trot), s = std::sin(trot);
+        const float m0 = tsx * c, m1 = tsx * s, m3 = -tsy * s, m4 = tsy * c;
+        return {{ m0, m1, 0.f, m3, m4, 0.f, tpx, tpy, 1.f }};
+    }
 
     Clip* clipAt(TimeUs t) const;
     Clip* find(ClipId id) const;
