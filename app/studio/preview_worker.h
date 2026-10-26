@@ -85,6 +85,8 @@ public slots:
     void setTrackDucked(int index, bool isAudio, bool ducked);
     // El posterize temporal del clip (la imagen solo cambia N veces/segundo).
     void setPosterizeFps(quint32 clipId, double fps);
+    // Convierte la capa en 3D (o la deja en 2D).
+    void setLayer3D(quint32 clipId, bool is3D);
     // El transform de la CAPA (la pista entera): la propiedad en todos los
     // clips de la pista del clip dado, en un solo paso de deshacer.
     void setLayerProperty(quint32 clipId, const QString& prop, double value);

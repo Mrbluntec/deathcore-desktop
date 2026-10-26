@@ -183,6 +183,8 @@ public:
     Q_INVOKABLE void setTrackDucked(int index, bool isAudio, bool ducked);
     // El posterize temporal del clip (0 = apagado).
     Q_INVOKABLE void setPosterizeFps(int clipId, double fps);
+    // Convierte la capa en 3D (o la deja en 2D).
+    Q_INVOKABLE void setLayer3D(int clipId, bool is3D);
     // El transform de la CAPA (la pista entera): la propiedad en todos los
     // clips de la pista del clip dado.
     Q_INVOKABLE void setLayerProperty(int clipId, const QString& prop, double value);
@@ -424,6 +426,7 @@ signals:
     void reqSetTrackLocked(int index, bool isAudio, bool locked);
     void reqSetTrackDucked(int index, bool isAudio, bool ducked);
     void reqSetPosterizeFps(quint32 clipId, double fps);
+    void reqSetLayer3D(quint32 clipId, bool is3D);
     void reqSetLayerProperty(quint32 clipId, const QString& prop, double value);
     void reqSetLayerTransform(quint32 clipId, const QString& prop, double value);
     void reqToggleLayerKeyframe(quint32 clipId, const QString& prop);

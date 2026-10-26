@@ -390,6 +390,8 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
             {"in", double(c.in)}, {"kind", kind},
             {"effects", fx}, {"keyframes", keyList}, {"hidden", c.hidden}, {"muted", c.muted},
             {"speed", c.timeMap.toSource(1'000'000) / 1e6}, {"fx", fxDetail},
+            // El 3D: si la capa es 3D y su profundidad ✓.
+            {"is3D", c.layer3d.is3D}, {"posZ", double(c.layer3d.posZ.evaluate(0))},
               {"posterizeFps", c.posterizeFps},
             {"transitionOut", c.transitionOutType}, {"transitionDur", double(c.transitionOutDurationUs)}, {"transitionAlign", int(c.transitionAlign)}, {"blend", int(c.blend)},
             {"anim", anim.toMap()}, {"fillScale", fillRatio(c)},
@@ -397,6 +399,9 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
                                   {"scale_y", describeProp(c.sy)}, {"pos_x", describeProp(c.px)},
                                   {"pos_y", describeProp(c.py)}, {"rotation", describeProp(c.rot)},
                                   {"anchor_x", describeProp(c.ax)}, {"anchor_y", describeProp(c.ay)},
+                                  // El 3D: la profundidad y la orientación ✓.
+                                  {"pos_z", describeProp(c.layer3d.posZ)}, {"rot_x", describeProp(c.layer3d.rotX)},
+                                  {"rot_y", describeProp(c.layer3d.rotY)}, {"rot_z", describeProp(c.layer3d.rotZ)},
                                   // Audio (mezclador de escritorio): los PropertyRow del panel
                                   // las animan con ◆ y auto-clave igual que la opacidad.
                                   {"volume", describeProp(c.volume)},
@@ -1013,6 +1018,15 @@ void PreviewWorker::setPosterizeFps(quint32 clipId, double fps) {
     session_->setPosterizeFps(clipId, float(fps));
     logEdit(QStringLiteral("%1 · posterize temporal %2").arg(clipLabel(clipId))
                 .arg(fps > 0 ? QStringLiteral("%1 fps").arg(fps, 0, 'g', 3) : QStringLiteral("desactivado")));
+    publish();
+}
+
+// Convierte la capa en 3D (o la deja en 2D).
+void PreviewWorker::setLayer3D(quint32 clipId, bool is3D) {
+    if (!session_) return;
+    session_->setLayer3D(clipId, is3D);
+    logEdit(QStringLiteral("%1 · %2").arg(clipLabel(clipId))
+                .arg(is3D ? tr("capa 3D") : tr("capa 2D")));
     publish();
 }
 

@@ -2,6 +2,7 @@
 #include "../graphics/path.h"
 #include "time_map.h"
 #include "property.h"
+#include "layer3d.h"
 #include "behavior.h"
 #include "effect_node.h"
 #include <memory>
@@ -212,6 +213,10 @@ public:
     // en el espacio del contenido ya encajado (−1..1). 0,0 = centro: se dibuja
     // exactamente igual que antes. Moverlo no desplaza la capa.
     Property<float> ax{0.f}, ay{0.f};
+    // ESCRITORIO · La capa 3D (After Effects): la posición en Z y la
+    // orientación en los tres ejes. Con `is3D` en falso, la capa se dibuja
+    // como siempre (2D ✓) y estas propiedades no se usan.
+    Layer3D layer3d;
     // ESCRITORIO · «Seguir a» (emparentar): hereda el movimiento de parentId.
     // parentInv = inversa del mundo del padre al enlazar (a b c d tx ty, por
     // columnas), para que no salte. Ver transform_world.h.
@@ -402,7 +407,8 @@ private:
     Clip(const Clip& o)
         : id(o.id), sourceId(o.sourceId), sourceType(o.sourceType),
           start(o.start), in(o.in), duration(o.duration), timeMap(o.timeMap),
-          blend(o.blend), posterizeFps(o.posterizeFps), opacity(o.opacity), hidden(o.hidden), maskClipId(o.maskClipId), matteMode(o.matteMode),
+          blend(o.blend), posterizeFps(o.posterizeFps), opacity(o.opacity),
+          hidden(o.hidden), maskClipId(o.maskClipId), matteMode(o.matteMode),
           masks(o.masks),          // las máscaras vectoriales de la capa ✓
           muted(o.muted), volume(o.volume),
           eqLowDb(o.eqLowDb), eqMidDb(o.eqMidDb), eqHighDb(o.eqHighDb),
@@ -412,6 +418,7 @@ private:
           audioFadeInMs(o.audioFadeInMs), audioFadeOutMs(o.audioFadeOutMs),
           px(o.px), py(o.py),
           sx(o.sx), sy(o.sy), rot(o.rot), ax(o.ax), ay(o.ay),
+          layer3d(o.layer3d),
           parentId(o.parentId),
           motionBlur(o.motionBlur),
           behaviors(o.behaviors),

@@ -16,6 +16,7 @@
 //   · la cámara: un punto en el centro de la vista queda en el centro, y la
 //     profundidad sale en el rango 0..1 de Vulkan.
 #include "core/timeline/transform3d.h"
+#include "core/timeline/layer3d.h"
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -161,6 +162,95 @@ int main() {
         mat4MulPoint(proj, vx, vy, vz, px, py, pz);
         check(px / vz > 0.f, "un punto a la derecha cae a la derecha");
         check(py / vz == 0.f, "un punto a la derecha no sube ni baja");
+    }
+
+    // ── La capa 3D y la cámara (el modelo, ya con la matemática) ──────
+    {
+        // 1) La cámara mira al punto de interés.
+        Camera3DData cam;
+        cam.enabled = true;
+        cam.posX.setKey(0, 0.f);
+        cam.posY.setKey(0, 0.f);
+        cam.posZ.setKey(0, -1000.f);
+        cam.poiX.setKey(0, 0.f);
+        cam.poiY.setKey(0, 0.f);
+        cam.poiZ.setKey(0, 0.f);
+        // El "adelante" de la cámara es su eje −Z llevados al mundo (solo la
+        // rotación ✓).
+        float fx, fy, fz;
+        // Con la cámara en (0,0,−1000) y el punto de interés en el origen:
+        // mira hacia +Z (hacia el origen ✓).
+        cam.poiX.setKey(0, 0.f);
+        cam.poiY.setKey(0, 0.f);
+        cam.poiZ.setKey(0, 0.f);
+        cam.posZ.setKey(0, -1000.f);
+        const Camera3D c1 = cam.camera(0);
+        mat4MulPoint(mat4FromQuat(c1.rot), 0.f, 0.f, -1.f, fx, fy, fz);
+        near(fz, 1.f, 1e-3, "la cámara mira hacia su punto de interés");
+        near(fx, 0.f, 1e-3, "y no se desvía de lado (X)");
+        near(fy, 0.f, 1e-3, "ni de altura (Y)");
+
+        // El punto de interés a la derecha: la cámara gira hacia él.
+        cam.poiX.setKey(0, 1000.f);
+        const Camera3D c2 = cam.camera(0);
+        mat4MulPoint(mat4FromQuat(c2.rot), 0.f, 0.f, -1.f, fx, fy, fz);
+        near(fx, 0.7071f, 1e-3, "con el punto de interés a la derecha, mira hacia él");
+        near(fz, 0.7071f, 1e-3, "y en diagonal (está a la derecha y más lejos)");
+
+        // El punto de interés EN la cámara: la orientación sale de los ejes.
+        cam.poiX.setKey(0, 0.f);
+        cam.poiY.setKey(0, 0.f);
+        cam.poiZ.setKey(0, -1000.f);
+        cam.rotY.setKey(0, 90.f);
+        const Camera3D c3 = cam.camera(0);
+        mat4MulPoint(mat4FromQuat(c3.rot), 0.f, 0.f, -1.f, fx, fy, fz);
+        // La mano derecha: un giro de +90° sobre Y lleva el −Z al −X ✓.
+        near(fx, -1.f, 1e-3, "sin punto de interés, manda la orientación de los ejes");
+        cam.rotY.setKey(0, 0.f);
+
+        // 2) La profundidad: una capa más lejos de la cámara está más
+        //    "atrás" (más profundidad ✓). La cámara vuelve a mirar al
+        //    origen (como al principio ✓).
+        cam.poiZ.setKey(0, 0.f);
+        cam.posZ.setKey(0, -1000.f);
+        Layer3D near3d, far3d;
+        near3d.is3D = true;
+        far3d.is3D = true;
+        near3d.posZ.setKey(0, 0.f);
+        far3d.posZ.setKey(0, 500.f);
+        const float dNear = layerDepth(near3d, 0, 0.f, 0.f, 960.f, 540.f, cam);
+        const float dFar = layerDepth(far3d, 0, 0.f, 0.f, 960.f, 540.f, cam);
+        check(dFar > dNear, "la capa más lejos tiene más profundidad");
+        near(dNear, 1000.f, 1.0, "la profundidad es la distancia a la cámara");
+
+        // 3) La matriz del modelo: la posición (2D en NDC → píxeles, y la
+        //    profundidad) y la escala.
+        Layer3D l;
+        l.is3D = true;
+        l.posZ.setKey(0, 250.f);
+        const Mat4 m = layerModelMatrix(l, 0, 0.5f, 0.25f, 1.f, 1.f, 0.f, 0.f, 0.f, 960.f, 540.f);
+        float mx, my, mz;
+        mat4MulPoint(m, 0.f, 0.f, 0.f, mx, my, mz);
+        near(mx, 480.f, 1e-3, "la posición X sale de las NDC a los píxeles");
+        near(my, -135.f, 1e-3, "la Y del mundo va hacia arriba");
+        near(mz, 250.f, 1e-3, "la profundidad es la Z del modelo");
+
+        // 4) El giro sobre Z (el 3D + el 2D de la capa se suman ✓).
+        Layer3D rz;
+        rz.is3D = true;
+        rz.rotZ.setKey(0, 90.f);
+        const Mat4 mrot = layerModelMatrix(rz, 0, 0.f, 0.f, 1.f, 1.f, 0.f, 0.f, 0.f, 960.f, 540.f);
+        mat4MulPoint(mrot, 100.f, 0.f, 0.f, mx, my, mz);
+        near(mx, 0.f, 1e-2, "un giro de 90° lleva el eje X al eje Y");
+        near(my, 100.f, 1e-2, "un giro de 90° lleva el eje X al eje Y (Y)");
+
+        // 5) Una capa que no es 3D no tiene profundidad (0 ✓) y el modelo
+        //    es el de siempre (la escala 1 = sin cambios ✓).
+        Layer3D plain;
+        const Mat4 mp = layerModelMatrix(plain, 0, 0.f, 0.f, 1.f, 1.f, 0.f, 0.f, 0.f, 960.f, 540.f);
+        mat4MulPoint(mp, 10.f, 20.f, 0.f, mx, my, mz);
+        near(mx, 10.f, 1e-3, "una capa normal no se mueve");
+        near(my, 20.f, 1e-3, "una capa normal no se mueve (Y)");
     }
 
     std::printf("%s: %d comprobaciones, %d fallos\n", g_fail == 0 ? "OK" : "FALLOS", g_checks, g_fail);

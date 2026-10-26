@@ -223,16 +223,23 @@ detallado de esta fase. Lo mismo con su catálogo de **306 efectos**: da la
 lista exacta (con nombres y rangos) de lo que nos falta en la fase 6.
 
 **Trabajo**
-1. **Transformaciones 3D** en el núcleo: rotación X/Y/Z con pivote ✗, la
-   orientación ✗, la posición en Z ✗ (`core/timeline/clip.h` ✗; `transform_world.h`
-   solo tiene la matriz 2D del mundo ✗).
+1. **Transformaciones 3D** en el núcleo ✓ (a medias): la capa 3D ya tiene
+   posición en Z y orientación X/Y/Z ✓ (`core/timeline/layer3d.h` ✓,
+   `core/timeline/clip.h` ✓, la interfaz ✓ y el guardado en el proyecto ✓),
+   y las capas 3D **se ordenan por su profundidad** en el compositor ✓
+   (las más lejos, detrás ✓; las 2D encima ✓, como en AE ✓). Falta: el
+   **pivote 3D** (el ancla en Z) y el emparentado 3D ✗.
 2. **Proyección perspectiva** en el compositor (`shaders/compositor.vert` ✗):
-   la matriz de vista-proyección desde la cámara ✗, el `z` para ordenar las
-   capas ✗ (el orden actual es por pista ✓ → con 3D hay que ordenar por
-   profundidad ✗).
-3. **Cámaras**: 1 punto, 2 puntos y 3 puntos ✗, con posición, orientación, FOV
-   ✗ y "profundidad de campo" ✗ (el desenfoque por profundidad ✗: es un
-   post-proceso ✗).
+   la matriz de vista-proyección desde la cámara ✗. La cámara ya está en el
+   modelo ✓ (posición, orientación, punto de interés, FOV ✓, con la
+   matemática verificada ✓) pero el compositor todavía la usa SOLO para
+   ordenar ✓. Lo que falta es un shader 3D (el `push constant` del
+   compositor es un mat3 de 96 bytes y no cabe un mat4 ✗: hace falta otro
+   pipeline y un z-buffer ✗).
+3. **Cámaras**: 1 punto ✓ (la de la composición) y 2/3 puntos ✗, con
+   posición, orientación ✓ y FOV ✓ pero sin "profundidad de campo" ✗ (el
+   desenfoque por profundidad ✗: es un post-proceso ✗) y sin la interfaz
+   para moverla ✗.
 4. **Luces 3D**: difusa y especular en los materiales de las formas ✗ (los
    shaders de las formas ✗ hay que escribirlos con luz ✗).
 5. **Fusión 3D**: los modos que en AE se rompen con la cámara (los que usan

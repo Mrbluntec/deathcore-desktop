@@ -66,6 +66,7 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
     connect(this, &StudioController::reqSetTrackLocked, W, &PreviewWorker::setTrackLocked);
     connect(this, &StudioController::reqSetTrackDucked, W, &PreviewWorker::setTrackDucked);
     connect(this, &StudioController::reqSetPosterizeFps, W, &PreviewWorker::setPosterizeFps);
+    connect(this, &StudioController::reqSetLayer3D, W, &PreviewWorker::setLayer3D);
     connect(this, &StudioController::reqSetLayerProperty, W, &PreviewWorker::setLayerProperty);
     connect(this, &StudioController::reqSetLayerTransform, W, &PreviewWorker::setLayerTransform);
     connect(this, &StudioController::reqToggleLayerKeyframe, W, &PreviewWorker::toggleLayerKeyframe);
@@ -350,6 +351,7 @@ void StudioController::setTransition(int a, int b, int type, double dur, int ali
 void StudioController::setTrackLocked(int index, bool isAudio, bool locked) { emit reqSetTrackLocked(index, isAudio, locked); }
 void StudioController::setTrackDucked(int index, bool isAudio, bool ducked) { emit reqSetTrackDucked(index, isAudio, ducked); }
 void StudioController::setPosterizeFps(int clipId, double fps) { if (clipId > 0) emit reqSetPosterizeFps(quint32(clipId), fps); }
+void StudioController::setLayer3D(int clipId, bool is3D) { if (clipId > 0) emit reqSetLayer3D(quint32(clipId), is3D); }
 void StudioController::setLayerProperty(int clipId, const QString& prop, double value) {
     if (clipId > 0) emit reqSetLayerProperty(quint32(clipId), prop, value);
 }

@@ -81,6 +81,9 @@ public:
     // El posterize temporal de un clip (0 = apagado): la imagen solo cambia
     // N veces por segundo.
     void setPosterizeFps(ClipId clip, float fps);
+    // Convierte la capa en 3D (o la deja en 2D): con el 3D, la capa tiene
+    // profundidad y se ordena por ella ✓ (fase 3).
+    void setLayer3D(ClipId clip, bool is3D);
     // Marca la pista como "cede": su audio baja cuando hay voz (sidechain).
     void setTrackDucked(TrackId track, bool ducked, bool isAudio);
     // El transform de la CAPA (la pista entera): la misma propiedad en todos

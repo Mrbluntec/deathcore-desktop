@@ -590,8 +590,11 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
            [s](const QVariantMap& a) { s->setKeyInterp(a.value("clip").toInt(), -1, "*", std::clamp(a.value("curve").toInt(), 0, 7), true); return Commands::ok(); }});
     R.add({"set_transform", "Posición, escala, giro u opacidad fijos", "Animación",
            "Fija el valor de una propiedad (si ya está animada, escribe la clave en el cabezal). Mismas unidades que add_keyframe. "
-           "Con layer=true el transform se aplica a la CAPA entera (todos los clips de la pista del clip), que es como se anima una pista en la vista de capas.",
-           {clipP(), P("property", "string", "propiedad", true, {"x", "y", "scale", "rotation", "opacity"}), P("value", "number", "valor", true),
+           "Con layer=true el transform se aplica a la CAPA entera (todos los clips de la pista del clip), que es como se anima una pista en la vista de capas. "
+           "Las propiedades 3D (pos_z, rot_x, rot_y, rot_z) solo hacen falta en una capa 3D ✓ "
+           "(la profundidad en píxeles y las orientaciones en GRADOS ✓).",
+           {clipP(), P("property", "string", "propiedad", true,
+                       {"x", "y", "scale", "rotation", "opacity", "pos_z", "rot_x", "rot_y", "rot_z"}), P("value", "number", "valor", true),
             P("layer", "boolean", "aplicarlo a la capa (la pista) entera")},
            true, true, false, true,
            [s](const QVariantMap& a) {
@@ -984,6 +987,17 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                const int id = a.value("media").toInt();
                if (id <= 0) return Commands::fail(QObject::tr("Falta el id del medio."));
                s->deleteMediaFile(id);
+               return Commands::ok();
+           }});
+
+    R.add({"set_layer_3d", "Capa 3D", "Animación",
+           "Convierte una capa en 3D (o la deja en 2D). Una capa 3D tiene PROFUNDIDAD: se ordena con las demás capas 3D "
+           "por su distancia a la cámara (las más lejos, detrás). Sus propiedades 3D (pos_z, rot_x, rot_y, rot_z) se "
+           "cambian con set_property.",
+           {clipP(), P("enabled", "boolean", "3D (true) o 2D (false)", true)},
+           true, true, false, true,
+           [s](const QVariantMap& a) {
+               s->setLayer3D(a.value("clip").toInt(), a.value("enabled").toBool());
                return Commands::ok();
            }});
 

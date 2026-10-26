@@ -660,6 +660,16 @@ void EditSession::setPosterizeFps(ClipId clipId, float fps) {
     });
 }
 
+// Convierte la capa en 3D (o la deja en 2D).
+void EditSession::setLayer3D(ClipId clipId, bool is3D) {
+    store_.editTrackedIf([&](Timeline& tl) -> bool {
+        Clip* c = findMut(tl, clipId);
+        if (!c || c->layer3d.is3D == is3D) return false;
+        c->layer3d.is3D = is3D;
+        return true;
+    });
+}
+
 // La pista que "cede": su audio baja cuando hay voz (sidechain).
 void EditSession::setTrackDucked(TrackId track, bool ducked, bool isAudio) {
     store_.editTrackedIf([&](Timeline& tl) -> bool {
@@ -696,6 +706,11 @@ std::vector<Property<float>*> EditSession::resolveAnimProps(Clip& c, int fxIndex
     if (prop == "rotation") return {&c.rot};
     if (prop == "anchor_x") return {&c.ax};
     if (prop == "anchor_y") return {&c.ay};
+    // El 3D (fase 3): la profundidad y la orientación en los tres ejes ✓.
+    if (prop == "pos_z")    return {&c.layer3d.posZ};
+    if (prop == "rot_x")    return {&c.layer3d.rotX};
+    if (prop == "rot_y")    return {&c.layer3d.rotY};
+    if (prop == "rot_z")    return {&c.layer3d.rotZ};
     // Audio de escritorio: mismas Property<float> del clip que ya mezcla
     // AudioMixer y guarda project_io. Nombres idénticos a los de Android
     // (Engine::resolveAnimProp) para que proyectos, asistente y registro de

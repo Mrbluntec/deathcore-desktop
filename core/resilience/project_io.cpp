@@ -207,6 +207,15 @@ Value clipToJson(const Clip& c) {
     o.set("blend", Value::makeNum((double)(uint32_t)c.blend));
     // Posterize Time (cuantización temporal): 0 = apagado.
     if (c.posterizeFps > 0.f) o.set("posterizeFps", Value::makeNum(c.posterizeFps));
+    // El 3D de la capa: solo si la capa es 3D (si no, no hace falta guardar
+    // nada ✓).
+    if (c.layer3d.is3D) {
+        o.set("is3D", Value::makeNum(1));
+        o.set("posZ", propToJson(c.layer3d.posZ));
+        o.set("rotX", propToJson(c.layer3d.rotX));
+        o.set("rotY", propToJson(c.layer3d.rotY));
+        o.set("rotZ", propToJson(c.layer3d.rotZ));
+    }
     o.set("timeMap", timeMapToJson(c.timeMap));
     o.set("opacity", propToJson(c.opacity));
     o.set("muted", Value::makeNum(c.muted ? 1 : 0));
@@ -328,6 +337,12 @@ std::unique_ptr<Clip> clipFromJson(const Value& o) {
         c->blend = (BlendMode)m;
     }
     if (auto* v = o.find("posterizeFps")) c->posterizeFps = float(std::clamp(v->asNum(), 0.0, 240.0));
+    // El 3D de la capa ✓.
+    if (auto* v = o.find("is3D")) c->layer3d.is3D = v->asNum() != 0;
+    jsonToProp(o.find("posZ"), c->layer3d.posZ);
+    jsonToProp(o.find("rotX"), c->layer3d.rotX);
+    jsonToProp(o.find("rotY"), c->layer3d.rotY);
+    jsonToProp(o.find("rotZ"), c->layer3d.rotZ);
     jsonToTimeMap(o.find("timeMap"), c->timeMap);
     jsonToProp(o.find("opacity"), c->opacity);
     if (auto* v = o.find("muted")) c->muted = v->asNum() != 0;
@@ -491,6 +506,23 @@ std::string toJson(const Timeline& tl, const SourceMap& sources) {
     }
     root.set("videoTracks", std::move(videoArr));
 
+    // La CÁMARA de la composición (fase 3 · el 3D) ✓.
+    if (tl.camera.enabled) {
+        Value cam = Value::makeObj();
+        cam.set("enabled", Value::makeNum(1));
+        cam.set("posX", propToJson(tl.camera.posX));
+        cam.set("posY", propToJson(tl.camera.posY));
+        cam.set("posZ", propToJson(tl.camera.posZ));
+        cam.set("rotX", propToJson(tl.camera.rotX));
+        cam.set("rotY", propToJson(tl.camera.rotY));
+        cam.set("rotZ", propToJson(tl.camera.rotZ));
+        cam.set("poiX", propToJson(tl.camera.poiX));
+        cam.set("poiY", propToJson(tl.camera.poiY));
+        cam.set("poiZ", propToJson(tl.camera.poiZ));
+        cam.set("fov", propToJson(tl.camera.fov));
+        root.set("camera", std::move(cam));
+    }
+
     // Ahora sí lleva clips reales (AudioMixer, ver core/audio/audio_mixer.h) —
     // antes estaba vacío deliberadamente porque no existía nada que los usara.
     Value audioArr = Value::makeArr();
@@ -556,6 +588,21 @@ std::unique_ptr<Timeline> fromJson(const json::Value& rootIn, SourceMap* sources
                     (*sourcesOut)[(uint32_t)parsed] = val.asStr();
             }
         }
+    }
+
+    // La cámara de la composición ✓.
+    if (auto* cv = root.find("camera")) {
+        tl->camera.enabled = true;
+        jsonToProp(cv->find("posX"), tl->camera.posX);
+        jsonToProp(cv->find("posY"), tl->camera.posY);
+        jsonToProp(cv->find("posZ"), tl->camera.posZ);
+        jsonToProp(cv->find("rotX"), tl->camera.rotX);
+        jsonToProp(cv->find("rotY"), tl->camera.rotY);
+        jsonToProp(cv->find("rotZ"), tl->camera.rotZ);
+        jsonToProp(cv->find("poiX"), tl->camera.poiX);
+        jsonToProp(cv->find("poiY"), tl->camera.poiY);
+        jsonToProp(cv->find("poiZ"), tl->camera.poiZ);
+        jsonToProp(cv->find("fov"), tl->camera.fov);
     }
 
     if (auto* vt = root.find("videoTracks")) {

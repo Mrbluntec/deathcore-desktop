@@ -145,6 +145,10 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
         int isIncoming = 0;
         int scratchIdx = 0;
         bool isText = false;
+        // El 3D: si la capa es 3D, su profundidad en el espacio de la
+        // cámara (para ordenarla ✓).
+        bool is3D = false;
+        float depth = 0.f;
         FrameRequest req;
         SourceFrame src;
     };
@@ -210,20 +214,48 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
         const Mat3* trackM = track->hasLayerTransform() ? &trackMat : nullptr;
         const float trackOp = track->topacity.evaluate(t);
 
+        // El 3D: la profundidad de la capa en el espacio de la cámara (solo
+        // si la capa es 3D ✓). Se usa para ORDENAR las capas 3D entre sí ✓.
+        const bool is3D = clip->layer3d.is3D;
+        const float depth = is3D
+            ? layerDepth(clip->layer3d, evalClipT, clip->px.evaluate(evalClipT),
+                         clip->py.evaluate(evalClipT), float(w_) * 0.5f, float(h_) * 0.5f, tl.camera)
+            : 0.f;
+
         if (!partner) {
-            items.push_back({clip, evalClipT, 1.f, 0, 0.f, 0, scratchCount++, isText, clip->frameAt(evalClipT, trackM, trackOp), {}});
+            items.push_back({clip, evalClipT, 1.f, 0, 0.f, 0, scratchCount++, isText, is3D, depth,
+                             clip->frameAt(evalClipT, trackM, trackOp), {}});
             continue;
         }
 
         int type = clip->transitionOutType;
         if (type == 1) {
             // Fade real (cross-dissolve)
-            items.push_back({clip, evalClipT, 1.f, 0, 0.f, 0, scratchCount++, isText, clip->frameAt(evalClipT, trackM, trackOp), {}});
-            items.push_back({partner, evalClipT, progress, 0, 0.f, 0, scratchCount++, isText, partner->frameAt(evalClipT, trackM, trackOp), {}});
+            items.push_back({clip, evalClipT, 1.f, 0, 0.f, 0, scratchCount++, isText, is3D, depth,
+                             clip->frameAt(evalClipT, trackM, trackOp), {}});
+            items.push_back({partner, evalClipT, progress, 0, 0.f, 0, scratchCount++, isText, is3D, depth,
+                             partner->frameAt(evalClipT, trackM, trackOp), {}});
         } else {
-            items.push_back({clip, evalClipT, 1.f, type, progress, 0, scratchCount++, isText, clip->frameAt(evalClipT, trackM, trackOp), {}});
-            items.push_back({partner, evalClipT, 1.f, type, progress, 1, scratchCount++, isText, partner->frameAt(evalClipT, trackM, trackOp), {}});
+            items.push_back({clip, evalClipT, 1.f, type, progress, 0, scratchCount++, isText, is3D, depth,
+                             clip->frameAt(evalClipT, trackM, trackOp), {}});
+            items.push_back({partner, evalClipT, 1.f, type, progress, 1, scratchCount++, isText, is3D, depth,
+                             partner->frameAt(evalClipT, trackM, trackOp), {}});
         }
+    }
+
+    // ── El ORDEN de las capas ────────────────────────────────────────────
+    // Las capas 3D se ORDENAN por su profundidad en el espacio de la cámara
+    // (las más lejos, detrás ✓) y van antes que las 2D (que se quedan
+    // encima, como en After Effects ✓).
+    //
+    // El orden es ESTABLE: los dos clips de una transición (el que se va y
+    // el que entra) tienen que seguir siendo contiguos y en su orden ✓.
+    if (std::any_of(items.begin(), items.end(), [](const RenderItem& it) { return it.is3D; })) {
+        std::stable_sort(items.begin(), items.end(), [](const RenderItem& a, const RenderItem& b) {
+            if (a.is3D != b.is3D) return a.is3D;   // las 3D primero (detrás)
+            if (a.is3D) return a.depth > b.depth;  // la más lejos, primero
+            return false;                          // las 2D conservan su orden ✓
+        });
     }
 
     // ── FASE 2: Multi-Pipeline de Decodificación Concurrente (hasta 5 clips en paralelo) ──

@@ -1,5 +1,6 @@
 #pragma once
 #include "track.h"
+#include "layer3d.h"
 #include <vector>
 #include <memory>
 
@@ -14,8 +15,13 @@ public:
     Timeline(const Timeline& o) { // deep copy para snapshots COW
         for (auto& t : o.video_) video_.push_back(std::make_unique<Track>(*t));
         for (auto& t : o.audio_) audio_.push_back(std::make_unique<Track>(*t));
+        camera = o.camera;
     }
     Timeline& operator=(const Timeline&) = delete;
+
+    // La CÁMARA de la composición (fase 3 · el 3D). Con ella, las capas 3D
+    // se ORDENAN por su profundidad ✓ (ver core/timeline/layer3d.h).
+    Camera3DData camera;
 
     TrackId addVideoTrack(TrackType type = TrackType::Main); // índice 0 = fondo, N = frente
     TrackId addAudioTrack();
