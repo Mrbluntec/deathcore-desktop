@@ -12,6 +12,7 @@
 #include <QFileInfo>
 #include <QProcess>
 #include <QDesktopServices>
+#include <QSettings>
 #include <QStandardPaths>
 #include <QUrl>
 #include "../../platform/desktop/exporter.h"
@@ -185,6 +186,11 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
         loudnessLufs_ = momentary;
         loudnessIntegrated_ = integrated;
         emit loudnessChanged();
+    });
+    connect(W, &PreviewWorker::gpuInfo, this, [this](const QString& name) {
+        if (gpuName_ == name) return;
+        gpuName_ = name;
+        emit engineChanged();
     });
     connect(W, &PreviewWorker::canvasChanged, this, [this](int w, int h, int pw, int ph) {
         w_ = w; h_ = h;
@@ -537,9 +543,81 @@ double StudioController::exportBitrate(int w, int h, double fps, bool hevc, int 
 }
 
 QString StudioController::defaultExportFolder() const {
+    // La carpeta de exportación es una PREFERENCIA: si la persona la cambió,
+    // se respeta; si no, va a Películas/Deathcore Studio.
+    const QString saved = QSettings().value(QStringLiteral("export/folder")).toString();
+    if (!saved.isEmpty()) return saved;
     QString dir = QStandardPaths::writableLocation(QStandardPaths::MoviesLocation);
     if (dir.isEmpty()) dir = QDir::homePath();
     return dir + QStringLiteral("/Deathcore Studio");
+}
+
+// ── preferencias (QSettings) ────────────────────────────────────────────
+// Los ajustes de la persona, no del proyecto: viven en QSettings (plataforma)
+// y se leen en cada uso, así que no hace falta reiniciar salvo el idioma.
+
+QString StudioController::language() const {
+    return QSettings().value(QStringLiteral("ui/language"), QStringLiteral("system")).toString();
+}
+
+void StudioController::setLanguage(const QString& lang) {
+    const QString v = lang.isEmpty() ? QStringLiteral("system") : lang;
+    if (v != language()) {
+        QSettings().setValue(QStringLiteral("ui/language"), v);
+        emit preferencesChanged();
+        emit notice(tr("Idioma: %1. Se aplica al reiniciar la app.").arg(v), false);
+    }
+}
+
+QString StudioController::exportFolder() const { return defaultExportFolder(); }
+
+void StudioController::setExportFolder(const QString& dir) {
+    if (dir.isEmpty() || dir == exportFolder()) return;
+    QSettings().setValue(QStringLiteral("export/folder"), dir);
+    emit preferencesChanged();
+}
+
+int StudioController::exportQuality() const {
+    return std::clamp(QSettings().value(QStringLiteral("export/quality"), 1).toInt(), 0, 2);
+}
+
+void StudioController::setExportQuality(int q) {
+    const int v = std::clamp(q, 0, 2);
+    if (v == exportQuality()) return;
+    QSettings().setValue(QStringLiteral("export/quality"), v);
+    emit preferencesChanged();
+}
+
+bool StudioController::exportLoudness() const {
+    return QSettings().value(QStringLiteral("export/loudness"), false).toBool();
+}
+
+void StudioController::setExportLoudness(bool on) {
+    if (on == exportLoudness()) return;
+    QSettings().setValue(QStringLiteral("export/loudness"), on);
+    emit preferencesChanged();
+}
+
+double StudioController::loudnessTarget() const {
+    const double v = QSettings().value(QStringLiteral("export/loudnessTarget"), -14.0).toDouble();
+    return std::clamp(v, -40.0, -6.0);
+}
+
+void StudioController::setLoudnessTarget(double lufs) {
+    const double v = std::clamp(lufs, -40.0, -6.0);
+    if (std::fabs(v - loudnessTarget()) < 1e-6) return;
+    QSettings().setValue(QStringLiteral("export/loudnessTarget"), v);
+    emit preferencesChanged();
+}
+
+bool StudioController::floatWorkspaceDefault() const {
+    return QSettings().value(QStringLiteral("project/floatWorkspace"), false).toBool();
+}
+
+void StudioController::setFloatWorkspaceDefault(bool on) {
+    if (on == floatWorkspaceDefault()) return;
+    QSettings().setValue(QStringLiteral("project/floatWorkspace"), on);
+    emit preferencesChanged();
 }
 
 bool StudioController::fileExists(const QString& path) const { return QFileInfo::exists(path); }

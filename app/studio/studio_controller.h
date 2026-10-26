@@ -69,6 +69,16 @@ class StudioController : public QObject {
     // Sonoridad de lo que está sonando (EBU R128). NaN = sin señal.
     Q_PROPERTY(double loudnessLufs READ loudnessLufs NOTIFY loudnessChanged)
     Q_PROPERTY(double loudnessIntegrated READ loudnessIntegrated NOTIFY loudnessChanged)
+    // ── preferencias (panel de ajustes) ──────────────────────────────
+    // Todo se guarda con QSettings: son ajustes de la persona, no del
+    // proyecto (los del proyecto van dentro del .dcproj).
+    Q_PROPERTY(QString language READ language WRITE setLanguage NOTIFY preferencesChanged)
+    Q_PROPERTY(QString exportFolder READ exportFolder WRITE setExportFolder NOTIFY preferencesChanged)
+    Q_PROPERTY(int exportQuality READ exportQuality WRITE setExportQuality NOTIFY preferencesChanged)
+    Q_PROPERTY(bool exportLoudness READ exportLoudness WRITE setExportLoudness NOTIFY preferencesChanged)
+    Q_PROPERTY(double loudnessTarget READ loudnessTarget WRITE setLoudnessTarget NOTIFY preferencesChanged)
+    Q_PROPERTY(bool floatWorkspaceDefault READ floatWorkspaceDefault WRITE setFloatWorkspaceDefault NOTIFY preferencesChanged)
+    Q_PROPERTY(QString gpuName READ gpuName NOTIFY engineChanged)
     Q_PROPERTY(int frameHeight READ frameHeight NOTIFY canvasChanged)
 
 public:
@@ -280,6 +290,21 @@ public:
     // Sonoridad en vivo (LUFS). NaN cuando no hay nada que medir.
     double loudnessLufs() const { return loudnessLufs_; }
     double loudnessIntegrated() const { return loudnessIntegrated_; }
+    // Preferencias (QSettings).
+    QString language() const;
+    void setLanguage(const QString& lang);
+    QString exportFolder() const;
+    void setExportFolder(const QString& dir);
+    int exportQuality() const;
+    void setExportQuality(int q);
+    bool exportLoudness() const;
+    void setExportLoudness(bool on);
+    double loudnessTarget() const;
+    void setLoudnessTarget(double lufs);
+    bool floatWorkspaceDefault() const;
+    void setFloatWorkspaceDefault(bool on);
+    // La GPU con la que se está dibujando (la elige el motor).
+    QString gpuName() const { return gpuName_; }
     // ajustes de composición (After Effects): width, height, fps (0 auto), durationUs (0 auto), background ("" = transparente), preview (0 auto…4)
     Q_INVOKABLE void setComposition(const QVariantMap& settings);
     QVariantMap composition() const { return composition_; }
@@ -328,6 +353,7 @@ signals:
     void duckingChanged();
     void activeTrackTargetChanged();
     void loudnessChanged();
+    void preferencesChanged();
     void compositionChanged();
     void projectSaved(bool ok, const QString& path, const QString& message);
     void projectOpened(bool ok, const QString& path, const QString& message);
@@ -457,6 +483,7 @@ private:
     double duckingAmount_ = 0.6;
     int activeTrackTarget_ = 0;
     double loudnessLufs_ = std::nan(""), loudnessIntegrated_ = std::nan("");
+    QString gpuName_;
     QVariantList tracks_, media_;
     QStringList effectNames_;
     QVariantMap thumbVersions_;

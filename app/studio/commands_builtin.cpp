@@ -1117,6 +1117,53 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                QGuiApplication::sendEvent(target, &release);
                return Commands::ok();
            }});
+    R.add({"set_preference", "Cambiar una preferencia", "Proyecto",
+           "Cambia un ajuste de la aplicación (no del proyecto): el idioma, la carpeta de exportación, la calidad por defecto, "
+           "si se normaliza la sonoridad y a qué nivel, o si los proyectos nuevos usan el espacio de trabajo flotante. "
+           "Los ajustes se guardan al instante. El idioma se aplica al reiniciar.",
+           {P("name", "string", "ajuste", true, {"language", "export_folder", "export_quality", "loudness", "loudness_target", "float_workspace"}),
+            P("value", "string", "valor (texto; para calidad: 0 normal, 1 alta, 2 máxima)")},
+           false, true, false, false,
+           [s](const QVariantMap& a) {
+               const QString name = a.value("name").toString().trimmed();
+               const QString value = a.value("value").toString().trimmed();
+               if (name == QLatin1String("language")) {
+                   if (value != QLatin1String("system") && value != QLatin1String("es") && value != QLatin1String("en"))
+                       return Commands::fail(QObject::tr("El idioma puede ser «system», «es» o «en»."));
+                   s->setLanguage(value);
+                   return Commands::ok({{"language", value}});
+               }
+               if (name == QLatin1String("export_folder")) {
+                   if (value.isEmpty()) return Commands::fail(QObject::tr("Falta la carpeta de exportación."));
+                   s->setExportFolder(value);
+                   return Commands::ok({{"export_folder", value}});
+               }
+               if (name == QLatin1String("export_quality")) {
+                   const int q = value.toInt();
+                   if (q < 0 || q > 2) return Commands::fail(QObject::tr("La calidad va de 0 (normal) a 2 (máxima)."));
+                   s->setExportQuality(q);
+                   return Commands::ok({{"export_quality", q}});
+               }
+               if (name == QLatin1String("loudness")) {
+                   const bool on = (value == QLatin1String("1") || value.compare(QLatin1String("true"), Qt::CaseInsensitive) == 0);
+                   s->setExportLoudness(on);
+                   return Commands::ok({{"loudness", on}});
+               }
+               if (name == QLatin1String("loudness_target")) {
+                   bool ok = false;
+                   const double l = value.toDouble(&ok);
+                   if (!ok || l > 0) return Commands::fail(QObject::tr("El objetivo de sonoridad va en LUFS negativos (−14, −16, −23)."));
+                   s->setLoudnessTarget(l);
+                   return Commands::ok({{"loudness_target", l}});
+               }
+               if (name == QLatin1String("float_workspace")) {
+                   const bool on = (value == QLatin1String("1") || value.compare(QLatin1String("true"), Qt::CaseInsensitive) == 0);
+                   s->setFloatWorkspaceDefault(on);
+                   return Commands::ok({{"float_workspace", on}});
+               }
+               return Commands::fail(QObject::tr("Ajuste desconocido: %1.").arg(name));
+           }});
+
     R.add({"export_video", "Exportar video", "Proyecto",
            "Exporta el proyecto completo en la carpeta de exportación (1080 en el lado corto). Formatos: h264, hevc, prores (ProRes 4444 con alfa) o png (secuencia de imágenes). "
            "Con loudness=true el audio se normaliza a un nivel de sonoridad (EBU R128): -14 LUFS para redes, -16 para música, -23 para podcast. "

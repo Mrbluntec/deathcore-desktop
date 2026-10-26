@@ -65,6 +65,10 @@ Popup {
         name = Studio.projectName          // editar el nombre rompe el binding: se re-sincroniza al abrir
         const pf = Math.round(Studio.fps)
         fps = [24, 25, 30, 60].indexOf(pf) >= 0 ? pf : 30
+        // Las preferencias mandan: calidad y sonoridad por defecto.
+        quality = Studio.exportQuality
+        loudness = Studio.exportLoudness
+        loudnessTarget = Studio.loudnessTarget
         open()
     }
     function formatBytes(b) {
@@ -387,7 +391,8 @@ Popup {
                     model: dlg.loudnessPresets
                     textRole: "label"
                     valueRole: "lufs"
-                    currentIndex: 0
+                    // Sigue al objetivo (que puede venir de las preferencias).
+                    currentIndex: Math.max(0, dlg.loudnessPresets.findIndex(p => Math.abs(p.lufs - dlg.loudnessTarget) < 0.01))
                     onActivated: (i) => dlg.loudnessTarget = dlg.loudnessPresets[i].lufs
                     Accessible.name: qsTr("Objetivo de sonoridad")
                 }

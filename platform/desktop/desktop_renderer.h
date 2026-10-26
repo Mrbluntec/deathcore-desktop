@@ -37,6 +37,8 @@ public:
     // imágenes del compositor, así que hay que rehacer el dibujante.
     void setFloatWorkspace(bool on);
     bool floatWorkspace() const { return renderer_.floatWorkspace(); }
+    // Nombre de la GPU en uso (la elige el motor: la mejor de la máquina).
+    std::string gpuName() const { return renderer_.gpuName(); }
 
     // Registra una imagen RGBA8 (premultiplicada, fila superior primero) como
     // fuente. El id devuelto va en Clip::sourceId. 0 = error.

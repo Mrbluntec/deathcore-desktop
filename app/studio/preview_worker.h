@@ -213,6 +213,8 @@ signals:
     // Sonoridad del sonido que está sonando (EBU R128): momentaria e
     // integrada. NaN cuando no hay señal medible.
     void loudnessMeasured(double momentaryLufs, double integratedLufs);
+    // La GPU con la que se está dibujando (la elige el motor).
+    void gpuInfo(const QString& name);
     void fileStateChanged(const QString& path, bool modified, qint64 savedAtMs);
     void projectSaved(bool ok, const QString& path, const QString& message);
     void projectOpened(bool ok, const QString& path, const QString& message);

@@ -15,6 +15,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QSaveFile>
+#include <QSettings>
 #include <QStandardPaths>
 #include "../../core/resilience/project_io.h"
 #include <QFileInfo>
@@ -134,6 +135,8 @@ void PreviewWorker::start(const QString& initialVideo, const QStringList& initia
                                                    "hasta 4 lectores por archivo").arg(ps.threads).arg(mb(ps.budget)));
     }
     emit engineReady(tr("Vulkan · %1×%2 de vista previa").arg(w_).arg(h_), names);
+    // La GPU con la que se dibuja: lo muestra el panel de preferencias.
+    if (renderer_) emit gpuInfo(QString::fromStdString(renderer_->gpuName()));
     applyBackground();
     emit canvasChanged(compW_, compH_, int(w_), int(h_));
     emit compositionChanged(compositionInfo());
@@ -1760,6 +1763,10 @@ void PreviewWorker::newProject() {
     settingsDirty_ = false;
     savedAtMs_ = 0;
     position_ = 0;
+    // El espacio de trabajo flotante de los proyectos nuevos sale de las
+    // preferencias (QSettings): el del proyecto actual se guarda con él.
+    if (QSettings().value(QStringLiteral("project/floatWorkspace"), false).toBool() && !floatWorkspace_)
+        setFloatWorkspace(true);
     logAt(AppLog::Info, "Proyecto", QStringLiteral("Proyecto nuevo (%1×%2)").arg(w_).arg(h_));
     emit projectOpened(true, {}, {});
     publish();

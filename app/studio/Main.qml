@@ -139,6 +139,8 @@ ApplicationWindow {
             }
             Platform.Menu {
                 title: qsTr("Ayuda")
+                Platform.MenuItem { text: qsTr("Preferencias…"); shortcut: "Ctrl+,"; onTriggered: settings.open() }
+                Platform.MenuSeparator {}
                 Platform.MenuItem { text: qsTr("Atajos de teclado"); onTriggered: help.open() }
             }
         }
@@ -418,6 +420,7 @@ ApplicationWindow {
     TransitionDialog { id: transitions }
     LogWindow { id: logWindow }
     ExportDialog { id: exportDialog; objectName: "exportDialog" }
+    SettingsDialog { id: settings; objectName: "settingsDialog" }
 
     // Importación de Lottie: una animación hecha en otro sitio (After Effects
     // con plugins, LottieFiles, Figma…) entra como capas del proyecto.

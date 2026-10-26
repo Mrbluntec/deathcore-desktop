@@ -11,6 +11,7 @@
 #include <functional>
 #include <memory>
 #include <map>
+#include <string>
 #include <vector>
 
 struct AHardwareBuffer; // ESCRITORIO: solo el nombre; en escritorio siempre es nullptr
@@ -35,6 +36,10 @@ public:
               const uint32_t* compVs, size_t compVsSize,
               const uint32_t* compFs, size_t compFsSize);
     void destroy();
+
+    // Nombre de la GPU con la que se está dibujando (lo elige el motor: la
+    // mejor de la máquina). Lo muestra el panel de preferencias.
+    std::string gpuName() const { return ctx_ ? std::string(ctx_->gpuProperties().deviceName) : std::string(); }
 
     // Render completo de un instante: tracks → FX chains → composite.
     // NO submitea: devuelve cmd grabado; el caller decide sync (preview/export).
