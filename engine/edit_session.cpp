@@ -274,6 +274,38 @@ void EditSession::trimClip(ClipId clipId, bool leftEdge, TimeUs newBoundary) {
     });
 }
 
+// Roll: la unión entre dos clips pegados se mueve. Los dos cambian de
+// longitud y nada más se mueve (a diferencia del recorte, que propaga).
+void EditSession::rollClips(ClipId leftId, ClipId rightId, TimeUs boundary) {
+    store_.editTrackedIf([&](Timeline& tl) -> bool {
+        if (!tl.rollClips(leftId, rightId, boundary)) return false;
+        // Los subtítulos que dependan del clip se reanclan (como al recortar).
+        for (auto* tracks : {&tl.videoTracks(), &tl.audioTracks()})
+            for (auto& track : *tracks)
+                for (auto& c : track->clips_)
+                    if (c->transitionOutDurationUs > c->duration) {
+                        c->transitionOutDurationUs = c->duration;
+                        if (c->transitionOutDurationUs <= 0) c->transitionOutType = 0;
+                    }
+        return true;
+    });
+}
+
+// Slide: el clip se desliza y sus vecinos pegados se estiran.
+void EditSession::slideClip(ClipId clipId, TimeUs newStart) {
+    store_.editTrackedIf([&](Timeline& tl) -> bool {
+        if (!tl.slideClip(clipId, newStart)) return false;
+        for (auto* tracks : {&tl.videoTracks(), &tl.audioTracks()})
+            for (auto& track : *tracks)
+                for (auto& c : track->clips_)
+                    if (c->transitionOutDurationUs > c->duration) {
+                        c->transitionOutDurationUs = c->duration;
+                        if (c->transitionOutDurationUs <= 0) c->transitionOutType = 0;
+                    }
+        return true;
+    });
+}
+
 void EditSession::moveClip(ClipId clipId, TimeUs newStart) {
     store_.editTrackedIf([&](Timeline& tl) -> bool {
         TrackId tId; bool isAudio = false;

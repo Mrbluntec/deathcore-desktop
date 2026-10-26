@@ -13,6 +13,7 @@ import DeathcoreStudio
 // cortar). Así un arrastre sobrevive a que el modelo se renueve debajo.
 Rectangle {
     id: tl
+    objectName: "timelinePanel"
     property int selectedClipId: 0
     property var selection: []               // ids con ⇧clic (para precomponer)
     readonly property bool hasAudioTracks: Studio.tracks.some(t => t.isAudio)
@@ -109,6 +110,177 @@ Rectangle {
             if (Math.abs(b.start - (a.start + a.duration)) <= 1) out.push({ a: a, b: b, at: b.start })
         }
         return out
+    }
+
+    // Los vecinos pegados de un clip en su pista (como en Premiere): el que
+    // termina justo donde este empieza y el que empieza donde este acaba.
+    // Con los dos, el clip se puede deslizar (slide) y sus bordes se pueden
+    // enrollar (roll) sobre la unión.
+    function neighbours(clip, row) {
+        const clips = rows[row] ? rows[row].clips : []
+        let prev = null, next = null
+        for (const c of clips) {
+            if (c.id === clip.id) continue
+            if (Math.abs(c.start + c.duration - clip.start) <= 1) prev = c
+            else if (Math.abs(c.start - (clip.start + clip.duration)) <= 1) next = c
+        }
+        return { prev: prev, next: next }
+    }
+
+    // Un clip por su id (el modelo se rehace en cada publicación, así que se
+    // busca siempre en el estado actual).
+    function findClip(id) {
+        if (!id) return null
+        for (const r of rows) for (const c of r.clips) if (c.id === id) return c
+        return null
+    }
+
+    // ── el gesto (una sola fuente de verdad) ─────────────────────────
+    // Estas tres funciones son lo que hace el ratón. Están aparte para que
+    // se puedan llamar también sin ratón (las pruebas de arrastre): la
+    // lógica del gesto no cambia, solo quién la llama.
+    function beginDrag(x, y, button, modifiers) {
+        const h = hit(x, y + rulerHeight)
+        if (button === Qt.RightButton) {                    // menú contextual
+            if (h && h.clip) {
+                if (selection.indexOf(h.clip.id) < 0) selection = []
+                selectClip(h.clip.id)
+                clipMenu.openFor(h.clip, h.row, usOf(x))
+            } else {
+                emptyMenu.at = usOf(x)
+                emptyMenu.open()
+            }
+            return
+        }
+        if (h && h.junction) { transitionRequested(h.junction.a.id, h.junction.b.id); return }
+        if (!h || !h.clip) {                                // fondo: mover el cabezal y quitar la selección
+            selectClip(0)
+            selection = []
+            Studio.seek(usOf(x))
+            return
+        }
+        if (modifiers & Qt.ShiftModifier) {                 // ⇧clic: selección múltiple
+            const s = selection.slice()
+            if (s.length === 0 && selectedClipId > 0 && selectedClipId !== h.clip.id) s.push(selectedClipId)
+            const i = s.indexOf(h.clip.id)
+            if (i >= 0) s.splice(i, 1); else s.push(h.clip.id)
+            selection = s
+            selectClip(h.clip.id)
+            return
+        }
+        if (selection.indexOf(h.clip.id) < 0) selection = []
+        selectClip(h.clip.id)
+        const key = tool === "select" ? keyAt(h.clip, h.row, x, y + rulerHeight) : -1
+        if (key >= 0) {
+            Studio.seek(key)
+            Studio.beginGesture()
+            lockedDurationSec = durationSec
+            drag = { mode: "key", clipId: h.clip.id, keyAt: key, clipStart: h.clip.start, clipEnd: h.clip.start + h.clip.duration,
+                     fromRow: h.row, row: h.row, pressX: x, pressY: y, moved: false }
+            return
+        }
+        if (tool === "cut") {
+            Studio.seek(usOf(x))
+            Studio.split(h.clip.id)
+            return
+        }
+        Studio.beginGesture()
+        lockedDurationSec = durationSec
+        // Roll y slide (como Premiere): si el clip tiene vecino pegado, el
+        // borde enrolla sobre la unión y el clip se desliza con los vecinos.
+        const nb = neighbours(h.clip, h.row)
+        let mode = h.edge === "left" ? "left" : (h.edge === "right" ? "right" : "move")
+        let otherId = 0
+        if (mode === "right" && nb.next) { mode = "roll"; otherId = nb.next.id }
+        else if (mode === "left" && nb.prev) { mode = "roll"; otherId = nb.prev.id }
+        else if (mode === "move" && nb.prev && nb.next) { mode = "slide" }
+        drag = { mode: mode,
+                 clipId: h.clip.id, otherId: otherId,
+                 prevId: nb.prev ? nb.prev.id : 0, nextId: nb.next ? nb.next.id : 0,
+                 grab: usOf(x) - h.clip.start, len: h.clip.duration,
+                 clipStart: h.clip.start, clipEnd: h.clip.start + h.clip.duration,
+                 fromRow: h.row, row: h.row, pressX: x, pressY: y, moved: false }
+    }
+
+    function dragMoveTo(x, y) {
+        const d = drag
+        if (!d) return
+        const t = usOf(x)
+        if (!d.moved && Math.abs(x - d.pressX) < 3 && Math.abs(y - d.pressY) < 3) return
+        d.moved = true
+        if (d.mode === "key") {
+            const to = Math.max(d.clipStart, Math.min(d.clipEnd, snap(t, -1)))
+            if (Math.abs(to - d.keyAt) >= 1000) {
+                Studio.moveKeyframes(d.clipId, d.keyAt, to)
+                drag = Object.assign({}, d, { keyAt: to })
+            }
+            return
+        }
+        if (d.mode === "roll") {
+            // Roll (Premiere): el borde compartido se mueve y los DOS clips
+            // cambian de longitud (uno se alarga y el otro se acorta). La
+            // unión no se separa nunca. Es UNA operación del núcleo (el
+            // recorte normal propaga, así que no podría expresarlo).
+            const other = findClip(d.otherId)
+            if (!other) return
+            // El clip de la izquierda y el de la derecha de la unión (el
+            // que se arrastra puede ser cualquiera).
+            const left = d.otherId === d.nextId ? d.clipId : d.otherId
+            const right = d.otherId === d.nextId ? d.otherId : d.clipId
+            const leftClip = left === d.clipId ? { start: d.clipStart, duration: d.len } : other
+            const rightClip = right === d.clipId ? { start: d.clipStart, duration: d.len } : other
+            // La unión no puede pasar del principio del clip izquierdo ni del
+            // final del derecho: ninguno puede quedarse sin longitud.
+            const lo = leftClip.start + 1000
+            const hi = rightClip.start + rightClip.duration - 1000
+            const boundary = Math.max(lo, Math.min(hi, snap(t, -1)))
+            if (Math.abs(boundary - rightClip.start) < 1000) return
+            Studio.rollClips(left, right, boundary)
+            drag = Object.assign({}, d, {
+                clipStart: d.clipId === right ? boundary : d.clipStart,
+                clipEnd: d.clipId === left ? boundary : d.clipEnd })
+            return
+        }
+        if (d.mode === "slide") {
+            // Slide (Premiere): el clip se desliza y sus vecinos se estiran
+            // para tapar el hueco (la duración total de la pista no cambia).
+            const prev = findClip(d.prevId), next = findClip(d.nextId)
+            if (!prev || !next) return
+            let ns = t - d.grab
+            ns = Math.max(prev.start + 1000, Math.min(next.start + next.duration - d.len - 1000, ns))
+            if (Math.abs(ns - d.clipStart) < 1000) return
+            Studio.slideClip(d.clipId, ns)
+            drag = Object.assign({}, d, { clipStart: ns, clipEnd: ns + d.len })
+            return
+        }
+        if (d.mode === "move") {
+            let ns = t - d.grab
+            const snappedStart = snap(ns, d.clipId)
+            if (snapTime >= 0) ns = snappedStart
+            else {
+                const snappedEnd = snap(ns + d.len, d.clipId)
+                if (snapTime >= 0) ns = snappedEnd - d.len
+            }
+            ns = Math.max(0, ns)
+            Studio.moveClip(d.clipId, ns)
+            const r = Math.floor(y / rowHeight)
+            const ok = r >= 0 && r < rows.length && !rows[r].placeholder && !!rows[r].isAudio === !!rows[d.fromRow].isAudio
+            const target = ok ? r : d.fromRow
+            if (target !== d.row) drag = Object.assign({}, d, { row: target })
+        } else {
+            Studio.trimClip(d.clipId, d.mode === "left", snap(t, d.clipId))
+        }
+    }
+
+    function endDrag() {
+        const d = drag
+        if (!d) return
+        if (d.mode === "move" && d.row !== d.fromRow && rows[d.row].index >= 0 && !rows[d.row].isAudio)
+            Studio.moveClipToTrack(d.clipId, rows[d.row].index)
+        Studio.endGesture(true)
+        drag = null
+        snapTime = -1
+        lockedDurationSec = 0
     }
 
     function xOf(us) { return us / 1e6 * pps }
@@ -433,10 +605,10 @@ Rectangle {
                                 property bool active: head.modelData.index == Studio.activeTrackTarget
                                 Accessible.role: Accessible.RadioButton
                                 Accessible.checked: active
-                                Accessible.name: on ? qsTr("Pista %1 activa como objetivo").arg(head.modelData.label) : qsTr("Hacer pista %1 objetivo").arg(head.modelData.label)
+                                Accessible.name: active ? qsTr("Pista %1 activa como objetivo").arg(head.modelData.label) : qsTr("Hacer pista %1 objetivo").arg(head.modelData.label)
                                 ToolTip.visible: hovered
                                 ToolTip.delay: 500
-                                ToolTip.text: on ? qsTr("Objetivo activo: nueva operación va aquí") : qsTr("Clic para seleccionar esta pista como objetivo")
+                                ToolTip.text: active ? qsTr("Objetivo activo: nueva operación va aquí") : qsTr("Clic para seleccionar esta pista como objetivo")
                                 onClicked: Studio.setActiveTrackTarget(head.modelData.index)
                                 background: Rectangle { radius: 4; color: tgt.hovered || tgt.visualFocus ? Theme.surface2 : "transparent"; border { width: tgt.visualFocus ? 2 : 0; color: Theme.interactive } }
                                 contentItem: Text {
@@ -444,7 +616,7 @@ Rectangle {
                                     horizontalAlignment: Text.AlignHCenter
                                     verticalAlignment: Text.AlignVCenter
                                     font { family: Theme.mono; pixelSize: 11; weight: tgt.active ? Font.Bold : Font.Normal }
-                                    color: tgt.active ? Theme.snap : (tgt.on ? Theme.text2 : Theme.text4)
+                                    color: tgt.active ? Theme.snap : (tgt.hovered ? Theme.text2 : Theme.text4)
                                 }
                             }
                         }
@@ -699,6 +871,7 @@ Rectangle {
                 // gesto único sobre todas las pistas
                 MouseArea {
                     id: gesture
+                    objectName: "timelineGesture"
                     y: tl.rulerHeight
                     width: scroller.contentWidth
                     height: tl.rows.length * tl.rowHeight
@@ -717,42 +890,14 @@ Rectangle {
                     property real cutX: -1
 
                     onPositionChanged: (m) => {
-                        const cy = m.y + tl.rulerHeight
                         if (!tl.drag) {
+                            const cy = m.y + tl.rulerHeight
                             hover = tl.hit(m.x, cy)
                             if (hover && hover.clip) hover.key = tl.keyAt(hover.clip, hover.row, m.x, cy)
                             cutX = tl.tool === "cut" && hover && hover.clip ? m.x : -1
                             return
                         }
-                        const d = tl.drag
-                        const t = tl.usOf(m.x)
-                        if (!d.moved && Math.abs(m.x - d.pressX) < 3 && Math.abs(m.y - d.pressY) < 3) return
-                        d.moved = true
-                        if (d.mode === "key") {
-                            let to = Math.max(d.clipStart, Math.min(d.clipEnd, tl.snap(t, -1)))
-                            if (Math.abs(to - d.keyAt) >= 1000) {
-                                Studio.moveKeyframes(d.clipId, d.keyAt, to)
-                                tl.drag = Object.assign({}, d, { keyAt: to })
-                            }
-                            return
-                        }
-                        if (d.mode === "move") {
-                            let ns = t - d.grab
-                            const snappedStart = tl.snap(ns, d.clipId)
-                            if (tl.snapTime >= 0) ns = snappedStart
-                            else {
-                                const snappedEnd = tl.snap(ns + d.len, d.clipId)
-                                if (tl.snapTime >= 0) ns = snappedEnd - d.len
-                            }
-                            ns = Math.max(0, ns)
-                            Studio.moveClip(d.clipId, ns)
-                            const r = Math.floor((m.y) / tl.rowHeight)
-                            const ok = r >= 0 && r < tl.rows.length && !tl.rows[r].placeholder && !!tl.rows[r].isAudio === !!tl.rows[d.fromRow].isAudio
-                            const target = ok ? r : d.fromRow
-                            if (target !== d.row) tl.drag = Object.assign({}, d, { row: target })
-                        } else {
-                            Studio.trimClip(d.clipId, d.mode === "left", tl.snap(t, d.clipId))
-                        }
+                        tl.dragMoveTo(m.x, m.y)
                     }
                     onExited: { if (!tl.drag) { hover = null; cutX = -1 } }
                     onDoubleClicked: (m) => {
@@ -762,67 +907,8 @@ Rectangle {
                         else if (h.clip.kind === "text") tl.editTextRequested(h.clip.id)
                     }
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
-                    onPressed: (m) => {
-                        const h = tl.hit(m.x, m.y + tl.rulerHeight)
-                        if (m.button === Qt.RightButton) {               // menú contextual
-                            if (h && h.clip) {
-                                if (tl.selection.indexOf(h.clip.id) < 0) tl.selection = []
-                                tl.selectClip(h.clip.id)
-                                clipMenu.openFor(h.clip, h.row, tl.usOf(m.x))
-                            } else {
-                                emptyMenu.at = tl.usOf(m.x)
-                                emptyMenu.open()
-                            }
-                            return
-                        }
-                        if (h && h.junction) { tl.transitionRequested(h.junction.a.id, h.junction.b.id); return }
-                        if (!h || !h.clip) {                       // fondo: mover el cabezal y quitar la selección
-                            tl.selectClip(0)
-                            tl.selection = []
-                            Studio.seek(tl.usOf(m.x))
-                            return
-                        }
-                        if (m.modifiers & Qt.ShiftModifier) {        // ⇧clic: añade o quita de la selección múltiple
-                            const s = tl.selection.slice()
-                            if (s.length === 0 && tl.selectedClipId > 0 && tl.selectedClipId !== h.clip.id) s.push(tl.selectedClipId)
-                            const i = s.indexOf(h.clip.id)
-                            if (i >= 0) s.splice(i, 1); else s.push(h.clip.id)
-                            tl.selection = s
-                            tl.selectClip(h.clip.id)
-                            return
-                        }
-                        if (tl.selection.indexOf(h.clip.id) < 0) tl.selection = []
-                        tl.selectClip(h.clip.id)
-                        const key = tl.tool === "select" ? tl.keyAt(h.clip, h.row, m.x, m.y + tl.rulerHeight) : -1
-                        if (key >= 0) {
-                            Studio.seek(key)
-                            Studio.beginGesture()
-                            tl.lockedDurationSec = tl.durationSec
-                            tl.drag = { mode: "key", clipId: h.clip.id, keyAt: key, clipStart: h.clip.start, clipEnd: h.clip.start + h.clip.duration,
-                                        fromRow: h.row, row: h.row, pressX: m.x, pressY: m.y, moved: false }
-                            return
-                        }
-                        if (tl.tool === "cut") {
-                            Studio.seek(tl.usOf(m.x))
-                            Studio.split(h.clip.id)
-                            return
-                        }
-                        Studio.beginGesture()
-                        tl.lockedDurationSec = tl.durationSec
-                        tl.drag = { mode: h.edge === "left" ? "left" : (h.edge === "right" ? "right" : "move"),
-                                    clipId: h.clip.id, grab: tl.usOf(m.x) - h.clip.start, len: h.clip.duration,
-                                    fromRow: h.row, row: h.row, pressX: m.x, pressY: m.y, moved: false }
-                    }
-                    onReleased: {
-                        const d = tl.drag
-                        if (!d) return
-                        if (d.mode === "move" && d.row !== d.fromRow && tl.rows[d.row].index >= 0 && !tl.rows[d.row].isAudio)
-                            Studio.moveClipToTrack(d.clipId, tl.rows[d.row].index)
-                        Studio.endGesture(true)
-                        tl.drag = null
-                        tl.snapTime = -1
-                        tl.lockedDurationSec = 0
-                    }
+                    onPressed: (m) => { tl.beginDrag(m.x, m.y, m.button, m.modifiers) }
+                    onReleased: { tl.endDrag() }
                     onCanceled: {
                         if (tl.drag) Studio.endGesture(false)
                         tl.drag = null

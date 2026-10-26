@@ -66,6 +66,11 @@ public:
     ClipId splitClipAt(ClipId id, TimeUs t);          // devuelve la mitad derecha (0 si no cae dentro)
     ClipId duplicateClip(ClipId id);                  // la copia queda pegada a continuación
     void trimClip(ClipId id, bool leftEdge, TimeUs newBoundary);
+    // Roll y slide (como Premiere): la unión entre dos clips pegados se
+    // mueve, o el clip se desliza y sus vecinos se estiran. Un paso de
+    // deshacer cada uno.
+    void rollClips(ClipId leftId, ClipId rightId, TimeUs boundary);
+    void slideClip(ClipId id, TimeUs newStart);
     void moveClip(ClipId id, TimeUs newStart);        // sin solapar: se pega al vecino o se acorta
     int  moveClipToTrack(ClipId id, TrackId target);  // crea pistas si hace falta
     void moveClipsBy(std::vector<ClipId> ids, TimeUs delta);

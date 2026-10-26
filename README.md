@@ -515,6 +515,18 @@ está en **[PLAN.md](PLAN.md)** ✓.
   compartido (`TimelineRuler.qml` ✓); lo que queda NO es una copia: son dos
   layouts distintos con atajos distintos, y unificarlos del todo es
   reescribirlos (más riesgo que beneficio ahora mismo).
+- **Línea de tiempo al estilo Premiere** (2026-10-25): **⌫ borra y cierra el
+  hueco** (ripple delete, como en Premiere; antes era al revés), **Ctrl+B**
+  corta donde está el cabezal, **Q/W** recortan el borde izquierdo/derecho del
+  clip hasta el cabezal, y cada pista tiene su **botón de objetivo** (+1…) para
+  elegir dónde va lo que se inserta. Además, dos operaciones que antes no
+  existían: **roll** (arrastrar la unión entre dos clips pegados: los dos
+  cambian de longitud y la unión se mueve, sin que nada más se mueva) y
+  **slide** (arrastrar un clip en su interior: se desliza y sus dos vecinos
+  se estiran para tapar el hueco, sin que la pista cambie de largo). Son
+  operaciones del núcleo (`Timeline::rollClips` y `Timeline::slideClip`): el
+  recorte normal *propaga* (si alargas un clip, los de detrás se mueven), así
+  que no podía expresarlas. Pruebas: `dcore_edit_tests` (109 comprobaciones).
 - Los **tiradores de canvas** (los puntos de la posición, la escala y el giro
   que se arrastran sobre la vista) siguen siendo solo de ratón: arrastrar es
   arrastrar. Lo que sí funciona ya con el teclado: las flechas mueven el clip

@@ -130,8 +130,65 @@ static void testTrimRemove() {
     CHECK(!f.removeClip(12345, true));
 }
 
-static void testDuplicateTracks() {
-    g_test = "duplicar";
+// Roll y slide (como Premiere). Son operaciones propias: el recorte normal
+// propaga (si alargas un clip, los de detrás se mueven), así que no puede
+// expresarlas.
+static void testRollSlide() {
+    // Fuentes de 10 s cada una: los tres clips de la pista caben enteros.
+    auto make = [] {
+        return EditSession([](SourceId) { return TimeUs(10 * S); });
+    };
+    g_test = "roll: la unión se mueve y los dos clips cambian de longitud";
+    auto e = make();
+    const ClipId a = e.addVideoClip(1, 0, 0);        // [0, 10)
+    const ClipId b = e.addVideoClip(2, 0, 10 * S);   // [10, 20)
+    const ClipId c = e.addVideoClip(3, 0, 20 * S);   // [20, 30)
+    CHECK_EQ(clip(e, a)->duration, 10 * S);
+    CHECK_EQ(clip(e, b)->start, 10 * S);
+
+    e.rollClips(a, b, 12 * S);                       // la unión pasa de 10 s a 12 s
+    CHECK_EQ(clip(e, a)->duration, 12 * S);           // el izquierdo se alarga
+    CHECK_EQ(clip(e, b)->start, 12 * S);             // el derecho empieza ahí
+    CHECK_EQ(clip(e, b)->duration, 8 * S);            // y se acorta: su final no se mueve
+    CHECK_EQ(clip(e, b)->end(), 20 * S);              // el final de la pista, igual
+    CHECK_EQ(clip(e, c)->start, 20 * S);              // los de detrás NO se mueven
+    CHECK_EQ(clip(e, b)->in, 2 * S);                  // la entrada en la fuente avanza
+    CHECK(wellFormed(*e.snapshot()));
+
+    // La unión no puede pasar de los límites: el movimiento se LIMITA (como
+    // en Premiere) y ningún clip se queda sin longitud.
+    e.rollClips(a, b, 0);
+    CHECK_EQ(clip(e, a)->duration, 100'000);          // lo mínimo
+    CHECK_EQ(clip(e, b)->duration, 20 * S - 100'000);
+    e.rollClips(a, b, 100 * S);
+    CHECK_EQ(clip(e, b)->duration, 100'000);          // también por el otro lado
+    CHECK(wellFormed(*e.snapshot()));
+
+    g_test = "slide: el clip se desliza y los vecinos se estiran";
+    auto f = make();
+    const ClipId x = f.addVideoClip(1, 0, 0);        // [0, 10)
+    const ClipId y = f.addVideoClip(2, 0, 10 * S);   // [10, 20)
+    const ClipId z = f.addVideoClip(3, 0, 20 * S);   // [20, 30)
+    const TimeUs before = f.snapshot()->duration();
+
+    f.slideClip(y, 12 * S);                           // el del medio va de 10 s a 12 s
+    CHECK_EQ(clip(f, x)->duration, 12 * S);           // el anterior se estira
+    CHECK_EQ(clip(f, y)->start, 12 * S);
+    CHECK_EQ(clip(f, y)->duration, 10 * S);           // el deslizado conserva su duración
+    CHECK_EQ(clip(f, z)->start, 22 * S);             // el siguiente también se mueve
+    CHECK_EQ(clip(f, z)->duration, 8 * S);            // y se acorta
+    CHECK_EQ(f.snapshot()->duration(), before);       // la pista no cambia de largo
+    CHECK_EQ(clip(f, z)->in, 2 * S);
+    CHECK(wellFormed(*f.snapshot()));
+
+    // Un clip sin los dos vecinos pegados no se puede deslizar.
+    auto g = make();
+    const ClipId solo = g.addVideoClip(1, 0, 0);
+    g.slideClip(solo, 5 * S);
+    CHECK_EQ(clip(g, solo)->start, 0);
+}
+
+static void testDuplicateTracks() {    g_test = "duplicar";
     auto e = makeSession();
     const ClipId a = e.addVideoClip(2, 0, 0);
     const ClipId d = e.duplicateClip(a);
@@ -255,6 +312,7 @@ int main() {
     testSplitUndo();
     testGesture();
     testTrimRemove();
+    testRollSlide();
     testDuplicateTracks();
     testProperties();
     test_history_memory_bound();

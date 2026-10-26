@@ -51,6 +51,8 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
     connect(this, &StudioController::reqBeginGesture, W, &PreviewWorker::beginGesture);
     connect(this, &StudioController::reqMove, W, &PreviewWorker::moveClip);
     connect(this, &StudioController::reqTrim, W, &PreviewWorker::trimClip);
+    connect(this, &StudioController::reqRoll, W, &PreviewWorker::rollClips);
+    connect(this, &StudioController::reqSlide, W, &PreviewWorker::slideClip);
     connect(this, &StudioController::reqMoveToTrack, W, &PreviewWorker::moveClipToTrack);
     connect(this, &StudioController::reqEndGesture, W, &PreviewWorker::endGesture);
     connect(this, &StudioController::reqUndo, W, &PreviewWorker::undo);
@@ -320,6 +322,10 @@ void StudioController::setClipSpeed(int id, double speed) { if (id > 0) emit req
 void StudioController::beginGesture() { emit reqBeginGesture(); }
 void StudioController::moveClip(int id, double startUs) { if (id > 0) emit reqMove(quint32(id), qint64(startUs)); }
 void StudioController::trimClip(int id, bool left, double b) { if (id > 0) emit reqTrim(quint32(id), left, qint64(b)); }
+void StudioController::rollClips(int leftId, int rightId, double b) {
+    if (leftId > 0 && rightId > 0) emit reqRoll(quint32(leftId), quint32(rightId), qint64(b));
+}
+void StudioController::slideClip(int id, double ns) { if (id > 0) emit reqSlide(quint32(id), qint64(ns)); }
 void StudioController::moveClipToTrack(int id, int track) { if (id > 0) emit reqMoveToTrack(quint32(id), track); }
 void StudioController::endGesture(bool commit) { emit reqEndGesture(commit); }
 void StudioController::undo() { emit reqUndo(); }

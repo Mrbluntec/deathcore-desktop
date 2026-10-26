@@ -875,8 +875,24 @@ void PreviewWorker::trimClip(quint32 clipId, bool leftEdge, qint64 boundaryUs) {
                 .arg(leftEdge ? QStringLiteral("izquierda") : QStringLiteral("derecha")).arg(secs(boundaryUs)));
     publish();
 }
-void PreviewWorker::moveClipToTrack(quint32 clipId, int track) {
-    if (!session_ || track < 0) return;
+// Roll: la unión entre dos clips pegados se mueve (como Premiere). Los dos
+// clips cambian de longitud y nada más se mueve.
+void PreviewWorker::rollClips(quint32 leftId, quint32 rightId, qint64 boundaryUs) {
+    if (!session_) return;
+    session_->rollClips(leftId, rightId, boundaryUs);
+    logEdit(QStringLiteral("Unión movida a %1 (clip %2 y clip %3)").arg(secs(boundaryUs)).arg(leftId).arg(rightId));
+    publish();
+}
+
+// Slide: el clip se desliza y sus vecinos pegados se estiran.
+void PreviewWorker::slideClip(quint32 clipId, qint64 newStartUs) {
+    if (!session_) return;
+    session_->slideClip(clipId, newStartUs);
+    logEdit(QStringLiteral("%1 deslizado a %2").arg(clipLabel(clipId)).arg(secs(newStartUs)));
+    publish();
+}
+
+void PreviewWorker::moveClipToTrack(quint32 clipId, int track) {    if (!session_ || track < 0) return;
     session_->moveClipToTrack(clipId, TrackId(track));
     logEdit(QStringLiteral("%1 llevado a la pista V%2").arg(clipLabel(clipId)).arg(track + 1));
     publish();

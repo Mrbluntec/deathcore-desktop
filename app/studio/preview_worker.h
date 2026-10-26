@@ -61,6 +61,10 @@ public slots:
     void beginGesture();
     void moveClip(quint32 clipId, qint64 startUs);
     void trimClip(quint32 clipId, bool leftEdge, qint64 boundaryUs);
+    // Roll y slide (como Premiere): la unión entre dos clips pegados se
+    // mueve, o el clip se desliza y sus vecinos se estiran.
+    void rollClips(quint32 leftId, quint32 rightId, qint64 boundaryUs);
+    void slideClip(quint32 clipId, qint64 newStartUs);
     void moveClipToTrack(quint32 clipId, int track);
     void endGesture(bool commit);
     void undo();

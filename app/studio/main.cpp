@@ -415,18 +415,26 @@ int main(int argc, char* argv[]) {
                 AppLog::instance()->setFilter(a.mid(2).join(':'));
             }
             else if (op == "drag" || op == "click") {
-                // Arrastre sintético con el ratón sobre la ventana: prueba la
-                // interacción real de QML (prueba de impacto, gesto, imán).
-                auto* w = engine.rootObjects().isEmpty() ? nullptr : qobject_cast<QQuickWindow*>(engine.rootObjects().first());
-                if (w) {
-                    const QPointF p0(num(1), num(2)), p1(op == "drag" ? QPointF(num(3), num(4)) : p0);
-                    auto send = [w](QEvent::Type t, QPointF p, Qt::MouseButtons bs) {
-                        QMouseEvent ev(t, p, w->mapToGlobal(p), Qt::LeftButton, bs, Qt::NoModifier);
-                        QCoreApplication::sendEvent(w, &ev);
-                    };
-                    send(QEvent::MouseButtonPress, p0, Qt::LeftButton);
-                    for (int i = 1; i <= 12; ++i) send(QEvent::MouseMove, p0 + (p1 - p0) * (i / 12.0), Qt::LeftButton);
-                    send(QEvent::MouseButtonRelease, p1, Qt::NoButton);
+                // Arrastre sintético sobre la línea de tiempo. Se llaman a las
+                // MISMAS funciones que usa el ratón (beginDrag / dragMoveTo /
+                // endDrag): lo que se prueba es la lógica del gesto, no el
+                // ratón de verdad. (Los eventos de ratón sintéticos no llegan
+                // al QML en modo «offscreen»: la ventana solo reenvía a la
+                // plataforma los que son espontáneos, y ahí no hay plataforma.)
+                if (!engine.rootObjects().isEmpty()) {
+                    auto* panel = engine.rootObjects().first()->findChild<QObject*>(QStringLiteral("timelinePanel"));
+                    if (panel) {
+                        const double x1 = num(1), y1 = num(2);
+                        const double x2 = op == "drag" ? num(3) : x1, y2 = op == "drag" ? num(4) : y1;
+                        QMetaObject::invokeMethod(panel, "beginDrag", Q_ARG(QVariant, x1), Q_ARG(QVariant, y1),
+                                                  Q_ARG(QVariant, int(Qt::LeftButton)), Q_ARG(QVariant, int(Qt::NoModifier)));
+                        for (int i = 1; i <= 12; ++i) {
+                            const double f = i / 12.0;
+                            QMetaObject::invokeMethod(panel, "dragMoveTo", Q_ARG(QVariant, x1 + (x2 - x1) * f),
+                                                      Q_ARG(QVariant, y1 + (y2 - y1) * f));
+                        }
+                        QMetaObject::invokeMethod(panel, "endDrag");
+                    }
                 }
             }
             else qWarning("acción desconocida: %s", qPrintable(op));

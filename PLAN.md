@@ -356,35 +356,31 @@ un test del ducking (la envolvente de la voz ✓).
 ## Los diez siguientes pasos concretos
 
 (Los que estaban aquí antes — modelo de caminos en el núcleo, máscara en el
-clip, panel de máscaras, plumín y puntos de control, `core/graphics/path.h` —
-ya están ✓.)
+clip, panel de máscaras, plumín y puntos de control, `core/graphics/path.h`,
+el ProRes 4444 en PQ, el loudness R128 y el panel de preferencias — ya están ✓.)
 
 1. **El renderizador de caminos en la GPU** (fases 1.2 y 2.2): el teselador
    (`fillTriangles`, `strokeTriangles`, `buildPathMesh` ✓) y los shaders
    (`path.vert`, `path.frag` ✓) ya están; falta el `VkPipeline` con el anexo de
    *stencil* y subir los vértices. Hoy formas y máscaras se rasterizan en CPU ✗.
-2. **El ProRes 4444 codificado en PQ** (fase 0.4): hoy sale `yuva444p10le` ✗;
-   con proyecto PQ/HLG hay que escribir el plano de 12 bits y marcar BT.2020/PQ.
-3. **Los grupos de formas** (fase 2.1): el importador de Lottie ya trae el
+2. **Los grupos de formas** (fase 2.1): el importador de Lottie ya trae el
    árbol de grupos con degradados, recortes y fusiones; falta el mismo modelo
    en el EDITOR (anidar formas, orden de capas dentro de la forma).
-4. **Loudness EBU R128** (fase 7): el mezclador no mide sonoridad; falta el
-   medidor (integración, K-weighting, LUFS) y el *target* de las redes (−14 LUFS
-   para TikTok/YouTube, −23 LUFS para podcast).
-5. **Sidechain por clip** (fase 7): el ducking global ✓ ya baja la música
+3. **Sidechain por clip** (fase 7): el ducking global ✓ ya baja la música
    cuando hay voz; falta elegir QUÉ clip es la voz y cuál cede.
-6. **El panel de preferencias** (fase 8): `QSettings` ya guarda idioma, carpeta
-   de exportación y proveedor de IA; falta la interfaz (idioma, carpeta,
-   calidad por defecto, espacio de trabajo flotante, atajo de captura, GPU).
-7. **Onboarding** (fase 8): primer arranque con un proyecto de ejemplo, un
+4. **Onboarding** (fase 8): primer arranque con un proyecto de ejemplo, un
    "¿qué es esto?" y el diálogo de atajos (este último ya existe ✓).
-8. **Windows** (fase 8): la app no compila ✗ (el núcleo sí ✓). Falta el build
+5. **Windows** (fase 8): la app no compila ✗ (el núcleo sí ✓). Falta el build
    con Qt + FFmpeg + Vulkan, el empaquetado (`tools/package_macos.sh` tiene su
    equivalente ✗) y las pruebas ✗.
-9. **Roll y slide edit** (línea de tiempo): arrastrar el borde compartido
-   mueve los dos clips a la vez (roll ✗) y arrastrar un clip central desliza
-   sus vecinos (slide ✗). Es lo que falta para que la línea de tiempo se
-   comporte como la de Premiere por completo.
-10. **Los efectos de tiempo** (fase 6): *time stretch*, *timewarp* y
-    *posterize temporal* necesitan historial de fotogramas; el compositor solo
-    expone el frame actual, así que hay que darle una cola circular.
+6. **Los efectos de tiempo** (fase 6): *time stretch*, *timewarp* y
+   *posterize temporal* necesitan historial de fotogramas; el compositor solo
+   expone el frame actual, así que hay que darle una cola circular.
+7. **El atajo de captura** (fase 8): el comando de captura ✓ existe pero no
+   tiene atajo de teclado.
+8. **La GPU se puede elegir** (fase 8): el motor usa la mejor GPU de la
+   máquina ✓; falta poder forzarla (útil en equipos con dos tarjetas).
+9. **El manual** (fase 8): el README ✓ y el diálogo de atajos ✓ no sustituyen
+   a un manual de uso.
+10. **Capturar la ventana desde la interfaz** (fase 8): `--capture` ✓ existe
+    pero no hay forma de pedirla desde la propia aplicación.

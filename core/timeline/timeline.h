@@ -62,6 +62,13 @@ public:
     ClipId nextClipId() const;
     bool setClipSpeed(ClipId id, double speed, TimeUs sourceDuration);
     bool trimClip(ClipId id, bool left, TimeUs boundary, TimeUs sourceDuration);
+    // Roll (Premiere): la unión entre dos clips PEGADOS se mueve; el de la
+    // izquierda se estira y el de la derecha se recorta, sin que nada más se
+    // mueva (el recorte normal propaga, así que no puede expresarlo).
+    bool rollClips(ClipId leftId, ClipId rightId, TimeUs boundary);
+    // Slide (Premiere): el clip se desliza y sus dos vecinos pegados se
+    // estiran para tapar el hueco. La duración de la pista no cambia.
+    bool slideClip(ClipId id, TimeUs newStart);
 
     TimeUs duration() const;
 

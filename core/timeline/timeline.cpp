@@ -298,6 +298,92 @@ bool Timeline::trimClip(ClipId id, bool left, TimeUs boundary, TimeUs sourceDura
     return false;
 }
 
+// ── roll y slide (como Premiere) ───────────────────────────────────────
+// El recorte normal (trimClip) PROPAGA: si se alarga un clip, los de detrás
+// se mueven. Por eso no puede expresar un roll (la unión entre dos clips
+// pegados se mueve y los dos cambian de longitud, sin que nada más se
+// mueva) ni un slide (el clip se desliza y sus vecinos se estiran). Son
+// operaciones propias, y viven aquí: la verdad de los datos es del núcleo.
+
+bool Timeline::rollClips(ClipId leftId, ClipId rightId, TimeUs boundary) {
+    for (auto* tracks : {&video_, &audio_}) for (auto& track : *tracks) {
+        Clip* left = nullptr;
+        Clip* right = nullptr;
+        for (auto& c : track->clips_) {
+            if (c->id == leftId) left = c.get();
+            else if (c->id == rightId) right = c.get();
+        }
+        if (!left || !right) continue;
+        // Los dos tienen que estar pegados (la unión se mueve, no se crea).
+        if (std::llabs(left->end() - right->start) > 1) return false;
+        const TimeUs minLen = 100'000;   // un clip no puede quedarse sin nada
+        // La unión no puede pasar del final del izquierdo ni del principio
+        // del derecho (uno se quedaría sin longitud).
+        const TimeUs lo = left->start + minLen;
+        const TimeUs hi = right->end() - minLen;
+        if (lo > hi) return false;
+        const TimeUs next = std::clamp(boundary, lo, hi);
+        const TimeUs unionStart = left->end();
+        if (next == unionStart) return false;
+
+        // El izquierdo se estira (o se encoge) por la derecha.
+        left->duration = next - left->start;
+        // El derecho se recorta por la izquierda: su final no se mueve, así
+        // que hay que adelantar su entrada en la fuente.
+        const TimeUs rightOldEnd = right->end();
+        const TimeUs cut = next - right->start;
+        if (right->sourceType == SourceType::Video) {
+            right->in = std::max<TimeUs>(0, right->in + right->timeMap.toSource(cut));
+            right->timeMap = right->timeMap.trimLeft(cut);
+        }
+        right->start = next;
+        right->duration = rightOldEnd - next;
+        track->refreshTransitions();
+        return true;
+    }
+    return false;
+}
+
+bool Timeline::slideClip(ClipId id, TimeUs newStart) {
+    for (auto* tracks : {&video_, &audio_}) for (auto& track : *tracks) {
+        Clip* mid = nullptr;
+        for (auto& c : track->clips_) if (c->id == id) { mid = c.get(); break; }
+        if (!mid) continue;
+        // Los vecinos pegados: el de antes y el de después.
+        Clip* prev = nullptr;
+        Clip* next = nullptr;
+        for (auto& c : track->clips_) {
+            if (c->id == id) continue;
+            if (std::llabs(c->end() - mid->start) <= 1) prev = c.get();
+            else if (std::llabs(c->start - mid->end()) <= 1) next = c.get();
+        }
+        if (!prev || !next) return false;   // sin los dos no hay slide
+        const TimeUs minLen = 100'000;
+        const TimeUs delta = newStart - mid->start;
+        if (delta == 0) return false;
+        // Ni el anterior ni el siguiente pueden quedarse sin longitud.
+        if (prev->duration + delta < minLen) return false;
+        if (next->duration - delta < minLen) return false;
+
+        // El anterior se estira por la derecha (su entrada en la fuente no
+        // se toca: lo que se mueve es su final).
+        prev->duration += delta;
+        // El clip deslizado se mueve entero.
+        mid->start = newStart;
+        // El siguiente se encoge por la izquierda: hay que adelantar su
+        // entrada en la fuente.
+        if (next->sourceType == SourceType::Video) {
+            next->in = std::max<TimeUs>(0, next->in + next->timeMap.toSource(delta));
+            next->timeMap = next->timeMap.trimLeft(delta);
+        }
+        next->start = next->start + delta;
+        next->duration -= delta;
+        track->refreshTransitions();
+        return true;
+    }
+    return false;
+}
+
 TimeUs Timeline::duration() const {
     // Incluye audioTracks_: un clip de música que se extiende más allá del
     // último clip de video define el fin real del proyecto (playback, scrub

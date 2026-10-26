@@ -153,6 +153,9 @@ public:
     Q_INVOKABLE void beginGesture();
     Q_INVOKABLE void moveClip(int clipId, double startUs);
     Q_INVOKABLE void trimClip(int clipId, bool leftEdge, double boundaryUs);
+    // Roll y slide (como Premiere).
+    Q_INVOKABLE void rollClips(int leftId, int rightId, double boundaryUs);
+    Q_INVOKABLE void slideClip(int clipId, double newStartUs);
     Q_INVOKABLE void moveClipToTrack(int clipId, int track);
     Q_INVOKABLE void endGesture(bool commit);
     Q_INVOKABLE void undo();
@@ -377,6 +380,8 @@ signals:
     void reqBeginGesture();
     void reqMove(quint32 clipId, qint64 startUs);
     void reqTrim(quint32 clipId, bool leftEdge, qint64 boundaryUs);
+    void reqRoll(quint32 leftId, quint32 rightId, qint64 boundaryUs);
+    void reqSlide(quint32 clipId, qint64 newStartUs);
     void reqMoveToTrack(quint32 clipId, int track);
     void reqEndGesture(bool commit);
     void reqUndo();
