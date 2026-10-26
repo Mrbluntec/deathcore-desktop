@@ -173,6 +173,8 @@ public:
     Q_INVOKABLE void requestFxThumbs(int clipId);
     Q_INVOKABLE void setTransition(int aId, int bId, int type, double durUs, int align = -1);   // align: 1 centrada, 0 al final de A
     Q_INVOKABLE void setTrackLocked(int index, bool isAudio, bool locked);
+    // La pista que cede cuando hay voz (sidechain).
+    Q_INVOKABLE void setTrackDucked(int index, bool isAudio, bool ducked);
     Q_INVOKABLE void clearTransition(int aId, int bId);
     Q_INVOKABLE void requestTransitionThumbs(int aId, int bId, double durUs);
     // exportar (ver PreviewWorker::startExport para las claves)
@@ -395,6 +397,7 @@ signals:
     void reqFxThumbs(quint32 clipId);
     void reqSetTransition(quint32 aId, quint32 bId, int type, qint64 durUs, int align);
     void reqSetTrackLocked(int index, bool isAudio, bool locked);
+    void reqSetTrackDucked(int index, bool isAudio, bool ducked);
     void reqClearTransition(quint32 aId, quint32 bId);
     void reqTransitionThumbs(quint32 aId, quint32 bId, qint64 durUs);
     void reqStartExport(const QVariantMap& settings);

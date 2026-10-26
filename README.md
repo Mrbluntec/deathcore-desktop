@@ -314,6 +314,15 @@ solas) y los demás paneles se crean al entrar en su página y se sueltan al sal
   del `.dcproj` y lo aplican **el visor y la exportación** por igual, para que el
   archivo suene como lo que se oye. La prueba de interfaz guarda un proyecto con
   ducking y comprueba que llega al archivo.
+- **Sidechain: qué pista cede** (2026-10-25): con el ducking activado, cada pista
+  puede marcarse como **«cede»** (el botón ⇣ de la cabecera de la pista, la orden
+  `duck_track`): las marcadas son la música y bajan cuando hay voz; el resto (el
+  audio embebido de los videos, la voz de otra pista) es lo que manda. Antes la
+  división era fija (video = voz, pistas de audio = música) y no se podía cambiar.
+  Sin marcar ninguna pista, el comportamiento es el de siempre. Vive en
+  `Track::ducked` (núcleo) y se guarda en el `.dcproj`. Pruebas:
+  `dcore_audio_sidechain_tests` (el mezclador, con decodificadores falsos) y
+  `dcore_core_tests` (que sobrevive al guardado).
 - **Audio y órdenes**: las órdenes nuevas del registro (⌘P y asistente de IA):
   `grade_stack` (prepara ruedas+curvas+LUT en un paso de deshacer), `set_audio`
   (fija o anima cualquiera de las diez propiedades, con unidades documentadas)

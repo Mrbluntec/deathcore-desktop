@@ -592,13 +592,41 @@ Rectangle {
                                     Rectangle { x: 5; y: 10; width: 14; height: 10; radius: 2; color: parent.ink }
                                 }
                             }
+                            // «cede»: esta pista es la música que baja cuando hay
+                            // voz (sidechain). Lo usa el mezclador del núcleo.
+                            AbstractButton {
+                                id: duckBtn
+                                visible: !head.modelData.placeholder
+                                anchors { right: parent.right; rightMargin: 36; verticalCenter: parent.verticalCenter }
+                                width: 24; height: 24
+                                focusPolicy: Qt.StrongFocus
+                                hoverEnabled: true
+                                readonly property bool on: !!head.modelData.ducked
+                                Accessible.role: Accessible.CheckBox
+                                Accessible.checked: on
+                                Accessible.name: on ? qsTr("La pista %1 deja de ceder ante la voz").arg(head.modelData.label)
+                                                   : qsTr("Hacer que la pista %1 ceda ante la voz").arg(head.modelData.label)
+                                ToolTip.visible: hovered
+                                ToolTip.delay: 500
+                                ToolTip.text: on ? qsTr("Esta pista es música: baja cuando hay voz (con el ducking activado)")
+                                                : qsTr("Marcar como música: baja cuando hay voz (con el ducking activado)")
+                                onClicked: Studio.setTrackDucked(head.modelData.index, !!head.modelData.isAudio, !on)
+                                background: Rectangle { radius: 5; color: duckBtn.hovered || duckBtn.visualFocus ? Theme.surface2 : "transparent"; border { width: duckBtn.visualFocus ? 2 : 0; color: Theme.interactive } }
+                                contentItem: Text {
+                                    text: "⇣"
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                    font { family: Theme.sans; pixelSize: 15; weight: Font.Bold }
+                                    color: duckBtn.on ? Theme.snap : (duckBtn.hovered ? Theme.text2 : Theme.text4)
+                                }
+                            }
                             // track target (Premiere): botón numérico que marca la pista
                             // destino para operaciones como "pegar aquí" o precomponer.
                             // Solo pistas de vídeo reales (no placeholders).
                             AbstractButton {
                                 id: tgt
                                 visible: !head.modelData.placeholder && head.modelData.kind === "video"
-                                anchors { right: parent.right; rightMargin: 40; verticalCenter: parent.verticalCenter }
+                                anchors { right: parent.right; rightMargin: 66; verticalCenter: parent.verticalCenter }
                                 width: 22; height: 22
                                 focusPolicy: Qt.StrongFocus
                                 hoverEnabled: true

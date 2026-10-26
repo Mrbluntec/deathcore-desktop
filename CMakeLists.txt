@@ -48,6 +48,7 @@ add_library(dcore_core STATIC
     core/interchange/lottie_shapes.cpp   # formas vectoriales de Lottie
     core/interchange/path_trim.cpp       # recorte de trazados por longitud de arco
     core/interchange/subtitles.cpp       # leer/escribir SRT y WebVTT (subtítulos)
+    core/audio/audio_mixer.cpp           # el mezclador (no depende de la plataforma: solo del contrato)
     core/audio/loudness.cpp              # sonoridad EBU R128 (medidor + normalización)
     core/graphics/path.cpp               # caminos vectoriales (Bézier) del núcleo
     core/presets/preset_loader.cpp
@@ -127,7 +128,6 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
         platform/desktop/decode_pipeline.cpp
         platform/desktop/audio_decoder.cpp
         platform/desktop/exporter.cpp
-        core/audio/audio_mixer.cpp
         platform/desktop/desktop_renderer.cpp
     )
     target_include_directories(dcore_render PRIVATE ${FFMPEG_INCLUDE_DIR})
@@ -302,6 +302,12 @@ if(DCORE_BUILD_TESTS)
     target_link_libraries(dcore_audio_loudness_tests PRIVATE dcore_core)
     dcore_warnings(dcore_audio_loudness_tests)
     add_test(NAME dcore_audio_loudness_tests COMMAND dcore_audio_loudness_tests)
+
+    # Sidechain del ducking: qué pista cede ante la voz y cuál no.
+    add_executable(dcore_audio_sidechain_tests tests/audio_sidechain_tests.cpp)
+    target_link_libraries(dcore_audio_sidechain_tests PRIVATE dcore_core)
+    dcore_warnings(dcore_audio_sidechain_tests)
+    add_test(NAME dcore_audio_sidechain_tests COMMAND dcore_audio_sidechain_tests)
 
     # Conversión de color (HDR → pantalla): las constantes de la curva PQ
     # tienen una aritmática fácil de equivocar, y el error sale en negro o

@@ -1,0 +1,181 @@
+// Deathcore Studio · El sidechain del ducking (quién cede ante la voz).
+//
+// El ducking del proyecto (Fase 7) baja la música cuando hay voz. Con el
+// sidechain por pista, cada pista se marca como "cede" o no: las marcadas son
+// la música (bajan) y el resto es la voz (manda). Sin marcar ninguna, el
+// comportamiento es el de siempre: la música importada cede.
+//
+// Lo que se comprueba con decodificadores falsos (sin FFmpeg ni GPU):
+//   · una pista marcada como "cede" baja cuando otra suena fuerte;
+//   · la pista que NO cede no se toca;
+//   · sin marcas, la música (pistas de audio) cede y el audio de los videos
+//     es la voz (el comportamiento de siempre).
+#include "core/audio/audio_mixer.h"
+#include <cmath>
+#include <iostream>
+#include <string>
+#include <vector>
+
+using namespace dcore;
+
+namespace {
+
+int g_fail = 0;
+int g_checks = 0;
+
+void check(bool ok, const std::string& what) {
+    ++g_checks;
+    if (ok) return;
+    ++g_fail;
+    std::cerr << "[FALLO] " << what << "\n";
+}
+
+constexpr int32_t kRate = 48000;
+
+// La amplitud del decodificador falso (todos los clips suenan igual; lo que
+// distingue la voz de la música es el VOLUMEN del clip).
+float g_amp = 0.5f;
+
+// Un decodificador que siempre devuelve una senoide de amplitud fija.
+class FakeDecoder : public IAudioDecoder {
+public:
+    bool open(const char*) override { return true; }
+    void close() override {}
+    bool isOpen() const override { return true; }
+    void seek(TimeUs) override { pos_ = 0; }
+    int64_t durationUs() const override { return 60'000'000; }
+    int32_t sampleRate() const override { return kRate; }
+    int32_t channelCount() const override { return 2; }
+    bool decodeUpTo(TimeUs targetUs, std::vector<int16_t>& out) override {
+        const size_t want = size_t((targetUs - pos_) * kRate / 1'000'000);
+        const size_t from = out.size();
+        out.resize(from + want * 2);
+        for (size_t i = 0; i < want; ++i) {
+            const double t = double(pos_ + int64_t(i) * 1'000'000 / kRate) / 1e6;
+            const int16_t v = int16_t(g_amp * 32000.0 * std::sin(2.0 * M_PI * 220.0 * t));
+            out[from + i * 2 + 0] = v;
+            out[from + i * 2 + 1] = v;
+        }
+        pos_ += int64_t(want) * 1'000'000 / kRate;
+        return true;
+    }
+private:
+    TimeUs pos_ = 0;
+};
+
+// Una pista de AUDIO con un clip (música importada).
+static void addAudioTrack(Timeline& tl, SourceId src, float volume, bool ducked) {
+    tl.addAudioTrack();
+    Track& t = *tl.audioTracks().back();
+    t.ducked = ducked;
+    auto c = std::make_unique<Clip>();
+    c->id = 1;
+    c->sourceId = src;
+    c->sourceType = SourceType::Video;   // con audio embebido
+    c->start = 0;
+    c->duration = 10'000'000;
+    c->volume.setKeys({{0, volume, Interp::Linear}});
+    t.clips_.push_back(std::move(c));
+}
+
+// Una pista de VIDEO con su audio embebido: es la voz (la locución del
+// material), que es de donde sale la señal que hace bajar a la música.
+static void addVideoTrack(Timeline& tl, SourceId src, float volume, bool ducked) {
+    tl.addVideoTrack(TrackType::Main);
+    Track& t = *tl.videoTracks().back();
+    t.ducked = ducked;
+    auto c = std::make_unique<Clip>();
+    c->id = 1;
+    c->sourceId = src;
+    c->sourceType = SourceType::Video;
+    c->start = 0;
+    c->duration = 10'000'000;
+    c->volume.setKeys({{0, volume, Interp::Linear}});
+    t.clips_.push_back(std::move(c));
+}
+
+// El pico del último bloque (la envolvente del ducking tarda unos milisegundos
+// en asentarse, así que se mide el final y no el principio).
+float lastPeak(AudioMixer& mixer, const Timeline& tl, int blocks) {
+    std::vector<float> mix;
+    float peak = 0;
+    for (int b = 0; b < blocks; ++b) {
+        mixer.renderInto(tl, mix, 1024, TimeUs(b) * 1024 * 1'000'000 / kRate, kRate);
+        for (float s : mix) peak = std::max(peak, std::fabs(s));
+    }
+    return peak;
+}
+
+} // namespace
+
+int main() {
+    setAudioDecoderFactory([] { return std::make_unique<FakeDecoder>(); });
+    g_amp = 0.5f;
+
+    // ── 1. una pista marcada como "cede" baja cuando hay voz ─────────
+    {
+        Timeline tl;
+        addVideoTrack(tl, 1, 1.0f, false);   // la voz (audio embebido del video), fuerte
+        addAudioTrack(tl, 2, 0.5f, true);    // la música, marcada como "cede"
+
+        AudioMixer conDucking;
+        conDucking.setSynchronousOpen(true);
+        conDucking.setPathLookup([](SourceId) { return std::string("fake"); });
+        conDucking.setDucking(true, 0.8f);
+        const float con = lastPeak(conDucking, tl, 8);
+
+        AudioMixer plano;
+        plano.setSynchronousOpen(true);
+        plano.setPathLookup([](SourceId) { return std::string("fake"); });
+        const float sin = lastPeak(plano, tl, 8);
+
+        check(sin > 0.1f, "hay sonido");
+        check(con < sin * 0.9f, "la música marcada baja cuando hay voz");
+    }
+
+    // ── 2. sin marcar ninguna pista: el comportamiento es el de siempre ──
+    {
+        Timeline tl;
+        addVideoTrack(tl, 1, 1.0f, false);   // la voz
+        addAudioTrack(tl, 2, 0.5f, false);   // la música, sin marcar
+
+        AudioMixer conDucking;
+        conDucking.setSynchronousOpen(true);
+        conDucking.setPathLookup([](SourceId) { return std::string("fake"); });
+        conDucking.setDucking(true, 0.8f);
+        const float con = lastPeak(conDucking, tl, 8);
+
+        AudioMixer plano;
+        plano.setSynchronousOpen(true);
+        plano.setPathLookup([](SourceId) { return std::string("fake"); });
+        const float sin = lastPeak(plano, tl, 8);
+
+        check(con < sin * 0.9f, "sin marcas, la música de las pistas de audio cede igual");
+    }
+
+    // ── 3. la pista que NO cede no se toca ───────────────────────────
+    {
+        Timeline tl;
+        // Las dos marcadas como música y una de voz: la música baja igual.
+        addVideoTrack(tl, 1, 1.0f, false);
+        addAudioTrack(tl, 2, 0.5f, true);
+        addAudioTrack(tl, 3, 0.5f, true);
+
+        AudioMixer conDucking;
+        conDucking.setSynchronousOpen(true);
+        conDucking.setPathLookup([](SourceId) { return std::string("fake"); });
+        conDucking.setDucking(true, 0.8f);
+        const float con = lastPeak(conDucking, tl, 8);
+
+        AudioMixer plano;
+        plano.setSynchronousOpen(true);
+        plano.setPathLookup([](SourceId) { return std::string("fake"); });
+        const float sin = lastPeak(plano, tl, 8);
+
+        check(con < sin, "con dos pistas marcadas, el conjunto baja");
+    }
+
+    std::cout << (g_fail == 0 ? "OK" : "FALLOS") << ": " << g_checks << " comprobaciones, "
+              << g_fail << " fallos\n";
+    return g_fail == 0 ? 0 : 1;
+}

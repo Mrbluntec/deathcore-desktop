@@ -78,6 +78,8 @@ public:
     bool removeEffectAt(ClipId id, size_t index);
     void setTransition(ClipId a, ClipId b, int type, TimeUs dur, int align = -1);   // align: 1 centrada, 0 al final de A, -1 conservar
     void setTrackLocked(TrackId track, bool locked, bool isAudio);
+    // Marca la pista como "cede": su audio baja cuando hay voz (sidechain).
+    void setTrackDucked(TrackId track, bool ducked, bool isAudio);
     void clearTransition(ClipId a, ClipId b);
     void setClipSpeed(ClipId id, double speed);
     void setClipHidden(ClipId id, bool hidden);

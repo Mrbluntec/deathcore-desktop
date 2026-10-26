@@ -470,6 +470,7 @@ std::string toJson(const Timeline& tl, const SourceMap& sources) {
         t.set("type", Value::makeNum((double)(uint8_t)track->type()));
         t.set("muted", Value::makeNum(track->muted ? 1 : 0));
         if (track->locked) t.set("locked", Value::makeNum(1));
+        if (track->ducked) t.set("ducked", Value::makeNum(1));
         Value clips = Value::makeArr();
         for (auto& c : track->clips_) clips.push(clipToJson(*c));
         t.set("clips", std::move(clips));
@@ -484,6 +485,7 @@ std::string toJson(const Timeline& tl, const SourceMap& sources) {
         Value t = Value::makeObj();
         t.set("muted", Value::makeNum(track->muted ? 1 : 0));
         if (track->locked) t.set("locked", Value::makeNum(1));
+        if (track->ducked) t.set("ducked", Value::makeNum(1));
         Value clips = Value::makeArr();
         for (auto& c : track->clips_) clips.push(clipToJson(*c));
         t.set("clips", std::move(clips));
@@ -560,6 +562,8 @@ std::unique_ptr<Timeline> fromJson(const json::Value& rootIn, SourceMap* sources
             }
             if (auto* lv = trackVal.find("locked"))
                 if (auto* t = tl->findTrackMut(false, tid)) t->locked = lv->asNum() != 0;
+            if (auto* dv = trackVal.find("ducked"))
+                if (auto* t = tl->findTrackMut(false, tid)) t->ducked = dv->asNum() != 0;
             if (auto* clips = trackVal.find("clips")) {
                 for (auto& clipVal : clips->arr)
                     tl->addClip(tid, clipFromJson(clipVal), false, /*overwrite=*/false);
@@ -595,6 +599,8 @@ std::unique_ptr<Timeline> fromJson(const json::Value& rootIn, SourceMap* sources
             if (auto* mv = trackVal.find("muted")) {
                 if (auto* t = tl->findTrackMut(true, tid)) t->muted = mv->asNum() != 0;
             }
+            if (auto* dv = trackVal.find("ducked"))
+                if (auto* t = tl->findTrackMut(true, tid)) t->ducked = dv->asNum() != 0;
             if (auto* lv = trackVal.find("locked"))
                 if (auto* t = tl->findTrackMut(true, tid)) t->locked = lv->asNum() != 0;
             if (auto* clips = trackVal.find("clips")) {

@@ -514,6 +514,16 @@ void EditSession::setTrackLocked(TrackId track, bool locked, bool isAudio) {
     });
 }
 
+// La pista que "cede": su audio baja cuando hay voz (sidechain).
+void EditSession::setTrackDucked(TrackId track, bool ducked, bool isAudio) {
+    store_.editTrackedIf([&](Timeline& tl) -> bool {
+        Track* t = tl.findTrackMut(isAudio, track);
+        if (!t || t->ducked == ducked) return false;
+        t->ducked = ducked;
+        return true;
+    });
+}
+
 // ── propiedades animables ─────────────────────────────────────────────
 bool EditSession::isAnimated(const Property<float>& p) {
     const auto& k = p.keys();

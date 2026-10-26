@@ -332,6 +332,23 @@ static void test_project_roundtrip() {
     CHECK(back->videoTracks()[s.main]->muted);       // el silencio de pista se guarda
     CHECK(!back->videoTracks()[s.layer]->muted);
     CHECK(back->audioTracks()[1]->muted && !back->audioTracks()[0]->muted);
+    // La pista que "cede" (sidechain) también se guarda ✓.
+    tl.audioTracks()[0]->ducked = true;
+    tl.videoTracks()[s.layer]->ducked = true;
+    {
+        SourceMap s2{{1, "/videos/principal.mp4"}, {3, "/audio/musica.mp3"}};
+        std::unique_ptr<Timeline> back2;
+        try { back2 = fromJson(toJson(tl, s2), nullptr); }
+        catch (const std::exception& e) { std::printf("    excepción: %s\n", e.what()); }
+        CHECK(back2 != nullptr);
+        if (back2) {
+            CHECK(back2->audioTracks()[0]->ducked);
+            CHECK(back2->videoTracks()[s.layer]->ducked);
+            CHECK(!back2->audioTracks()[1]->ducked);
+        }
+        tl.audioTracks()[0]->ducked = false;
+        tl.videoTracks()[s.layer]->ducked = false;
+    }
     CHECK(back->videoTracks()[s.text]->type() == TrackType::Text);
     const Clip* capB = byId(*back, s.capB);
     CHECK(capB && capB->text.isCaption && capB->text.text == "sobre B");

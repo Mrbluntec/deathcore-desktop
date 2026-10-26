@@ -8,6 +8,13 @@ namespace {
 // Umbral de "cerca del playhead" para decidir qué decoders siguen vivos —
 // mismo orden de magnitud que kSeekWindowUs en Engine para HwDecoder.
 constexpr TimeUs kAudioKeepAliveWindowUs = 3'000'000;
+// ¿Hay alguna pista de audio marcada como "cede" (Track::ducked)? Si no, el
+// ducking funciona como antes: toda pista de audio es música y el audio de
+// los videos es la voz.
+bool anyDuckedAudio(const Timeline& tl) {
+    for (const auto& t : tl.audioTracks()) if (t->ducked) return true;
+    return false;
+}
 // FIX SIN TOPE DE DECODERS DE AUDIO CONCURRENTES (auditoría 2026-09-08,
 // fase 1): a diferencia de CodecManager (video), que capa kMaxDecoders=10
 // con eviction LRU explícito (ver codec_manager.h), decoders_ acá solo se
@@ -336,16 +343,33 @@ void AudioMixer::renderInto(const Timeline& tl, std::vector<float>& out, size_t 
         return;
     }
 
-    // Fase W (Ducking): se necesita la "voz" (audio embebido de los tracks
-    // de VIDEO) por separado de la "música" (tracks de tipo Audio, música
-    // importada) para poder atenuar la segunda según la actividad de la
-    // primera EN ESTE MISMO BLOQUE — sidechain simplificado sin lookahead.
+    // Fase W (Ducking): se necesita la "voz" por separado de la "música" para
+    // poder atenuar la segunda según la actividad de la primera EN ESTE MISMO
+    // BLOQUE — sidechain simplificado sin lookahead.
+    //   · la VOZ es el audio de los tracks de video (el de la locución del
+    //     material) y el de las pistas de audio que NO están marcadas como
+    //     "ceden" (Track::ducked): quien habla manda.
+    //   · la MÚSICA son las pistas marcadas como "ceden": bajan cuando hay
+    //     voz. Sin marcar ninguna, el comportamiento es el de siempre (la
+    //     música importada, que son las pistas de audio, cede).
     std::vector<float>& voiceBuf = voiceScratch_;
     std::vector<float>& musicBuf = musicScratch_;
     voiceBuf.assign(numFrames * 2, 0.f);
     musicBuf.assign(numFrames * 2, 0.f);
-    for (auto& t : tl.videoTracks()) mixTrack(*t, voiceBuf, numFrames, atUs, outSampleRate);
-    for (auto& t : tl.audioTracks()) mixTrack(*t, musicBuf, numFrames, atUs, outSampleRate);
+    for (auto& t : tl.videoTracks()) {
+        // Un video también puede ser "música" (un clip con música de fondo
+        // marcado): entonces su audio cede en vez de ser la voz.
+        if (t->ducked) mixTrack(*t, musicBuf, numFrames, atUs, outSampleRate);
+        else mixTrack(*t, voiceBuf, numFrames, atUs, outSampleRate);
+    }
+    for (auto& t : tl.audioTracks()) {
+        // Una pista de audio marcada como "cede" es música; si no hay ninguna
+        // marcada, las de audio cuentan como música (comportamiento previo).
+        const bool marked = t->ducked;
+        const bool anyMarked = anyDuckedAudio(tl);
+        if (marked || !anyMarked) mixTrack(*t, musicBuf, numFrames, atUs, outSampleRate);
+        else mixTrack(*t, voiceBuf, numFrames, atUs, outSampleRate);
+    }
 
     double sumSq = 0.0;
     for (float s : voiceBuf) sumSq += double(s) * s;

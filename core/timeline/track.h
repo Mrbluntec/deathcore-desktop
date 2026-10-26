@@ -33,7 +33,7 @@ class Track {
 public:
     Track() = default;
     explicit Track(TrackType type) : type_(type) {}
-    Track(const Track& o) : muted(o.muted), locked(o.locked), type_(o.type_), nextId_(o.nextId_) { // deep copy para COW
+    Track(const Track& o) : muted(o.muted), locked(o.locked), ducked(o.ducked), type_(o.type_), nextId_(o.nextId_) { // deep copy para COW
         clips_.reserve(o.clips_.size());
         for (auto& c : o.clips_) clips_.push_back(c->deepCopy());
     }
@@ -50,6 +50,10 @@ public:
     bool muted = false;
     // Pista bloqueada: el cierre de hueco sincronizado (borrar, velocidad) no la mueve.
     bool locked = false;
+    // Pista que CEDE: su audio baja cuando hay voz (sidechain). Es el
+    // opposite-track del ducking: la música se marca así y el resto (el
+    // audio de los videos, la voz de otra pista) es lo que la hace bajar.
+    bool ducked = false;
 
     Clip* clipAt(TimeUs t) const;
     Clip* find(ClipId id) const;

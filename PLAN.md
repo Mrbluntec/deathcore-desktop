@@ -367,7 +367,9 @@ el ProRes 4444 en PQ, el loudness R128 y el panel de preferencias — ya están 
    árbol de grupos con degradados, recortes y fusiones; falta el mismo modelo
    en el EDITOR (anidar formas, orden de capas dentro de la forma).
 3. **Sidechain por clip** (fase 7): el ducking global ✓ ya baja la música
-   cuando hay voz; falta elegir QUÉ clip es la voz y cuál cede.
+   cuando hay voz, y el sidechain por PISTA ✓ ya decide cuál cede (botón ⇣ en
+   la cabecera). Falta el detalle fino: elegir la voz por CLIP (y no por
+   pista) y un attack/release por clip en vez del global.
 4. **Onboarding** (fase 8): primer arranque con un proyecto de ejemplo, un
    "¿qué es esto?" y el diálogo de atajos (este último ya existe ✓).
 5. **Windows** (fase 8): la app no compila ✗ (el núcleo sí ✓). Falta el build

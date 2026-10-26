@@ -756,6 +756,14 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
            true, true, false, false,
            [s](const QVariantMap& a) { s->setTrackLocked(a.value("track").toInt(), a.value("audio").toBool(), a.value("locked").toBool()); return Commands::ok(); }});
 
+    R.add({"duck_track", "Marcar una pista como música que cede", "Audio",
+           "Con el ducking activado, la pista marcada como «cede» baja cuando hay voz (sidechain): la música se aparta y deja sitio a la locución. "
+           "Si no se marca ninguna pista, el ducking funciona como hasta ahora (la música importada cede y el audio de los videos es la voz). "
+           "track: índice 0 = V1 (o A1 con audio=true).",
+           {P("track", "integer", "pista", true), P("audio", "boolean", "pista de audio"), P("ducked", "boolean", "cede ante la voz", true)},
+           true, true, false, false,
+           [s](const QVariantMap& a) { s->setTrackDucked(a.value("track").toInt(), a.value("audio").toBool(), a.value("ducked").toBool()); return Commands::ok(); }});
+
     R.add({"set_track_matte", "Usar la capa de arriba como máscara", "Línea de tiempo",
            "Mate de seguimiento (After Effects): el clip solo se ve donde la capa de ARRIBA (o matte_clip) tiene forma (alpha) o luz (luma). "
            "El mate se oculta solo y conserva su animación. Ej.: video dentro de las letras de un título; revelar con una forma que se dibuja. mode none lo quita.",

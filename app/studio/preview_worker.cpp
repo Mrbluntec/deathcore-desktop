@@ -474,7 +474,7 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
         for (auto& c : t.clips_) clips << describeClip(*c, false);
         tracks << QVariantMap{{"index", int(i)}, {"label", QStringLiteral("V%1").arg(i + 1)},
                               {"name", i == 0 ? tr("Principal") : tr("Capa %1").arg(i)},
-                              {"kind", trackKind(t.type())}, {"muted", t.muted}, {"locked", t.locked}, {"isAudio", false}, {"clips", clips}};
+                              {"kind", trackKind(t.type())}, {"muted", t.muted}, {"locked", t.locked}, {"ducked", t.ducked}, {"isAudio", false}, {"clips", clips}};
     }
     // Pistas de audio (música, locución) debajo, como en cualquier editor.
     const auto& a = tl.audioTracks();
@@ -483,7 +483,7 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
         for (auto& c : a[i]->clips_) clips << describeClip(*c, true);
         tracks << QVariantMap{{"index", int(i)}, {"label", QStringLiteral("A%1").arg(i + 1)},
                               {"name", i == 0 ? tr("Música y voz") : tr("Audio %1").arg(i + 1)},
-                              {"kind", "audio"}, {"muted", a[i]->muted}, {"locked", a[i]->locked}, {"isAudio", true}, {"clips", clips}};
+                              {"kind", "audio"}, {"muted", a[i]->muted}, {"locked", a[i]->locked}, {"ducked", a[i]->ducked}, {"isAudio", true}, {"clips", clips}};
     }
     return tracks;
 }
@@ -1027,6 +1027,14 @@ void PreviewWorker::setTrackLocked(int index, bool isAudio, bool locked) {
     if (!session_ || index < 0) return;
     session_->setTrackLocked(TrackId(index), locked, isAudio);
     logEdit(QStringLiteral("Pista %1%2 %3").arg(isAudio ? "A" : "V").arg(index + 1).arg(locked ? QStringLiteral("bloqueada") : QStringLiteral("desbloqueada")));
+    publish();
+}
+
+void PreviewWorker::setTrackDucked(int index, bool isAudio, bool ducked) {
+    if (!session_ || index < 0) return;
+    session_->setTrackDucked(TrackId(index), ducked, isAudio);
+    logEdit(QStringLiteral("Pista %1%2 %3").arg(isAudio ? "A" : "V").arg(index + 1)
+                .arg(ducked ? QStringLiteral("cede (la voz la baja)") : QStringLiteral("ya no cede")));
     publish();
 }
 
