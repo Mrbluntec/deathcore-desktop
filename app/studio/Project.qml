@@ -30,6 +30,16 @@ QtObject {
         return null
     }
 
+    // El clip de una pista en un instante (el que se ve en el cabezal). En la
+    // vista de capas, la capa es la pista: el overlay muestra ESTE clip.
+    function clipAt(trackIndex, t) {
+        for (const tr of Studio.tracks)
+            if (tr.index === trackIndex && !tr.isAudio)
+                for (const c of tr.clips)
+                    if (t >= c.start && t < c.start + c.duration) return c
+        return null
+    }
+
     // Propiedad animable {def, keys: [[t, valor, modo]]} evaluada en t. Misma
     // fórmula que Property<float>::evaluate (0 lineal, 1 mantener, 2 suave).
     function evaluate(p, t) {

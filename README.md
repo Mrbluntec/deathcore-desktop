@@ -314,6 +314,11 @@ solas) y los demás paneles se crean al entrar en su página y se sueltan al sal
   del `.dcproj` y lo aplican **el visor y la exportación** por igual, para que el
   archivo suene como lo que se oye. La prueba de interfaz guarda un proyecto con
   ducking y comprueba que llega al archivo.
+- **La CAPA, con anclaje y como un todo en el visor** (2026-10-26): el
+  **anclaje** (el pivote del giro y la escala) es de la capa, como el de los
+  clips, y se compone igual. Y en el visor, la vista de capas maneja **el clip
+  que está bajo el cabezal** (no el seleccionado): la capa se ve y se mueve
+  como una sola cosa.
 - **El inspector de la CAPA** (2026-10-26): en la vista de capas, el panel de
   ajustes muestra los valores **de la capa** (no los del clip de referencia) y
   su ◆ pone claves en la capa, no en el clip. La opacidad de la capa se

@@ -27,7 +27,7 @@ Rectangle {
     // Los datos de una propiedad: de la capa si toca, del clip si no.
     function propData(name) {
         if (layerEdit && layerData) {
-            const clave = name === "scale" ? "tsx" : (name === "pos_x" ? "tpx" : (name === "pos_y" ? "tpy" : (name === "rotation" ? "trot" : "topacity")))
+            const clave = name === "scale" ? "tsx" : (name === "pos_x" ? "tpx" : (name === "pos_y" ? "tpy" : (name === "rotation" ? "trot" : (name === "anchor_x" ? "tax" : (name === "anchor_y" ? "tay" : "topacity")))))
             return layerData[clave] || null
         }
         return clip ? clip.props[name] : null
@@ -302,13 +302,13 @@ Rectangle {
                 PropertyRow {
                     visible: !!insp.clip && insp.clip.kind !== "audio"
                     label: qsTr("Anclaje X"); clipId: insp.clipId; prop: "anchor_x"
-                    pdata: insp.clip ? insp.clip.props.anchor_x : null
+                    pdata: insp.propData("anchor_x")
                     min: -1; max: 1; factor: Studio.frameWidth / 2; unit: " px"   // en px, como la posición y la línea de capas
                 }
                 PropertyRow {
                     visible: !!insp.clip && insp.clip.kind !== "audio"
                     label: qsTr("Anclaje Y"); clipId: insp.clipId; prop: "anchor_y"
-                    pdata: insp.clip ? insp.clip.props.anchor_y : null
+                    pdata: insp.propData("anchor_y")
                     min: -1; max: 1; factor: Studio.frameHeight / 2; unit: " px"   // en px, como la posición y la línea de capas
                 }
                 // «Seguir a» (emparentar): hereda el movimiento de otra capa

@@ -478,6 +478,8 @@ std::string toJson(const Timeline& tl, const SourceMap& sources) {
             t.set("tsx", propToJson(track->tsx));
             t.set("tsy", propToJson(track->tsy));
             t.set("trot", propToJson(track->trot));
+            t.set("tax", propToJson(track->tax));
+            t.set("tay", propToJson(track->tay));
         }
         Value clips = Value::makeArr();
         for (auto& c : track->clips_) clips.push(clipToJson(*c));
@@ -501,6 +503,8 @@ std::string toJson(const Timeline& tl, const SourceMap& sources) {
             t.set("tsx", propToJson(track->tsx));
             t.set("tsy", propToJson(track->tsy));
             t.set("trot", propToJson(track->trot));
+            t.set("tax", propToJson(track->tax));
+            t.set("tay", propToJson(track->tay));
         }
         Value clips = Value::makeArr();
         for (auto& c : track->clips_) clips.push(clipToJson(*c));
@@ -586,6 +590,8 @@ std::unique_ptr<Timeline> fromJson(const json::Value& rootIn, SourceMap* sources
                 jsonToProp(trackVal.find("tsx"), t->tsx);
                 jsonToProp(trackVal.find("tsy"), t->tsy);
                 jsonToProp(trackVal.find("trot"), t->trot);
+                jsonToProp(trackVal.find("tax"), t->tax);
+                jsonToProp(trackVal.find("tay"), t->tay);
             }
             if (auto* clips = trackVal.find("clips")) {
                 for (auto& clipVal : clips->arr)
@@ -630,6 +636,8 @@ std::unique_ptr<Timeline> fromJson(const json::Value& rootIn, SourceMap* sources
                 jsonToProp(trackVal.find("tsx"), t->tsx);
                 jsonToProp(trackVal.find("tsy"), t->tsy);
                 jsonToProp(trackVal.find("trot"), t->trot);
+                jsonToProp(trackVal.find("tax"), t->tax);
+                jsonToProp(trackVal.find("tay"), t->tay);
             }
             if (auto* lv = trackVal.find("locked"))
                 if (auto* t = tl->findTrackMut(true, tid)) t->locked = lv->asNum() != 0;

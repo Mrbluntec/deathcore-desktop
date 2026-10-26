@@ -568,6 +568,8 @@ bool EditSession::setLayerTransform(TrackId track, bool isAudio, const std::stri
         else if (prop == "scale_y") set(t.tsy);
         else if (prop == "rotation") set(t.trot);
         else if (prop == "opacity") set(t.topacity);
+        else if (prop == "anchor_x") set(t.tax);
+        else if (prop == "anchor_y") set(t.tay);
         else return false;
         return true;
     });
@@ -587,6 +589,8 @@ bool EditSession::setLayerKeyAt(TrackId track, bool isAudio, const std::string& 
         else if (prop == "scale_y") ps[0] = &t.tsy;
         else if (prop == "rotation") ps[0] = &t.trot;
         else if (prop == "opacity") ps[0] = &t.topacity;
+        else if (prop == "anchor_x") ps[0] = &t.tax;
+        else if (prop == "anchor_y") ps[0] = &t.tay;
         else return false;
         for (auto* p : ps) {
             if (!p) continue;
@@ -610,6 +614,8 @@ bool EditSession::toggleLayerKeyframe(TrackId track, bool isAudio, const std::st
         else if (prop == "scale_y") p = &t.tsy;
         else if (prop == "rotation") p = &t.trot;
         else if (prop == "opacity") p = &t.topacity;
+        else if (prop == "anchor_x") p = &t.tax;
+        else if (prop == "anchor_y") p = &t.tay;
         if (!p) return false;
         const TimeUs kt = at == 0 ? 1 : at;
         const bool removing = isAnimated(*p) && keyAt(*p, at);
@@ -636,6 +642,8 @@ bool EditSession::resetLayerProperty(TrackId track, bool isAudio, const std::str
         else if (prop == "scale_y") t.tsy.setKeys({});
         else if (prop == "rotation") t.trot.setKeys({});
         else if (prop == "opacity") t.topacity.setKeys({});
+        else if (prop == "anchor_x") t.tax.setKeys({});
+        else if (prop == "anchor_y") t.tay.setKeys({});
         else return false;
         return true;
     });

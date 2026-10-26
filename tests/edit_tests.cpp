@@ -215,6 +215,23 @@ static void testRollSlide() {
     CHECK(std::fabs(fr2.transform.m[6] - 0.50f) < 0.001f);
     m2.undo();
 
+    // El ANCLAJE de la capa: el pivote del giro y la escala.
+    g_test = "anclaje de capa";
+    auto a2 = make();
+    const ClipId ac = a2.addVideoClip(1, 0, 0);
+    CHECK(a2.setLayerTransform(0, false, "anchor_x", 0.5f, 0));
+    // Sin escala ni giro, el pivote no mueve nada (L es la identidad):
+    // t + a − L·a = 0 + 0,5 − 0,5 = 0.
+    const Mat3 am = a2.snapshot()->videoTracks()[0]->buildTransform(0);
+    CHECK(std::fabs(am.m[6]) < 0.001f);
+    // Con escala ×2, el pivote hace de pivote de verdad: 0 + 0,5 − 2·0,5 = −0,5.
+    CHECK(a2.setLayerTransform(0, false, "scale", 2.f, 0));
+    const Mat3 am2 = a2.snapshot()->videoTracks()[0]->buildTransform(0);
+    CHECK(std::fabs(am2.m[6] + 0.5f) < 0.001f);
+    CHECK(std::fabs(am2.m[0] - 2.f) < 0.001f);
+    a2.undo(); a2.undo();
+    CHECK(a2.snapshot()->videoTracks()[0]->tax.keys().empty());
+
     // El transform de la CAPA: la misma propiedad en todos los clips de la pista.
     g_test = "transform de capa";
     auto h = make();

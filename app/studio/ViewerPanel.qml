@@ -62,7 +62,16 @@ Rectangle {
             // manijas: caja, anclaje, giro, escala y trayectoria (clic = seleccionar capa)
             TransformOverlay {
                 anchors.fill: parent
-                clipId: viewer.selectedClipId
+                // En la vista de CAPAS, la capa es la pista: lo que se ve (y
+                // lo que se maneja) es el clip de la pista bajo el cabezal.
+                clipId: {
+                    const sel = viewer.selectedClipId
+                    if (!Studio.layerMode || !(sel > 0)) return sel
+                    const f = Project.find(sel)
+                    if (!f) return sel
+                    const enCabeza = Project.clipAt(f.track.index, Studio.position)
+                    return enCabeza ? enCabeza.id : sel
+                }
                 frame: Qt.rect(preview.x + preview.frameRect.x, preview.y + preview.frameRect.y, preview.frameRect.width, preview.frameRect.height)
                 visible: Studio.engineReady
                 onSelectRequested: (id) => viewer.selectClip(id)

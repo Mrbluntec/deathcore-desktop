@@ -39,7 +39,7 @@ public:
     // partía de una pista sin transform.
     Track(const Track& o) : muted(o.muted), locked(o.locked), ducked(o.ducked),
                             tpx(o.tpx), tpy(o.tpy), tsx(o.tsx), tsy(o.tsy), trot(o.trot),
-                            topacity(o.topacity),
+                            topacity(o.topacity), tax(o.tax), tay(o.tay),
                             type_(o.type_), nextId_(o.nextId_) { // deep copy para COW
         clips_.reserve(o.clips_.size());
         for (auto& c : o.clips_) clips_.push_back(c->deepCopy());
@@ -70,9 +70,13 @@ public:
     Property<float> tpx{0.f}, tpy{0.f}, tsx{1.f}, tsy{1.f}, trot{0.f};
     // La opacidad de la CAPA: se multiplica con la de cada clip.
     Property<float> topacity{1.f};
+    // El ANCLAJE de la capa: el pivote del giro y la escala (como el del
+    // clip, pero de toda la pista).
+    Property<float> tax{0.f}, tay{0.f};
     bool hasLayerTransform() const {
         return !tpx.keys().empty() || !tpy.keys().empty() || !tsx.keys().empty() ||
-               !tsy.keys().empty() || !trot.keys().empty() || !topacity.keys().empty();
+               !tsy.keys().empty() || !trot.keys().empty() || !topacity.keys().empty() ||
+               !tax.keys().empty() || !tay.keys().empty();
     }
     // La matriz de la pista (el padre de sus clips) en el instante t. Misma
     // fórmula que Clip::buildTransform, sin pivote.
@@ -81,7 +85,14 @@ public:
         const float c = std::cos(rot), s = std::sin(rot);
         const float scx = tsx.evaluate(t), scy = tsy.evaluate(t);
         const float m0 = scx * c, m1 = scx * s, m3 = -scy * s, m4 = scy * c;
-        return {{ m0, m1, 0.f, m3, m4, 0.f, tpx.evaluate(t), tpy.evaluate(t), 1.f }};
+        float tx = tpx.evaluate(t), ty = tpy.evaluate(t);
+        // El pivote: t + a − L·a (igual que en el clip).
+        const float ax = tax.evaluate(t), ay = tay.evaluate(t);
+        if (ax != 0.f || ay != 0.f) {
+            tx += ax - (m0 * ax + m3 * ay);
+            ty += ay - (m1 * ax + m4 * ay);
+        }
+        return {{ m0, m1, 0.f, m3, m4, 0.f, tx, ty, 1.f }};
     }
 
     Clip* clipAt(TimeUs t) const;

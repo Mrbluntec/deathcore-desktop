@@ -478,6 +478,7 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
                                {"tpx", describeProp(t.tpx)}, {"tpy", describeProp(t.tpy)},
                                {"tsx", describeProp(t.tsx)}, {"tsy", describeProp(t.tsy)},
                                {"trot", describeProp(t.trot)}, {"topacity", describeProp(t.topacity)},
+                               {"tax", describeProp(t.tax)}, {"tay", describeProp(t.tay)},
                                {"isAudio", false}, {"clips", clips}};
     }
     // Pistas de audio (música, locución) debajo, como en cualquier editor.
@@ -491,6 +492,7 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
                            {"tpx", describeProp(a[i]->tpx)}, {"tpy", describeProp(a[i]->tpy)},
                            {"tsx", describeProp(a[i]->tsx)}, {"tsy", describeProp(a[i]->tsy)},
                            {"trot", describeProp(a[i]->trot)}, {"topacity", describeProp(a[i]->topacity)},
+                           {"tax", describeProp(a[i]->tax)}, {"tay", describeProp(a[i]->tay)},
                            {"isAudio", true}, {"clips", clips}};
     }
     return tracks;
