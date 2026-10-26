@@ -270,10 +270,19 @@ bool Exporter::begin(const ExportSettings& s, std::shared_ptr<const Timeline> tl
             // hardware de Apple lo hace en la GPU ✓).
             ctx->pix_fmt = AV_PIX_FMT_P210LE;
         } else if (s.format == "prores") {
-            // ProRes 4444 con canal alfa (yuva444p10le) si el codificador lo
-            // admite; si no, 444 sin alfa (yuv444p10le).
-            ctx->pix_fmt = std::find(fmts.begin(), fmts.end(), AV_PIX_FMT_YUVA444P10LE) != fmts.end()
-                         ? AV_PIX_FMT_YUVA444P10LE : AV_PIX_FMT_YUV444P10LE;
+            // ProRes 4444 con canal alfa. En HDR (PQ/HLG) el plano va a 12
+            // bits: con 10 el código PQ pierde precisión en las sombras y el
+            // resultado no coincide con la fuente. Si el codificador no
+            // admite 12 bits (el de hardware en algunos equipos), se cae a
+            // 10 bits: sale PQ igualmente, solo con menos margen.
+            auto has = [&](AVPixelFormat f) { return std::find(fmts.begin(), fmts.end(), f) != fmts.end(); };
+            AVPixelFormat pick = AV_PIX_FMT_YUVA444P10LE;
+            if (s_.hdr) {
+                if (has(AV_PIX_FMT_YUVA444P12LE)) pick = AV_PIX_FMT_YUVA444P12LE;
+                else if (has(AV_PIX_FMT_YUV444P12LE)) pick = AV_PIX_FMT_YUV444P12LE;
+            }
+            if (!has(pick)) pick = has(AV_PIX_FMT_YUVA444P10LE) ? AV_PIX_FMT_YUVA444P10LE : AV_PIX_FMT_YUV444P10LE;
+            ctx->pix_fmt = pick;
         } else {
             ctx->pix_fmt = fmts.empty() || std::find(fmts.begin(), fmts.end(), AV_PIX_FMT_NV12) != fmts.end()
                          ? AV_PIX_FMT_NV12 : AV_PIX_FMT_YUV420P;
@@ -355,8 +364,11 @@ bool Exporter::begin(const ExportSettings& s, std::shared_ptr<const Timeline> tl
     av_opt_set_int(d_->sws, "sws_flags", SWS_BILINEAR | SWS_ACCURATE_RND, 0);
     av_opt_set_int(d_->sws, "threads", std::clamp<int>(int(std::thread::hardware_concurrency()) / 2, 1, 8), 0);
     if (sws_init_context(d_->sws, nullptr, nullptr) < 0) return bad("no se pudo preparar la conversión de color");
-    sws_setColorspaceDetails(d_->sws, sws_getCoefficients(SWS_CS_ITU709), 1,
-                             sws_getCoefficients(SWS_CS_ITU709), 0, 0, 1 << 16, 1 << 16);
+    // La matriz de color: BT.2020 para el HDR, BT.709 para el resto. (En el
+    // camino ancho la conversión es a mano; esto solo afecta al resto.)
+    const int* colorTable = s_.hdr ? sws_getCoefficients(SWS_CS_BT2020)
+                                   : sws_getCoefficients(SWS_CS_ITU709);
+    sws_setColorspaceDetails(d_->sws, colorTable, 1, colorTable, 0, 0, 1 << 16, 1 << 16);
     d_->vframe = av_frame_alloc();
     d_->vframe->format = d_->venc->pix_fmt;
     d_->vframe->width = int(s_.width);
