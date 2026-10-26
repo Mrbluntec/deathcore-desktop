@@ -106,6 +106,12 @@ void PreviewWorker::setShapeStyle(quint32 clipId, const QVariantMap& changes) {
         const int i = changes.value(QStringLiteral("removePart")).toInt();
         if (i >= 0 && i < int(s.parts.size())) s.parts.erase(s.parts.begin() + i);
         s.partIndex = s.parts.empty() ? -1 : std::min(s.partIndex, int(s.parts.size()) - 1);
+    } else if (changes.contains(QStringLiteral("movePart"))) {
+        // El ORDEN Z: las partes se dibujan en el orden del vector, así que
+        // mover una parte en el vector es moverla en la pila (la última es la
+        // de encima). «movePart» = {from, to}.
+        const QVariantMap mv = changes.value(QStringLiteral("movePart")).toMap();
+        s.movePart(mv.value(QStringLiteral("from")).toInt(), mv.value(QStringLiteral("to")).toInt());
     }
     if (changes.contains(QStringLiteral("partIndex")))
         s.partIndex = std::clamp(changes.value(QStringLiteral("partIndex")).toInt(), -1, int(s.parts.size()) - 1);
@@ -114,6 +120,7 @@ void PreviewWorker::setShapeStyle(quint32 clipId, const QVariantMap& changes) {
         QVariantMap solo = changes;
         solo.remove(QStringLiteral("addPart"));
         solo.remove(QStringLiteral("removePart"));
+        solo.remove(QStringLiteral("movePart"));
         solo.remove(QStringLiteral("partIndex"));
         s.parts[size_t(s.partIndex)] = ShapeStyle::fromMap(solo, s.parts[size_t(s.partIndex)]);
     } else {

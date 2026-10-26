@@ -91,7 +91,8 @@ qt_add_qml_module(dcore_studio
         fonts/Manrope-Variable.ttf
         fonts/IBMPlexMono-Regular.ttf
         fonts/IBMPlexMono-Medium.ttf
-        icons/alert.svg icons/close-gap.svg icons/close.svg icons/cut.svg icons/eye.svg
+        icons/alert.svg icons/chevron-down.svg icons/chevron-up.svg icons/close-gap.svg
+        icons/close.svg icons/cut.svg icons/eye.svg icons/layers.svg
         icons/film.svg icons/frame-next.svg icons/frame-prev.svg icons/fullscreen.svg
         icons/help.svg icons/image.svg icons/import.svg icons/keyframe.svg icons/lock.svg
         icons/loop.svg icons/magnet.svg icons/pause.svg icons/play.svg icons/plus.svg

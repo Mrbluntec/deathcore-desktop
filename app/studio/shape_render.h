@@ -52,6 +52,12 @@ struct ShapeStyle {
     int partIndex = -1;
     AnimSpec anim{QStringLiteral("pop"), QStringLiteral("fade"), 0.5, 0.35, QStringLiteral("none"), 1.0};
 
+    // El orden z del grupo: mueve una parte de su sitio a otro (la última
+    // de la lista es la que se dibuja encima). La parte EDITADA sigue siendo
+    // la misma, aunque cambie de posición. Devuelve false si el movimiento no
+    // se puede hacer (índices fuera de rango).
+    bool movePart(int from, int to);
+
     QVariantMap toMap() const;
     static ShapeStyle fromMap(const QVariantMap& m, const ShapeStyle& base);
     static ShapeStyle fromMap(const QVariantMap& m);

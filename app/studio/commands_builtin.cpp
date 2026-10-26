@@ -494,11 +494,13 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
     R.add({"set_shape_style", "Estilo de la forma", "Formas",
            "Cambia tamaño, colores, contorno, el trazo animado o el recorte de trazados de una forma (también type). "
            "Una forma puede ser un GRUPO: con add_part se le añade otra forma encima (queda seleccionada), "
-           "con remove_part se quita y con part se elige a cuál de las formas del grupo se aplican los cambios (−1 = la principal).",
+           "con remove_part se quita, con part se elige a cuál de las formas del grupo se aplican los cambios (−1 = la principal) "
+           "y con move_part se cambia el ORDEN (el z) de dos formas del grupo.",
            {clipP(), st2, P("type", "string", "cambiar de forma", false, {"rect", "ellipse", "line", "star", "polygon", "arrow", "path"}),
             P("add_part", "object", "añade una forma al grupo (con su estilo)"),
             P("remove_part", "integer", "quita la forma del grupo"),
-            P("part", "integer", "forma del grupo a la que se aplican los cambios (−1 = la principal)")},
+            P("part", "integer", "forma del grupo a la que se aplican los cambios (−1 = la principal)"),
+            P("move_part", "object", "mueve una forma del grupo: {from, to} (el orden es el z: la última se dibuja encima)")},
            true, true, false, true,
            [s, clipOk, noClip](const QVariantMap& a) {
                    QVariantMap stt; if (!clipOk(a, &stt)) return Commands::fail(noClip);
@@ -508,6 +510,7 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                    if (a.contains("add_part")) m["addPart"] = a.value("add_part");
                    if (a.contains("remove_part")) m["removePart"] = a.value("remove_part");
                    if (a.contains("part")) m["partIndex"] = a.value("part");
+                   if (a.contains("move_part")) m["movePart"] = a.value("move_part");
                    s->setShapeStyle(a.value("clip").toInt(), m);
                    return Commands::ok();
                }});

@@ -406,11 +406,12 @@ el ProRes 4444 en PQ, el loudness R128 y el panel de preferencias — ya están 
    *stencil* y subir los vértices. Hoy formas y máscaras se rasterizan en CPU ✗.
 2. **Los grupos de formas** (fase 2.1): el modelo ya está ✓ (una forma con
    una lista de partes, recursivo, con su estilo propio y con el mismo
-   lenguaje de árbol que el importador de Lottie) y la IA lo edita ✓
-   (`add_part`/`remove_part`/`part`). Falta: el PANEL de formas (la lista de
-   partes con añadir, quitar y elegir), el ORDEN de las partes (z) y los
-   degradados/recortes/fusiones por grupo (el modelo de Lottie los tiene; el
-   editor no).
+   lenguaje de árbol que el importador de Lottie), la IA lo edita ✓
+   (`add_part`/`remove_part`/`part`/`move_part`) y el PANEL ✓ (la sección
+   «Grupo de formas»: la lista de partes con añadir, quitar, elegir y mover
+   el ORDEN z ✓). Falta: los degradados/recortes/fusiones por grupo (el
+   modelo de Lottie los tiene; el editor no) y que el camino de una parte
+   se pueda editar en el lienzo (ahora solo el de la principal).
 3. **Sidechain por clip** (fase 7): el ducking global ✓ ya baja la música
    cuando hay voz, y el sidechain por PISTA ✓ ya decide cuál cede (botón ⇣ en
    la cabecera). Falta el detalle fino: elegir la voz por CLIP (y no por

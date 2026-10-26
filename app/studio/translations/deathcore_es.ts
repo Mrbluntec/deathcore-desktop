@@ -3726,85 +3726,85 @@
     </message>
     <message>
         <location filename="../commands_builtin.cpp" line="451"/>
-        <location filename="../commands_builtin.cpp" line="505"/>
+        <location filename="../commands_builtin.cpp" line="507"/>
         <source>Ese clip no es una forma.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="561"/>
+        <location filename="../commands_builtin.cpp" line="564"/>
         <source>No hay comportamiento n.º %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="609"/>
+        <location filename="../commands_builtin.cpp" line="612"/>
         <source>Elija al menos dos clips (⇧clic en la línea de tiempo).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="798"/>
+        <location filename="../commands_builtin.cpp" line="801"/>
         <source>No existe el efecto «%1».</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="970"/>
-        <location filename="../commands_builtin.cpp" line="982"/>
+        <location filename="../commands_builtin.cpp" line="973"/>
+        <location filename="../commands_builtin.cpp" line="985"/>
         <source>Falta el id del medio.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="995"/>
+        <location filename="../commands_builtin.cpp" line="998"/>
         <source>Los fps van de 0 a 240.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1096"/>
+        <location filename="../commands_builtin.cpp" line="1099"/>
         <source>Falta la ruta del archivo Lottie.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1198"/>
+        <location filename="../commands_builtin.cpp" line="1201"/>
         <source>El idioma puede ser «system», «es» o «en».</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1203"/>
+        <location filename="../commands_builtin.cpp" line="1206"/>
         <source>Falta la carpeta de exportación.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1209"/>
+        <location filename="../commands_builtin.cpp" line="1212"/>
         <source>La calidad va de 0 (normal) a 2 (máxima).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1221"/>
-        <location filename="../commands_builtin.cpp" line="1266"/>
+        <location filename="../commands_builtin.cpp" line="1224"/>
+        <location filename="../commands_builtin.cpp" line="1269"/>
         <source>El objetivo de sonoridad va en LUFS negativos (−14, −16, −23).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../commands_builtin.cpp" line="200"/>
-        <location filename="../commands_builtin.cpp" line="1097"/>
+        <location filename="../commands_builtin.cpp" line="1100"/>
         <source>No existe el archivo %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1157"/>
+        <location filename="../commands_builtin.cpp" line="1160"/>
         <source>Tecla desconocida: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1167"/>
+        <location filename="../commands_builtin.cpp" line="1170"/>
         <source>No hay ventana para la tecla.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1230"/>
+        <location filename="../commands_builtin.cpp" line="1233"/>
         <source>Ajuste desconocido: %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1244"/>
+        <location filename="../commands_builtin.cpp" line="1247"/>
         <source>Ya hay una exportación en curso.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4102,140 +4102,185 @@
 <context>
     <name>ShapePanel</name>
     <message>
-        <location filename="../ShapePanel.qml" line="31"/>
+        <location filename="../ShapePanel.qml" line="61"/>
         <source>Color %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ShapePanel.qml" line="82"/>
+        <location filename="../ShapePanel.qml" line="112"/>
         <source>Rectángulo</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ShapePanel.qml" line="82"/>
+        <location filename="../ShapePanel.qml" line="112"/>
         <source>Elipse</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ShapePanel.qml" line="82"/>
+        <location filename="../ShapePanel.qml" line="112"/>
         <source>Línea</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ShapePanel.qml" line="83"/>
+        <location filename="../ShapePanel.qml" line="113"/>
         <source>Estrella</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ShapePanel.qml" line="83"/>
+        <location filename="../ShapePanel.qml" line="113"/>
         <source>Polígono</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ShapePanel.qml" line="83"/>
+        <location filename="../ShapePanel.qml" line="113"/>
         <source>Flecha</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ShapePanel.qml" line="84"/>
+        <location filename="../ShapePanel.qml" line="114"/>
         <source>Camino</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ShapePanel.qml" line="92"/>
+        <location filename="../ShapePanel.qml" line="122"/>
         <source>Camino Bézier editable: arrastra los puntos en el lienzo y las tangentes para curvar. Con ⌥ clic añades un punto (y al arrastrar pones la curva); con ⌥ clic sobre un punto lo quitas.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ShapePanel.qml" line="96"/>
-        <source>Ancho</source>
+        <location filename="../ShapePanel.qml" line="131"/>
+        <source>Grupo de formas</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ShapePanel.qml" line="97"/>
-        <source>Alto</source>
+        <location filename="../ShapePanel.qml" line="132"/>
+        <source>Añadir</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ShapePanel.qml" line="98"/>
-        <source>Esquinas</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../ShapePanel.qml" line="99"/>
-        <source>Puntas</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../ShapePanel.qml" line="104"/>
-        <location filename="../ShapePanel.qml" line="105"/>
-        <source>Relleno</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../ShapePanel.qml" line="111"/>
-        <location filename="../ShapePanel.qml" line="112"/>
-        <source>Contorno</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../ShapePanel.qml" line="115"/>
-        <source>Grosor</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../ShapePanel.qml" line="117"/>
-        <source>Dibujar trazo</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../ShapePanel.qml" line="122"/>
-        <source>No</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../ShapePanel.qml" line="122"/>
-        <source>Al entrar</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../ShapePanel.qml" line="122"/>
-        <source>Entrar y salir</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../ShapePanel.qml" line="126"/>
-        <source>Duración</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../ShapePanel.qml" line="130"/>
-        <source>Como «Recortar trazados» de After Effects: el contorno se dibuja solo y el relleno aparece al cerrarse.</source>
+        <location filename="../ShapePanel.qml" line="138"/>
+        <source>Un grupo apila varias formas: cada una con su estilo. Se dibujan en orden, y la última queda encima.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../ShapePanel.qml" line="139"/>
-        <location filename="../ShapePanel.qml" line="143"/>
-        <source>Recorte de trazados</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../ShapePanel.qml" line="148"/>
-        <source>Inicio</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../ShapePanel.qml" line="153"/>
-        <source>Fin</source>
+        <source>%1 parte(s). La última de la lista es la de delante: con las flechas cambias el orden.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../ShapePanel.qml" line="158"/>
+        <source>Principal</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ShapePanel.qml" line="192"/>
+        <source>Parte %1 · %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ShapePanel.qml" line="198"/>
+        <source>Traer delante</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ShapePanel.qml" line="205"/>
+        <source>Enviar atrás</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ShapePanel.qml" line="212"/>
+        <source>Quitar del grupo</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ShapePanel.qml" line="219"/>
+        <source>Ancho</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ShapePanel.qml" line="220"/>
+        <source>Alto</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ShapePanel.qml" line="221"/>
+        <source>Esquinas</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ShapePanel.qml" line="222"/>
+        <source>Puntas</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ShapePanel.qml" line="227"/>
+        <location filename="../ShapePanel.qml" line="228"/>
+        <source>Relleno</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ShapePanel.qml" line="234"/>
+        <location filename="../ShapePanel.qml" line="235"/>
+        <source>Contorno</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ShapePanel.qml" line="238"/>
+        <source>Grosor</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ShapePanel.qml" line="240"/>
+        <source>Dibujar trazo</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ShapePanel.qml" line="245"/>
+        <source>No</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ShapePanel.qml" line="245"/>
+        <source>Al entrar</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ShapePanel.qml" line="245"/>
+        <source>Entrar y salir</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ShapePanel.qml" line="249"/>
+        <source>Duración</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ShapePanel.qml" line="253"/>
+        <source>Como «Recortar trazados» de After Effects: el contorno se dibuja solo y el relleno aparece al cerrarse.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ShapePanel.qml" line="262"/>
+        <location filename="../ShapePanel.qml" line="266"/>
+        <source>Recorte de trazados</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ShapePanel.qml" line="271"/>
+        <source>Inicio</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ShapePanel.qml" line="276"/>
+        <source>Fin</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ShapePanel.qml" line="281"/>
         <source>Giro</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ShapePanel.qml" line="165"/>
+        <location filename="../ShapePanel.qml" line="288"/>
         <source>Como en After Effects: el recorte se mide sobre la longitud del trazado y solo afecta al contorno, no al relleno.</source>
         <translation type="unfinished"></translation>
     </message>

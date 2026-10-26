@@ -128,6 +128,56 @@ int main(int argc, char** argv) {
         if (vuelta2.parts.size() == 2) check(vuelta2.parts[1].parts.size() == 1, "el grupo anidado sobrevive");
     }
 
+    // ── El ORDEN Z del grupo ──────────────────────────────────────────
+    // Las partes se dibujan en el orden de la lista: la última, encima.
+    // Mover una parte en la lista es moverla en la pila.
+    {
+        ShapeStyle g;
+        ShapeStyle a1; a1.type = QStringLiteral("rect");    a1.fillColor = QColor(255, 0, 0);
+        ShapeStyle a2; a2.type = QStringLiteral("ellipse"); a2.fillColor = QColor(0, 255, 0);
+        ShapeStyle a3; a3.type = QStringLiteral("star");     a3.fillColor = QColor(0, 0, 255);
+        g.parts.push_back(a1);
+        g.parts.push_back(a2);
+        g.parts.push_back(a3);
+
+        // Subir la última (la de encima) una posición: la intercambia con la
+        // del medio.
+        check(g.movePart(2, 1), "se puede mover una parte del grupo");
+        check(g.parts.size() == 3, "mover no quita ni añade partes");
+        check(g.parts[0].type == QStringLiteral("rect"), "la primera parte se queda donde estaba");
+        check(g.parts[1].type == QStringLiteral("star"), "la parte movida queda en su sitio nuevo");
+        check(g.parts[2].type == QStringLiteral("ellipse"), "la que estaba en medio baja");
+
+        // Movimientos imposibles: fuera de rango o al mismo sitio.
+        check(!g.movePart(0, 5), "no se puede mover una parte a un sitio que no existe");
+        check(!g.movePart(-1, 0), "no se puede mover una parte que no existe");
+        check(!g.movePart(1, 1), "no se puede mover una parte a su mismo sitio");
+        check(g.parts.size() == 3, "los movimientos imposibles no tocan el grupo");
+
+        // La parte EDITADA sigue siendo la misma, aunque cambie de sitio.
+        ShapeStyle h;
+        ShapeStyle h1; h1.type = QStringLiteral("rect");
+        ShapeStyle h2; h2.type = QStringLiteral("ellipse");
+        h.parts.push_back(h1);
+        h.parts.push_back(h2);
+        h.partIndex = 1;                       // se está editando la segunda
+        h.movePart(1, 0);
+        check(h.partIndex == 0, "al mover la parte editada, la selección la sigue");
+        check(h.parts[0].type == QStringLiteral("ellipse"), "y la parte editada es la que se movió");
+        // Si la que se mueve es OTRA, la selección se mantiene (por identidad).
+        ShapeStyle k;
+        ShapeStyle k1; k1.type = QStringLiteral("rect");
+        ShapeStyle k2; k2.type = QStringLiteral("ellipse");
+        ShapeStyle k3; k3.type = QStringLiteral("star");
+        k.parts.push_back(k1);
+        k.parts.push_back(k2);
+        k.parts.push_back(k3);
+        k.partIndex = 2;
+        k.movePart(0, 1);                      // mueve la primera por delante de la segunda
+        check(k.partIndex == 2, "al mover otra parte, la selección se queda en la misma forma");
+        check(k.parts[1].type == QStringLiteral("rect"), "la parte movida queda en su sitio nuevo");
+    }
+
     // El recorte al 60 %: se dibuja el 60 % del contorno.
     ShapeStyle t = s;
     t.trim = true;

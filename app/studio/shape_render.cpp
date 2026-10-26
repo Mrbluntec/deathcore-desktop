@@ -22,6 +22,20 @@ dcore::Path defaultFreePath() {
     return p;
 }
 
+bool ShapeStyle::movePart(int from, int to) {
+    if (from < 0 || from >= int(parts.size())) return false;
+    if (to < 0 || to >= int(parts.size())) return false;
+    if (from == to) return false;
+    ShapeStyle moved = parts[size_t(from)];
+    parts.erase(parts.begin() + from);
+    parts.insert(parts.begin() + to, moved);
+    // La parte editada sigue siendo la misma (aunque cambie de sitio).
+    if (partIndex == from) partIndex = to;
+    else if (from < partIndex && to >= partIndex) --partIndex;
+    else if (from > partIndex && to <= partIndex) ++partIndex;
+    return true;
+}
+
 QVariantMap ShapeStyle::toMap() const {
     QVariantMap m{{"type", type}, {"w", w}, {"h", h}, {"radius", radius}, {"points", points}, {"inner", inner},
                   {"fill", fill}, {"fillColor", colorStr(fillColor)}, {"stroke", stroke}, {"strokeColor", colorStr(strokeColor)},

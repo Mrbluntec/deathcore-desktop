@@ -314,6 +314,16 @@ solas) y los demás paneles se crean al entrar en su página y se sueltan al sal
   del `.dcproj` y lo aplican **el visor y la exportación** por igual, para que el
   archivo suene como lo que se oye. La prueba de interfaz guarda un proyecto con
   ducking y comprueba que llega al archivo.
+- **El panel de formas: los grupos y su orden z** (2026-10-26): una forma
+  puede ser un **grupo** (la principal + una lista de partes que se dibujan
+  encima). El panel de la forma ahora tiene la sección «Grupo de formas»:
+  la lista de partes con su color y su tipo, para **elegir** cuál se edita
+  (los controles de arriba editan esa), **añadir** una parte, **quitarla** y
+  **cambiar su orden z** (las flechas ↑↓: la última de la lista es la de
+  delante). La IA también lo mueve: `set_shape_style` con `move_part`
+  (`{"from": 1, "to": 0}`). La lógica del orden está en el modelo
+  (`ShapeStyle::movePart`), con **13 comprobaciones** nuevas (`dcore_shape_tests`,
+  109 en total).
 - **El historial de fotogramas y el Timewarp** (2026-10-26): la pieza que
   faltaba para los efectos de tiempo. El compositor solo tenía el fotograma
   actual; ahora cada capa que lo necesita tiene un **anillo de fotogramas**
