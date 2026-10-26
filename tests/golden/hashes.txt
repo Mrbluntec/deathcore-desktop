@@ -2,6 +2,12 @@ ascii_art 0.500 e3472863b7155768
 ascii_art 1.500 ea7a32f0c3b588e1
 base 0.500 23b196fe181427f9
 base 1.500 d2082509be13e180
+bulge 0.500 3d59637eccf06f8e
+bulge 1.500 495ffe7a1f615be7
+channel_mixer 0.500 23b196fe181427f9
+channel_mixer 1.500 d2082509be13e180
+channel_shuffle 0.500 9e8eaa85410410e2
+channel_shuffle 1.500 a24c34d81e6065a6
 chromatic_shift 0.500 7de793c7301ad7f5
 chromatic_shift 1.500 f3b20a4f4d34e142
 cinematic 0.500 ddd8f8d61eb7611f
@@ -38,6 +44,8 @@ look_copper 0.500 dfcd83e9bd776df5
 look_copper 1.500 0ebeafe1a9a59137
 lut 0.500 23b196fe181427f9
 lut 1.500 d2082509be13e180
+mesh_warp 0.500 bdd4a49d21e301ac
+mesh_warp 1.500 ac4379843bbd3d6e
 mirror 0.500 588a49981bf524eb
 mirror 1.500 972a32a6e847540d
 neon_outline 0.500 3f8d47205b7e4208
@@ -50,10 +58,14 @@ rgb_split 0.500 152f0dd6f8e2dca9
 rgb_split 1.500 447df20321389b63
 ripple 0.500 65946c1d8b0a1ce5
 ripple 1.500 373f50f4acee6a51
+roughen 0.500 bde6bed902f5600b
+roughen 1.500 687bda132c273cc2
 sepia 0.500 a1bba172652147db
 sepia 1.500 10848d5191e54e85
 sharpen 0.500 728853ca707c91ea
 sharpen 1.500 8c4853bb8cbafe30
+twirl 0.500 453a9c968915b949
+twirl 1.500 05031cced24e06de
 uv_warp 0.500 0f7ec4b685f0dda7
 uv_warp 1.500 3ef5bb9e3b982f05
 vignette 0.500 a300965658e92bce

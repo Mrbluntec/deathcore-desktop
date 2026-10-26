@@ -42,7 +42,8 @@ EFFECTS=(base vignette sepia gaussian_blur glow chromatic_shift rgb_split
          pixelate heat_haze old_film film_grain crt_tv color_grade
          look_copper fx_halftone lut curves hsl mirror edge_detect
          sharpen glitch_vhs cinematic filter_film_portra color_wheels
-         ascii_art neon_outline uv_warp ripple kaleidoscope)
+         ascii_art neon_outline uv_warp ripple kaleidoscope
+         twirl bulge roughen channel_mixer mesh_warp channel_shuffle)
 TIMES=(0.500 1.500)
 
 # Los efectos que dependen del reloj o de la aleatoriedad se comparan con

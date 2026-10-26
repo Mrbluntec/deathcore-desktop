@@ -314,6 +314,12 @@ solas) y los demás paneles se crean al entrar en su página y se sueltan al sal
   del `.dcproj` y lo aplican **el visor y la exportación** por igual, para que el
   archivo suene como lo que se oye. La prueba de interfaz guarda un proyecto con
   ducking y comprueba que llega al archivo.
+- **Dos efectos más de la Fase 6** (2026-10-25): `mesh_warp` ✓ (la imagen se
+  deforma como una malla elástica: el centro quieto y los bordes abombados, con
+  ruido suave animado) y `channel_shuffle` ✓ (intercambia los canales: R←G,
+  G←B, B←R, o el inverso). Los seis efectos nuevos (twirl, bulge, roughen,
+  channel_mixer, mesh_warp, channel_shuffle) entran en la **regresión golden**:
+  12 casos nuevos (72 en total) sin tocar ninguno de los 60 anteriores.
 - **El transform de la CAPA** (2026-10-25): con la vista de capas, el
   transform (posición, escala, giro, opacidad y anclaje) es **de la capa**, no
   del clip: al arrastrar las manillas en el visor o al mover un deslizador del

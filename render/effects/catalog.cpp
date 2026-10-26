@@ -792,6 +792,45 @@ private:
     struct Params { float rMixR, rMixG, rMixB, gMixR, gMixG, gMixB, bMixR, bMixG, bMixB; };
 };
 
+class MeshWarpEffect : public GpuEffectNode {
+public:
+    Property<float> amplitude{0.06f}, frequency{6.f}, speed{1.f};
+
+    explicit MeshWarpEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/mesh_warp.frag.spv",
+             sizeof(Params), "mesh_warp");
+        addParam("amplitude", &amplitude);
+        addParam("frequency", &frequency);
+        addParam("speed", &speed);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->amplitude = amplitude.evaluate(t);
+        p->frequency = frequency.evaluate(t);
+        p->speed = speed.evaluate(t);
+        p->uTime = float(t) / 1'000'000.f;
+    }
+private:
+    struct Params { float amplitude, frequency, speed, uTime; };
+};
+
+class ChannelShuffleEffect : public GpuEffectNode {
+public:
+    Property<float> order{0.f};
+
+    explicit ChannelShuffleEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/channel_shuffle.frag.spv",
+             sizeof(Params), "channel_shuffle");
+        addParam("order", &order);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->order = order.evaluate(t);
+    }
+private:
+    struct Params { float order; };
+};
+
 // Fin de stylize/distort — continuar con el resto del catálogo existente.
 
 class AsciiArtEffect : public GpuEffectNode {
@@ -1784,6 +1823,8 @@ void registerCatalog([[maybe_unused]] VulkanContext& ctx) {
     EffectRegistry::reg("bulge",          [](VulkanContext& c){ return std::make_unique<BulgeEffect>(c); });
     EffectRegistry::reg("roughen",        [](VulkanContext& c){ return std::make_unique<RoughenEffect>(c); });
     EffectRegistry::reg("channel_mixer",  [](VulkanContext& c){ return std::make_unique<ChannelMixerEffect>(c); });
+    EffectRegistry::reg("mesh_warp",      [](VulkanContext& c){ return std::make_unique<MeshWarpEffect>(c); });
+    EffectRegistry::reg("channel_shuffle",[](VulkanContext& c){ return std::make_unique<ChannelShuffleEffect>(c); });
     EffectRegistry::reg("ascii_art",      [](VulkanContext& c){ return std::make_unique<AsciiArtEffect>(c); });
     EffectRegistry::reg("heat_haze",      [](VulkanContext& c){ return std::make_unique<HeatHazeEffect>(c); });
     EffectRegistry::reg("filter_film_portra",   [](VulkanContext& c){ return std::make_unique<FilmPortraEffect>(c); });
