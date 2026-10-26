@@ -136,6 +136,28 @@ if(APPLE AND DCORE_FFMPEG_LGPL)
         COMMENT "FFmpeg LGPL dentro del paquete")
 endif()
 
+# En Windows las DLL de FFmpeg tienen que estar JUNTO al ejecutable: el
+# enlazado es por nombre (no hay @rpath) y sin ellas la app no arranca. Se
+# copian de la carpeta donde se encontraron las bibliotecas de importación.
+if(WIN32)
+    set(_dcore_ff_dlls "")
+    foreach(_lib ${FFMPEG_AVFORMAT} ${FFMPEG_AVCODEC} ${FFMPEG_AVUTIL} ${FFMPEG_SWSCALE} ${FFMPEG_SWRESAMPLE})
+        get_filename_component(_libdir "${_lib}" DIRECTORY)
+        get_filename_component(_libname "${_lib}" NAME_WE)
+        find_file(_dll "${_libname}.dll" PATHS "${_libdir}" NO_DEFAULT_PATH)
+        if(_dll)
+            list(APPEND _dcore_ff_dlls "${_dll}")
+        endif()
+    endforeach()
+    if(_dcore_ff_dlls)
+        add_custom_command(TARGET dcore_studio POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_dcore_ff_dlls} $<TARGET_FILE_DIR:dcore_studio>
+            COMMENT "DLL de FFmpeg junto al ejecutable")
+    else()
+        message(WARNING "dcore: no se encontraron las DLL de FFmpeg (${FFMPEG_AVFORMAT}); la app no arrancará sin ellas")
+    endif()
+endif()
+
 # ── Traducciones ───────────────────────────────────────────────────────────
 # La interfaz usa qsTr()/tr() en todo (1170 cadenas), pero sin catálogos la
 # app solo podía publicarse en español. Aquí se compilan los .ts a .qm y se

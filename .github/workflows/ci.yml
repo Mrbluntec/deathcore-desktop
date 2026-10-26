@@ -88,6 +88,44 @@ jobs:
       - name: Pruebas del núcleo
         run: ctest --test-dir build-core --output-on-failure
 
+  # La app COMPLETA en Windows (Qt + FFmpeg + Vulkan). Sigue en marcha: el
+  # objetivo es que informe de lo que falta en vez de que nadie lo pruebe a
+  # mano. Pasa a bloquear cuando esté verde.
+  app_windows:
+    name: App completa (Windows)
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar Qt
+        # aqtinstall baja el Qt oficial para MSVC; el resto (Ninja, CMake)
+        # ya viene en la imagen de Windows.
+        run: |
+          python -m pip install --upgrade pip aqtinstall
+          aqt install-qt windows desktop 6.8.0 win64_msvc2022_64 -O C:\Qt -m qtmultimedia
+          echo "CMAKE_PREFIX_PATH=C:\Qt\6.8.0\msvc2022_64" >> $env:GITHUB_ENV
+
+      - name: Instalar FFmpeg y el cargador de Vulkan
+        run: |
+          choco install ninja ffmpeg -y
+          # El SDK de Vulkan trae el cargador (vulkan-1.dll) que usa la app.
+          choco install vulkan-sdk -y --no-progress || echo "sin SDK de Vulkan (las cabeceras están en el árbol)"
+
+      - name: Configurar
+        run: >
+          cmake -S . -B build-app -G Ninja
+          -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          -DCMAKE_PREFIX_PATH=C:/Qt/6.8.0/msvc2022_64
+          -DDCORE_BUILD_RENDER=ON
+          -DDCORE_BUILD_TESTS=ON
+
+      - name: Compilar
+        run: cmake --build build-app
+
+      - name: Pruebas
+        run: ctest --test-dir build-app --output-on-failure
+
   # La compilación del núcleo (sin GPU, sin Qt, sin FFmpeg) tiene que seguir
   # funcionando sola: es la garantía de que el motor se puede probar en
   # cualquier máquina, incluso sin Vulkan.

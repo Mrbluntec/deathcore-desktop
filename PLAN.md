@@ -372,9 +372,10 @@ el ProRes 4444 en PQ, el loudness R128 y el panel de preferencias — ya están 
    pista) y un attack/release por clip en vez del global.
 4. **Onboarding** (fase 8): primer arranque con un proyecto de ejemplo, un
    "¿qué es esto?" y el diálogo de atajos (este último ya existe ✓).
-5. **Windows** (fase 8): la app no compila ✗ (el núcleo sí ✓). Falta el build
-   con Qt + FFmpeg + Vulkan, el empaquetado (`tools/package_macos.sh` tiene su
-   equivalente ✗) y las pruebas ✗.
+5. **Windows** (fase 8): el job de CI que compila y prueba la app completa
+   ✓ ya está (con `continue-on-error` hasta que esté verde) y el empaquetado
+   ✓ (`tools/package_windows.ps1`). Falta que el job esté VERDE: eso solo se
+   puede saber en un Windows de verdad, y ajustar lo que salga.
 6. **Los efectos de tiempo** (fase 6): *time stretch*, *timewarp* y
    *posterize temporal* necesitan historial de fotogramas; el compositor solo
    expone el frame actual, así que hay que darle una cola circular.

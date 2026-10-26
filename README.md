@@ -314,6 +314,18 @@ solas) y los demás paneles se crean al entrar en su página y se sueltan al sal
   del `.dcproj` y lo aplican **el visor y la exportación** por igual, para que el
   archivo suene como lo que se oye. La prueba de interfaz guarda un proyecto con
   ducking y comprueba que llega al archivo.
+- **Windows: el camino para entregarlo** (2026-10-25): el núcleo ya compilaba y
+  se probaba en Windows (CI ✓); faltaba la app. Ahora hay un job de CI que
+  compila y prueba la **app completa** en Windows (Qt + FFmpeg + Vulkan, con
+  `aqtinstall` para el Qt oficial y Chocolatey para FFmpeg) — va con
+  `continue-on-error` hasta que esté verde, para que informe de lo que falta en
+  vez de que nadie lo pruebe a mano. Además: las **DLL de FFmpeg se copian junto
+  al ejecutable** al compilar (en Windows el enlazado es por nombre y sin ellas
+  la app no arranca), la carpeta de **assets** (shaders) se busca en
+  `assets/shaders` y no solo en `Contents/Resources` (que era de macOS), y está
+  `tools/package_windows.ps1`: el equivalente de `package_macos.sh` (windeployqt,
+  shaders, licencias, cargador de Vulkan y comprobación de que nada venga de
+  fuera del paquete).
 - **Bienvenida** (2026-10-25): la primera vez que se abre la app sale una
   pantalla de bienvenida: qué es la app, por dónde empezar (traer material,
   cortar y montar, pedirlo al asistente) y tres botones que llevan a la acción

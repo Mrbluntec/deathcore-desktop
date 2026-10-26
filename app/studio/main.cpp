@@ -46,11 +46,20 @@ extern "C" {
 #endif
 
 namespace {
-// Paquete autónomo (tools/package_macos.sh): shaders en Contents/Resources/shaders.
+// Paquete autónomo: los shaders van en la carpeta de recursos del paquete.
+//   macOS   → Contents/Resources/shaders (dentro del .app)
+//   Windows → assets/shaders (junto al ejecutable)
+//   Linux   → assets/shaders (junto al ejecutable)
 // Sin ellos (compilación de desarrollo) se usa el árbol de fuentes.
 QString defaultAssetsDir() {
-    const QDir res(QCoreApplication::applicationDirPath() + QStringLiteral("/../Resources"));
-    if (res.exists(QStringLiteral("shaders/fullscreen.vert.spv"))) return res.absolutePath();
+    const QString appDir = QCoreApplication::applicationDirPath();
+    const QStringList candidates{appDir + QStringLiteral("/../Resources"),
+                                 appDir + QStringLiteral("/assets"),
+                                 appDir};
+    for (const QString& c : candidates) {
+        const QDir res(c);
+        if (res.exists(QStringLiteral("shaders/fullscreen.vert.spv"))) return res.absolutePath();
+    }
     return QStringLiteral(DCORE_ASSETS_DIR);
 }
 // MoltenVK empaquetado: el cargador de Vulkan lo encuentra por su manifiesto ICD.
