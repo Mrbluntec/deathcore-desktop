@@ -232,6 +232,30 @@ static void testRollSlide() {
     a2.undo(); a2.undo();
     CHECK(a2.snapshot()->videoTracks()[0]->tax.keys().empty());
 
+    // POSTERIZE TIME: la imagen solo cambia N veces por segundo (cuantiza el
+    // instante que se le pide a la fuente).
+    g_test = "posterize time";
+    {
+        auto po = make();
+        const ClipId c = po.addVideoClip(1, 0, 0);
+        // A 30 fps, el frame pedido dentro de un mismo frame se mantiene.
+        CHECK_EQ(po.snapshot()->videoTracks()[0]->clips_[0]->frameAt(0).sourcePts, TimeUs(0));
+        po.setPosterizeFps(c, 12.f);
+        // A 12 fps (83,333 ms), los instantes 0..83,332 ms piden el frame 0.
+        CHECK_EQ(po.snapshot()->videoTracks()[0]->clips_[0]->frameAt(40'000).sourcePts, TimeUs(0));
+        CHECK_EQ(po.snapshot()->videoTracks()[0]->clips_[0]->frameAt(83'333).sourcePts, TimeUs(0));
+        // Y a los 83.334 ms ya piden el siguiente múltiplo (83.333 ms).
+        CHECK_EQ(po.snapshot()->videoTracks()[0]->clips_[0]->frameAt(83'334).sourcePts, TimeUs(83'333));
+        CHECK_EQ(po.snapshot()->videoTracks()[0]->clips_[0]->frameAt(200'000).sourcePts, TimeUs(166'666));
+        // Apagado: el instante exacto.
+        po.setPosterizeFps(c, 0.f);
+        CHECK_EQ(po.snapshot()->videoTracks()[0]->clips_[0]->frameAt(40'001).sourcePts, TimeUs(40'001));
+        // Y deshacer lo deja como estaba.
+        po.setPosterizeFps(c, 24.f);
+        po.undo();
+        CHECK(po.snapshot()->videoTracks()[0]->clips_[0]->posterizeFps == 0.f);
+    }
+
     // El transform de la CAPA: la misma propiedad en todos los clips de la pista.
     g_test = "transform de capa";
     auto h = make();

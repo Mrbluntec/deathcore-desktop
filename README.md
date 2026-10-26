@@ -314,6 +314,14 @@ solas) y los demás paneles se crean al entrar en su página y se sueltan al sal
   del `.dcproj` y lo aplican **el visor y la exportación** por igual, para que el
   archivo suene como lo que se oye. La prueba de interfaz guarda un proyecto con
   ducking y comprueba que llega al archivo.
+- **Posterize Time** (2026-10-26): el efecto de After Effects que cuantiza el
+  tiempo (la imagen solo cambia N veces por segundo, el aspecto de una película
+  rodada a 12). No hace falta historial de fotogramas: lo que se cuantiza es el
+  **instante que se le pide a la fuente**, así que el decodificador salta al
+  frame del múltiplo. Vive en el clip (`posterizeFps`), se guarda en el
+  `.dcproj`, se edita en el inspector (Normal · 6 · 12 · 15 · 24 fps) y la IA
+  lo pone con `set_posterize_time`. Pruebas: `dcore_edit_tests` (141
+  comprobaciones).
 - **La matemática 3D del compositor** (2026-10-26): `core/timeline/transform3d.h`
   — matrices 4×4 en columnas, cuaterniones, giros por eje y la cámara en
   perspectiva con la profundidad 0..1 de Vulkan. Verificada con tests

@@ -142,6 +142,13 @@ public:
     TimeMap timeMap;
     BlendMode blend = BlendMode::Normal;
 
+    // POSTERIZE TIME (como el de After Effects): la imagen solo cambia N
+    // veces por segundo en vez de las que tiene la fuente. 0 = sin cuantizar.
+    // No es un efecto de la cadena sino del clip: lo que se cuantiza es el
+    // INSTANTE que se le pide a la fuente, así que no hace falta historial
+    // de fotogramas (el decodificador salta al frame del múltiplo).
+    float posterizeFps = 0.f;
+
     Property<float> opacity{1.f};
     // Visibilidad on/off (estilo "eye toggle" de capas): corte duro
     // independiente de opacity, mismo patrón que Clip::muted para audio —
@@ -310,6 +317,14 @@ public:
         TimeUs local = (t - start) + transitionInLeadUs;
         TimeUs src = (sourceType == SourceType::Image)
             ? 0 : in + timeMap.toSource(local);
+        // Posterize Time: el frame pedido es el del múltiplo de 1/N s más
+        // cercano por DEBAJO (así la imagen se mantiene hasta que se cruza
+        // el múltiplo: es un "congelado" a N fps, no un salto).
+        if (posterizeFps > 0.f && src > 0) {
+            const double f = double(posterizeFps);
+            const double q = std::floor(double(src) * f / 1e6) * 1e6 / f;
+            src = TimeUs(std::max(0.0, q));
+        }
         TimeUs minP = (sourceType == SourceType::Image) ? 0 : in;
         float op = opacity.evaluate(t);
         if (!behaviors.empty()) op = applyBehaviors(behaviors, "opacity", op, t - start, duration);
@@ -386,7 +401,7 @@ private:
     // `Clip::deepCopy()` o `Clip::splitAt()`.
     Clip(const Clip& o)
         : id(o.id), sourceId(o.sourceId), sourceType(o.sourceType),
-          start(o.start), in(o.in), duration(o.duration), timeMap(o.timeMap),
+          start(o.start), in(o.in), duration(o.duration), timeMap(o.timeMap), posterizeFps(o.posterizeFps),
           blend(o.blend), opacity(o.opacity), hidden(o.hidden), maskClipId(o.maskClipId), matteMode(o.matteMode),
           masks(o.masks),          // las máscaras vectoriales de la capa ✓
           muted(o.muted), volume(o.volume),

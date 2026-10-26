@@ -960,6 +960,19 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                                     {"note", QStringLiteral("Se aplica al reiniciar la aplicación.")}});
            }});
 
+    R.add({"set_posterize_time", "Posterize Time (cuantizar el tiempo)", "Animación",
+           "Cuantiza el tiempo del clip: la imagen solo cambia las veces por segundo que se indiquen (0 = apagado). "
+           "Es el efecto «Posterize Time» de After Effects: no necesita historial de fotogramas, porque lo que se cuantiza "
+           "es el instante que se le pide a la fuente (12 fps da el aspecto de una película rodada a 12).",
+           {clipP(), P("fps", "number", "cuántos fotogramas por segundo (0 = apagado)", true)},
+           true, true, false, true,
+           [s](const QVariantMap& a) {
+               const double fps = a.value("fps").toDouble();
+               if (fps < 0 || fps > 240) return Commands::fail(QObject::tr("Los fps van de 0 a 240."));
+               s->setPosterizeFps(a.value("clip").toInt(), fps);
+               return Commands::ok();
+           }});
+
     R.add({"set_ducking", "Ducking de la música", "Audio",
            "Baja automáticamente la música cuando hay voz, como el «ducking» de una radio: la voz manda y la música cede. "
            "amount es cuánto baja (0 = nada, 1 = silencio); sin amount se conserva el actual. Es un ajuste del proyecto: "

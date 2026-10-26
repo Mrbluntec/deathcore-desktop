@@ -893,6 +893,22 @@ Rectangle {
                             }
                         }
                     }
+                    // Posterize Time (como el de After Effects): la imagen solo
+                    // cambia las veces por segundo que se marquen.
+                    Text { text: qsTr("Posterize Time"); color: Theme.text2; font { family: Theme.sans; pixelSize: Theme.fontSmall } }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 4
+                        Repeater {
+                            model: [0, 6, 12, 15, 24]
+                            delegate: Segment {
+                                required property real modelData
+                                label: modelData === 0 ? qsTr("Normal") : modelData + " fps"
+                                current: !!insp.clip && Math.abs((insp.clip.posterizeFps || 0) - modelData) < 0.01
+                                onActivated: Studio.setPosterizeFps(insp.clipId, modelData)
+                            }
+                        }
+                    }
                 }
 
                 RowLayout {

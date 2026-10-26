@@ -205,6 +205,8 @@ Value clipToJson(const Clip& c) {
     o.set("in", Value::makeNum((double)c.in));
     o.set("duration", Value::makeNum((double)c.duration));
     o.set("blend", Value::makeNum((double)(uint32_t)c.blend));
+    // Posterize Time (cuantización temporal): 0 = apagado.
+    if (c.posterizeFps > 0.f) o.set("posterizeFps", Value::makeNum(c.posterizeFps));
     o.set("timeMap", timeMapToJson(c.timeMap));
     o.set("opacity", propToJson(c.opacity));
     o.set("muted", Value::makeNum(c.muted ? 1 : 0));
@@ -325,6 +327,7 @@ std::unique_ptr<Clip> clipFromJson(const Value& o) {
         uint32_t m = (uint32_t)std::clamp(v->asNum(), 0.0, (double)(uint32_t(BlendMode::COUNT) - 1));
         c->blend = (BlendMode)m;
     }
+    if (auto* v = o.find("posterizeFps")) c->posterizeFps = float(std::clamp(v->asNum(), 0.0, 240.0));
     jsonToTimeMap(o.find("timeMap"), c->timeMap);
     jsonToProp(o.find("opacity"), c->opacity);
     if (auto* v = o.find("muted")) c->muted = v->asNum() != 0;

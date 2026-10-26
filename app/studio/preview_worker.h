@@ -83,6 +83,8 @@ public slots:
     void setTrackLocked(int index, bool isAudio, bool locked);
     // Pista que cede (sidechain): su audio baja cuando hay voz.
     void setTrackDucked(int index, bool isAudio, bool ducked);
+    // El posterize temporal del clip (la imagen solo cambia N veces/segundo).
+    void setPosterizeFps(quint32 clipId, double fps);
     // El transform de la CAPA (la pista entera): la propiedad en todos los
     // clips de la pista del clip dado, en un solo paso de deshacer.
     void setLayerProperty(quint32 clipId, const QString& prop, double value);

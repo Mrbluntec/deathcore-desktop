@@ -649,6 +649,17 @@ bool EditSession::resetLayerProperty(TrackId track, bool isAudio, const std::str
     });
 }
 
+// El posterize temporal del clip: la imagen solo cambia N veces por segundo.
+void EditSession::setPosterizeFps(ClipId clipId, float fps) {
+    const float v = (fps > 0.f) ? std::clamp(fps, 0.1f, 240.f) : 0.f;
+    store_.editTrackedIf([&](Timeline& tl) -> bool {
+        Clip* c = findMut(tl, clipId);
+        if (!c || c->posterizeFps == v) return false;
+        c->posterizeFps = v;
+        return true;
+    });
+}
+
 // La pista que "cede": su audio baja cuando hay voz (sidechain).
 void EditSession::setTrackDucked(TrackId track, bool ducked, bool isAudio) {
     store_.editTrackedIf([&](Timeline& tl) -> bool {

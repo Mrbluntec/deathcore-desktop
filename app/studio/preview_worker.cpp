@@ -390,6 +390,7 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
             {"in", double(c.in)}, {"kind", kind},
             {"effects", fx}, {"keyframes", keyList}, {"hidden", c.hidden}, {"muted", c.muted},
             {"speed", c.timeMap.toSource(1'000'000) / 1e6}, {"fx", fxDetail},
+              {"posterizeFps", c.posterizeFps},
             {"transitionOut", c.transitionOutType}, {"transitionDur", double(c.transitionOutDurationUs)}, {"transitionAlign", int(c.transitionAlign)}, {"blend", int(c.blend)},
             {"anim", anim.toMap()}, {"fillScale", fillRatio(c)},
             {"props", QVariantMap{{"opacity", describeProp(c.opacity)}, {"scale_x", describeProp(c.sx)},
@@ -1004,6 +1005,15 @@ void PreviewWorker::resetLayerProperty(quint32 clipId, const QString& prop) {
         logEdit(QStringLiteral("Capa %1%2 · %3 al valor de fábrica").arg(isAudio ? "A" : "V").arg(track + 1).arg(propLabel(prop)));
         publish();
     }
+}
+
+// El posterize temporal del clip.
+void PreviewWorker::setPosterizeFps(quint32 clipId, double fps) {
+    if (!session_) return;
+    session_->setPosterizeFps(clipId, float(fps));
+    logEdit(QStringLiteral("%1 · posterize temporal %2").arg(clipLabel(clipId))
+                .arg(fps > 0 ? QStringLiteral("%1 fps").arg(fps, 0, 'g', 3) : QStringLiteral("desactivado")));
+    publish();
 }
 
 void PreviewWorker::nudgeClip(quint32 clipId, double dx, double dy, double pixels) {

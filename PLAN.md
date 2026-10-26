@@ -309,8 +309,12 @@ más 19 efectos y 23 *looks* del pack ✓. Nuevos: **twirl** ✓ (espiral centra
 Brownian Motion), **channel_mixer** ✓ (matriz RGB recombina canales).
 
 Lo que falta, por familia de AE:
-- **Time**: *time stretch*, *timewarp*, *posterize temporal* ✗ (necesitan acceso a
-  historial de fotogramas — el motor solo tiene `inputTex` del frame actual).
+- **Time**: *posterize temporal* ✓ (`posterizeFps`: la imagen solo cambia N
+  veces por segundo; no necesita historial porque se cuantiza el instante que
+  se pide a la fuente). Falta: *timewarp* ✗ (re-muestreo con flujo óptico: sí
+  necesita historial de fotogramas — el motor solo tiene `inputTex` del frame
+  actual) y *time stretch* con congelación de imagen ✗ (el «mantener imagen» de
+  AE).
   **EffectCraft los tiene** y dice cómo: *Posterize Time* cuantiza el tiempo a
   N fps (su parámetro `frameRate` va de 0,1 a 99); *Timewarp* re-muestrea el
   tiempo estimando el flujo óptico entre fotogramas vecinos (por bloques);

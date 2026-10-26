@@ -78,6 +78,9 @@ public:
     bool removeEffectAt(ClipId id, size_t index);
     void setTransition(ClipId a, ClipId b, int type, TimeUs dur, int align = -1);   // align: 1 centrada, 0 al final de A, -1 conservar
     void setTrackLocked(TrackId track, bool locked, bool isAudio);
+    // El posterize temporal de un clip (0 = apagado): la imagen solo cambia
+    // N veces por segundo.
+    void setPosterizeFps(ClipId clip, float fps);
     // Marca la pista como "cede": su audio baja cuando hay voz (sidechain).
     void setTrackDucked(TrackId track, bool ducked, bool isAudio);
     // El transform de la CAPA (la pista entera): la misma propiedad en todos

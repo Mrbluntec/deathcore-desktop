@@ -65,6 +65,7 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
     connect(this, &StudioController::reqSetTransition, W, &PreviewWorker::setTransition);
     connect(this, &StudioController::reqSetTrackLocked, W, &PreviewWorker::setTrackLocked);
     connect(this, &StudioController::reqSetTrackDucked, W, &PreviewWorker::setTrackDucked);
+    connect(this, &StudioController::reqSetPosterizeFps, W, &PreviewWorker::setPosterizeFps);
     connect(this, &StudioController::reqSetLayerProperty, W, &PreviewWorker::setLayerProperty);
     connect(this, &StudioController::reqSetLayerTransform, W, &PreviewWorker::setLayerTransform);
     connect(this, &StudioController::reqToggleLayerKeyframe, W, &PreviewWorker::toggleLayerKeyframe);
@@ -347,6 +348,7 @@ void StudioController::resetProperty(int id, int fx, const QString& prop) { if (
 void StudioController::setTransition(int a, int b, int type, double dur, int align) { if (a > 0 && b > 0) emit reqSetTransition(quint32(a), quint32(b), type, qint64(dur), align); }
 void StudioController::setTrackLocked(int index, bool isAudio, bool locked) { emit reqSetTrackLocked(index, isAudio, locked); }
 void StudioController::setTrackDucked(int index, bool isAudio, bool ducked) { emit reqSetTrackDucked(index, isAudio, ducked); }
+void StudioController::setPosterizeFps(int clipId, double fps) { if (clipId > 0) emit reqSetPosterizeFps(quint32(clipId), fps); }
 void StudioController::setLayerProperty(int clipId, const QString& prop, double value) {
     if (clipId > 0) emit reqSetLayerProperty(quint32(clipId), prop, value);
 }

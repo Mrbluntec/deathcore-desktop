@@ -181,6 +181,8 @@ public:
     Q_INVOKABLE void setTrackLocked(int index, bool isAudio, bool locked);
     // La pista que cede cuando hay voz (sidechain).
     Q_INVOKABLE void setTrackDucked(int index, bool isAudio, bool ducked);
+    // El posterize temporal del clip (0 = apagado).
+    Q_INVOKABLE void setPosterizeFps(int clipId, double fps);
     // El transform de la CAPA (la pista entera): la propiedad en todos los
     // clips de la pista del clip dado.
     Q_INVOKABLE void setLayerProperty(int clipId, const QString& prop, double value);
@@ -418,6 +420,7 @@ signals:
     void reqSetTransition(quint32 aId, quint32 bId, int type, qint64 durUs, int align);
     void reqSetTrackLocked(int index, bool isAudio, bool locked);
     void reqSetTrackDucked(int index, bool isAudio, bool ducked);
+    void reqSetPosterizeFps(quint32 clipId, double fps);
     void reqSetLayerProperty(quint32 clipId, const QString& prop, double value);
     void reqSetLayerTransform(quint32 clipId, const QString& prop, double value);
     void reqToggleLayerKeyframe(quint32 clipId, const QString& prop);
