@@ -396,6 +396,7 @@ el ProRes 4444 en PQ, el loudness R128 y el panel de preferencias — ya están 
     pero no hay forma de pedirla desde la propia aplicación.
 11. **La capa, más completa** (fase 2): el transform de la capa vive en la
     pista ✓, se compone con el de cada clip ✓, se puede animar ✓ (claves a
-    nivel de pista) y el inspector muestra sus valores con su ◆ ✓. Falta: el
-    ANCLAJE de la capa (hoy es por clip), las transiciones de la capa y que
-    la capa se pueda ver como un todo en el visor (una sola caja).
+    nivel de pista), el inspector muestra sus valores con su ◆ ✓, tiene
+    ANCLAJE propio ✓ y en el visor se maneja como un todo (el clip bajo el
+    cabezal) ✓. Falta: las transiciones de la capa y que la caja del visor
+    abarque toda la capa y no solo el clip del cabezal.
