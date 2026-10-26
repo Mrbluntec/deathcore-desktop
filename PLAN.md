@@ -389,9 +389,10 @@ el ProRes 4444 en PQ, el loudness R128 y el panel de preferencias — ya están 
    a un manual de uso.
 10. **Capturar la ventana desde la interfaz** (fase 8): `--capture` ✓ existe
     pero no hay forma de pedirla desde la propia aplicación.
-11. **La capa con sus propiedades transformadas** (fase 2): en la vista de
-    capas, la capa es la pista ✓ y sus clips se mueven juntos ✓, pero la
-    TRANSFORMACIÓN sigue siendo por clip (la posición, la escala y el giro se
-    guardan en cada clip): falta un transform a nivel de capa que se componga
-    con el de cada clip (como el «padre» de After Effects pero en la propia
-    pista).
+11. **La capa con su transform compuesto** (fase 2): en la vista de capas, la
+    capa es la pista ✓, sus clips se mueven juntos ✓ y el transform se aplica
+    a la capa entera ✓ (posición, escala, giro, opacidad y anclaje). Lo que
+    falta es que ese transform de capa se COMPONGA con el de cada clip (hoy
+    la propiedad se copia a cada clip: si un clip tiene su propia animación, se
+    pisan). Lo propio: un transform en la pista que el motor componga con el
+    de cada clip, como el «padre» de After Effects pero en la propia pista.

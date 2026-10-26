@@ -514,6 +514,35 @@ void EditSession::setTrackLocked(TrackId track, bool locked, bool isAudio) {
     });
 }
 
+static const Property<float>::Key* keyAt(const Property<float>& p, TimeUs at) {
+    for (auto& k : p.keys()) if (std::llabs(k.t - at) <= EditSession::kKeyTolerance) return &k;
+    return nullptr;
+}
+// El transform de la CAPA: la misma propiedad en todos los clips de la
+// pista, en una sola edición (un paso de deshacer).
+bool EditSession::setLayerProperty(TrackId track, bool isAudio, const std::string& prop, float value, TimeUs at) {
+    if (!std::isfinite(value)) return false;
+    return store_.editTrackedIf([&](Timeline& tl) -> bool {
+        auto& tracks = isAudio ? tl.audioTracks() : tl.videoTracks();
+        if (track >= tracks.size()) return false;
+        bool alguno = false;
+        for (auto& c : tracks[track]->clips_) {
+            auto props = resolveAnimProps(*c, -1, prop);
+            if (props.empty()) continue;
+            for (auto* p : props) {
+                if (isAnimated(*p)) {
+                    const auto* k = keyAt(*p, at);
+                    p->setKey(k ? k->t : at, value, k ? k->mode : Interp::Linear);
+                } else {
+                    p->setKeys({{0, value, Interp::Linear}});
+                }
+            }
+            alguno = true;
+        }
+        return alguno;
+    });
+}
+
 // La pista que "cede": su audio baja cuando hay voz (sidechain).
 void EditSession::setTrackDucked(TrackId track, bool ducked, bool isAudio) {
     store_.editTrackedIf([&](Timeline& tl) -> bool {
@@ -586,10 +615,7 @@ std::vector<const Property<float>*> EditSession::allAnimProps(const Clip& c) {
             &c.audioFadeInMs, &c.audioFadeOutMs};
 }
 
-static const Property<float>::Key* keyAt(const Property<float>& p, TimeUs at) {
-    for (auto& k : p.keys()) if (std::llabs(k.t - at) <= EditSession::kKeyTolerance) return &k;
-    return nullptr;
-}
+
 
 bool EditSession::setProperty(ClipId id, int fxIndex, const std::string& prop, float value, TimeUs at) {
     if (!std::isfinite(value)) return false;

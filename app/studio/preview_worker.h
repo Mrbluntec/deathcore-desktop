@@ -83,6 +83,9 @@ public slots:
     void setTrackLocked(int index, bool isAudio, bool locked);
     // Pista que cede (sidechain): su audio baja cuando hay voz.
     void setTrackDucked(int index, bool isAudio, bool ducked);
+    // El transform de la CAPA (la pista entera): la propiedad en todos los
+    // clips de la pista del clip dado, en un solo paso de deshacer.
+    void setLayerProperty(quint32 clipId, const QString& prop, double value);
     void clearTransition(quint32 aId, quint32 bId);
     // miniaturas de cada tipo de transición, a mitad del cruce a → b
     void requestTransitionThumbs(quint32 aId, quint32 bId, qint64 durUs);

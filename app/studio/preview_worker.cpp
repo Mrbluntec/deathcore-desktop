@@ -919,6 +919,28 @@ void PreviewWorker::setProperty(quint32 clipId, int fxIndex, const QString& prop
     }
 }
 
+// El transform de la CAPA: la misma propiedad en todos los clips de la pista
+// a la que pertenece el clip dado.
+void PreviewWorker::setLayerProperty(quint32 clipId, const QString& prop, double value) {
+    if (!session_ || clipId == 0) return;
+    // La pista del clip: el motor la sabe.
+    int track = -1;
+    bool isAudio = false;
+    if (auto snap = session_->snapshot()) {
+        for (const auto* tracks : {&snap->videoTracks(), &snap->audioTracks()}) {
+            for (size_t i = 0; i < tracks->size(); ++i)
+                for (const auto& c : (*tracks)[i]->clips_)
+                    if (c->id == clipId) { track = int(i); isAudio = tracks == &snap->audioTracks(); }
+        }
+    }
+    if (track < 0) return;
+    if (session_->setLayerProperty(TrackId(track), isAudio, prop.toStdString(), float(value), position_)) {
+        logEdit(QStringLiteral("Capa %1%2 · %3 = %4").arg(isAudio ? "A" : "V").arg(track + 1)
+                    .arg(propLabel(prop), propValue(prop, value, uint32_t(compW_), uint32_t(compH_))));
+        publish();
+    }
+}
+
 void PreviewWorker::nudgeClip(quint32 clipId, double dx, double dy, double pixels) {
     if (!session_) return;
     // El paso, en la fracción del lienzo que usa la posición: un píxel de la

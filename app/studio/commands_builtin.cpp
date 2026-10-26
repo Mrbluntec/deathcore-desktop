@@ -577,14 +577,19 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
            true, true, false, true,
            [s](const QVariantMap& a) { s->setKeyInterp(a.value("clip").toInt(), -1, "*", std::clamp(a.value("curve").toInt(), 0, 7), true); return Commands::ok(); }});
     R.add({"set_transform", "Posición, escala, giro u opacidad fijos", "Animación",
-           "Fija el valor de una propiedad (si ya está animada, escribe la clave en el cabezal). Mismas unidades que add_keyframe.",
-           {clipP(), P("property", "string", "propiedad", true, {"x", "y", "scale", "rotation", "opacity"}), P("value", "number", "valor", true)},
+           "Fija el valor de una propiedad (si ya está animada, escribe la clave en el cabezal). Mismas unidades que add_keyframe. "
+           "Con layer=true el transform se aplica a la CAPA entera (todos los clips de la pista del clip), que es como se anima una pista en la vista de capas.",
+           {clipP(), P("property", "string", "propiedad", true, {"x", "y", "scale", "rotation", "opacity"}), P("value", "number", "valor", true),
+            P("layer", "boolean", "aplicarlo a la capa (la pista) entera")},
            true, true, false, true,
            [s](const QVariantMap& a) {
                const QString p = a.value("property").toString();
                double v = a.value("value").toDouble();
                if (p == "rotation") v = rad(v);
-               s->setProperty(a.value("clip").toInt(), -1, p == "x" ? "pos_x" : p == "y" ? "pos_y" : p, v);
+               const int id = a.value("clip").toInt();
+               const QString prop = p == "x" ? "pos_x" : p == "y" ? "pos_y" : p;
+               if (a.value("layer").toBool()) s->setLayerProperty(id, prop, v);
+               else s->setProperty(id, -1, prop, v);
                return Commands::ok();
            }});
     R.add({"stagger", "Escalonar clips", "Animación",

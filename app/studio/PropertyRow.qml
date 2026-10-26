@@ -29,7 +29,21 @@ RowLayout {
 
     function send(displayValue) {
         const v = Math.max(min, Math.min(max, displayValue / factor))
-        Studio.setProperty(clipId, fxIndex, prop, v)
+        // En la vista de CAPAS, el transform es de la CAPA (la pista): si la
+        // pista del clip tiene más de un clip, la propiedad se aplica a todos
+        // (la capa se anima como una unidad).
+        if (fxIndex < 0 && row.layerTrack >= 0)
+            Studio.setLayerProperty(clipId, prop, v)
+        else
+            Studio.setProperty(clipId, fxIndex, prop, v)
+    }
+
+    // La pista de la capa a la que pertenece este clip (-1 = el clip solo).
+    readonly property int layerTrack: {
+        if (!Studio.layerMode || fxIndex >= 0 || clipId <= 0) return -1
+        const f = Project.find(clipId)
+        if (!f || f.track.isAudio) return -1
+        return (f.track.clips || []).length > 1 ? f.track.index : -1
     }
 
     Layout.fillWidth: true

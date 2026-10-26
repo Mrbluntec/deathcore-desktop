@@ -314,6 +314,13 @@ solas) y los demás paneles se crean al entrar en su página y se sueltan al sal
   del `.dcproj` y lo aplican **el visor y la exportación** por igual, para que el
   archivo suene como lo que se oye. La prueba de interfaz guarda un proyecto con
   ducking y comprueba que llega al archivo.
+- **El transform de la CAPA** (2026-10-25): con la vista de capas, el
+  transform (posición, escala, giro, opacidad y anclaje) es **de la capa**, no
+  del clip: al arrastrar las manillas en el visor o al mover un deslizador del
+  inspector, se aplica a **todos los clips de la pista** de una vez, en un solo
+  paso de deshacer (`EditSession::setLayerProperty`). Así una pista se anima
+  como una unidad, que es de lo que trata la vista de capas. La orden
+  `set_transform` acepta `layer: true` para lo mismo desde la IA.
 - **En la vista de capas, una PISTA es una CAPA** (2026-10-25): antes, al
   cambiar a la vista de capas la app **repartía** cada clip de una pista en su
   propia pista (el modelo de After Effects: capas sueltas que se pisan) y con

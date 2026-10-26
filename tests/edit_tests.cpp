@@ -181,6 +181,21 @@ static void testRollSlide() {
     CHECK_EQ(clip(f, z)->in, 2 * S);
     CHECK(wellFormed(*f.snapshot()));
 
+    // El transform de la CAPA: la misma propiedad en todos los clips de la pista.
+    g_test = "transform de capa";
+    auto h = make();
+    const ClipId p1 = h.addVideoClip(1, 0, 0);        // [0, 10)
+    const ClipId p2 = h.addVideoClip(2, 0, 10 * S);   // [10, 20)
+    const ClipId p3 = h.addVideoClip(3, 0, 20 * S);   // [20, 30)
+    CHECK(h.setLayerProperty(0, false, "pos_x", 0.25f, 0));
+    CHECK_EQ(clip(h, p1)->px.evaluate(0), 0.25f);
+    CHECK_EQ(clip(h, p2)->px.evaluate(0), 0.25f);
+    CHECK_EQ(clip(h, p3)->px.evaluate(0), 0.25f);
+    // Y deshacerlo deja la pista como estaba (UN solo paso).
+    h.undo();
+    CHECK_EQ(clip(h, p1)->px.evaluate(0), 0.f);
+    CHECK_EQ(clip(h, p3)->px.evaluate(0), 0.f);
+
     // Un clip sin los dos vecinos pegados no se puede deslizar.
     auto g = make();
     const ClipId solo = g.addVideoClip(1, 0, 0);

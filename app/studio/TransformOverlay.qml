@@ -23,6 +23,17 @@ Item {
     readonly property bool active: !!clip && clip.kind !== "audio" && !info.track.isAudio
                                    && t >= clip.start && t < clip.start + clip.duration && frame.width > 0
 
+    // En la vista de CAPAS, la capa es la pista: si la pista del clip tiene
+    // más de un clip, el transform se aplica a TODOS (la capa se anima como
+    // una unidad). En la vista de pistas, cada clip se mueve por su cuenta.
+    readonly property bool layerEdit: Studio.layerMode && !!info && !info.track.isAudio
+                                      && (info.track.clips || []).length > 1
+    // Poner una propiedad: en el clip o en la capa entera.
+    function setProp(prop, value) {
+        if (layerEdit) Studio.setLayerProperty(ov.clipId, prop, value)
+        else Studio.setProperty(ov.clipId, -1, prop, value)
+    }
+
     // ── matemática (idéntica al motor) ─────────────────────────────────
     function ev(p, at) { return Project.evaluate(p, at) }
     function local(c, at) {
@@ -273,21 +284,21 @@ Item {
             const a = toNdc(d.x0, d.y0), b = toNdc(x, y)
             const dx = b.x - a.x, dy = b.y - a.y
             const lx = d.parentInv.a * dx + d.parentInv.c * dy, ly = d.parentInv.b * dx + d.parentInv.d * dy
-            Studio.setProperty(clipId, -1, "pos_x", d.px + lx)
-            Studio.setProperty(clipId, -1, "pos_y", d.py + ly)
+            ov.setProp("pos_x", d.px + lx)
+            ov.setProp("pos_y", d.py + ly)
         } else if (d.mode === "anchor") {
             // el punto del contenido bajo el puntero pasa a ser el pivote (la capa no se mueve)
             const p = apply(d.worldInv, toNdc(x, y).x, toNdc(x, y).y)
-            Studio.setProperty(clipId, -1, "anchor_x", Math.max(-1.5, Math.min(1.5, p.x)))
-            Studio.setProperty(clipId, -1, "anchor_y", Math.max(-1.5, Math.min(1.5, p.y)))
+            ov.setProp("anchor_x", Math.max(-1.5, Math.min(1.5, p.x)))
+            ov.setProp("anchor_y", Math.max(-1.5, Math.min(1.5, p.y)))
         } else if (d.mode === "rotate") {
             const a0 = Math.atan2(d.y0 - d.anc.y, d.x0 - d.anc.x), a1 = Math.atan2(y - d.anc.y, x - d.anc.x)
             let deg = (d.rot + (a1 - a0)) * 180 / Math.PI
             if (shiftHeld) deg = Math.round(deg / 15) * 15
-            Studio.setProperty(clipId, -1, "rotation", deg * Math.PI / 180)
+            ov.setProp("rotation", deg * Math.PI / 180)
         } else if (d.mode === "scale") {
             const r0 = Math.max(1, Math.hypot(d.x0 - d.anc.x, d.y0 - d.anc.y)), r1 = Math.hypot(x - d.anc.x, y - d.anc.y)
-            Studio.setProperty(clipId, -1, "scale", Math.max(0.01, d.scale * r1 / r0))
+            ov.setProp("scale", Math.max(0.01, d.scale * r1 / r0))
         } else if (d.mode === "key") {
             // mover una clave de la trayectoria: misma conversión que mover la capa
             const a = toNdc(d.x0, d.y0), b = toNdc(x, y)
@@ -762,7 +773,7 @@ Item {
             onPressed: (m) => { const g = mapToItem(ov, m.x, m.y); ov.startDrag("anchor", g.x, g.y) }
             onPositionChanged: (m) => { const g = mapToItem(ov, m.x, m.y); ov.moveDrag(g.x, g.y) }
             onReleased: ov.endDrag()
-            onDoubleClicked: { Studio.beginGesture(); Studio.setProperty(ov.clipId, -1, "anchor_x", 0); Studio.setProperty(ov.clipId, -1, "anchor_y", 0); Studio.endGesture(true) }
+            onDoubleClicked: { Studio.beginGesture(); ov.setProp("anchor_x", 0); ov.setProp("anchor_y", 0); Studio.endGesture(true) }
         }
     }
 }

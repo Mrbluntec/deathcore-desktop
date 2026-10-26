@@ -80,6 +80,10 @@ public:
     void setTrackLocked(TrackId track, bool locked, bool isAudio);
     // Marca la pista como "cede": su audio baja cuando hay voz (sidechain).
     void setTrackDucked(TrackId track, bool ducked, bool isAudio);
+    // El transform de la CAPA (la pista entera): la misma propiedad en todos
+    // sus clips, en UN solo paso de deshacer. Es lo que hace falta en la
+    // vista de capas, donde la capa es la pista.
+    bool setLayerProperty(TrackId track, bool isAudio, const std::string& prop, float value, TimeUs at);
     void clearTransition(ClipId a, ClipId b);
     void setClipSpeed(ClipId id, double speed);
     void setClipHidden(ClipId id, bool hidden);
