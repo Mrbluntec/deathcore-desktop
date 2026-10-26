@@ -202,8 +202,25 @@ se puede empezar el 3D en paralelo ✓.
 
 ## Fase 3 · 3D (4-6 semanas)
 
-**Qué falta**: **nada** de 3D existe hoy (cero líneas con rotación X/Y, cámaras
-o luces ✗).
+**Qué falta**: casi todo el 3D. Ya está la BASE: la matemática 3D del
+compositor está en `core/timeline/transform3d.h` ✓ (matrices 4×4 en columnas,
+cuaterniones, giros por eje, la cámara en perspectiva y su proyección con la
+profundidad 0..1 de Vulkan) y está verificada con tests ✓
+(`dcore_transform3d_tests`, 41 comprobaciones), **contrastada con la
+implementación de EffectCraft** (MIT/Apache-2.0): sus rotaciones por eje son
+idénticas a las nuestras y su orden de orientación (X, luego Y, luego Z) es el
+de After Effects ✓.
+
+**Referencia: EffectCraft** (https://github.com/storytold/effectcraft) es un
+compositor completo en Rust puro con 7,9k estrellas, MIT/Apache-2.0, y trae
+**el 3D de After Effects hecho**: capas 3D con orientación y materiales,
+**cámaras de uno y dos nodos con profundidad de campo**, luces (paralela, foco,
+punto, ambiente) con sombras suaves trazadas, capas que se intersectan bien y
+vistas Frontal/Superior/Izquierda/Personalizada. No se puede usar su código
+(Rust contra nuestro C++/Vulkan, y su render es otro), pero **sí es la
+especificación**: sus fórmulas, sus parámetros y sus pruebas son el plan
+detallado de esta fase. Lo mismo con su catálogo de **306 efectos**: da la
+lista exacta (con nombres y rangos) de lo que nos falta en la fase 6.
 
 **Trabajo**
 1. **Transformaciones 3D** en el núcleo: rotación X/Y/Z con pivote ✗, la
@@ -294,6 +311,12 @@ Brownian Motion), **channel_mixer** ✓ (matriz RGB recombina canales).
 Lo que falta, por familia de AE:
 - **Time**: *time stretch*, *timewarp*, *posterize temporal* ✗ (necesitan acceso a
   historial de fotogramas — el motor solo tiene `inputTex` del frame actual).
+  **EffectCraft los tiene** y dice cómo: *Posterize Time* cuantiza el tiempo a
+  N fps (su parámetro `frameRate` va de 0,1 a 99); *Timewarp* re-muestrea el
+  tiempo estimando el flujo óptico entre fotogramas vecinos (por bloques);
+  *Time Displacement* usa una capa de mapa; y *Echo* repite el fotograma N
+  veces. Su implementación (`crates/effects/src/time_fx.rs`) es la
+  especificación a portar.
 - **Stylize**: *turbulent displace* ✓ (`turbulent_displace`: el ruido del
   roughen con el desplazamiento grande y lento, que deforma en vez de asperar),
   *animate* ✗. (`roughen` ✓ y `twirl` ✓.)

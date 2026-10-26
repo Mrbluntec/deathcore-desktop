@@ -314,6 +314,16 @@ solas) y los demás paneles se crean al entrar en su página y se sueltan al sal
   del `.dcproj` y lo aplican **el visor y la exportación** por igual, para que el
   archivo suene como lo que se oye. La prueba de interfaz guarda un proyecto con
   ducking y comprueba que llega al archivo.
+- **La matemática 3D del compositor** (2026-10-26): `core/timeline/transform3d.h`
+  — matrices 4×4 en columnas, cuaterniones, giros por eje y la cámara en
+  perspectiva con la profundidad 0..1 de Vulkan. Verificada con tests
+  (`dcore_transform3d_tests`, 41 comprobaciones) y **contrastada con
+  EffectCraft** (MIT/Apache-2.0): sus rotaciones por eje son idénticas a las
+  nuestras y su orden de orientación (X, luego Y, luego Z) es el de After
+  Effects. Ese proyecto es además la **especificación** de las fases que
+  faltan: trae el 3D de AE completo (cámaras de uno y dos nodos con
+  profundidad de campo, luces con sombras suaves) y 306 efectos, con los
+  nombres y los rangos de cada parámetro.
 - **Grupos de formas** (2026-10-26): una forma puede ser un **grupo**: tiene
   una lista de partes que se dibujan encima, cada una con su propio estilo (y
   con sus propias partes: el árbol es recursivo, como el de After Effects y el

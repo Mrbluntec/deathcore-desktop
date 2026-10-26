@@ -309,6 +309,14 @@ if(DCORE_BUILD_TESTS)
     dcore_warnings(dcore_audio_sidechain_tests)
     add_test(NAME dcore_audio_sidechain_tests COMMAND dcore_audio_sidechain_tests)
 
+    # La matemática 3D del compositor (Fase 3): matrices 4×4, cuaterniones y
+    # la cámara. Es el cimiento del 3D (las fórmulas son estándar; lo nuestro
+    # es escribirlas y comprobarlas).
+    add_executable(dcore_transform3d_tests tests/transform3d_tests.cpp)
+    target_link_libraries(dcore_transform3d_tests PRIVATE dcore_core)
+    dcore_warnings(dcore_transform3d_tests)
+    add_test(NAME dcore_transform3d_tests COMMAND dcore_transform3d_tests)
+
     # Conversión de color (HDR → pantalla): las constantes de la curva PQ
     # tienen una aritmática fácil de equivocar, y el error sale en negro o
     # lavado sin que nada falle. La prueba lee las constantes del shader.
