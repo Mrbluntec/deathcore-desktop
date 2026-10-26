@@ -960,6 +960,30 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                                     {"note", QStringLiteral("Se aplica al reiniciar la aplicación.")}});
            }});
 
+    R.add({"remove_media", "Quitar un medio de la biblioteca", "Proyecto",
+           "Quita un medio (un video, un audio o una imagen) de la biblioteca del proyecto. El archivo del disco NO se borra. "
+           "Si el medio está en uso en la línea de tiempo, no se quita: hay que quitar antes sus clips.",
+           {P("media", "integer", "id del medio (lo da la lista de medios)", true)},
+           true, true, false, false,
+           [s](const QVariantMap& a) {
+               const int id = a.value("media").toInt();
+               if (id <= 0) return Commands::fail(QObject::tr("Falta el id del medio."));
+               s->removeMedia(id);
+               return Commands::ok();
+           }});
+
+    R.add({"delete_media_file", "Borrar el archivo de un medio del disco", "Proyecto",
+           "Borra el ARCHIVO de un medio del disco y lo quita de la biblioteca. No se puede deshacer: úsala solo con archivos "
+           "que de verdad quieras perder (una copia de trabajo, un render que ya no vale).",
+           {P("media", "integer", "id del medio (lo da la lista de medios)", true)},
+           true, true, false, false,
+           [s](const QVariantMap& a) {
+               const int id = a.value("media").toInt();
+               if (id <= 0) return Commands::fail(QObject::tr("Falta el id del medio."));
+               s->deleteMediaFile(id);
+               return Commands::ok();
+           }});
+
     R.add({"set_posterize_time", "Posterize Time (cuantizar el tiempo)", "Animación",
            "Cuantiza el tiempo del clip: la imagen solo cambia las veces por segundo que se indiquen (0 = apagado). "
            "Es el efecto «Posterize Time» de After Effects: no necesita historial de fotogramas, porque lo que se cuantiza "

@@ -175,6 +175,8 @@ public slots:
     void addSourceAsLayer(quint32 sourceId);
     void renameMedia(quint32 sourceId, const QString& name);
     void removeMedia(quint32 sourceId);
+    // Borra el archivo del medio del disco y lo quita de la biblioteca.
+    void deleteMediaFile(quint32 sourceId);
     void keepRanges(quint32 clipId, const QVariantList& ranges);              // [[a,b] µs de la línea de tiempo]
     void removeSilences(quint32 clipId, double minSilenceSec, double padSec);
     int keepRangesIn(quint32 clipId, std::vector<std::pair<TimeUs, TimeUs>> keep);

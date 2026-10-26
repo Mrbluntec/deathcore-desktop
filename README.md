@@ -314,6 +314,14 @@ solas) y los demás paneles se crean al entrar en su página y se sueltan al sal
   del `.dcproj` y lo aplican **el visor y la exportación** por igual, para que el
   archivo suene como lo que se oye. La prueba de interfaz guarda un proyecto con
   ducking y comprueba que llega al archivo.
+- **Quitar y borrar medios de la biblioteca** (2026-10-26): los medios
+  importados (vídeos, audios, imágenes) se pueden **quitar de la biblioteca**
+  con el menú de clic derecho, con **Supr/Retroceso** sobre el medio elegido en
+  el panel de medios, o con la orden `remove_media` de la IA. Y **borrar el
+  archivo del disco** (menú › «Borrar el archivo del disco…», con
+  confirmación, u orden `delete_media_file`): eso no se puede deshacer, así que
+  pide confirmación. En los dos casos, si el medio **está en uso** en la línea
+  de tiempo no se toca: hay que quitar antes sus clips (el motor lo avisa).
 - **Posterize Time** (2026-10-26): el efecto de After Effects que cuantiza el
   tiempo (la imagen solo cambia N veces por segundo, el aspecto de una película
   rodada a 12). No hace falta historial de fotogramas: lo que se cuantiza es el

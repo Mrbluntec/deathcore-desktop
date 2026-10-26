@@ -121,6 +121,7 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
     connect(this, &StudioController::reqAddSourceAsLayer, W, &PreviewWorker::addSourceAsLayer);
     connect(this, &StudioController::reqRenameMedia, W, &PreviewWorker::renameMedia);
     connect(this, &StudioController::reqRemoveMedia, W, &PreviewWorker::removeMedia);
+    connect(this, &StudioController::reqDeleteMediaFile, W, &PreviewWorker::deleteMediaFile);
     connect(this, &StudioController::reqKeepRanges, W, &PreviewWorker::keepRanges);
     connect(this, &StudioController::reqRemoveSilences, W, &PreviewWorker::removeSilences);
     connect(W, &PreviewWorker::clipboardChanged, this, [this](int n) { clipboardCount_ = n; emit clipboardChanged(); });
@@ -432,6 +433,7 @@ void StudioController::renameMedia(int s, const QString& n) { if (s > 0) emit re
 void StudioController::keepRanges(int id, const QVariantList& r) { if (id > 0) emit reqKeepRanges(quint32(id), r); }
 void StudioController::removeSilences(int id, double ms, double pad) { if (id > 0) emit reqRemoveSilences(quint32(id), ms, pad); }
 void StudioController::removeMedia(int s) { if (s > 0) emit reqRemoveMedia(quint32(s)); }
+void StudioController::deleteMediaFile(int s) { if (s > 0) emit reqDeleteMediaFile(quint32(s)); }
 void StudioController::setBlendMode(int id, int mode) { if (id > 0) emit reqSetBlendMode(quint32(id), mode); }
 void StudioController::setTrackMatte(int id, int mode, int matte) { if (id > 0) emit reqSetTrackMatte(quint32(id), mode, quint32(std::max(0, matte))); }
 int StudioController::requestFence() { const int n = ++fenceSeq_; emit reqFence(n); return n; }

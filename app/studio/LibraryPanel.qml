@@ -18,6 +18,18 @@ Rectangle {
     // instante del cabezal. Se piden de nuevo (con una pausa corta) al cambiar
     // de clip, de instante o de proyecto, y solo con la pestaña Efectos a la vista.
     function refreshThumbs() { if (tab === 1 && !Studio.playing) thumbTimer.restart() }
+    // El medio elegido en la lista: el que se quita con Supr/Retroceso.
+    function elegido() {
+        if (tab !== 0) return null
+        if (mediaList.currentIndex < 0 || mediaList.currentIndex >= Studio.media.length) return null
+        return Studio.media[mediaList.currentIndex]
+    }
+    function quitarElegido() {
+        const m = elegido()
+        if (!m) return
+        // El motor decide: si el medio está en uso, avisa y no lo quita.
+        Studio.removeMedia(m.id)
+    }
     onTabChanged: refreshThumbs()
     onSelectedClipIdChanged: refreshThumbs()
     Connections {
@@ -104,6 +116,10 @@ Rectangle {
                 model: Studio.media
                 keyNavigationEnabled: true
                 Keys.onReturnPressed: if (currentIndex >= 0) Studio.addSourceToTimeline(Studio.media[currentIndex].id)
+                // Supr (Delete) o Retroceso quitan el medio de la biblioteca,
+                // como en cualquier explorador de archivos.
+                Keys.onDeletePressed: lib.quitarElegido()
+                Keys.onBackPressed: lib.quitarElegido()
                 activeFocusOnTab: true
                 delegate: Rectangle {
                     id: card
@@ -174,6 +190,7 @@ Rectangle {
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         onClicked: (m) => {
                             mediaList.currentIndex = card.index
+                            mediaList.forceActiveFocus()
                             if (m.button === Qt.RightButton) mediaMenu.openFor(card.modelData)
                         }
                         onDoubleClicked: (m) => { if (m.button === Qt.LeftButton) Studio.addSourceToTimeline(card.modelData.id) }
@@ -368,9 +385,55 @@ Rectangle {
         }
         Platform.MenuSeparator {}
         Platform.MenuItem {
-            text: mediaMenu.item && mediaMenu.item.inTimeline ? qsTr("Quitar de la biblioteca (está en uso)") : qsTr("Quitar de la biblioteca")
+            text: mediaMenu.item && mediaMenu.item.inTimeline ? qsTr("Quitar de la biblioteca (está en uso)") : qsTr("Quitar de la biblioteca (Supr)")
             enabled: !!mediaMenu.item && !mediaMenu.item.inTimeline
             onTriggered: Studio.removeMedia(mediaMenu.item.id)
+        }
+        Platform.MenuItem {
+            text: qsTr("Borrar el archivo del disco…")
+            enabled: !!mediaMenu.item && !mediaMenu.item.inTimeline && !!mediaMenu.item.path
+            onTriggered: borrador.openFor(mediaMenu.item)
+        }
+    }
+    // Borrar el archivo del disco: no se puede deshacer, así que se pregunta.
+    Popup {
+        id: borrador
+        property var item: null
+        function openFor(it) { item = it; open() }
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: 420
+        modal: true
+        padding: 20
+        background: Rectangle { radius: 14; color: Theme.surface1; border.color: Theme.lineStrong }
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: Theme.s2
+            Text {
+                Layout.fillWidth: true
+                text: qsTr("¿Borrar «%1» del disco?").arg(borrador.item ? borrador.item.name : "")
+                wrapMode: Text.WordWrap
+                color: Theme.text1
+                font { family: Theme.sans; pixelSize: Theme.fontBase; weight: Font.Bold }
+            }
+            Text {
+                Layout.fillWidth: true
+                text: qsTr("El archivo se borra de forma permanente. El proyecto no lo usa, así que no se rompe nada.")
+                wrapMode: Text.WordWrap
+                color: Theme.text3
+                font { family: Theme.sans; pixelSize: Theme.fontSmall }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Item { Layout.fillWidth: true }
+                TextButton { text: qsTr("Cancelar"); onClicked: borrador.close() }
+                TextButton {
+                    kind: "danger"
+                    text: qsTr("Borrar del disco")
+                    onClicked: { Studio.deleteMediaFile(borrador.item.id); borrador.close() }
+                }
+            }
         }
     }
     Popup {

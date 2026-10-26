@@ -217,6 +217,29 @@ void PreviewWorker::removeMedia(quint32 sourceId) {
     publish();
 }
 
+// Borra el ARCHIVO del medio y lo quita de la biblioteca. La UI lo pide
+// con confirmación: esto borra el archivo del disco (no se puede deshacer).
+void PreviewWorker::deleteMediaFile(quint32 sourceId) {
+    auto it = sources_.find(sourceId);
+    if (it == sources_.end() || !session_) return;
+    const QString path = it->second.path;
+    if (path.isEmpty() || path.startsWith(QLatin1String("generated:"))) {
+        emit notice(tr("«%1» no es un archivo: solo se puede quitar de la biblioteca.").arg(it->second.name), true);
+        return;
+    }
+    // removeMedia avisa y no hace nada si el medio está en uso: no se borra
+    // un archivo del que todavía hay clips en el proyecto.
+    removeMedia(sourceId);
+    if (!sources_.count(sourceId)) {
+        if (QFile::remove(path))
+            logAt(AppLog::Info, "Medios", QStringLiteral("«%1» borrado del disco").arg(it->second.name));
+        else
+            emit notice(tr("No se pudo borrar el archivo «%1».").arg(path), true);
+        dirty_ = true;
+        publish();
+    }
+}
+
 // ── cortes por contenido ──────────────────────────────────────────────
 // Deja solo los tramos indicados (tiempo de la línea de tiempo) de un clip y
 // cierra los huecos: el corte de "jump cut" de los creadores de contenido.

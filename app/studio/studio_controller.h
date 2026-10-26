@@ -288,6 +288,8 @@ public:
     Q_INVOKABLE void addSourceAsLayer(int sourceId);
     Q_INVOKABLE void renameMedia(int sourceId, const QString& name);
     Q_INVOKABLE void removeMedia(int sourceId);
+    // Borra el archivo del medio del disco (la UI lo pide con confirmación).
+    Q_INVOKABLE void deleteMediaFile(int sourceId);
     Q_INVOKABLE void keepRanges(int clipId, const QVariantList& rangesUs);
     Q_INVOKABLE void removeSilences(int clipId, double minSilenceSec = 0.35, double padSec = 0.12);
     int clipboardCount() const { return clipboardCount_; }
@@ -351,6 +353,7 @@ signals:
     void reqAddSourceAsLayer(quint32 sourceId);
     void reqRenameMedia(quint32 sourceId, const QString& name);
     void reqRemoveMedia(quint32 sourceId);
+    void reqDeleteMediaFile(quint32 sourceId);
     void reqKeepRanges(quint32 clipId, const QVariantList& r);
     void reqRemoveSilences(quint32 clipId, double minSil, double pad);
     void engineChanged();

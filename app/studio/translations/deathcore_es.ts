@@ -2958,153 +2958,174 @@
 <context>
     <name>LibraryPanel</name>
     <message>
-        <location filename="../LibraryPanel.qml" line="55"/>
+        <location filename="../LibraryPanel.qml" line="67"/>
         <source>Medios</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LibraryPanel.qml" line="55"/>
+        <location filename="../LibraryPanel.qml" line="67"/>
         <source>Efectos</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LibraryPanel.qml" line="94"/>
+        <location filename="../LibraryPanel.qml" line="106"/>
         <source>Importar medios…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LibraryPanel.qml" line="166"/>
+        <location filename="../LibraryPanel.qml" line="182"/>
         <source>En la línea de tiempo</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LibraryPanel.qml" line="184"/>
+        <location filename="../LibraryPanel.qml" line="201"/>
         <source>Doble clic: añadir al final de la pista principal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LibraryPanel.qml" line="185"/>
+        <location filename="../LibraryPanel.qml" line="202"/>
         <source>Doble clic: añadir a la pista de música y voz en el cabezal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LibraryPanel.qml" line="186"/>
+        <location filename="../LibraryPanel.qml" line="203"/>
         <source>Precomposición · doble clic: añadirla como capa desde el cabezal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LibraryPanel.qml" line="187"/>
+        <location filename="../LibraryPanel.qml" line="204"/>
         <source>Doble clic: añadir como capa desde el cabezal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LibraryPanel.qml" line="202"/>
+        <location filename="../LibraryPanel.qml" line="219"/>
         <source>Suelte para añadirlo al final de la pista principal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LibraryPanel.qml" line="202"/>
+        <location filename="../LibraryPanel.qml" line="219"/>
         <source>Arrastre aquí video, audio o imágenes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LibraryPanel.qml" line="226"/>
+        <location filename="../LibraryPanel.qml" line="243"/>
         <source>Buscar %1 efectos</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LibraryPanel.qml" line="281"/>
+        <location filename="../LibraryPanel.qml" line="298"/>
         <source>Dibujando…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LibraryPanel.qml" line="281"/>
+        <location filename="../LibraryPanel.qml" line="298"/>
         <source>Sin clip</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LibraryPanel.qml" line="318"/>
+        <location filename="../LibraryPanel.qml" line="335"/>
         <source>Aplicar %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LibraryPanel.qml" line="321"/>
+        <location filename="../LibraryPanel.qml" line="338"/>
         <source>Doble clic para aplicar al clip seleccionado · %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LibraryPanel.qml" line="334"/>
+        <location filename="../LibraryPanel.qml" line="351"/>
         <source>Doble clic o Intro aplica el efecto al clip seleccionado. Se apilan en orden; se quitan desde el inspector.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LibraryPanel.qml" line="334"/>
+        <location filename="../LibraryPanel.qml" line="351"/>
         <source>Sin clip seleccionado: el efecto va al clip que está bajo el cabezal.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LibraryPanel.qml" line="348"/>
+        <location filename="../LibraryPanel.qml" line="365"/>
         <source>Añadir al final de la pista principal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LibraryPanel.qml" line="348"/>
+        <location filename="../LibraryPanel.qml" line="365"/>
         <source>Añadir a música y voz en el cabezal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LibraryPanel.qml" line="348"/>
-        <location filename="../LibraryPanel.qml" line="354"/>
+        <location filename="../LibraryPanel.qml" line="365"/>
+        <location filename="../LibraryPanel.qml" line="371"/>
         <source>Añadir como capa en el cabezal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LibraryPanel.qml" line="359"/>
+        <location filename="../LibraryPanel.qml" line="376"/>
         <source>Abrir la precomposición</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LibraryPanel.qml" line="363"/>
+        <location filename="../LibraryPanel.qml" line="380"/>
         <source>Renombrar…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LibraryPanel.qml" line="365"/>
+        <location filename="../LibraryPanel.qml" line="382"/>
         <source>Mostrar en Finder</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LibraryPanel.qml" line="365"/>
+        <location filename="../LibraryPanel.qml" line="382"/>
         <source>Mostrar en el explorador</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LibraryPanel.qml" line="371"/>
+        <location filename="../LibraryPanel.qml" line="388"/>
         <source>Quitar de la biblioteca (está en uso)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LibraryPanel.qml" line="371"/>
-        <source>Quitar de la biblioteca</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../LibraryPanel.qml" line="390"/>
+        <location filename="../LibraryPanel.qml" line="453"/>
         <source>Renombrar medio</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LibraryPanel.qml" line="398"/>
+        <location filename="../LibraryPanel.qml" line="461"/>
         <source>Nombre nuevo</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LibraryPanel.qml" line="402"/>
+        <location filename="../LibraryPanel.qml" line="430"/>
+        <location filename="../LibraryPanel.qml" line="465"/>
         <source>Cancelar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../LibraryPanel.qml" line="403"/>
+        <location filename="../LibraryPanel.qml" line="388"/>
+        <source>Quitar de la biblioteca (Supr)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../LibraryPanel.qml" line="393"/>
+        <source>Borrar el archivo del disco…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../LibraryPanel.qml" line="414"/>
+        <source>¿Borrar «%1» del disco?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../LibraryPanel.qml" line="421"/>
+        <source>El archivo se borra de forma permanente. El proyecto no lo usa, así que no se rompe nada.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../LibraryPanel.qml" line="433"/>
+        <source>Borrar del disco</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../LibraryPanel.qml" line="466"/>
         <source>Renombrar</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3700,59 +3721,65 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="971"/>
+        <location filename="../commands_builtin.cpp" line="970"/>
+        <location filename="../commands_builtin.cpp" line="982"/>
+        <source>Falta el id del medio.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../commands_builtin.cpp" line="995"/>
         <source>Los fps van de 0 a 240.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1072"/>
+        <location filename="../commands_builtin.cpp" line="1096"/>
         <source>Falta la ruta del archivo Lottie.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1174"/>
+        <location filename="../commands_builtin.cpp" line="1198"/>
         <source>El idioma puede ser «system», «es» o «en».</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1179"/>
+        <location filename="../commands_builtin.cpp" line="1203"/>
         <source>Falta la carpeta de exportación.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1185"/>
+        <location filename="../commands_builtin.cpp" line="1209"/>
         <source>La calidad va de 0 (normal) a 2 (máxima).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1197"/>
-        <location filename="../commands_builtin.cpp" line="1242"/>
+        <location filename="../commands_builtin.cpp" line="1221"/>
+        <location filename="../commands_builtin.cpp" line="1266"/>
         <source>El objetivo de sonoridad va en LUFS negativos (−14, −16, −23).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../commands_builtin.cpp" line="200"/>
-        <location filename="../commands_builtin.cpp" line="1073"/>
+        <location filename="../commands_builtin.cpp" line="1097"/>
         <source>No existe el archivo %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1133"/>
+        <location filename="../commands_builtin.cpp" line="1157"/>
         <source>Tecla desconocida: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1143"/>
+        <location filename="../commands_builtin.cpp" line="1167"/>
         <source>No hay ventana para la tecla.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1206"/>
+        <location filename="../commands_builtin.cpp" line="1230"/>
         <source>Ajuste desconocido: %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1220"/>
+        <location filename="../commands_builtin.cpp" line="1244"/>
         <source>Ya hay una exportación en curso.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6737,32 +6764,42 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker_menu.cpp" line="236"/>
+        <location filename="../preview_worker_menu.cpp" line="227"/>
+        <source>«%1» no es un archivo: solo se puede quitar de la biblioteca.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../preview_worker_menu.cpp" line="237"/>
+        <source>No se pudo borrar el archivo «%1».</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../preview_worker_menu.cpp" line="259"/>
         <source>No quedó ningún tramo que conservar en %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker_menu.cpp" line="279"/>
+        <location filename="../preview_worker_menu.cpp" line="302"/>
         <source>Quitar silencios funciona con clips de video o audio.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker_menu.cpp" line="285"/>
+        <location filename="../preview_worker_menu.cpp" line="308"/>
         <source>No se detectó voz en %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker_menu.cpp" line="285"/>
+        <location filename="../preview_worker_menu.cpp" line="308"/>
         <source>No se pudo analizar el audio: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker_menu.cpp" line="291"/>
+        <location filename="../preview_worker_menu.cpp" line="314"/>
         <source>%1 no tiene silencios largos que quitar.</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location filename="../preview_worker_menu.cpp" line="295"/>
+        <location filename="../preview_worker_menu.cpp" line="318"/>
         <source>%n silencio(s) quitado(s). ⌘Z lo deshace de una vez.</source>
         <translation type="unfinished">
             <numerusform></numerusform>
@@ -6833,33 +6870,33 @@
 <context>
     <name>dcore::studio::StudioController</name>
     <message>
-        <location filename="../studio_controller.cpp" line="206"/>
+        <location filename="../studio_controller.cpp" line="207"/>
         <source>Vulkan · composición %1×%2 · vista previa %3×%4</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../studio_controller.cpp" line="213"/>
+        <location filename="../studio_controller.cpp" line="214"/>
         <source>No se pudo abrir el proyecto: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../studio_controller.cpp" line="294"/>
+        <location filename="../studio_controller.cpp" line="295"/>
         <source>La interfaz recibió %1 fotogramas y mostró %2 · espera hasta la interfaz media %3 ms (peor %4 ms) · subir a pantalla %5 ms</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../studio_controller.cpp" line="312"/>
-        <location filename="../studio_controller.cpp" line="374"/>
+        <location filename="../studio_controller.cpp" line="313"/>
+        <location filename="../studio_controller.cpp" line="375"/>
         <source>No existe el archivo %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../studio_controller.cpp" line="369"/>
+        <location filename="../studio_controller.cpp" line="370"/>
         <source>Proyecto sin título</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../studio_controller.cpp" line="596"/>
+        <location filename="../studio_controller.cpp" line="598"/>
         <source>Idioma: %1. Se aplica al reiniciar la app.</source>
         <translation type="unfinished"></translation>
     </message>

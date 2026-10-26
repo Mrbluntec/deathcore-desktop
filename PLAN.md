@@ -418,7 +418,9 @@ el ProRes 4444 en PQ, el loudness R128 y el panel de preferencias — ya están 
    *posterize temporal* necesitan historial de fotogramas; el compositor solo
    expone el frame actual, así que hay que darle una cola circular.
 7. **El atajo de captura** (fase 8): el comando de captura ✓ existe pero no
-   tiene atajo de teclado.
+   tiene atajo de teclado. (Lo de borrar medios de la biblioteca ✓ ya está:
+   «quitar de la biblioteca» con Supr y «borrar el archivo del disco» con
+   confirmación.)
 8. **La GPU se puede elegir** (fase 8): el motor usa la mejor GPU de la
    máquina ✓; falta poder forzarla (útil en equipos con dos tarjetas).
 9. **El manual** (fase 8): el README ✓ y el diálogo de atajos ✓ no sustituyen
