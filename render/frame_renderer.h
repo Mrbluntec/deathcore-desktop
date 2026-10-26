@@ -5,12 +5,14 @@
 #include "vk/gpu_image.h"
 #include "vk/effect_node.h"
 #include "effects/effect_registry.h"
+#include "frame_history.h"
 #include "../core/timeline/timeline.h"
 #include "../core/timeline/transform_world.h"
 #include "../core/util/thread_pool.h"
 #include <functional>
 #include <memory>
 #include <map>
+#include <unordered_map>
 #include <string>
 #include <vector>
 
@@ -27,6 +29,10 @@ struct SourceFrame {
     AHardwareBuffer* ahb = nullptr;       // para tracking de lifetime (engine)
     uint32_t srcW = 0, srcH = 0;          // dims reales del frame → aspect fit
     int32_t rotationDeg = 0;              // metadata de rotación del contenedor (0/90/180/270)
+    // La cadencia de la FUENTE (0 si no se sabe: imágenes, formas, texto).
+    // La necesita el historial de fotogramas para saber dónde caen los
+    // fotogramas y qué vecino hay que pedir (el Timewarp).
+    double fps = 0;
 };
 using SourceProvider = std::function<SourceFrame(const FrameRequest&)>;
 
@@ -162,6 +168,13 @@ private:
     std::vector<LayerInput> layers_; // capas de video
     std::vector<LayerInput> textLayers_; // capas de texto / subtítulos
     bool hasValidFrame_ = false;
+    // El historial de fotogramas por capa (fase 6 · efectos de tiempo): el
+    // anillo donde viven los fotogramas ya dibujados, para que un efecto
+    // pueda pedir el vecino (el Timewarp los mezcla). Solo se crea para las
+    // capas que de verdad lo necesitan (memoria: 3 imágenes del lienzo).
+    std::unordered_map<ClipId, GpuFrameHistory> histories_;
+    // El historial de una capa, creado si no existe.
+    GpuFrameHistory& historyFor(ClipId clip);
 };
 
 } // namespace dcore

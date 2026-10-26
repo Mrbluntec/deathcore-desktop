@@ -313,21 +313,15 @@ Lo que falta, por familia de AE:
   veces por segundo; no necesita historial porque se cuantiza el instante que
   se pide a la fuente) y *time stretch* con congelación ✓ (ralentizar + el
   posterize; el inspector tiene los presets ½× y ¼×).
-  Falta: *timewarp* ✗ (re-muestreo con flujo óptico: sí necesita historial de
-  fotogramas). El plan, en orden:
-  1. `platform/desktop/video_source.*`: un método `previousFrame(t)` que
-     devuelva el frame ANTERIOR en el tiempo de la línea de tiempo (t − 1/fps
-     de la fuente), reutilizando el caché que ya hay (el decoder ya sabe el
-     fps del video).
-  2. `render/frame_renderer.*`: cuando el clip lleva un efecto de tiempo,
-     pedir ese frame anterior y pasarlo al compositor como una segunda
-     textura (el `LayerInput` pasa de una a dos samplers).
-  3. `render/vk/compositor.*` + `shaders/time_displace.frag`: mezclar el frame
-     actual con el anterior según el factor de desplazamiento; para el flujo
-     óptico por bloques, el shader estima la correspondencia entre ambos
-     (como hace EffectCraft en `time_fx.rs`).
-  4. `render/effects/catalog.cpp`: el efecto con sus parámetros (desplazamiento,
-     suavizado).
+  *timewarp* ✓ (`time_warp`: el historial de fotogramas ✓ —un anillo por capa
+  en la GPU, `render/frame_history.h`— y el efecto con los tres métodos de
+  After Effects: fotogramas enteros, mezcla y movimiento de píxeles ✓; la
+  matemática en el núcleo ✓, `core/timeline/frame_history.h`, con 64
+  comprobaciones ✓ y 2 casos golden ✓).
+  Falta: *time difference* ✗ (compara la capa con OTRA capa en otro
+  instante: necesita el historial de DOS capas, que el anillo ya da pero
+  falta el efecto) y *echo* ✗ (repite la capa N fotogramas atrás: también
+  falta el efecto, el anillo ya está).
   **EffectCraft los tiene** y dice cómo: *Posterize Time* cuantiza el tiempo a
   N fps (su parámetro `frameRate` va de 0,1 a 99); *Timewarp* re-muestrea el
   tiempo estimando el flujo óptico entre fotogramas vecinos (por bloques);

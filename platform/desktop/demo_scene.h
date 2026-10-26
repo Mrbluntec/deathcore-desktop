@@ -18,6 +18,11 @@ struct DemoOptions {
     std::string videoPath;                               // si no está vacío, el fondo es este video
     bool hardwareDecode = true;
     bool gpuColor = true;                                // false: convertir el color en CPU
+    // La velocidad del clip de fondo (1 = normal). Sirve para poner a
+    // prueba los efectos de tiempo: con una velocidad que no sea múltiplo
+    // de la cadencia, el instante pedido cae ENTRE dos fotogramas de la
+    // fuente, y ahí es donde el Timewarp tiene algo que hacer.
+    double clipSpeed = 1.0;
 };
 
 inline constexpr TimeUs kDemoDuration = 8'000'000; // duración sin video: 8 s, en bucle
@@ -47,6 +52,7 @@ inline std::string buildDemoScene(DesktopRenderer& r, VulkanContext& ctx, Timeli
     if (durationOut) *durationOut = dur;
     const TimeUs fade = std::min<TimeUs>(600'000, dur / 4);
     bg->start = 0; bg->duration = dur;
+    if (opt.clipSpeed > 0.0 && opt.clipSpeed != 1.0) bg->timeMap.setConstant(opt.clipSpeed);
     for (auto& name : opt.effects) {
         auto fx = EffectRegistry::create(name, ctx);
         if (!fx) return "efecto desconocido: " + name;

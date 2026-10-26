@@ -5,6 +5,7 @@
 //   dcore_render_still --out still.png --effect vignette --param intensity=0.9
 //   dcore_render_still --sweep carpeta/      (un PNG por cada efecto del catálogo)
 //   dcore_render_still --video clip.mp4 --frame 120 --out f120.png   (lienzo = tamaño del video)
+//   dcore_render_still --video clip.mp4 --clip-speed 0.55 --effect time_warp  (efectos de tiempo)
 //   dcore_render_still --video clip.mp4 --bench 5      (reproduce 5 s sin ventana y mide la velocidad)
 //   dcore_render_still --list-effects
 //
@@ -132,6 +133,7 @@ int main(int argc, char** argv) {
         else if (a == "--software") opt.hardwareDecode = false;
         else if (a == "--cpu-color") opt.gpuColor = false;
         else if (a == "--time") seconds = std::atof(next());
+        else if (a == "--clip-speed") opt.clipSpeed = std::atof(next());
         else if (a == "--effect") opt.effects.emplace_back(next());
         else if (a == "--param") {
             const std::string kv = next(); const size_t eq = kv.find('=');

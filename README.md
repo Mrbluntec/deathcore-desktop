@@ -314,6 +314,17 @@ solas) y los demás paneles se crean al entrar en su página y se sueltan al sal
   del `.dcproj` y lo aplican **el visor y la exportación** por igual, para que el
   archivo suene como lo que se oye. La prueba de interfaz guarda un proyecto con
   ducking y comprueba que llega al archivo.
+- **El historial de fotogramas y el Timewarp** (2026-10-26): la pieza que
+  faltaba para los efectos de tiempo. El compositor solo tenía el fotograma
+  actual; ahora cada capa que lo necesita tiene un **anillo de fotogramas**
+  (en la GPU), y el efecto `time_warp` (el Timewarp de After Effects) puede
+  pedir el fotograma **vecino** del que se está dibujando y mezclar los dos.
+  Los tres métodos de AE: **fotogramas enteros**, **mezcla** y **movimiento de
+  píxeles** (busca el desplazamiento de cada bloque, como el emparejamiento
+  por bloques de AE y de EffectCraft). La matemática (la rejilla de
+  fotogramas, la fracción, el emparejamiento) vive en el NÚCLEO
+  (`core/timeline/frame_history.h`) y se prueba sin GPU: **64
+  comprobaciones**. Caso golden nuevo: 76.
 - **La capa se ve como un todo en el visor** (2026-10-26): en la vista de
   capas, la caja con las manijas abarca **la capa entera** (la unión de las
   cajas de todos sus clips), no solo el tramo bajo el cabezal. Así se ve de un

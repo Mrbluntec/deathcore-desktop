@@ -25,6 +25,26 @@ static Clip* prevTouchingClip(Track& track, Clip* c) {
     return nullptr;
 }
 
+// La imagen que trae el decoder (AHB) se importa con initialLayout
+// UNDEFINED: sin la barrera a SHADER_READ_ONLY el sampleo es UB (negro).
+static void barrierImported(VkCommandBuffer cmd, VkImage image) {
+    VkImageMemoryBarrier2 b{};
+    b.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+    b.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+    b.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
+    b.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+    b.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+    b.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    b.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    b.image = image;
+    b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    VkDependencyInfo dep{};
+    dep.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+    dep.imageMemoryBarrierCount = 1;
+    dep.pImageMemoryBarriers = &b;
+    vkCmdPipelineBarrier2(cmd, &dep);
+}
+
 bool FrameRenderer::init(VulkanContext& ctx, uint32_t w, uint32_t h,
                          const uint32_t* compVs, size_t compVsSize,
                          const uint32_t* compFs, size_t compFsSize) {
@@ -228,23 +248,7 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
 
         // La imagen AHB del decoder se importa con initialLayout=UNDEFINED.
         // Barrera UNDEFINED → SHADER_READ_ONLY: sin ella el sampleo es UB → negro.
-        if (item.src.image != VK_NULL_HANDLE) {
-            VkImageMemoryBarrier2 b{};
-            b.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
-            b.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-            b.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
-            b.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-            b.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
-            b.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-            b.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-            b.image = item.src.image;
-            b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-            VkDependencyInfo dep{};
-            dep.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
-            dep.imageMemoryBarrierCount = 1;
-            dep.pImageMemoryBarriers = &b;
-            vkCmdPipelineBarrier2(cmd, &dep);
-        }
+        if (item.src.image != VK_NULL_HANDLE) barrierImported(cmd, item.src.image);
 
         VkImageView layerView = item.src.view;
         VkSampler layerSampler = item.src.sampler;
@@ -275,6 +279,74 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
                 compositor_.convert(cmd, item.src.view, item.src.sampler,
                                     item.src.srcW, item.src.srcH, baseImg, pool, item.src.rotationDeg);
 
+                // ── El historial de fotogramas (efectos de tiempo) ───────────
+                // El Timewarp mezcla el fotograma actual con el VECINO (el
+                // siguiente de la fuente): sin él no puede hacer nada. Aquí
+                // se le pide al decodificador (una vez por fotograma) y se
+                // guarda en el anillo de la capa, que es el historial.
+                FrameContext fctx;
+                fctx.timelineUs = item.evalT;
+                fctx.sourceUs = item.req.sourcePts;
+                fctx.sourceFps = item.src.fps;
+                fctx.fraction = float(frameFractionAt(item.req.sourcePts, item.src.fps));
+                fctx.width = w_;
+                fctx.height = h_;
+
+                bool wantsNeighbour = false;
+                for (size_t i = 0; i < item.req.fx->size(); ++i) {
+                    GpuEffectNode* n = dynamic_cast<GpuEffectNode*>((*item.req.fx)[i].get());
+                    if (n && n->needsNeighbourFrame() && n->activeAt(item.evalT)) { wantsNeighbour = true; break; }
+                }
+                if (wantsNeighbour) {
+                    const double fps = item.src.fps;
+                    const TimeUs dur = frameDurationUs(fps);
+                    GpuFrameHistory& hist = historyFor(item.clip->id);
+                    const int64_t k = frameIndexAt(item.req.sourcePts, fps);
+                    // El fotograma actual entra en el historial: es el
+                    // "pasado" del siguiente.
+                    hist.store(cmd, baseImg, k);
+                    int slot = hist.find(k + 1);
+                    if (slot < 0 && dur > 0) {
+                        // El vecino no está en el anillo: se le pide al
+                        // decodificador.
+                        //
+                        // OJO con el instante: se pide UN fotograma exacto
+                        // por delante del actual (srcPts + dur), no el
+                        // "siguiente" de la rejilla (k+1)*dur. La rejilla del
+                        // núcleo es de 33 333 µs y la del vídeo de 33 333,33:
+                        // (k+1)*dur cae 0,33 µs ANTES del fotograma real, y
+                        // el decodificador (que entrega el fotograma cuyo PTS
+                        // es ≤ el pedido) devolvía el MISMO fotograma. Con
+                        // srcPts + dur se cae de lleno en el siguiente, sea
+                        // cual sea el desfase de la rejilla.
+                        FrameRequest nreq = item.req;
+                        nreq.sourcePts = item.req.sourcePts + dur;
+                        nreq.fx = nullptr;
+                        nreq.opacity = 1.f;
+                        const SourceFrame nsrc = provider(nreq);
+                        if (nsrc.view) {
+                            if (nsrc.image != VK_NULL_HANDLE) barrierImported(cmd, nsrc.image);
+                            const int s2 = hist.reserve();
+                            if (s2 >= 0) {
+                                GpuImage& dst = hist.at(s2);
+                                dst.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                                // Se convierte al mismo espacio que la base
+                                // (mismo tamaño, mismo encuadre) para que los
+                                // dos se puedan mezclar píxel a píxel.
+                                compositor_.convert(cmd, nsrc.view, nsrc.sampler,
+                                                    nsrc.srcW, nsrc.srcH, dst, pool, nsrc.rotationDeg);
+                                dst.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+                                hist.commit(s2, k + 1);
+                                slot = s2;
+                            }
+                        }
+                    }
+                    if (slot >= 0) {
+                        fctx.auxView = hist.at(slot).view;
+                        fctx.auxSampler = compositor_.regularSampler();
+                    }
+                }
+
                 GpuImage* scratchArr[2] = {&scratchB, &scratchA};
                 GpuImage* cur = &scratchA;
                 int s = 0;
@@ -288,7 +360,7 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
                     if (!active && !isLast) continue;
                     GpuImage* dst = isLast ? &finalImg : scratchArr[s];
                     if (active) {
-                        node->apply(cmd, *cur, *dst, pool, item.evalT);
+                        node->applyWithContext(cmd, *cur, *dst, pool, item.evalT, fctx);
                     } else {
                         // FIX (auditoría 2026-09-06): `cur` quedó en
                         // COLOR_ATTACHMENT_OPTIMAL (salida del EffectNode
@@ -325,23 +397,7 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
             mreq.blend = BlendMode::Normal;
             const SourceFrame msrc = provider(mreq);
             if (msrc.view) {
-                if (msrc.image != VK_NULL_HANDLE) {
-                    VkImageMemoryBarrier2 b{};
-                    b.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
-                    b.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-                    b.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
-                    b.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-                    b.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
-                    b.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-                    b.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-                    b.image = msrc.image;
-                    b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-                    VkDependencyInfo dep{};
-                    dep.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
-                    dep.imageMemoryBarrierCount = 1;
-                    dep.pImageMemoryBarriers = &b;
-                    vkCmdPipelineBarrier2(cmd, &dep);
-                }
+                if (msrc.image != VK_NULL_HANDLE) barrierImported(cmd, msrc.image);
                 // La máscara va al tamaño del lienzo ✓ (el camino está en ese
                 // espacio ✓) y la capa se normaliza antes de aplicarla ✓.
                 maskScratch_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -375,23 +431,7 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
                 mreq.transform = worldTransform(tl, *maskClip, item.evalT, aspect());
                 SourceFrame msrc = provider(mreq);
                 if (msrc.view) {
-                    if (msrc.image != VK_NULL_HANDLE) {
-                        VkImageMemoryBarrier2 b{};
-                        b.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
-                        b.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-                        b.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
-                        b.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-                        b.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
-                        b.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-                        b.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-                        b.image = msrc.image;
-                        b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-                        VkDependencyInfo dep{};
-                        dep.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
-                        dep.imageMemoryBarrierCount = 1;
-                        dep.pImageMemoryBarriers = &b;
-                        vkCmdPipelineBarrier2(cmd, &dep);
-                    }
+                    if (msrc.image != VK_NULL_HANDLE) barrierImported(cmd, msrc.image);
                     const float tSec = float(t) / 1'000'000.f;
                     LayerInput ml{msrc.view, msrc.sampler ? msrc.sampler : compositor_.regularSampler(), mreq.opacity,
                                   BlendMode::Normal, mreq.transform, msrc.srcW, msrc.srcH, msrc.rotationDeg, 0, 0.f, 0, tSec};
@@ -653,6 +693,17 @@ void FrameRenderer::compositeVideoLayers(VkCommandBuffer cmd, DescriptorPool& po
     }
     if (!run.empty()) compositor_.composite(cmd, run, finalTarget_, pool, false);
 
+}
+
+// El historial de fotogramas de una capa (fase 6 · efectos de tiempo).
+// Se crea la primera vez que la capa lo necesita: una capa sin efectos de
+// tiempo no gasta ni una imagen.
+GpuFrameHistory& FrameRenderer::historyFor(ClipId clip) {
+    auto it = histories_.find(clip);
+    if (it != histories_.end()) return it->second;
+    GpuFrameHistory& h = histories_[clip];
+    h.init(*ctx_, w_, h_, workspaceFormat(), usage_, 3);
+    return h;
 }
 
 void FrameRenderer::destroy() {

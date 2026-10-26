@@ -44,7 +44,7 @@ EFFECTS=(base vignette sepia gaussian_blur glow chromatic_shift rgb_split
          sharpen glitch_vhs cinematic filter_film_portra color_wheels
          ascii_art neon_outline uv_warp ripple kaleidoscope
          twirl bulge roughen channel_mixer mesh_warp channel_shuffle
-         turbulent_displace)
+         turbulent_displace time_warp)
 TIMES=(0.500 1.500)
 
 # Los efectos que dependen del reloj o de la aleatoriedad se comparan con
@@ -57,6 +57,14 @@ run_case() {
     # se construye la línea de órdenes como texto.
     local cmd="\"$RENDER\" --hash --time \"$t\""
     [[ "$fx" == "base" ]] || cmd="$cmd --effect \"$fx\""
+    # El timewarp necesita DOS fotogramas: uno el que se dibuja y otro el
+    # vecino, y para que el instante pedido caiga entre los dos hace falta
+    # un retime que no sea múltiplo de la cadencia. Por eso este caso usa el
+    # clip de prueba a 0,55x. Sin el clip (FFmpeg no disponible) se dibuja
+    # igual, pero el efecto no tiene vecino con el que mezclar.
+    if [[ "$fx" == "time_warp" && -f "$BUILD/test_clip.mp4" ]]; then
+        cmd="$cmd --video \"$BUILD/test_clip.mp4\" --clip-speed 0.55"
+    fi
     local out
     out="$(DYLD_FALLBACK_LIBRARY_PATH="${DYLD_FALLBACK_LIBRARY_PATH:-/opt/homebrew/lib}" \
         eval "$cmd" 2>/dev/null | head -n 1)"

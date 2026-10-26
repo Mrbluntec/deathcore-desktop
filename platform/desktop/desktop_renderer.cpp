@@ -161,6 +161,7 @@ bool DesktopRenderer::initCommon(VulkanContext& ctx, const std::string& assetsDi
             f.srcW = vi->width;
             f.srcH = vi->height;
             f.rotationDeg = vi->rotationDeg;
+            f.fps = vi->fps;   // la rejilla de fotogramas (el historial la necesita)
             return f;
         }
         auto it = sources_->find(req.src);

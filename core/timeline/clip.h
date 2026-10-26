@@ -401,8 +401,8 @@ private:
     // `Clip::deepCopy()` o `Clip::splitAt()`.
     Clip(const Clip& o)
         : id(o.id), sourceId(o.sourceId), sourceType(o.sourceType),
-          start(o.start), in(o.in), duration(o.duration), timeMap(o.timeMap), posterizeFps(o.posterizeFps),
-          blend(o.blend), opacity(o.opacity), hidden(o.hidden), maskClipId(o.maskClipId), matteMode(o.matteMode),
+          start(o.start), in(o.in), duration(o.duration), timeMap(o.timeMap),
+          blend(o.blend), posterizeFps(o.posterizeFps), opacity(o.opacity), hidden(o.hidden), maskClipId(o.maskClipId), matteMode(o.matteMode),
           masks(o.masks),          // las máscaras vectoriales de la capa ✓
           muted(o.muted), volume(o.volume),
           eqLowDb(o.eqLowDb), eqMidDb(o.eqMidDb), eqHighDb(o.eqHighDb),

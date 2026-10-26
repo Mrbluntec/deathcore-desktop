@@ -854,6 +854,118 @@ private:
     struct Params { float order; };
 };
 
+// ── Timewarp (efectos de tiempo) ────────────────────────────────────────────
+//
+// El efecto de tiempo de After Effects: re-muestrea la capa entre DOS
+// fotogramas para que un cambio de velocidad no dé tirones.
+//
+// A diferencia de los demás efectos, este necesita una segunda textura: el
+// fotograma VECINO del que se está dibujando (el siguiente en la fuente). El
+// dibujante lo pide al decodificador (ver FrameRenderer::render) y se lo pasa
+// con setAuxView().
+//
+// La fracción (dónde cae el instante pedido entre los dos fotogramas) NO es un
+// parámetro: la calcula el dibujante, que es quien sabe la cadencia de la
+// fuente y el instante pedido. Va en el FrameContext.
+class TimeWarpEffect : public GpuEffectNode {
+public:
+    // 0 = fotogramas enteros · 1 = mezcla · 2 = movimiento de píxeles
+    Property<float> method{1.f};
+    Property<float> radius{3.f};       // radio de búsqueda del movimiento (px)
+    Property<float> blockSize{8.f};    // lado del bloque (px)
+
+    explicit TimeWarpEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/time_warp.frag.spv",
+             sizeof(Params), "time_warp", /*extraCombinedSamplers=*/1);
+        addParam("method", &method);
+        addParam("radius", &radius);
+        addParam("blockSize", &blockSize);
+    }
+
+    void fillParams(TimeUs t, void* out) override { fillParams(t, out, FrameContext{}); }
+    void fillParams(TimeUs t, void* out, const FrameContext& ctx) {
+        auto* p = static_cast<Params*>(out);
+        p->method     = method.evaluate(t);
+        p->fraction   = ctx.fraction;
+        p->radius     = radius.evaluate(t);
+        p->blockSize  = blockSize.evaluate(t);
+        p->size[0]    = float(ctx.width);
+        p->size[1]    = float(ctx.height);
+    }
+
+    // Sí: este efecto necesita el fotograma siguiente de la fuente.
+    bool needsNeighbourFrame() const override { return true; }
+
+    void apply(VkCommandBuffer cmd, GpuImage& in, GpuImage& out,
+               DescriptorPool& pool, TimeUs t) override {
+        FrameContext empty;
+        applyWithContext(cmd, in, out, pool, t, empty);
+    }
+
+    void applyWithContext(VkCommandBuffer cmd, GpuImage& in, GpuImage& out,
+                          DescriptorPool& pool, TimeUs t, const FrameContext& ctx) override {
+        // Sin fotograma vecino no hay nada que mezclar: se copia tal cual.
+        if (!isValid() || !ctx.auxView) { fallbackCopy(cmd, in, out); return; }
+
+        VkDescriptorSet set = pool.alloc(prog_->dsl);
+        if (set == VK_NULL_HANDLE) { fallbackCopy(cmd, in, out); return; }
+        VkDescriptorImageInfo infos[2] = {
+            {prog_->sampler, in.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+            {prog_->sampler, ctx.auxView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+        };
+        VkWriteDescriptorSet writes[2]{};
+        for (int i = 0; i < 2; i++) {
+            writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            writes[i].dstSet = set;
+            writes[i].dstBinding = uint32_t(i);
+            writes[i].descriptorCount = 1;
+            writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            writes[i].pImageInfo = &infos[i];
+        }
+        vkUpdateDescriptorSets(ctx_->device(), 2, writes, 0, nullptr);
+
+        uint8_t pushBlock[kMaxPush] = {};
+        fillParams(t, pushBlock, ctx);
+
+        in.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        out.transition(cmd, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+
+        VkRenderingAttachmentInfo att{};
+        att.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+        att.imageView = out.view;
+        att.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        att.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        att.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        VkRenderingInfo ri{};
+        ri.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+        ri.renderArea = {{0, 0}, {out.width, out.height}};
+        ri.layerCount = 1; ri.colorAttachmentCount = 1; ri.pColorAttachments = &att;
+
+        vkCmdBeginRendering(cmd, &ri);
+        VkViewport vp{0, 0, float(out.width), float(out.height), 0.f, 1.f};
+        vkCmdSetViewport(cmd, 0, 1, &vp);
+        VkRect2D sc{{0, 0}, {out.width, out.height}};
+        vkCmdSetScissor(cmd, 0, 1, &sc);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, prog_->pipeline);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, prog_->layout,
+                                0, 1, &set, 0, nullptr);
+        if (prog_->pushSize > 0)
+            vkCmdPushConstants(cmd, prog_->layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                               uint32_t(prog_->pushSize), pushBlock);
+        vkCmdDraw(cmd, 3, 1, 0, 0);
+        vkCmdEndRendering(cmd);
+    }
+
+private:
+    struct Params {
+        float method;
+        float fraction;
+        float radius;
+        float blockSize;
+        float size[2];
+    };
+};
+
 // Fin de stylize/distort — continuar con el resto del catálogo existente.
 
 class AsciiArtEffect : public GpuEffectNode {
@@ -1849,6 +1961,9 @@ void registerCatalog([[maybe_unused]] VulkanContext& ctx) {
     EffectRegistry::reg("mesh_warp",      [](VulkanContext& c){ return std::make_unique<MeshWarpEffect>(c); });
     EffectRegistry::reg("channel_shuffle",[](VulkanContext& c){ return std::make_unique<ChannelShuffleEffect>(c); });
     EffectRegistry::reg("turbulent_displace", [](VulkanContext& c){ return std::make_unique<TurbulentDisplaceEffect>(c); });
+    // Timewarp (efectos de tiempo): necesita el fotograma vecino, que el
+    // dibujante le pide al decodificador.
+    EffectRegistry::reg("time_warp",      [](VulkanContext& c){ return std::make_unique<TimeWarpEffect>(c); });
     EffectRegistry::reg("ascii_art",      [](VulkanContext& c){ return std::make_unique<AsciiArtEffect>(c); });
     EffectRegistry::reg("heat_haze",      [](VulkanContext& c){ return std::make_unique<HeatHazeEffect>(c); });
     EffectRegistry::reg("filter_film_portra",   [](VulkanContext& c){ return std::make_unique<FilmPortraEffect>(c); });

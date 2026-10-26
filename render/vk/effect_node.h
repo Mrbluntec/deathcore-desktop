@@ -18,6 +18,33 @@
 
 namespace dcore {
 
+// Lo que el dibujante le cuenta al efecto sobre el fotograma que se está
+// dibujando. NO son parámetros animables: son datos del instante.
+//
+//   · el instante de la línea de tiempo y el pedido a la fuente;
+//   · la cadencia de la fuente (la rejilla de fotogramas);
+//   · la posición DENTRO del fotograma (0..1): la sabe el dibujante, y es
+//     lo que el Timewarp necesita para mezclar el fotograma actual con el
+//     vecino;
+//   · el tamaño del lienzo (el efecto lo necesita para pasar de píxeles a
+//     coordenadas de textura).
+struct FrameContext {
+    TimeUs timelineUs = 0;
+    TimeUs sourceUs = 0;
+    double sourceFps = 0;
+    float fraction = 0.f;
+    uint32_t width = 0, height = 0;
+    // La segunda textura del efecto (la que no es su entrada): el Timewarp
+    // la usa para el fotograma VECINO, que el dibujante le pide al
+    // decodificador.
+    //
+    // Va AQUÍ y no en el efecto a propósito: el mismo efecto puede estar en
+    // dos capas a la vez (y el visor y la exportación dibujan a la vez), así
+    // que su estado NO puede vivir en el nodo del efecto: sería una carrera.
+    VkImageView auxView = VK_NULL_HANDLE;
+    VkSampler auxSampler = VK_NULL_HANDLE;
+};
+
 // Efecto GPU = pipeline fragment + push constants keyframeados.
 // Params Property<float> registrados por nombre → clone/serialización genérica.
 //
@@ -58,6 +85,26 @@ public:
     // Hook para efectos que necesitan una segunda textura (el mate, el
     // fondo de la fusión por shader). Es de GPU porque lleva un VkImageView.
     virtual void setMaskView(VkImageView /*view*/, VkSampler /*sampler*/) {}
+
+    // Aplica el efecto con el contexto del fotograma (el instante, la
+    // cadencia de la fuente, la posición dentro del fotograma, la segunda
+    // textura). El contexto NO es del efecto: es del fotograma que se está
+    // dibujando, y el mismo efecto puede estar en varias capas a la vez (y
+    // el visor y la exportación dibujan a la vez) — por eso viaja como
+    // argumento y no como estado del nodo.
+    //
+    // El defecto delega en apply(): los efectos que no lo necesitan no
+    // tienen que tocar nada.
+    virtual void applyWithContext(VkCommandBuffer cmd, GpuImage& in, GpuImage& out,
+                                  DescriptorPool& pool, TimeUs t, const FrameContext& /*ctx*/) {
+        apply(cmd, in, out, pool, t);
+    }
+
+    // ¿Este efecto necesita el fotograma VECINO del que se está dibujando?
+    // Si lo necesita, el dibujante se lo pide al decodificador y se lo pasa
+    // con setAuxView. Solo el Timewarp (y los efectos de tiempo que vengan)
+    // lo piden: el resto no paga el decodificación extra.
+    virtual bool needsNeighbourFrame() const { return false; }
 
     // Destruye TODOS los pipelines/dsl/sampler compartidos. Llamar UNA vez en
     // el shutdown del engine, después de que no queden nodos vivos

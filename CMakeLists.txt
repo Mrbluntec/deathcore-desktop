@@ -123,6 +123,7 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
         render/effects/pro_pack.cpp
         render/effects/grade_pack.cpp
         render/frame_renderer.cpp
+        render/frame_history.cpp
         platform/desktop/gpu_transfer.cpp
         platform/desktop/video_source.cpp
         platform/desktop/decode_pipeline.cpp
@@ -308,6 +309,14 @@ if(DCORE_BUILD_TESTS)
     target_link_libraries(dcore_audio_sidechain_tests PRIVATE dcore_core)
     dcore_warnings(dcore_audio_sidechain_tests)
     add_test(NAME dcore_audio_sidechain_tests COMMAND dcore_audio_sidechain_tests)
+
+    # El historial de fotogramas y la matemática del Timewarp (fase 6): la
+    # pieza de datos que faltaba para los efectos de tiempo. Es lógica pura:
+    # se prueba sin GPU.
+    add_executable(dcore_frame_history_tests tests/frame_history_tests.cpp)
+    target_link_libraries(dcore_frame_history_tests PRIVATE dcore_core)
+    dcore_warnings(dcore_frame_history_tests)
+    add_test(NAME dcore_frame_history_tests COMMAND dcore_frame_history_tests)
 
     # La matemática 3D del compositor (Fase 3): matrices 4×4, cuaterniones y
     # la cámara. Es el cimiento del 3D (las fórmulas son estándar; lo nuestro
