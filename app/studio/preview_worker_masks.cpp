@@ -199,7 +199,7 @@ void PreviewWorker::refreshMasks(const Timeline& tl) {
     // Las que ya estaban: si su firma no ha cambiado, no se redibujan ✓.
     for (auto it = maskSigs_.begin(); it != maskSigs_.end();) {
         if (!wanted.count(it->first)) {
-            renderer_->setClipMask(it->first, 0);
+            renderer_->removeClipMask(it->first);
             it = maskSigs_.erase(it);
         } else {
             ++it;
@@ -211,6 +211,26 @@ void PreviewWorker::refreshMasks(const Timeline& tl) {
         auto it = maskSigs_.find(clipId);
         if (it != maskSigs_.end() && it->second == sig) continue;   // no ha cambiado ✓
         maskSigs_[clipId] = sig;
+
+        // ── La máscara en la GPU ─────────────────────────────────────────
+        // Si la máscara es "sencilla" (sin difuminado, sin engorde y sin
+        // invertir), el CAMINO se lo pasa al dibujante y lo rasteriza él en
+        // la GPU (con MSAA ✓ y con el stencil ✓), a la resolución de SU
+        // lienzo ✓. Al exportar en alta resolución, la máscara sale nítida:
+        // antes se rasterizaba en CPU a la resolución de la vista y salía
+        // borrosa ✗.
+        //
+        // Las máscaras con difuminado, engorde o inversión siguen yendo por
+        // el rasterizador de CPU (esos efectos no los sabe hacer el
+        // rasterizador de la GPU ✓).
+        const bool simple = mask->feather <= 0.01f && std::fabs(mask->expansion) <= 0.01f &&
+                            !mask->inverted;
+        if (simple && renderer_->hasPathRenderer()) {
+            renderer_->setClipMaskPath(clipId, mask->path, compW_, compH_);
+            renderer_->setClipMask(clipId, 0);   // sin la imagen de la máscara
+            continue;
+        }
+        renderer_->setClipMaskPath(clipId, dcore::Path(), 0, 0);   // sin la de camino
 
         // El camino está en el espacio del lienzo; el dibujo es a la
         // resolución de la vista ✓ (misma proporción ✓).

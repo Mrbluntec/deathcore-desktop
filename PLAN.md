@@ -400,10 +400,14 @@ un test del ducking (la envolvente de la voz ✓).
 clip, panel de máscaras, plumín y puntos de control, `core/graphics/path.h`,
 el ProRes 4444 en PQ, el loudness R128 y el panel de preferencias — ya están ✓.)
 
-1. **El renderizador de caminos en la GPU** (fases 1.2 y 2.2): el teselador
-   (`fillTriangles`, `strokeTriangles`, `buildPathMesh` ✓) y los shaders
-   (`path.vert`, `path.frag` ✓) ya están; falta el `VkPipeline` con el anexo de
-   *stencil* y subir los vértices. Hoy formas y máscaras se rasterizan en CPU ✗.
+1. **El renderizador de caminos en la GPU** (fases 1.2 y 2.2): ✓ hecho. El
+   teselador (`fillTriangles`, `strokeTriangles`, `buildPathMesh` ✓), los
+   shaders (`path.vert`, `path.frag` ✓) y el `VkPipeline` con el anexo de
+   *stencil* y MSAA 4× ✓ (`render/vk/path_renderer.*`). Las máscaras
+   vectoriales ya se dibujan en la GPU ✓, a la resolución de cada lienzo ✓
+   (al exportar salían borrosas ✗). Falta: las **formas** (que viven en la
+   capa de la app, no en el núcleo) y el **difuminado/engorde** de la máscara
+   en la GPU (hoy siguen por el rasterizador de CPU ✓).
 2. **Los grupos de formas** (fase 2.1): el modelo ya está ✓ (una forma con
    una lista de partes, recursivo, con su estilo propio y con el mismo
    lenguaje de árbol que el importador de Lottie), la IA lo edita ✓

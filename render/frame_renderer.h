@@ -6,6 +6,7 @@
 #include "vk/effect_node.h"
 #include "effects/effect_registry.h"
 #include "frame_history.h"
+#include "vk/path_renderer.h"
 #include "../core/timeline/timeline.h"
 #include "../core/timeline/transform_world.h"
 #include "../core/util/thread_pool.h"
@@ -40,7 +41,12 @@ class FrameRenderer {
 public:
     bool init(VulkanContext& ctx, uint32_t w, uint32_t h,
               const uint32_t* compVs, size_t compVsSize,
-              const uint32_t* compFs, size_t compFsSize);
+              const uint32_t* compFs, size_t compFsSize,
+              // Los shaders del CAMINO (path.vert / path.frag). Si no se pasan,
+              // el renderizador de caminos no se crea y las máscaras
+              // vectoriales se siguen rasterizando en CPU (el plan B).
+              const uint32_t* pathVs = nullptr, size_t pathVsSize = 0,
+              const uint32_t* pathFs = nullptr, size_t pathFsSize = 0);
     void destroy();
 
     // Nombre de la GPU con la que se está dibujando (lo elige el motor: la
@@ -76,10 +82,42 @@ public:
     // él, como en After Effects ✓.
     void setClipMask(ClipId clip, SourceId src) { clipMasks_[clip] = src; }
     void clearClipMasks() { clipMasks_.clear(); }
+    // Quita la máscara de una capa (la de imagen y la de camino).
+    void removeClipMask(ClipId clip) {
+        clipMasks_.erase(clip);
+        clipMaskPaths_.erase(clip);
+        maskMeshSig_.erase(clip);
+    }
+    // ¿Hay rasterizador de caminos? (si no, las máscaras se rasterizan en
+    // CPU ✓).
+    bool pathRendererReady() const { return pathRenderer_.ready(); }
+    // La máscara vectorial de una capa, como CAMINO: la dibuja el propio
+    // renderizador en la GPU (con MSAA ✓) a la resolución de SU lienzo — la
+    // del visor o la de la exportación ✓. Así la máscara sale nítida al
+    // exportar en alta resolución (hoy se rasteriza en CPU a la resolución
+    // de la vista y se escala: sale borrosa ✗).
+    //
+    // El camino viene en el espacio de la COMPOSICIÓN (compW×compH) y el
+    // renderizador lo escala a su lienzo ✓.
+    //
+    // Solo para máscaras "sencillas": sin difuminado, sin engorde y sin
+    // invertir (esas cosas las sabe hacer el rasterizador de CPU ✓).
+    void setClipMaskPath(ClipId clip, const Path& path, int compW, int compH) {
+        clipMaskPaths_[clip] = {path, compW, compH};
+        maskMeshSig_[clip] = 0;   // la malla se vuelve a subir
+    }
+    void clearClipMaskPaths() { clipMaskPaths_.clear(); maskMeshSig_.clear(); }
     // Copia las máscaras de otro renderizador: el de la exportación es otro
     // (mismo tamaño de lienzo, otro conjunto de imágenes ✓) y sin esto el
     // video salia SIN las máscaras ✗ (el visor y el archivo no coinciden ✗).
-    void inheritClipMasks(const FrameRenderer& other) { clipMasks_ = other.clipMasks_; }
+    void inheritClipMasks(const FrameRenderer& other) {
+        clipMasks_ = other.clipMasks_;
+        // Las máscaras que se dibujan en la GPU también se heredan: el
+        // renderizador de la exportación las dibuja a SU resolución ✓ (y no
+        // a la del visor, que es lo que pasaba antes ✗).
+        clipMaskPaths_ = other.clipMaskPaths_;
+        maskMeshSig_.clear();   // la malla se vuelve a subir (otra resolución)
+    }
     // Espacio de trabajo flotante (HDR con margen real): el lienzo de trabajo
     // pasa a ser RGBA16F, así los valores por encima de 1.0 (las altas luces
     // de un video HDR, un resplandor, una exposición) no se recortan. Al
@@ -103,7 +141,16 @@ public:
     bool displayWide_ = false;
     int displayTrc_ = 0;
     bool floatWorkspace_ = false;
-    std::map<ClipId, SourceId> clipMasks_;   // máscaras vectoriales por capa
+    std::map<ClipId, SourceId> clipMasks_;   // máscaras vectoriales por capa (imagen)
+    // Las máscaras que se dibujan en la GPU, con su camino y el tamaño de la
+    // composición en la que está.
+    struct MaskPath {
+        Path path;
+        int compW = 0, compH = 0;
+    };
+    std::map<ClipId, MaskPath> clipMaskPaths_;
+    std::map<ClipId, uint64_t> maskMeshSig_;   // la firma de la malla subida
+    PathRenderer pathRenderer_;                // el rasterizador de caminos
     bool displayActive_ = false;
     // Desenfoque de movimiento de las capas que lo activan: obturador (µs,
     // 180° = media duración de fotograma) y muestras (vista previa 6, exportar 16).

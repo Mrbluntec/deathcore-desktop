@@ -80,6 +80,13 @@ public:
     SourceId addVideo(const std::string& path, std::string* error, bool hardware = true, bool gpuColor = true);
     // Datos del video registrado con ese id, o nullptr si no es un video.
     const VideoInfo* videoInfo(SourceId id) const;
+    // ¿Hay rasterizador de caminos? (las máscaras vectoriales en la GPU ✓).
+    bool hasPathRenderer() const { return renderer_.pathRendererReady(); }
+    // La máscara vectorial de una capa, como camino (se dibuja en la GPU ✓).
+    void setClipMaskPath(ClipId clip, const Path& path, int compW, int compH) {
+        renderer_.setClipMaskPath(clip, path, compW, compH);
+    }
+    void removeClipMask(ClipId clip) { renderer_.removeClipMask(clip); }
     // Totales de todos los videos: fotogramas decodificados y saltos.
     void videoStats(uint64_t* decoded, uint64_t* seeks) const;
     // Estado de la tubería de decodificación (caché, lectores, precarga).

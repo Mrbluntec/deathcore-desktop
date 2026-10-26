@@ -314,6 +314,18 @@ solas) y los demás paneles se crean al entrar en su página y se sueltan al sal
   del `.dcproj` y lo aplican **el visor y la exportación** por igual, para que el
   archivo suene como lo que se oye. La prueba de interfaz guarda un proyecto con
   ducking y comprueba que llega al archivo.
+- **El renderizador de caminos en la GPU** (2026-10-26): lo que faltaba
+  para que las máscaras vectoriales se dibujen en la GPU. Antes se
+  rasterizaban en CPU a la resolución de la vista previa y se escalaban: al
+  exportar en alta resolución salían **borrosas**. Ahora el camino se
+  rasteriza en la GPU (`render/vk/path_renderer.*`) **a la resolución de cada
+  lienzo** (la del visor o la de la exportación ✓), con **MSAA 4×** (el borde
+  sale suave ✓) y con **stencil** (el trazo de un camino se cruza en las
+  uniones y los remates: con el stencil el solape **no suma alfa** ✓).
+  Las máscaras con difuminado, engorde o inversión siguen por el rasterizador
+  de CPU (esos efectos el de la GPU no los sabe hacer todavía). Prueba:
+  `dcore_path_render_tests` (16 comprobaciones, con las capas de validación
+  de Vulkan encendidas ✓).
 - **El panel de formas: los grupos y su orden z** (2026-10-26): una forma
   puede ser un **grupo** (la principal + una lista de partes que se dibujan
   encima). El panel de la forma ahora tiene la sección «Grupo de formas»:

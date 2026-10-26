@@ -1,5 +1,6 @@
 #include "frame_renderer.h"
 #include <algorithm>
+#include <bit>
 #include <future>
 
 namespace dcore {
@@ -47,7 +48,9 @@ static void barrierImported(VkCommandBuffer cmd, VkImage image) {
 
 bool FrameRenderer::init(VulkanContext& ctx, uint32_t w, uint32_t h,
                          const uint32_t* compVs, size_t compVsSize,
-                         const uint32_t* compFs, size_t compFsSize) {
+                         const uint32_t* compFs, size_t compFsSize,
+                         const uint32_t* pathVs, size_t pathVsSize,
+                         const uint32_t* pathFs, size_t pathFsSize) {
     ctx_ = &ctx; w_ = w; h_ = h;
     // El contexto sabe el formato del lienzo: los pipelines de los efectos
     // se compilan para él (el compositor y los efectos usan el mismo).
@@ -65,6 +68,10 @@ bool FrameRenderer::init(VulkanContext& ctx, uint32_t w, uint32_t h,
                               VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
                               VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     const VkFormat ws = workspaceFormat();
+    // El renderizador de caminos (para las máscaras vectoriales en la GPU).
+    // Si no hay shaders, no se crea: las máscaras se rasterizan en CPU ✓.
+    if (pathVs && pathFs && pathVsSize > 0 && pathFsSize > 0)
+        pathRenderer_.init(ctx, w, h, ws, pathVs, pathVsSize, pathFs, pathFsSize);
     pingA_ = GpuImage::create(ctx, w, h, ws, usage);
     pingB_ = GpuImage::create(ctx, w, h, ws, usage);
     fxFinal_ = GpuImage::create(ctx, w, h, ws, usage);
@@ -386,6 +393,62 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
             }
         }
 
+        // Máscara vectorial de la capa (After Effects ✓) DIBUJADA EN LA GPU:
+        // el camino se rasteriza aquí (con MSAA ✓ y con el stencil ✓) a la
+        // resolución de este lienzo, en vez de采样ar una imagen rasterizada
+        // en CPU ✓. Al exportar en alta resolución, la máscara sale nítida
+        // (antes salía borrosa, porque la imagen venía de la vista previa ✗).
+        auto pathIt = clipMaskPaths_.find(item.clip->id);
+        if (pathIt != clipMaskPaths_.end() && pathRenderer_.ready() && maskFx_ && maskFx_->isValid()) {
+            const MaskPath& mp = pathIt->second;
+            // La firma del camino: la malla solo se sube cuando cambia (si
+            // no, se copiaría a la GPU en cada fotograma ✗).
+            uint64_t sig = 1469598103934665603ull;
+            auto feed = [&](uint64_t v) { sig ^= v; sig *= 1099511628211ull; };
+            feed(uint64_t(mp.path.vertices.size()));
+            for (const PathVertex& v : mp.path.vertices) {
+                feed(std::bit_cast<uint32_t>(v.x)); feed(std::bit_cast<uint32_t>(v.y));
+                feed(std::bit_cast<uint32_t>(v.inX)); feed(std::bit_cast<uint32_t>(v.inY));
+                feed(std::bit_cast<uint32_t>(v.outX)); feed(std::bit_cast<uint32_t>(v.outY));
+            }
+            if (maskMeshSig_[item.clip->id] != sig) {
+                // El camino viene en el espacio de la COMPOSICIÓN (con el
+                // origen en la ESQUINA superior izquierda ✓, como lo usa el
+                // rasterizador de CPU) y el shader del rasterizador de la
+                // GPU trabaja con el origen en el CENTRO ✓ (y la Y hacia
+                // arriba). Se hace el cambio de espacio aquí, al construir
+                // la malla ✓.
+                Path scaled = mp.path;
+                const double sx = double(w_) / double(std::max(1, mp.compW));
+                const double sy = double(h_) / double(std::max(1, mp.compH));
+                const double cx = double(w_) * 0.5;
+                const double cy = double(h_) * 0.5;
+                for (PathVertex& v : scaled.vertices) {
+                    v.x = float(v.x * sx - cx);
+                    v.y = float(cy - v.y * sy);
+                    v.inX = float(v.inX * sx); v.inY = float(-v.inY * sy);
+                    v.outX = float(v.outX * sx); v.outY = float(-v.outY * sy);
+                }
+                // Solo el relleno: la máscara es la COBERTURA del camino ✓.
+                pathRenderer_.uploadMesh(buildPathMesh(scaled, 0.f));
+                maskMeshSig_[item.clip->id] = sig;
+            }
+            maskScratch_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+            const float white[4] = {1.f, 1.f, 1.f, 1.f};
+            if (pathRenderer_.draw(cmd, maskScratch_, white, nullptr, 0.f)) {
+                // Y el recorte del alfa de la capa, igual que con la imagen ✓.
+                layerNorm_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                compositor_.convert(cmd, layerView, layerSampler, layerSrcW, layerSrcH,
+                                    layerNorm_, pool, layerRotationDeg);
+                maskFx_->setMaskView(maskScratch_.view, compositor_.regularSampler());
+                maskBlendOut_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                maskFx_->apply(cmd, layerNorm_, maskBlendOut_, pool, item.evalT);
+                maskBlendOut_.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+                layerView = maskBlendOut_.view;
+                layerSampler = compositor_.regularSampler();
+                layerSrcW = w_; layerSrcH = h_; layerRotationDeg = 0;
+            }
+        }
         // Máscara vectorial de la capa (After Effects ✓): el app rasteriza el
         // camino a un medio y aquí se recorta el alfa de la capa con él.
         if (auto it = clipMasks_.find(item.clip->id); it != clipMasks_.end() && maskFx_ && maskFx_->isValid()) {

@@ -50,13 +50,19 @@ bool DesktopRenderer::initCommon(VulkanContext& ctx, const std::string& assetsDi
     auto vs = loadSpv(&assets_, "shaders/compositor.vert.spv");
     auto fs = loadSpv(&assets_, "shaders/copy.frag.spv");
     if (vs.empty() || fs.empty()) { LOGE("no se encontraron los shaders en %s/shaders", assetsDir.c_str()); return false; }
+    // Los shaders del CAMINO (las máscaras vectoriales en la GPU). Si no
+    // están, el renderizador de caminos no se crea y las máscaras se
+    // rasterizan en CPU (el plan B ✓).
+    auto pathVs = loadSpv(&assets_, "shaders/path.vert.spv");
+    auto pathFs = loadSpv(&assets_, "shaders/path.frag.spv");
     if (!sync_.init(ctx)) { LOGE("TimelineSync falló"); return false; }
     if (!pool_.init(ctx, kFramesInFlight, 256)) { LOGE("DescriptorPool falló"); return false; }
     // El espacio de trabajo flotante (HDR con margen real) se puede activar
     // con DCORE_FLOAT_WORKSPACE=1 (todavía experimental).
     if (std::getenv("DCORE_FLOAT_WORKSPACE") != nullptr)
         renderer_.setFloatWorkspace(true);
-    if (!renderer_.init(ctx, w, h, vs.data(), vs.size() * 4, fs.data(), fs.size() * 4)) {
+    if (!renderer_.init(ctx, w, h, vs.data(), vs.size() * 4, fs.data(), fs.size() * 4,
+                        pathVs.data(), pathVs.size() * 4, pathFs.data(), pathFs.size() * 4)) {
         LOGE("FrameRenderer falló (%ux%u)", w, h);
         return false;
     }

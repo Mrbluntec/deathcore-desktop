@@ -124,6 +124,7 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
         render/effects/grade_pack.cpp
         render/frame_renderer.cpp
         render/frame_history.cpp
+        render/vk/path_renderer.cpp
         platform/desktop/gpu_transfer.cpp
         platform/desktop/video_source.cpp
         platform/desktop/decode_pipeline.cpp
@@ -363,6 +364,21 @@ if(DCORE_BUILD_TESTS)
     target_link_libraries(dcore_edit_tests PRIVATE dcore_core)
     dcore_warnings(dcore_edit_tests)
     add_test(NAME dcore_edit_tests COMMAND dcore_edit_tests)
+
+    # El renderizador de caminos en la GPU (stencil + MSAA): necesita
+    # dibujar, así que también depende de que haya Vulkan.
+    if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
+        add_executable(dcore_path_render_tests tests/path_render_tests.cpp)
+        target_link_libraries(dcore_path_render_tests PRIVATE dcore_render)
+        target_compile_definitions(dcore_path_render_tests PRIVATE DCORE_ASSETS_DIR="${DCORE_ASSETS_DIR}")
+        dcore_warnings(dcore_path_render_tests)
+        add_test(NAME dcore_path_render_tests COMMAND dcore_path_render_tests)
+        if(APPLE)
+            get_filename_component(DCORE_VULKAN_LIBDIR "${Vulkan_LIBRARY}" DIRECTORY)
+            set_tests_properties(dcore_path_render_tests PROPERTIES
+                ENVIRONMENT "DYLD_FALLBACK_LIBRARY_PATH=${DCORE_VULKAN_LIBDIR}")
+        endif()
+    endif()
 
     # La paridad de los modos de fusión se comprueba DIBUJANDO (el shader
     # real en la GPU), así que esta prueba necesita el motor: sin dibujo no
