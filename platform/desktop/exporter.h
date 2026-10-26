@@ -47,6 +47,15 @@ struct ExportSettings {
     // suene igual que lo que se oye.
     bool ducking = false;
     float duckingAmount = 0.6f;
+    // Normalización de sonoridad (EBU R128): antes de exportar se mide el
+    // programa en un pase previo (solo audio, sin codificar) y se ajusta al
+    // objetivo para que la entrega tenga el nivel que pide la plataforma:
+    // −14 LUFS (TikTok/YouTube/Instagram), −16 (Spotify/Apple Music),
+    // −23 (podcast). El techo de pico impide que al subir el nivel el
+    // audio se sature: si no se puede llegar al objetivo, se sube menos.
+    bool loudnessNormalize = false;
+    float loudnessTarget = -14.f;    // LUFS
+    float loudnessCeiling = -1.f;    // dBFS (pico máximo tras la ganancia)
     TimeUs startUs = 0, endUs = 0;        // tramo [inicio, fin) de la línea de tiempo
     // Color de fondo (0x00RRGGBB) sobre el que se compone la transparencia.
     // El compositor entrega RGBA PREMULTIPLICADO y el video no tiene canal
@@ -99,6 +108,9 @@ private:
     void pngLoop();
     std::string folder_;          // carpeta de la secuencia de PNG
     void audioLoop();
+    // Mide la sonoridad del programa en un pase previo (solo mezcla, sin
+    // codificar) y deja la ganancia calculada en loudnessGainDb_.
+    void measureLoudness();
     void fail(const std::string& why);
     void close(bool removeFile);
 
@@ -113,6 +125,10 @@ private:
     Impl* d_ = nullptr;
     int64_t total_ = 0;
     std::string videoEncName_, audioEncName_, error_;
+    // Sonoridad: la ganancia que hay que aplicar al audio (dB) y la
+    // sonoridad medida del programa antes de normalizar (−∞ si no se midió).
+    float loudnessGainDb_ = 0.f;
+    double measuredLufs_ = 0.0;
 
     std::mutex qMtx_;
     std::condition_variable qCv_;

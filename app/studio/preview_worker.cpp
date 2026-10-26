@@ -190,6 +190,9 @@ void PreviewWorker::start(const QString& initialVideo, const QStringList& initia
     timer_->start();
     audio_ = std::make_unique<LiveAudio>();
     audio_->setDucking(ducking_, float(duckingAmount_));
+    // El medidor de sonoridad vive en el hilo de audio: se reenvía al hilo
+    // de la interfaz para que la QML pueda leerlo.
+    connect(audio_.get(), &LiveAudio::loudnessMeasured, this, &PreviewWorker::loudnessMeasured);
     audio_->startOutput();
     savedRevision_ = projectRevision();
     setupAutosave();
@@ -1485,6 +1488,11 @@ void PreviewWorker::startExport(const QVariantMap& m) {
     s.audio = m.value("audio", true).toBool();
     s.ducking = ducking_;
     s.duckingAmount = float(duckingAmount_);
+    // Normalización de sonoridad (EBU R128): el objetivo viene en LUFS
+    // (−14 para redes, −16 para música, −23 para podcast).
+    s.loudnessNormalize = m.value("loudness", false).toBool();
+    s.loudnessTarget = float(m.value("loudnessTarget", -14.0).toDouble());
+    s.loudnessCeiling = float(m.value("loudnessCeiling", -1.0).toDouble());
     // El ProRes con el espacio de trabajo con margen: los fotogramas van en
     // 16 bits por canal y salen a 10 bits (el H.264/HEVC son de 8 bits).
     s.wide = (s.format == "prores") && floatWorkspace_;

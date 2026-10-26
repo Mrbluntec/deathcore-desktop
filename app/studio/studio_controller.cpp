@@ -174,6 +174,18 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
         ducking_ = on; duckingAmount_ = amount;
         emit duckingChanged();
     });
+    // La sonoridad en vivo: el medidor va en el hilo de audio y avisa cinco
+    // veces por segundo; aquí solo se guarda el último valor.
+    connect(W, &PreviewWorker::loudnessMeasured, this, [this](double momentary, double integrated) {
+        if (std::isnan(loudnessLufs_) == std::isnan(momentary) &&
+            (std::isnan(momentary) || std::fabs(loudnessLufs_ - momentary) < 0.05) &&
+            (std::isnan(loudnessIntegrated_) == std::isnan(integrated) ||
+             (!std::isnan(integrated) && std::fabs(loudnessIntegrated_ - integrated) < 0.05)))
+            return;
+        loudnessLufs_ = momentary;
+        loudnessIntegrated_ = integrated;
+        emit loudnessChanged();
+    });
     connect(W, &PreviewWorker::canvasChanged, this, [this](int w, int h, int pw, int ph) {
         w_ = w; h_ = h;
         engineInfo_ = tr("Vulkan · composición %1×%2 · vista previa %3×%4").arg(w).arg(h).arg(pw).arg(ph);

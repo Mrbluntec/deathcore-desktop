@@ -210,6 +210,9 @@ signals:
     void canvasChanged(int compW, int compH, int previewW, int previewH);
     void compositionChanged(const QVariantMap& info);
     void duckingChanged(bool on, double amount);
+    // Sonoridad del sonido que está sonando (EBU R128): momentaria e
+    // integrada. NaN cuando no hay señal medible.
+    void loudnessMeasured(double momentaryLufs, double integratedLufs);
     void fileStateChanged(const QString& path, bool modified, qint64 savedAtMs);
     void projectSaved(bool ok, const QString& path, const QString& message);
     void projectOpened(bool ok, const QString& path, const QString& message);

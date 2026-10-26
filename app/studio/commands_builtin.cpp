@@ -1118,9 +1118,13 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                return Commands::ok();
            }});
     R.add({"export_video", "Exportar video", "Proyecto",
-           "Exporta el proyecto completo en la carpeta de exportación (1080 en el lado corto). Formatos: h264, hevc, prores (ProRes 4444 con alfa) o png (secuencia de imágenes).",
+           "Exporta el proyecto completo en la carpeta de exportación (1080 en el lado corto). Formatos: h264, hevc, prores (ProRes 4444 con alfa) o png (secuencia de imágenes). "
+           "Con loudness=true el audio se normaliza a un nivel de sonoridad (EBU R128): -14 LUFS para redes, -16 para música, -23 para podcast. "
+           "Se mide el programa antes de exportar y se ajusta sin saturar.",
            {P("quality", "string", "calidad", false, {"normal", "alta", "maxima"}), P("name", "string", "nombre del archivo, sin extensión"),
             P("work_area", "boolean", "solo el área de trabajo (si hay una)"),
+            P("loudness", "boolean", "normalizar la sonoridad del audio"),
+            P("loudness_target", "number", "objetivo en LUFS (-14 redes, -16 música, -23 podcast)"),
             P("format", "string", "formato", false, {"h264", "hevc", "prores", "prores422", "png"})},
            false, true, false, false,
            [s](const QVariantMap& a) {
@@ -1139,11 +1143,18 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                                           ? QStringLiteral(".mov") : QStringLiteral(".mp4"));
                const QString path = QDir(s->defaultExportFolder()).filePath(name + ext);
                const QString q = a.value("quality", "alta").toString();
-               s->startExport({{"path", path}, {"width", W}, {"height", H}, {"fps", s->fps()},
-                               {"hevc", fmt == QLatin1String("hevc")}, {"format", fmt},
-                               {"quality", q == "normal" ? 0 : q == "maxima" ? 2 : 1}, {"audio", !sequence},
-                               {"start", a.value("work_area").toBool() && s->workEnd() > 0 ? s->workStart() : 0.0},
-                               {"end", a.value("work_area").toBool() && s->workEnd() > 0 ? s->workEnd() : 0.0}});
+               QVariantMap opts{{"path", path}, {"width", W}, {"height", H}, {"fps", s->fps()},
+                                {"hevc", fmt == QLatin1String("hevc")}, {"format", fmt},
+                                {"quality", q == "normal" ? 0 : q == "maxima" ? 2 : 1}, {"audio", !sequence},
+                                {"start", a.value("work_area").toBool() && s->workEnd() > 0 ? s->workStart() : 0.0},
+                                {"end", a.value("work_area").toBool() && s->workEnd() > 0 ? s->workEnd() : 0.0}};
+               if (a.value("loudness").toBool() && !sequence) {
+                   const double target = a.contains("loudness_target") ? a.value("loudness_target").toDouble() : -14.0;
+                   if (target > 0) return Commands::fail(QObject::tr("El objetivo de sonoridad va en LUFS negativos (−14, −16, −23)."));
+                   opts["loudness"] = true;
+                   opts["loudnessTarget"] = target;
+               }
+               s->startExport(opts);
                return Commands::ok({{"path", path}});
            }});
 }

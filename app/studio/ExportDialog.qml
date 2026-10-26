@@ -31,6 +31,16 @@ Popup {
     property string format: "h264"
     property int quality: 1
     property bool audio: true
+    // Normalización de sonoridad (EBU R128): el objetivo que pide cada
+    // plataforma. 0 = no normalizar.
+    property bool loudness: false
+    property double loudnessTarget: -14
+    readonly property var loudnessPresets: [
+        { label: qsTr("Redes (TikTok, YouTube, Instagram)"), lufs: -14 },
+        { label: qsTr("Música (Spotify, Apple Music)"), lufs: -16 },
+        { label: qsTr("Cine"), lufs: -20 },
+        { label: qsTr("Podcast"), lufs: -23 }
+    ]
     property bool workOnly: false            // solo el área de trabajo (modo capas)
     readonly property bool hasWork: Studio.workEnd > 0
     property string folder: Studio.defaultExportFolder()
@@ -69,6 +79,8 @@ Popup {
         phase = "running"
         const m = { path: path, width: res.w, height: res.h, fps: fps, hevc: hevc, format: format, quality: quality, audio: audio && !isSequence }
         if (workOnly && hasWork) { m.start = Studio.workStart; m.end = Studio.workEnd }
+        // Normalización de sonoridad: solo si hay audio en el archivo.
+        if (loudness && m.audio) { m.loudness = true; m.loudnessTarget = loudnessTarget }
         Studio.startExport(m)
     }
 
@@ -335,6 +347,57 @@ Popup {
                     color: Theme.text2
                     font { family: Theme.mono; pixelSize: Theme.fontSmall }
                 }
+            }
+
+            // ── sonoridad (EBU R128) ────────────────────────────────
+            // El nivel que pide cada plataforma. Se mide el programa antes
+            // de exportar y se ajusta al objetivo sin saturar.
+            RowLayout {
+                Layout.fillWidth: true
+                visible: !dlg.isSequence
+                spacing: 8
+                CheckBox {
+                    id: loudBox
+                    enabled: dlg.audio
+                    checked: dlg.loudness && dlg.audio
+                    onToggled: dlg.loudness = checked
+                    text: qsTr("Normalizar sonoridad")
+                    Accessible.name: text
+                    indicator: Rectangle {
+                        x: loudBox.leftPadding; anchors.verticalCenter: parent.verticalCenter
+                        width: 16; height: 16; radius: 4
+                        color: loudBox.checked ? Theme.interactive : Theme.surface2
+                        border.width: loudBox.visualFocus ? 2 : 1
+                        border.color: loudBox.checked || loudBox.visualFocus ? Theme.interactive : Theme.lineStrong
+                        Text { anchors.centerIn: parent; visible: loudBox.checked; text: "✓"; color: Theme.ink; font { pixelSize: 11; weight: Font.Bold } }
+                    }
+                    contentItem: Text {
+                        leftPadding: loudBox.indicator.width + 8
+                        text: loudBox.text
+                        color: loudBox.enabled ? Theme.text1 : Theme.text3
+                        verticalAlignment: Text.AlignVCenter
+                        font { family: Theme.sans; pixelSize: Theme.fontSmall }
+                    }
+                }
+                ComboBox {
+                    id: loudTarget
+                    visible: dlg.loudness && dlg.audio
+                    Layout.preferredWidth: 240
+                    enabled: dlg.audio
+                    model: dlg.loudnessPresets
+                    textRole: "label"
+                    valueRole: "lufs"
+                    currentIndex: 0
+                    onActivated: (i) => dlg.loudnessTarget = dlg.loudnessPresets[i].lufs
+                    Accessible.name: qsTr("Objetivo de sonoridad")
+                }
+                Text {
+                    visible: dlg.loudness && dlg.audio
+                    text: dlg.loudnessTarget.toFixed(0) + " LUFS"
+                    color: Theme.text3
+                    font { family: Theme.mono; pixelSize: Theme.fontSmall }
+                }
+                Item { Layout.fillWidth: true }
             }
         }
 

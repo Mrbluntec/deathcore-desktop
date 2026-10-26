@@ -122,6 +122,74 @@ ColumnLayout {
         }
     }
 
+    // ── sonoridad (EBU R128) ───────────────────────────────────────────
+    // Lo que está sonando ahora y el conjunto de esta reproducción. La
+    // referencia es −14 LUFS (lo que piden las redes); −16 es música y −23
+    // podcast. Sirve para saber si el material ya está al nivel o hay que
+    // normalizar al exportar.
+    Text {
+        Layout.fillWidth: true
+        text: qsTr("SONORIDAD")
+        color: Theme.text2
+        font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.DemiBold }
+    }
+    Rectangle {
+        Layout.fillWidth: true
+        Layout.preferredHeight: 42
+        radius: Theme.radiusControl
+        color: Theme.surface1
+        border { width: 1; color: Theme.line }
+        // Escala de −40 a 0 LUFS (la referencia de las redes está en −14).
+        readonly property real lo: -40
+        readonly property real hi: 0
+        function xOf(lufs) { return (Math.max(lo, Math.min(hi, lufs)) - lo) / (hi - lo) * (width - 16) + 8 }
+        Text {
+            x: 8; y: 4
+            text: qsTr("−40")
+            color: Theme.text4
+            font { family: Theme.mono; pixelSize: 9 }
+        }
+        Text {
+            x: parent.width - 22; y: 4
+            text: "0"
+            color: Theme.text4
+            font { family: Theme.mono; pixelSize: 9 }
+        }
+        // La referencia de las redes.
+        Rectangle {
+            x: parent.xOf(-14); y: 18; width: 1; height: 16
+            color: Theme.interactive
+        }
+        // El nivel actual (momentario).
+        Rectangle {
+            visible: !isNaN(Studio.loudnessLufs)
+            x: parent.xOf(Studio.loudnessLufs) - 1
+            y: 16; width: 3; height: 18; radius: 1
+            color: Studio.loudnessLufs < -23 ? Theme.snap : (Studio.loudnessLufs < -14 ? Theme.text2 : Theme.snap)
+        }
+        // El nivel integrado de la reproducción.
+        Rectangle {
+            visible: !isNaN(Studio.loudnessIntegrated)
+            x: parent.xOf(Studio.loudnessIntegrated) - 1
+            y: 16; width: 3; height: 18; radius: 1
+            color: Theme.text3
+        }
+        Text {
+            x: 8; y: 18
+            text: isNaN(Studio.loudnessLufs) ? qsTr("sin señal")
+                                              : qsTr("%1 LUFS").arg(Studio.loudnessLufs.toFixed(1))
+            color: Theme.text1
+            font { family: Theme.mono; pixelSize: Theme.fontMeta }
+        }
+        Text {
+            x: 8; y: 32
+            visible: !isNaN(Studio.loudnessIntegrated)
+            text: qsTr("integrada %1").arg(Studio.loudnessIntegrated.toFixed(1))
+            color: Theme.text4
+            font { family: Theme.mono; pixelSize: 9 }
+        }
+    }
+
     // ── volumen ────────────────────────────────────────────────────────
     PropertyRow {
         visible: panel.hasAudio

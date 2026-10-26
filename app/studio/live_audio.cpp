@@ -5,9 +5,11 @@
 #include <QAudioDevice>
 #include <QAudioFormat>
 #include <QAudioSink>
+#include <QDateTime>
 #include <QMediaDevices>
 #include <QThread>
 #include <algorithm>
+#include <cmath>
 #include <cmath>
 #include <cstring>
 
@@ -21,6 +23,7 @@ LiveAudio::LiveAudio() : mixer_(std::make_unique<AudioMixer>()) {
         auto it = paths_.find(id);
         return it == paths_.end() ? std::string() : it->second;
     });
+    meter_ = std::make_unique<dcore::LoudnessMeter>(48000);
 }
 
 LiveAudio::~LiveAudio() { stopOutput(); }
@@ -90,6 +93,11 @@ void LiveAudio::play(TimeUs fromUs) {
     playFrom_.store(fromUs);
     playSeq_.fetch_add(1);
     playing_.store(true);
+    // La sonoridad integrada es de ESTA reproducción: al volver a dar play
+    // se mide de nuevo.
+    std::lock_guard lk(loudMtx_);
+    meter_->reset();
+    lastLoudReport_ = 0;
 }
 
 void LiveAudio::pause() {
@@ -137,6 +145,27 @@ qint64 LiveAudio::readData(char* data, qint64 maxlen) {
             for (int i = 0; i < n * 2; ++i) { const double v = block_[size_t(i)]; s += v * v; pk = std::max(pk, std::fabs(v)); }
             std::lock_guard lk(statMtx_);
             sumSq_ += s; peak_ = std::max(peak_, pk); statFrames_ += n;
+        }
+        // Medidor de sonoridad (EBU R128): la mezcla ya está hecha, así que
+        // solo hay que medirla. Se avisa del valor a ritmo de pantalla (no
+        // en cada bloque: el medidor es de 400 ms y no cambia tan rápido).
+        {
+            std::lock_guard lk(loudMtx_);
+            meter_->push(block_.data(), size_t(n));
+            const TimeUs now = QDateTime::currentMSecsSinceEpoch() * 1000;
+            if (now - lastLoudReport_ > 200'000) {   // 5 veces por segundo
+                lastLoudReport_ = now;
+                const double momentary = meter_->momentaryLufs();
+                const double integrated = meter_->integratedLufs();
+                if (std::isfinite(momentary) || std::isfinite(integrated)) {
+                    // -inf no se propaga al QML como algo útil: se avisa
+                    // "sin señal" con un NaN.
+                    const double m = std::isfinite(momentary) ? momentary
+                                      : (std::isfinite(integrated) ? integrated : std::nan(""));
+                    const double i = std::isfinite(integrated) ? integrated : std::nan("");
+                    emit loudnessMeasured(m, i);
+                }
+            }
         }
         // Posición exacta desde el inicio del play: sumar n·10⁶/rate bloque a
         // bloque perdía ~0.7 µs por bloque (≈ 0.2 s por hora de desfase).

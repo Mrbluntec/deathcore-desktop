@@ -48,6 +48,7 @@ add_library(dcore_core STATIC
     core/interchange/lottie_shapes.cpp   # formas vectoriales de Lottie
     core/interchange/path_trim.cpp       # recorte de trazados por longitud de arco
     core/interchange/subtitles.cpp       # leer/escribir SRT y WebVTT (subtítulos)
+    core/audio/loudness.cpp              # sonoridad EBU R128 (medidor + normalización)
     core/graphics/path.cpp               # caminos vectoriales (Bézier) del núcleo
     core/presets/preset_loader.cpp
     core/timeline/effect_node.cpp     # datos de los efectos (sin Vulkan: el núcleo no lo conoce)
@@ -294,6 +295,13 @@ if(DCORE_BUILD_TESTS)
     target_link_libraries(dcore_audio_fx_tests PRIVATE dcore_core)
     dcore_warnings(dcore_audio_fx_tests)
     add_test(NAME dcore_audio_fx_tests COMMAND dcore_audio_fx_tests)
+
+    # Sonoridad EBU R128: el medidor y el plan de normalización (targets de
+    # las redes). Es DSP puro: se prueba con señales de referencia.
+    add_executable(dcore_audio_loudness_tests tests/audio_loudness_tests.cpp)
+    target_link_libraries(dcore_audio_loudness_tests PRIVATE dcore_core)
+    dcore_warnings(dcore_audio_loudness_tests)
+    add_test(NAME dcore_audio_loudness_tests COMMAND dcore_audio_loudness_tests)
 
     # Conversión de color (HDR → pantalla): las constantes de la curva PQ
     # tienen una aritmática fácil de equivocar, y el error sale en negro o

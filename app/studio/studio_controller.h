@@ -9,6 +9,7 @@
 #include <QStringList>
 #include <QThread>
 #include <atomic>
+#include <cmath>
 #include <QUrl>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
@@ -65,6 +66,9 @@ class StudioController : public QObject {
     Q_PROPERTY(double duckingAmount READ duckingAmount NOTIFY duckingChanged)
     // Track target (Premiere): pista destino para operaciones de inserción
     Q_PROPERTY(int activeTrackTarget READ activeTrackTarget NOTIFY activeTrackTargetChanged)
+    // Sonoridad de lo que está sonando (EBU R128). NaN = sin señal.
+    Q_PROPERTY(double loudnessLufs READ loudnessLufs NOTIFY loudnessChanged)
+    Q_PROPERTY(double loudnessIntegrated READ loudnessIntegrated NOTIFY loudnessChanged)
     Q_PROPERTY(int frameHeight READ frameHeight NOTIFY canvasChanged)
 
 public:
@@ -273,6 +277,9 @@ public:
     double duckingAmount() const { return duckingAmount_; }
     int activeTrackTarget() const { return activeTrackTarget_; }
     Q_INVOKABLE void setActiveTrackTarget(int idx);
+    // Sonoridad en vivo (LUFS). NaN cuando no hay nada que medir.
+    double loudnessLufs() const { return loudnessLufs_; }
+    double loudnessIntegrated() const { return loudnessIntegrated_; }
     // ajustes de composición (After Effects): width, height, fps (0 auto), durationUs (0 auto), background ("" = transparente), preview (0 auto…4)
     Q_INVOKABLE void setComposition(const QVariantMap& settings);
     QVariantMap composition() const { return composition_; }
@@ -320,6 +327,7 @@ signals:
     void floatWorkspaceChanged();
     void duckingChanged();
     void activeTrackTargetChanged();
+    void loudnessChanged();
     void compositionChanged();
     void projectSaved(bool ok, const QString& path, const QString& message);
     void projectOpened(bool ok, const QString& path, const QString& message);
@@ -448,6 +456,7 @@ private:
     bool ducking_ = false;
     double duckingAmount_ = 0.6;
     int activeTrackTarget_ = 0;
+    double loudnessLufs_ = std::nan(""), loudnessIntegrated_ = std::nan("");
     QVariantList tracks_, media_;
     QStringList effectNames_;
     QVariantMap thumbVersions_;

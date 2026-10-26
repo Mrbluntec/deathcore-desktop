@@ -7,6 +7,7 @@
 // suena y desde dónde (play/pause). Nunca se bloquean entre sí.
 #pragma once
 #include "../../core/timeline/timeline.h"
+#include "../../core/audio/loudness.h"
 #include <QIODevice>
 #include <QObject>
 #include <atomic>
@@ -50,6 +51,12 @@ public:
     bool clock(TimeUs* nowUs) const;
     QString deviceName() const;
 
+signals:
+    // Sonoridad medida del sonido que está sonando (EBU R128): la
+    // momentaria (últimos 400 ms) y la integrada (todo lo Measures). NaN
+    // cuando no hay señal medible.
+    void loudnessMeasured(double momentaryLufs, double integratedLufs);
+
 protected:
     qint64 readData(char* data, qint64 maxlen) override;
     qint64 writeData(const char*, qint64) override { return -1; }
@@ -83,6 +90,10 @@ private:
     // medición de lo que sonó desde el último play (para el log)
     std::mutex statMtx_;
     double sumSq_ = 0, peak_ = 0;
+    // Medidor de sonoridad (EBU R128) del sonido que está sonando.
+    std::mutex loudMtx_;
+    std::unique_ptr<dcore::LoudnessMeter> meter_;
+    TimeUs lastLoudReport_ = 0;
     int64_t statFrames_ = 0;
 };
 

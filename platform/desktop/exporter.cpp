@@ -3,6 +3,7 @@
 #include "core/util/alpha.h"
 #include "png_write.h"
 #include "../../core/audio/audio_mixer.h"
+#include "../../core/audio/loudness.h"
 #include <android/log.h>
 #include <algorithm>
 #include <cmath>
@@ -426,6 +427,11 @@ bool Exporter::begin(const ExportSettings& s, std::shared_ptr<const Timeline> tl
     LOGI("exportar: %ux%u %.3f fps, %lld fotogramas, %s %.1f Mb/s%s%s → %s", s_.width, s_.height, s_.fps,
          (long long)total_, videoEncName_.c_str(), double(bitrate) / 1e6, d_->aenc ? ", audio " : "",
          d_->aenc ? audioEncName_.c_str() : "", s_.path.c_str());
+    // Antes de exportar: si hay que normalizar la sonoridad, se mide el
+    // programa (un pase de audio, sin codificar) para saber cuánta ganancia
+    // hace falta. Va antes de arrancar los hilos: la medición no necesita
+    // ni el video ni el codificador de audio.
+    if (d_->aenc) measureLoudness();
     videoThread_ = std::thread([this] { videoLoop(); });
     if (d_->aenc) audioThread_ = std::thread([this] { audioLoop(); });
     return true;
@@ -571,12 +577,55 @@ void Exporter::videoLoop() {
     progressCv_.notify_all();
 }
 
+// ── sonoridad: pase de medición (sin codificar) ────────────────────────
+// Para normalizar a un objetivo hay que saber primero how loud es el
+// programa, y eso solo se sabe después de mezclarlo entero. Se hace un
+// pase previo que mezcla el audio y lo mide (sin codificar: solo PCM), y
+// luego el pase de verdad aplica la ganancia. Cuesta el doble de decodificar
+// el audio —que es lo barato, al lado del video— pero es la única forma
+// correcta de normalizar (el audio va en un solo archivo, no se puede
+// reescribir al final).
+void Exporter::measureLoudness() {
+    if (!s_.audio || !s_.loudnessNormalize || !tl_) return;
+    AudioMixer mixer;
+    mixer.setSynchronousOpen(true);
+    mixer.setPathLookup(paths_);
+    mixer.setDucking(s_.ducking, s_.duckingAmount);
+    LoudnessMeter meter(kAudioRate);
+    const int block = d_->aframe ? d_->aframe->nb_samples : 1024;
+    std::vector<float> mix;
+    const int64_t totalSamples = (s_.endUs - s_.startUs) * kAudioRate / 1'000'000;
+    int64_t done = 0;
+    while (done < totalSamples) {
+        const TimeUs at = s_.startUs + done * 1'000'000 / kAudioRate;
+        mixer.updateActiveClips(*tl_, at);
+        mixer.renderInto(*tl_, mix, size_t(block), at, kAudioRate);
+        const int64_t valid = std::min<int64_t>(block, totalSamples - done);
+        meter.push(mix.data(), size_t(valid));
+        done += valid;
+        if (cancel_.load() || failed_.load()) return;
+    }
+    const LoudnessPlan plan = planLoudness(meter, s_.loudnessTarget, s_.loudnessCeiling);
+    if (!plan.valid) {
+        LOGI("exportar: no hay audio que medir (sin sonoridad)");
+        return;
+    }
+    measuredLufs_ = plan.measuredLufs;
+    loudnessGainDb_ = float(plan.gainDb);
+    LOGI("exportar: sonoridad %.1f LUFS -> objetivo %.1f LUFS (ganancia %+.1f dB%s)",
+         plan.measuredLufs, s_.loudnessTarget, plan.gainDb,
+         plan.limitedBy > 0 ? ", limitado por el techo" : "");
+}
+
 // ── hilo de audio: mezcla del núcleo + AAC ─────────────────────────────
 void Exporter::audioLoop() {
     AudioMixer mixer;
     mixer.setSynchronousOpen(true);   // sin silencios mientras abre: aquí se puede esperar
     mixer.setPathLookup(paths_);
     mixer.setDucking(s_.ducking, s_.duckingAmount);   // el archivo suena como el visor
+    // La normalización de sonoridad (si la hay) se aplica al programa ya
+    // mezclado, antes del codificador: así el archivo tiene el nivel pedido.
+    const float gain = loudnessGainDb_ != 0.f ? std::pow(10.f, loudnessGainDb_ / 20.f) : 1.f;
     const int n = d_->aframe->nb_samples;
     const int64_t totalSamples = (s_.endUs - s_.startUs) * kAudioRate / 1'000'000;
     std::vector<float> mix;
@@ -608,6 +657,8 @@ void Exporter::audioLoop() {
         mixer.renderInto(*tl_, mix, size_t(n), at, kAudioRate);
         const int64_t valid = std::min<int64_t>(n, totalSamples - done);
         std::fill(mix.begin() + ptrdiff_t(valid * 2), mix.end(), 0.f);   // el último bloque, completado con silencio
+        if (gain != 1.f)
+            for (size_t i = 0; i < size_t(valid) * 2; ++i) mix[i] = std::clamp(mix[i] * gain, -1.f, 1.f);
         if (av_frame_make_writable(d_->aframe) < 0) { fail("sin memoria para el audio"); return; }
         const uint8_t* in[1] = {reinterpret_cast<const uint8_t*>(mix.data())};
         if (swr_convert(d_->swr, d_->aframe->data, n, in, n) < 0) { fail("falló la conversión de audio"); return; }
