@@ -545,20 +545,78 @@ bool EditSession::setLayerProperty(TrackId track, bool isAudio, const std::strin
 
 // El transform de la CAPA: vive en la pista y se compone con el de cada
 // clip (así un clip con su propia animación no se pisa con la de la capa).
-bool EditSession::setLayerTransform(TrackId track, bool isAudio, const std::string& prop, float value) {
+bool EditSession::setLayerTransform(TrackId track, bool isAudio, const std::string& prop, float value, TimeUs at) {
     if (!std::isfinite(value)) return false;
     return store_.editTrackedIf([&](Timeline& tl) -> bool {
         auto& tracks = isAudio ? tl.audioTracks() : tl.videoTracks();
         if (track >= tracks.size()) return false;
         Track& t = *tracks[track];
-        if (prop == "pos_x") t.tpx = value;
-        else if (prop == "pos_y") t.tpy = value;
-        else if (prop == "scale") { t.tsx = value; t.tsy = value; }
-        else if (prop == "scale_x") t.tsx = value;
-        else if (prop == "scale_y") t.tsy = value;
-        else if (prop == "rotation") t.trot = value;
-        else if (prop == "anchor_x" || prop == "anchor_y" || prop == "opacity") return false;
+        // Como en los clips: si la propiedad ya está animada, la clave se
+        // escribe en el cabezal; si no, se fija el valor.
+        auto set = [&](Property<float>& p) {
+            if (isAnimated(p)) {
+                const auto* k = keyAt(p, at);
+                p.setKey(k ? k->t : at, value, k ? k->mode : Interp::Linear);
+            } else {
+                p.setKeys({{0, value, Interp::Linear}});
+            }
+        };
+        if (prop == "pos_x") set(t.tpx);
+        else if (prop == "pos_y") set(t.tpy);
+        else if (prop == "scale") { set(t.tsx); set(t.tsy); }
+        else if (prop == "scale_x") set(t.tsx);
+        else if (prop == "scale_y") set(t.tsy);
+        else if (prop == "rotation") set(t.trot);
         else return false;
+        return true;
+    });
+}
+
+// Una clave exacta del transform de la CAPA (como add_keyframe de los clips).
+bool EditSession::setLayerKeyAt(TrackId track, bool isAudio, const std::string& prop, TimeUs at, float value, int mode) {
+    if (!std::isfinite(value)) return false;
+    return store_.editTrackedIf([&](Timeline& tl) -> bool {
+        auto& tracks = isAudio ? tl.audioTracks() : tl.videoTracks();
+        if (track >= tracks.size()) return false;
+        Track& t = *tracks[track];
+        Property<float>* ps[2] = {nullptr, nullptr};
+        if (prop == "pos_x") ps[0] = &t.tpx;
+        else if (prop == "pos_y") ps[0] = &t.tpy;
+        else if (prop == "scale" || prop == "scale_x") { ps[0] = &t.tsx; ps[1] = &t.tsy; }
+        else if (prop == "scale_y") ps[0] = &t.tsy;
+        else if (prop == "rotation") ps[0] = &t.trot;
+        else return false;
+        for (auto* p : ps) {
+            if (!p) continue;
+            const Interp m = Interp(std::clamp(mode, 0, 7));
+            p->setKey(at, value, m);
+        }
+        return true;
+    });
+}
+
+// El ◆ del transform de la CAPA: pone o quita una clave en el cabezal.
+bool EditSession::toggleLayerKeyframe(TrackId track, bool isAudio, const std::string& prop, TimeUs at) {
+    return store_.editTrackedIf([&](Timeline& tl) -> bool {
+        auto& tracks = isAudio ? tl.audioTracks() : tl.videoTracks();
+        if (track >= tracks.size()) return false;
+        Track& t = *tracks[track];
+        Property<float>* p = nullptr;
+        if (prop == "pos_x") p = &t.tpx;
+        else if (prop == "pos_y") p = &t.tpy;
+        else if (prop == "scale" || prop == "scale_x") p = &t.tsx;
+        else if (prop == "scale_y") p = &t.tsy;
+        else if (prop == "rotation") p = &t.trot;
+        if (!p) return false;
+        const TimeUs kt = at == 0 ? 1 : at;
+        const bool removing = isAnimated(*p) && keyAt(*p, at);
+        if (removing) {
+            if (const auto* k = keyAt(*p, at)) p->removeKey(k->t);
+        } else {
+            const float v = p->evaluate(at);
+            if (!isAnimated(*p)) p->setKeys({{kt, v, Interp::Linear}});
+            else p->setKey(kt, v, Interp::Linear);
+        }
         return true;
     });
 }

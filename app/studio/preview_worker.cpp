@@ -323,6 +323,15 @@ static std::tuple<double, double, double> paramRange(const std::string& n, float
     return {def < 0 ? -hi : 0, hi, hi > 20 ? 1 : 0.01};
 }
 
+// Las claves de una propiedad, en la misma forma que las de los clips
+// ([{t, v, m}]), para que la UI pueda leerlas igual.
+static QVariantList propKeys(const Property<float>& p) {
+    QVariantList out;
+    for (const auto& k : p.keys())
+        out << QVariant(QVariantList{double(k.t), double(k.value), int(k.mode)});
+    return out;
+}
+
 static QString trackKind(TrackType t) {
     switch (t) {
     case TrackType::Main: return QStringLiteral("main");
@@ -474,7 +483,10 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
         for (auto& c : t.clips_) clips << describeClip(*c, false);
         tracks << QVariantMap{{"index", int(i)}, {"label", QStringLiteral("V%1").arg(i + 1)},
                               {"name", i == 0 ? tr("Principal") : tr("Capa %1").arg(i)},
-                              {"kind", trackKind(t.type())}, {"muted", t.muted}, {"locked", t.locked}, {"ducked", t.ducked}, {"isAudio", false}, {"clips", clips}};
+                              {"kind", trackKind(t.type())}, {"muted", t.muted}, {"locked", t.locked}, {"ducked", t.ducked},
+                               {"tpx", propKeys(t.tpx)}, {"tpy", propKeys(t.tpy)},
+                               {"tsx", propKeys(t.tsx)}, {"tsy", propKeys(t.tsy)}, {"trot", propKeys(t.trot)},
+                               {"isAudio", false}, {"clips", clips}};
     }
     // Pistas de audio (música, locución) debajo, como en cualquier editor.
     const auto& a = tl.audioTracks();
@@ -483,7 +495,10 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
         for (auto& c : a[i]->clips_) clips << describeClip(*c, true);
         tracks << QVariantMap{{"index", int(i)}, {"label", QStringLiteral("A%1").arg(i + 1)},
                               {"name", i == 0 ? tr("Música y voz") : tr("Audio %1").arg(i + 1)},
-                              {"kind", "audio"}, {"muted", a[i]->muted}, {"locked", a[i]->locked}, {"ducked", a[i]->ducked}, {"isAudio", true}, {"clips", clips}};
+                              {"kind", "audio"}, {"muted", a[i]->muted}, {"locked", a[i]->locked}, {"ducked", a[i]->ducked},
+                           {"tpx", propKeys(a[i]->tpx)}, {"tpy", propKeys(a[i]->tpy)},
+                           {"tsx", propKeys(a[i]->tsx)}, {"tsy", propKeys(a[i]->tsy)}, {"trot", propKeys(a[i]->trot)},
+                           {"isAudio", true}, {"clips", clips}};
     }
     return tracks;
 }

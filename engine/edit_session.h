@@ -85,7 +85,11 @@ public:
     // vista de capas, donde la capa es la pista.
     bool setLayerProperty(TrackId track, bool isAudio, const std::string& prop, float value, TimeUs at);
     // El transform de la CAPA, en la pista: se compone con el de cada clip.
-    bool setLayerTransform(TrackId track, bool isAudio, const std::string& prop, float value);
+    bool setLayerTransform(TrackId track, bool isAudio, const std::string& prop, float value, TimeUs at = 0);
+    // Poner o quitar una clave del transform de la CAPA (el ◆ del inspector).
+    bool toggleLayerKeyframe(TrackId track, bool isAudio, const std::string& prop, TimeUs at);
+    // Poner una clave exacta del transform de la CAPA (como add_keyframe).
+    bool setLayerKeyAt(TrackId track, bool isAudio, const std::string& prop, TimeUs at, float value, int mode);
     void clearTransition(ClipId a, ClipId b);
     void setClipSpeed(ClipId id, double speed);
     void setClipHidden(ClipId id, bool hidden);

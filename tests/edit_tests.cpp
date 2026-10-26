@@ -192,13 +192,28 @@ static void testRollSlide() {
     CHECK_EQ(clip(m2, q1)->px.keys().size(), size_t(0));
     CHECK_EQ(clip(m2, q2)->px.keys().size(), size_t(0));
     // La matriz de la pista lleva el desplazamiento.
-    const Mat3 tm = m2.snapshot()->videoTracks()[0]->buildTransform();
+    const Mat3 tm = m2.snapshot()->videoTracks()[0]->buildTransform(0);
     CHECK(std::fabs(tm.m[6] - 0.25f) < 0.001f);
     // Y se compone con el transform del clip al construir el fotograma.
     const FrameRequest fr = clip(m2, q1)->frameAt(0, &tm);
     CHECK(std::fabs(fr.transform.m[6] - 0.25f) < 0.001f);
     m2.undo();
-    CHECK(std::fabs(m2.snapshot()->videoTracks()[0]->tpx) < 0.0001f);
+    CHECK(m2.snapshot()->videoTracks()[0]->tpx.keys().empty());
+
+    // La capa se ANIMA: dos claves y la matriz cambia con el tiempo.
+    CHECK(m2.setLayerKeyAt(0, false, "pos_x", 0, 0.25f, 2));
+    CHECK(m2.setLayerKeyAt(0, false, "pos_x", 2 * S, 0.75f, 2));
+    CHECK_EQ(m2.snapshot()->videoTracks()[0]->tpx.keys().size(), size_t(2));
+    const Mat3 t0 = m2.snapshot()->videoTracks()[0]->buildTransform(0);
+    const Mat3 t1 = m2.snapshot()->videoTracks()[0]->buildTransform(1 * S);
+    const Mat3 t2 = m2.snapshot()->videoTracks()[0]->buildTransform(2 * S);
+    CHECK(std::fabs(t0.m[6] - 0.25f) < 0.001f);
+    CHECK(std::fabs(t1.m[6] - 0.50f) < 0.001f);   // en el medio, interpolado
+    CHECK(std::fabs(t2.m[6] - 0.75f) < 0.001f);
+    // Y el fotograma lo lleva puesto.
+    const FrameRequest fr2 = clip(m2, q1)->frameAt(1 * S, &t1);
+    CHECK(std::fabs(fr2.transform.m[6] - 0.50f) < 0.001f);
+    m2.undo();
 
     // El transform de la CAPA: la misma propiedad en todos los clips de la pista.
     g_test = "transform de capa";

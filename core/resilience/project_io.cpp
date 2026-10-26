@@ -473,11 +473,11 @@ std::string toJson(const Timeline& tl, const SourceMap& sources) {
         if (track->ducked) t.set("ducked", Value::makeNum(1));
         // El transform de la CAPA (la pista): se compone con el de cada clip.
         if (track->hasLayerTransform()) {
-            t.set("tpx", Value::makeNum(track->tpx));
-            t.set("tpy", Value::makeNum(track->tpy));
-            t.set("tsx", Value::makeNum(track->tsx));
-            t.set("tsy", Value::makeNum(track->tsy));
-            t.set("trot", Value::makeNum(track->trot));
+            t.set("tpx", propToJson(track->tpx));
+            t.set("tpy", propToJson(track->tpy));
+            t.set("tsx", propToJson(track->tsx));
+            t.set("tsy", propToJson(track->tsy));
+            t.set("trot", propToJson(track->trot));
         }
         Value clips = Value::makeArr();
         for (auto& c : track->clips_) clips.push(clipToJson(*c));
@@ -496,11 +496,11 @@ std::string toJson(const Timeline& tl, const SourceMap& sources) {
         if (track->ducked) t.set("ducked", Value::makeNum(1));
         // El transform de la CAPA (la pista): se compone con el de cada clip.
         if (track->hasLayerTransform()) {
-            t.set("tpx", Value::makeNum(track->tpx));
-            t.set("tpy", Value::makeNum(track->tpy));
-            t.set("tsx", Value::makeNum(track->tsx));
-            t.set("tsy", Value::makeNum(track->tsy));
-            t.set("trot", Value::makeNum(track->trot));
+            t.set("tpx", propToJson(track->tpx));
+            t.set("tpy", propToJson(track->tpy));
+            t.set("tsx", propToJson(track->tsx));
+            t.set("tsy", propToJson(track->tsy));
+            t.set("trot", propToJson(track->trot));
         }
         Value clips = Value::makeArr();
         for (auto& c : track->clips_) clips.push(clipToJson(*c));
@@ -581,11 +581,11 @@ std::unique_ptr<Timeline> fromJson(const json::Value& rootIn, SourceMap* sources
             if (auto* dv = trackVal.find("ducked"))
                 if (auto* t = tl->findTrackMut(false, tid)) t->ducked = dv->asNum() != 0;
             if (auto* t = tl->findTrackMut(false, tid)) {
-                if (auto* v = trackVal.find("tpx")) t->tpx = float(v->asNum());
-                if (auto* v = trackVal.find("tpy")) t->tpy = float(v->asNum());
-                if (auto* v = trackVal.find("tsx")) t->tsx = float(v->asNum());
-                if (auto* v = trackVal.find("tsy")) t->tsy = float(v->asNum());
-                if (auto* v = trackVal.find("trot")) t->trot = float(v->asNum());
+                jsonToProp(trackVal.find("tpx"), t->tpx);
+                jsonToProp(trackVal.find("tpy"), t->tpy);
+                jsonToProp(trackVal.find("tsx"), t->tsx);
+                jsonToProp(trackVal.find("tsy"), t->tsy);
+                jsonToProp(trackVal.find("trot"), t->trot);
             }
             if (auto* clips = trackVal.find("clips")) {
                 for (auto& clipVal : clips->arr)
@@ -625,11 +625,11 @@ std::unique_ptr<Timeline> fromJson(const json::Value& rootIn, SourceMap* sources
             if (auto* dv = trackVal.find("ducked"))
                 if (auto* t = tl->findTrackMut(true, tid)) t->ducked = dv->asNum() != 0;
             if (auto* t = tl->findTrackMut(true, tid)) {
-                if (auto* v = trackVal.find("tpx")) t->tpx = float(v->asNum());
-                if (auto* v = trackVal.find("tpy")) t->tpy = float(v->asNum());
-                if (auto* v = trackVal.find("tsx")) t->tsx = float(v->asNum());
-                if (auto* v = trackVal.find("tsy")) t->tsy = float(v->asNum());
-                if (auto* v = trackVal.find("trot")) t->trot = float(v->asNum());
+                jsonToProp(trackVal.find("tpx"), t->tpx);
+                jsonToProp(trackVal.find("tpy"), t->tpy);
+                jsonToProp(trackVal.find("tsx"), t->tsx);
+                jsonToProp(trackVal.find("tsy"), t->tsy);
+                jsonToProp(trackVal.find("trot"), t->trot);
             }
             if (auto* lv = trackVal.find("locked"))
                 if (auto* t = tl->findTrackMut(true, tid)) t->locked = lv->asNum() != 0;

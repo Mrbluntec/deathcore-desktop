@@ -162,7 +162,7 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
         if (!clip || clip->hidden) continue; // eye-toggle: capa oculta
         if (!solo_.empty() && std::find(solo_.begin(), solo_.end(), clip->id) == solo_.end()) continue;   // solo
         // La matriz de la CAPA (la pista): el padre de sus clips.
-        const Mat3 trackMat = track->buildTransform();
+        const Mat3 trackMat = track->buildTransform(t);
 
         // ¿Ventana de transición activa?
         Clip* partner = nullptr;

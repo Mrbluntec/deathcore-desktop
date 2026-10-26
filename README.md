@@ -314,6 +314,13 @@ solas) y los demás paneles se crean al entrar en su página y se sueltan al sal
   del `.dcproj` y lo aplican **el visor y la exportación** por igual, para que el
   archivo suene como lo que se oye. La prueba de interfaz guarda un proyecto con
   ducking y comprueba que llega al archivo.
+- **La CAPA se puede animar** (2026-10-26): el transform de la capa son
+  propiedades animables (como las del clip): se le pone una clave en el
+  cabezal y la capa se mueve sola por la línea de tiempo, composing con el
+  transform de cada clip. Al hacerlo se encontró un **bug real**: el
+  constructor de copia de `Track` no copiaba las propiedades nuevas, así que
+  cada copia del historial (COW) perdía el transform de la capa y la segunda
+  edición partía de una pista vacía. Ahora se copian ✓.
 - **El transform de la CAPA, compuesto** (2026-10-25): el transform de la
   capa no se copia a los clips: **vive en la pista** (`Track::tpx/tpy/tsx/tsy/trot`)
   y el motor lo **compone** con el transform de cada clip (la pista es su

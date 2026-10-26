@@ -34,7 +34,12 @@ class Track {
 public:
     Track() = default;
     explicit Track(TrackType type) : type_(type) {}
-    Track(const Track& o) : muted(o.muted), locked(o.locked), ducked(o.ducked), type_(o.type_), nextId_(o.nextId_) { // deep copy para COW
+    // El transform de la CAPA se copia también: sin esto, cada copia del
+    // historial (COW) perdía el transform de la pista y la segunda edición
+    // partía de una pista sin transform.
+    Track(const Track& o) : muted(o.muted), locked(o.locked), ducked(o.ducked),
+                            tpx(o.tpx), tpy(o.tpy), tsx(o.tsx), tsy(o.tsy), trot(o.trot),
+                            type_(o.type_), nextId_(o.nextId_) { // deep copy para COW
         clips_.reserve(o.clips_.size());
         for (auto& c : o.clips_) clips_.push_back(c->deepCopy());
     }
@@ -56,20 +61,24 @@ public:
     // audio de los videos, la voz de otra pista) es lo que la hace bajar.
     bool ducked = false;
     // El TRANSFORM de la CAPA: se compone con el de cada clip (la pista es
-    // su padre). Sin animación a propósito: es el transform de la CAPA, y
-    // animarlo exigiría claves a nivel de pista.
+    // su padre). Son propiedades animables (como las del clip), así que la
+    // capa se puede animar: se le pone una clave en el cabezal y se mueve
+    // sola. Sin animación, es la identidad.
     //   tpx/tpy: desplazamiento (fracciones del lienzo, como Clip::px/py)
     //   tsx/tsy: escala (1 = sin cambio) · trot: giro (radianes)
-    float tpx = 0.f, tpy = 0.f, tsx = 1.f, tsy = 1.f, trot = 0.f;
+    Property<float> tpx{0.f}, tpy{0.f}, tsx{1.f}, tsy{1.f}, trot{0.f};
     bool hasLayerTransform() const {
-        return tpx != 0.f || tpy != 0.f || tsx != 1.f || tsy != 1.f || trot != 0.f;
+        return !tpx.keys().empty() || !tpy.keys().empty() || !tsx.keys().empty() ||
+               !tsy.keys().empty() || !trot.keys().empty();
     }
-    // La matriz de la pista (el padre de sus clips). Misma fórmula que
-    // Clip::buildTransform, sin animación ni pivote.
-    Mat3 buildTransform() const {
-        const float c = std::cos(trot), s = std::sin(trot);
-        const float m0 = tsx * c, m1 = tsx * s, m3 = -tsy * s, m4 = tsy * c;
-        return {{ m0, m1, 0.f, m3, m4, 0.f, tpx, tpy, 1.f }};
+    // La matriz de la pista (el padre de sus clips) en el instante t. Misma
+    // fórmula que Clip::buildTransform, sin pivote.
+    Mat3 buildTransform(TimeUs t) const {
+        const float rot = trot.evaluate(t);
+        const float c = std::cos(rot), s = std::sin(rot);
+        const float scx = tsx.evaluate(t), scy = tsy.evaluate(t);
+        const float m0 = scx * c, m1 = scx * s, m3 = -scy * s, m4 = scy * c;
+        return {{ m0, m1, 0.f, m3, m4, 0.f, tpx.evaluate(t), tpy.evaluate(t), 1.f }};
     }
 
     Clip* clipAt(TimeUs t) const;
