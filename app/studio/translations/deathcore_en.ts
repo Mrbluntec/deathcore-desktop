@@ -3293,7 +3293,7 @@
     </message>
     <message>
         <location filename="../Main.qml" line="116"/>
-        <location filename="../Main.qml" line="461"/>
+        <location filename="../Main.qml" line="479"/>
         <source>Guardar</source>
         <translation>Save</translation>
     </message>
@@ -3384,118 +3384,123 @@
     </message>
     <message>
         <location filename="../Main.qml" line="142"/>
+        <source>¿Qué es esto?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../Main.qml" line="143"/>
         <source>Preferencias…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="144"/>
+        <location filename="../Main.qml" line="145"/>
         <source>Atajos de teclado</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="261"/>
+        <location filename="../Main.qml" line="272"/>
         <source>Abrir proyecto</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="263"/>
-        <location filename="../Main.qml" line="271"/>
+        <location filename="../Main.qml" line="274"/>
+        <location filename="../Main.qml" line="282"/>
         <source>Proyecto de Deathcore (*.dcproj)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="268"/>
+        <location filename="../Main.qml" line="279"/>
         <source>Guardar proyecto</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="277"/>
+        <location filename="../Main.qml" line="288"/>
         <source>Importar medios</source>
         <translation>Import media</translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="279"/>
+        <location filename="../Main.qml" line="290"/>
         <source>Medios (*.mp4 *.mov *.m4v *.mkv *.webm *.avi *.mp3 *.wav *.m4a *.aac *.flac *.ogg *.aif *.aiff *.png *.jpg *.jpeg *.webp *.heic *.tif *.tiff)</source>
         <translation>Media (*.mp4 *.mov *.m4v *.mkv *.webm *.avi *.mp3 *.wav *.m4a *.aac *.flac *.ogg *.aif *.aiff *.png *.jpg *.jpeg *.webp *.heic *.tif *.tiff)</translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="280"/>
+        <location filename="../Main.qml" line="291"/>
         <source>Video (*.mp4 *.mov *.m4v *.mkv *.webm *.avi)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="280"/>
+        <location filename="../Main.qml" line="291"/>
         <source>Audio (*.mp3 *.wav *.m4a *.aac *.flac *.ogg *.aif *.aiff)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="281"/>
+        <location filename="../Main.qml" line="292"/>
         <source>Imagen (*.png *.jpg *.jpeg *.webp *.heic *.tif *.tiff)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="281"/>
+        <location filename="../Main.qml" line="292"/>
         <source>Todos los archivos (*)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="305"/>
+        <location filename="../Main.qml" line="316"/>
         <source>No se pudo guardar: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="306"/>
+        <location filename="../Main.qml" line="317"/>
         <source>Guardado en %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="429"/>
+        <location filename="../Main.qml" line="447"/>
         <source>Importar Lottie</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="431"/>
-        <location filename="../Main.qml" line="441"/>
+        <location filename="../Main.qml" line="449"/>
+        <location filename="../Main.qml" line="459"/>
         <source>Lottie (*.json)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="439"/>
+        <location filename="../Main.qml" line="457"/>
         <source>Exportar a Lottie</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="459"/>
+        <location filename="../Main.qml" line="477"/>
         <source>¿Guardar los cambios de «%1»?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="460"/>
+        <location filename="../Main.qml" line="478"/>
         <source>Si no los guarda, se perderán.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="462"/>
+        <location filename="../Main.qml" line="480"/>
         <source>No guardar</source>
         <translation>Don&apos;t save</translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="472"/>
+        <location filename="../Main.qml" line="490"/>
         <source>Recuperar el proyecto anterior</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="473"/>
+        <location filename="../Main.qml" line="491"/>
         <source>Deathcore Studio se cerró sin guardar. Hay una copia automática del %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="475"/>
+        <location filename="../Main.qml" line="493"/>
         <source>Recuperar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="476"/>
+        <location filename="../Main.qml" line="494"/>
         <source>Descartar</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6056,6 +6061,81 @@
         <location filename="../ViewerPanel.qml" line="126"/>
         <source>%1 ms por fotograma</source>
         <translation>%1 ms per frame</translation>
+    </message>
+</context>
+<context>
+    <name>WelcomeDialog</name>
+    <message>
+        <location filename="../WelcomeDialog.qml" line="58"/>
+        <source>Editor de vídeo y motion graphics: una línea de tiempo de verdad, efectos en la GPU y un asistente de IA que hace lo que le pidas.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../WelcomeDialog.qml" line="70"/>
+        <source>POR DÓNDE EMPEZAR</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../WelcomeDialog.qml" line="77"/>
+        <source>Trae tu material</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../WelcomeDialog.qml" line="78"/>
+        <source>Arrastra un vídeo a la ventana o usa Archivo › Importar medios (⌘I). La app ya viene con una escena de ejemplo para trastear.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../WelcomeDialog.qml" line="79"/>
+        <location filename="../WelcomeDialog.qml" line="133"/>
+        <source>Abrir un proyecto…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../WelcomeDialog.qml" line="80"/>
+        <source>Corta y monta</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../WelcomeDialog.qml" line="81"/>
+        <source>Corta con Ctrl+B donde esté el cabezal, arrastra los bordes para ajustar, y haz roll o slide sobre las uniones.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../WelcomeDialog.qml" line="82"/>
+        <location filename="../WelcomeDialog.qml" line="137"/>
+        <source>Ver los atajos</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../WelcomeDialog.qml" line="83"/>
+        <source>Pídelo al asistente</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../WelcomeDialog.qml" line="84"/>
+        <source>El asistente (⌘J) entiende el proyecto: «pon un título», «oscurece el fondo», «exporta a ProRes con alfa».</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../WelcomeDialog.qml" line="85"/>
+        <source>Abrir el asistente</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../WelcomeDialog.qml" line="141"/>
+        <source>Preferencias…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../WelcomeDialog.qml" line="147"/>
+        <source>Empezar</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../WelcomeDialog.qml" line="154"/>
+        <source>El manual completo está en el README del proyecto.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>

@@ -66,6 +66,10 @@ class StudioController : public QObject {
     Q_PROPERTY(double duckingAmount READ duckingAmount NOTIFY duckingChanged)
     // Track target (Premiere): pista destino para operaciones de inserción
     Q_PROPERTY(int activeTrackTarget READ activeTrackTarget NOTIFY activeTrackTargetChanged)
+    // Primera ejecución: la bienvenida se muestra una vez (se recuerda).
+    Q_PROPERTY(bool firstRun READ firstRun NOTIFY firstRunChanged)
+    // Modo de pruebas (--action/--capture): no sale la bienvenida.
+    Q_PROPERTY(bool testMode READ testMode WRITE setTestMode NOTIFY testModeChanged)
     // Sonoridad de lo que está sonando (EBU R128). NaN = sin señal.
     Q_PROPERTY(double loudnessLufs READ loudnessLufs NOTIFY loudnessChanged)
     Q_PROPERTY(double loudnessIntegrated READ loudnessIntegrated NOTIFY loudnessChanged)
@@ -310,6 +314,11 @@ public:
     void setFloatWorkspaceDefault(bool on);
     // La GPU con la que se está dibujando (la elige el motor).
     QString gpuName() const { return gpuName_; }
+    // Primera vez que se abre la app (la bienvenida).
+    bool firstRun() const;
+    Q_INVOKABLE void markWelcomeSeen();
+    bool testMode() const { return testMode_; }
+    void setTestMode(bool on) { if (testMode_ != on) { testMode_ = on; emit testModeChanged(); } }
     // ajustes de composición (After Effects): width, height, fps (0 auto), durationUs (0 auto), background ("" = transparente), preview (0 auto…4)
     Q_INVOKABLE void setComposition(const QVariantMap& settings);
     QVariantMap composition() const { return composition_; }
@@ -359,6 +368,8 @@ signals:
     void activeTrackTargetChanged();
     void loudnessChanged();
     void preferencesChanged();
+    void firstRunChanged();
+    void testModeChanged();
     void compositionChanged();
     void projectSaved(bool ok, const QString& path, const QString& message);
     void projectOpened(bool ok, const QString& path, const QString& message);
@@ -492,6 +503,7 @@ private:
     int activeTrackTarget_ = 0;
     double loudnessLufs_ = std::nan(""), loudnessIntegrated_ = std::nan("");
     QString gpuName_;
+    bool testMode_ = false;
     QVariantList tracks_, media_;
     QStringList effectNames_;
     QVariantMap thumbVersions_;

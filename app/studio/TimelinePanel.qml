@@ -613,10 +613,10 @@ Rectangle {
                                 onClicked: Studio.setTrackDucked(head.modelData.index, !!head.modelData.isAudio, !on)
                                 background: Rectangle { radius: 5; color: duckBtn.hovered || duckBtn.visualFocus ? Theme.surface2 : "transparent"; border { width: duckBtn.visualFocus ? 2 : 0; color: Theme.interactive } }
                                 contentItem: Text {
-                                    text: "⇣"
+                                    text: "▼"
                                     horizontalAlignment: Text.AlignHCenter
                                     verticalAlignment: Text.AlignVCenter
-                                    font { family: Theme.sans; pixelSize: 15; weight: Font.Bold }
+                                    font { family: Theme.sans; pixelSize: 11 }
                                     color: duckBtn.on ? Theme.snap : (duckBtn.hovered ? Theme.text2 : Theme.text4)
                                 }
                             }
@@ -625,7 +625,7 @@ Rectangle {
                             // Solo pistas de vídeo reales (no placeholders).
                             AbstractButton {
                                 id: tgt
-                                visible: !head.modelData.placeholder && head.modelData.kind === "video"
+                                visible: !head.modelData.placeholder && (head.modelData.kind === "main" || head.modelData.kind === "layer")
                                 anchors { right: parent.right; rightMargin: 66; verticalCenter: parent.verticalCenter }
                                 width: 22; height: 22
                                 focusPolicy: Qt.StrongFocus

@@ -618,6 +618,18 @@ void StudioController::setLoudnessTarget(double lufs) {
     emit preferencesChanged();
 }
 
+// La bienvenida se muestra solo la primera vez (se recuerda en QSettings).
+bool StudioController::firstRun() const {
+    if (testMode_) return false;   // en las pruebas no sale la bienvenida
+    return !QSettings().value(QStringLiteral("ui/seenWelcome"), false).toBool();
+}
+
+void StudioController::markWelcomeSeen() {
+    if (QSettings().value(QStringLiteral("ui/seenWelcome"), false).toBool()) return;
+    QSettings().setValue(QStringLiteral("ui/seenWelcome"), true);
+    emit firstRunChanged();
+}
+
 bool StudioController::floatWorkspaceDefault() const {
     return QSettings().value(QStringLiteral("project/floatWorkspace"), false).toBool();
 }

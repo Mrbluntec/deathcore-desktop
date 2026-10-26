@@ -314,6 +314,13 @@ solas) y los demás paneles se crean al entrar en su página y se sueltan al sal
   del `.dcproj` y lo aplican **el visor y la exportación** por igual, para que el
   archivo suene como lo que se oye. La prueba de interfaz guarda un proyecto con
   ducking y comprueba que llega al archivo.
+- **Bienvenida** (2026-10-25): la primera vez que se abre la app sale una
+  pantalla de bienvenida: qué es la app, por dónde empezar (traer material,
+  cortar y montar, pedirlo al asistente) y tres botones que llevan a la acción
+  de verdad (abrir un proyecto, ver los atajos, preferencias). También está en
+  Ayuda › «¿Qué es esto?». Se recuerda en los ajustes (`ui/seenWelcome`), así
+  que sale una sola vez; en las pruebas automáticas (`--action`/`--capture`) no
+  sale, para no estorbar a las capturas.
 - **Sidechain: qué pista cede** (2026-10-25): con el ducking activado, cada pista
   puede marcarse como **«cede»** (el botón ⇣ de la cabecera de la pista, la orden
   `duck_track`): las marcadas son la música y bajan cuando hay voz; el resto (el

@@ -183,6 +183,9 @@ int main(int argc, char* argv[]) {
     dcore::studio::StudioController studio(cli.value(assetsOpt), pw, ph, cli.value(videoOpt), cli.values(effectOpt));
     // Registro único de órdenes: lo usan ⌘P, el asistente de IA y --action cmd:…
     dcore::studio::registerBuiltinCommands(*dcore::studio::Commands::instance(), studio);
+    // En modo prueba (--action / --capture) no sale la bienvenida: estorba a
+    // las capturas y a las pruebas de interfaz.
+    studio.setTestMode(cli.isSet(actionOpt) || cli.isSet(captureOpt));
     if (cli.isSet(seekOpt) || cli.isSet(playOpt)) {
         const double us = cli.value(seekOpt).toDouble() * 1e6;
         const bool play = cli.isSet(playOpt);

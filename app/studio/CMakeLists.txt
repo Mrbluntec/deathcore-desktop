@@ -64,6 +64,7 @@ qt_add_qml_module(dcore_studio
         LogWindow.qml
         ExportDialog.qml
         SettingsDialog.qml
+        WelcomeDialog.qml
         ConfirmDialog.qml
         ChoiceChip.qml
         AnimationPanel.qml

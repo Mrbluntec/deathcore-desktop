@@ -139,6 +139,7 @@ ApplicationWindow {
             }
             Platform.Menu {
                 title: qsTr("Ayuda")
+                Platform.MenuItem { text: qsTr("¿Qué es esto?"); onTriggered: welcome.open() }
                 Platform.MenuItem { text: qsTr("Preferencias…"); shortcut: "Ctrl+,"; onTriggered: settings.open() }
                 Platform.MenuSeparator {}
                 Platform.MenuItem { text: qsTr("Atajos de teclado"); onTriggered: help.open() }
@@ -153,7 +154,17 @@ ApplicationWindow {
             nativeMenu = macMenu.createObject(win, { window: win })
     }
     onVisibleChanged: Qt.callLater(ensureNativeMenu)
-    Component.onCompleted: Qt.callLater(ensureNativeMenu)
+    Component.onCompleted: {
+        Qt.callLater(ensureNativeMenu)
+        // La bienvenida, solo la PRIMERA vez (se recuerda en los ajustes).
+        // Hay que esperar a que la ventana esté visible: si no, el diálogo
+        // modal abriría detrás.
+        Qt.callLater(function() {
+            if (!Studio.firstRun) return
+            Studio.markWelcomeSeen()
+            welcome.open()
+        })
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -421,6 +432,13 @@ ApplicationWindow {
     LogWindow { id: logWindow }
     ExportDialog { id: exportDialog; objectName: "exportDialog" }
     SettingsDialog { id: settings; objectName: "settingsDialog" }
+    WelcomeDialog {
+        id: welcome
+        objectName: "welcomeDialog"
+        onOpenProjectRequested: win.guard("open")
+        onShortcutsRequested: help.open()
+        onPreferencesRequested: settings.open()
+    }
 
     // Importación de Lottie: una animación hecha en otro sitio (After Effects
     // con plugins, LottieFiles, Figma…) entra como capas del proyecto.
