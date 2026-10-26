@@ -64,6 +64,8 @@ sepia 0.500 a1bba172652147db
 sepia 1.500 10848d5191e54e85
 sharpen 0.500 728853ca707c91ea
 sharpen 1.500 8c4853bb8cbafe30
+turbulent_displace 0.500 6a771ff2650db9f9
+turbulent_displace 1.500 63d44c91f156c722
 twirl 0.500 453a9c968915b949
 twirl 1.500 05031cced24e06de
 uv_warp 0.500 0f7ec4b685f0dda7

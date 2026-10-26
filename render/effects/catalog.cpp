@@ -814,6 +814,29 @@ private:
     struct Params { float amplitude, frequency, speed, uTime; };
 };
 
+// Desplazamiento turbulento: el mismo ruido del roughen, pero con el
+// desplazamiento grande y lento (deforma la imagen en vez de asperearla).
+class TurbulentDisplaceEffect : public GpuEffectNode {
+public:
+    Property<float> scale{18.f}, amplitude{0.12f}, octaves{3.f};
+
+    explicit TurbulentDisplaceEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/roughen.frag.spv",
+             sizeof(Params), "turbulent_displace");
+        addParam("scale", &scale);
+        addParam("amplitude", &amplitude);
+        addParam("octaves", &octaves);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->scale      = scale.evaluate(t);
+        p->amplitude  = amplitude.evaluate(t);
+        p->octaves    = octaves.evaluate(t);
+    }
+private:
+    struct Params { float scale, amplitude, octaves; };
+};
+
 class ChannelShuffleEffect : public GpuEffectNode {
 public:
     Property<float> order{0.f};
@@ -1825,6 +1848,7 @@ void registerCatalog([[maybe_unused]] VulkanContext& ctx) {
     EffectRegistry::reg("channel_mixer",  [](VulkanContext& c){ return std::make_unique<ChannelMixerEffect>(c); });
     EffectRegistry::reg("mesh_warp",      [](VulkanContext& c){ return std::make_unique<MeshWarpEffect>(c); });
     EffectRegistry::reg("channel_shuffle",[](VulkanContext& c){ return std::make_unique<ChannelShuffleEffect>(c); });
+    EffectRegistry::reg("turbulent_displace", [](VulkanContext& c){ return std::make_unique<TurbulentDisplaceEffect>(c); });
     EffectRegistry::reg("ascii_art",      [](VulkanContext& c){ return std::make_unique<AsciiArtEffect>(c); });
     EffectRegistry::reg("heat_haze",      [](VulkanContext& c){ return std::make_unique<HeatHazeEffect>(c); });
     EffectRegistry::reg("filter_film_portra",   [](VulkanContext& c){ return std::make_unique<FilmPortraEffect>(c); });
