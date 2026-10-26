@@ -314,6 +314,10 @@ solas) y los demás paneles se crean al entrar en su página y se sueltan al sal
   del `.dcproj` y lo aplican **el visor y la exportación** por igual, para que el
   archivo suene como lo que se oye. La prueba de interfaz guarda un proyecto con
   ducking y comprueba que llega al archivo.
+- **La capa se ve como un todo en el visor** (2026-10-26): en la vista de
+  capas, la caja con las manijas abarca **la capa entera** (la unión de las
+  cajas de todos sus clips), no solo el tramo bajo el cabezal. Así se ve de un
+  vistazo qué se está animando como una unidad.
 - **Time Stretch** (2026-10-26): ralentizar el clip **con la imagen
   congelada**, que es el «Time Stretch» de After Effects (sin congelar, a media
   velocidad el vídeo salta frames y se ve a tirones). El inspector tiene los

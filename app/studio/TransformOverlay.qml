@@ -78,10 +78,29 @@ Item {
     function toNdc(px, py) { return { x: (px - frame.x) / frame.width * 2 - 1, y: (py - frame.y) / frame.height * 2 - 1 } }
 
     // caja del contenido: la del texto o la forma si se conoce; si no, el cuadro encajado
-    function box4(c) {
+    // En la vista de CAPAS, la capa es la pista: su caja es la UNIÓN de las
+    // cajas de todos sus clips (así se ve y se maneja como una sola cosa).
+    readonly property bool layerView: Studio.layerMode && !!info && !info.track.isAudio
+                                       && (info.track.clips || []).length > 1
+    function layerBox() {
+        let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9
+        for (const c of (info.track.clips || [])) {
+            const b = clipBox(c)
+            x0 = Math.min(x0, b[0]); y0 = Math.min(y0, b[1])
+            x1 = Math.max(x1, b[2]); y1 = Math.max(y1, b[3])
+        }
+        return (x1 < x0) ? [0, 0, 0, 0] : [x0, y0, x1, y1]
+    }
+    // La caja de un clip (la del texto o la forma si se conoce; si no, el
+    // cuadro encajado).
+    function clipBox(c) {
         if (c.contentRect && c.contentRect.length === 4) return c.contentRect
         const f = fit(c)
         return [-f.x, -f.y, f.x, f.y]
+    }
+    function box4(c) {
+        if (layerView) return layerBox()
+        return clipBox(c)
     }
     function corners(c, at) {
         const b = box4(c), m = world(c, at)

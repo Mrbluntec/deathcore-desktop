@@ -444,5 +444,5 @@ el ProRes 4444 en PQ, el loudness R128 y el panel de preferencias — ya están 
     pista ✓, se compone con el de cada clip ✓, se puede animar ✓ (claves a
     nivel de pista), el inspector muestra sus valores con su ◆ ✓, tiene
     ANCLAJE propio ✓ y en el visor se maneja como un todo (el clip bajo el
-    cabezal) ✓. Falta: las transiciones de la capa y que la caja del visor
-    abarque toda la capa y no solo el clip del cabezal.
+    cabezal) ✓, con la caja abarcando toda la capa ✓. Falta: las transiciones
+    de la capa.
