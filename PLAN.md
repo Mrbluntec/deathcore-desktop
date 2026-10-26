@@ -1,10 +1,12 @@
 # Deathcore Studio · Plan de implementación (lo que falta)
 
-Estado real a 2026-10-21: 16 suites en verde, 60 casos golden idénticos, el
+Estado real a 2026-10-25: 17 suites en verde, 60 casos golden idénticos, el
 núcleo sin GPU ni plataforma, Lottie exporting/importing (vectores, recorte
 de trazados, degradados, fusión de caminos), export a H.264/HEVC/ProRes 4444
 (con alfa)/PNG, servidor MCP y asistente de IA, espacio de trabajo flotante
-(RGBA16F) con interruptor.
+(RGBA16F) con interruptor, subtítulos SRT/WebVTT (importar y exportar),
+ducking de audio de proyecto, y atajos de línea de tiempo al estilo Premiere
+(⌫ con ripple, Ctrl+B, Q/W, objetivos de pista).
 
 Este documento es el **plan**: qué falta por funciones, en qué orden, con
 cuánto cuesta y cómo se comprueba. La lista corta de "lo que queda" está en
@@ -353,15 +355,36 @@ un test del ducking (la envolvente de la voz ✓).
 
 ## Los diez siguientes pasos concretos
 
-1. El renderizador de caminos en la GPU (fases 1.2 y 2.2): formas y
-   máscaras siguen rasterizándose en CPU.
-2. El ProRes 4444 codificado en PQ (fase 0.4 ✓).
-3. `core/graphics/path.h`: promover el modelo de caminos del Lottie al
-   núcleo (fase 1.1 ✓).
-4. La máscara en el clip + la serialización (fase 1.2 ✓).
-5. El panel de máscaras con el `mask_composite` que ya existe (fase 1.3-4 ✓).
-6. El modelo de formas en el núcleo, compartido con Lottie (fase 2.1 ✓).
-7. El path renderer en Vulkan: el relleno y el trazo (fase 2.2 ✓).
-8. El plumín y los puntos de control (fase 2.3 ✓).
-9. Las cámaras y la proyección perspectiva (fase 3.2).
-10. La luz en los materiales de las formas (fase 3.4).
+(Los que estaban aquí antes — modelo de caminos en el núcleo, máscara en el
+clip, panel de máscaras, plumín y puntos de control, `core/graphics/path.h` —
+ya están ✓.)
+
+1. **El renderizador de caminos en la GPU** (fases 1.2 y 2.2): el teselador
+   (`fillTriangles`, `strokeTriangles`, `buildPathMesh` ✓) y los shaders
+   (`path.vert`, `path.frag` ✓) ya están; falta el `VkPipeline` con el anexo de
+   *stencil* y subir los vértices. Hoy formas y máscaras se rasterizan en CPU ✗.
+2. **El ProRes 4444 codificado en PQ** (fase 0.4): hoy sale `yuva444p10le` ✗;
+   con proyecto PQ/HLG hay que escribir el plano de 12 bits y marcar BT.2020/PQ.
+3. **Los grupos de formas** (fase 2.1): el importador de Lottie ya trae el
+   árbol de grupos con degradados, recortes y fusiones; falta el mismo modelo
+   en el EDITOR (anidar formas, orden de capas dentro de la forma).
+4. **Loudness EBU R128** (fase 7): el mezclador no mide sonoridad; falta el
+   medidor (integración, K-weighting, LUFS) y el *target* de las redes (−14 LUFS
+   para TikTok/YouTube, −23 LUFS para podcast).
+5. **Sidechain por clip** (fase 7): el ducking global ✓ ya baja la música
+   cuando hay voz; falta elegir QUÉ clip es la voz y cuál cede.
+6. **El panel de preferencias** (fase 8): `QSettings` ya guarda idioma, carpeta
+   de exportación y proveedor de IA; falta la interfaz (idioma, carpeta,
+   calidad por defecto, espacio de trabajo flotante, atajo de captura, GPU).
+7. **Onboarding** (fase 8): primer arranque con un proyecto de ejemplo, un
+   "¿qué es esto?" y el diálogo de atajos (este último ya existe ✓).
+8. **Windows** (fase 8): la app no compila ✗ (el núcleo sí ✓). Falta el build
+   con Qt + FFmpeg + Vulkan, el empaquetado (`tools/package_macos.sh` tiene su
+   equivalente ✗) y las pruebas ✗.
+9. **Roll y slide edit** (línea de tiempo): arrastrar el borde compartido
+   mueve los dos clips a la vez (roll ✗) y arrastrar un clip central desliza
+   sus vecinos (slide ✗). Es lo que falta para que la línea de tiempo se
+   comporte como la de Premiere por completo.
+10. **Los efectos de tiempo** (fase 6): *time stretch*, *timewarp* y
+    *posterize temporal* necesitan historial de fotogramas; el compositor solo
+    expone el frame actual, así que hay que darle una cola circular.
