@@ -39,6 +39,7 @@ public:
     // partía de una pista sin transform.
     Track(const Track& o) : muted(o.muted), locked(o.locked), ducked(o.ducked),
                             tpx(o.tpx), tpy(o.tpy), tsx(o.tsx), tsy(o.tsy), trot(o.trot),
+                            topacity(o.topacity),
                             type_(o.type_), nextId_(o.nextId_) { // deep copy para COW
         clips_.reserve(o.clips_.size());
         for (auto& c : o.clips_) clips_.push_back(c->deepCopy());
@@ -67,9 +68,11 @@ public:
     //   tpx/tpy: desplazamiento (fracciones del lienzo, como Clip::px/py)
     //   tsx/tsy: escala (1 = sin cambio) · trot: giro (radianes)
     Property<float> tpx{0.f}, tpy{0.f}, tsx{1.f}, tsy{1.f}, trot{0.f};
+    // La opacidad de la CAPA: se multiplica con la de cada clip.
+    Property<float> topacity{1.f};
     bool hasLayerTransform() const {
         return !tpx.keys().empty() || !tpy.keys().empty() || !tsx.keys().empty() ||
-               !tsy.keys().empty() || !trot.keys().empty();
+               !tsy.keys().empty() || !trot.keys().empty() || !topacity.keys().empty();
     }
     // La matriz de la pista (el padre de sus clips) en el instante t. Misma
     // fórmula que Clip::buildTransform, sin pivote.

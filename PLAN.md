@@ -394,7 +394,8 @@ el ProRes 4444 en PQ, el loudness R128 y el panel de preferencias — ya están 
    a un manual de uso.
 10. **Capturar la ventana desde la interfaz** (fase 8): `--capture` ✓ existe
     pero no hay forma de pedirla desde la propia aplicación.
-11. **El inspector de la CAPA** (fase 2): el transform de la capa ya vive en
-    la pista ✓, se compone con el de cada clip ✓ y se puede animar ✓ (claves a
-    nivel de pista). Falta que el inspector MUESTRE los valores de la capa (y
-    no los del clip de referencia) y que su ◆ ponga claves en la capa.
+11. **La capa, más completa** (fase 2): el transform de la capa vive en la
+    pista ✓, se compone con el de cada clip ✓, se puede animar ✓ (claves a
+    nivel de pista) y el inspector muestra sus valores con su ◆ ✓. Falta: el
+    ANCLAJE de la capa (hoy es por clip), las transiciones de la capa y que
+    la capa se pueda ver como un todo en el visor (una sola caja).

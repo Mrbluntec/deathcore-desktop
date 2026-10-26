@@ -567,6 +567,7 @@ bool EditSession::setLayerTransform(TrackId track, bool isAudio, const std::stri
         else if (prop == "scale_x") set(t.tsx);
         else if (prop == "scale_y") set(t.tsy);
         else if (prop == "rotation") set(t.trot);
+        else if (prop == "opacity") set(t.topacity);
         else return false;
         return true;
     });
@@ -585,6 +586,7 @@ bool EditSession::setLayerKeyAt(TrackId track, bool isAudio, const std::string& 
         else if (prop == "scale" || prop == "scale_x") { ps[0] = &t.tsx; ps[1] = &t.tsy; }
         else if (prop == "scale_y") ps[0] = &t.tsy;
         else if (prop == "rotation") ps[0] = &t.trot;
+        else if (prop == "opacity") ps[0] = &t.topacity;
         else return false;
         for (auto* p : ps) {
             if (!p) continue;
@@ -607,6 +609,7 @@ bool EditSession::toggleLayerKeyframe(TrackId track, bool isAudio, const std::st
         else if (prop == "scale" || prop == "scale_x") p = &t.tsx;
         else if (prop == "scale_y") p = &t.tsy;
         else if (prop == "rotation") p = &t.trot;
+        else if (prop == "opacity") p = &t.topacity;
         if (!p) return false;
         const TimeUs kt = at == 0 ? 1 : at;
         const bool removing = isAnimated(*p) && keyAt(*p, at);
@@ -617,6 +620,23 @@ bool EditSession::toggleLayerKeyframe(TrackId track, bool isAudio, const std::st
             if (!isAnimated(*p)) p->setKeys({{kt, v, Interp::Linear}});
             else p->setKey(kt, v, Interp::Linear);
         }
+        return true;
+    });
+}
+
+// El reset del transform de la CAPA: a los valores de fábrica.
+bool EditSession::resetLayerProperty(TrackId track, bool isAudio, const std::string& prop) {
+    return store_.editTrackedIf([&](Timeline& tl) -> bool {
+        auto& tracks = isAudio ? tl.audioTracks() : tl.videoTracks();
+        if (track >= tracks.size()) return false;
+        Track& t = *tracks[track];
+        if (prop == "pos_x") t.tpx.setKeys({});
+        else if (prop == "pos_y") t.tpy.setKeys({});
+        else if (prop == "scale" || prop == "scale_x") { t.tsx.setKeys({}); t.tsy.setKeys({}); }
+        else if (prop == "scale_y") t.tsy.setKeys({});
+        else if (prop == "rotation") t.trot.setKeys({});
+        else if (prop == "opacity") t.topacity.setKeys({});
+        else return false;
         return true;
     });
 }

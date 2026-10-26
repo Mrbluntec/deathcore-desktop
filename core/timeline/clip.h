@@ -306,7 +306,7 @@ public:
 
     // parent: la matriz del padre (la pista, si la capa tiene transform). Se
     // compone con el del clip: el padre manda.
-    FrameRequest frameAt(TimeUs t, const Mat3* parent = nullptr) const {
+    FrameRequest frameAt(TimeUs t, const Mat3* parent = nullptr, float parentOpacity = 1.f) const {
         TimeUs local = (t - start) + transitionInLeadUs;
         TimeUs src = (sourceType == SourceType::Image)
             ? 0 : in + timeMap.toSource(local);
@@ -315,6 +315,7 @@ public:
         if (!behaviors.empty()) op = applyBehaviors(behaviors, "opacity", op, t - start, duration);
         Mat3 m = buildTransform(t);
         if (parent) m = mat3Mul(*parent, m);
+        op *= parentOpacity;   // la opacidad de la capa multiplica la del clip
         return {id, sourceId, sourceType, src, minP, &fxChain,
                 op, m, blend};
     }

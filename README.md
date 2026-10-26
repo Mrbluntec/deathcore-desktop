@@ -314,6 +314,10 @@ solas) y los demás paneles se crean al entrar en su página y se sueltan al sal
   del `.dcproj` y lo aplican **el visor y la exportación** por igual, para que el
   archivo suene como lo que se oye. La prueba de interfaz guarda un proyecto con
   ducking y comprueba que llega al archivo.
+- **El inspector de la CAPA** (2026-10-26): en la vista de capas, el panel de
+  ajustes muestra los valores **de la capa** (no los del clip de referencia) y
+  su ◆ pone claves en la capa, no en el clip. La opacidad de la capa se
+  multiplica con la de cada clip.
 - **La CAPA se puede animar** (2026-10-26): el transform de la capa son
   propiedades animables (como las del clip): se le pone una clave en el
   cabezal y la capa se mueve sola por la línea de tiempo, composing con el

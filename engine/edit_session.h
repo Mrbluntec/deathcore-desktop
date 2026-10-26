@@ -90,6 +90,8 @@ public:
     bool toggleLayerKeyframe(TrackId track, bool isAudio, const std::string& prop, TimeUs at);
     // Poner una clave exacta del transform de la CAPA (como add_keyframe).
     bool setLayerKeyAt(TrackId track, bool isAudio, const std::string& prop, TimeUs at, float value, int mode);
+    // El reset del transform de la CAPA (a los valores de fábrica).
+    bool resetLayerProperty(TrackId track, bool isAudio, const std::string& prop);
     void clearTransition(ClipId a, ClipId b);
     void setClipSpeed(ClipId id, double speed);
     void setClipHidden(ClipId id, bool hidden);

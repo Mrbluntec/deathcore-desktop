@@ -72,7 +72,9 @@ RowLayout {
         activeFocusOnTab: true
         Accessible.role: Accessible.Button
         Accessible.name: row.keyHere ? qsTr("Quitar keyframe de %1").arg(row.label) : qsTr("Añadir keyframe de %1").arg(row.label)
-        Keys.onSpacePressed: Studio.toggleKeyframe(row.clipId, row.fxIndex, row.prop)
+        Keys.onSpacePressed: row.layerTrack >= 0
+            ? Studio.toggleLayerKeyframe(row.clipId, row.prop)
+            : Studio.toggleKeyframe(row.clipId, row.fxIndex, row.prop)
         Rectangle {
             anchors.centerIn: parent
             width: 9; height: 9; rotation: 45
@@ -80,7 +82,9 @@ RowLayout {
             border { width: 1.5; color: row.animated ? Theme.interactive : (km.containsMouse ? Theme.text1 : Theme.text3) }
         }
         Rectangle { anchors.fill: parent; radius: 4; color: "transparent"; border { width: 2; color: Theme.interactive } visible: keyBtn.activeFocus }
-        MouseArea { id: km; anchors.fill: parent; hoverEnabled: true; onClicked: Studio.toggleKeyframe(row.clipId, row.fxIndex, row.prop) }
+        MouseArea { id: km; anchors.fill: parent; hoverEnabled: true; onClicked: row.layerTrack >= 0
+            ? Studio.toggleLayerKeyframe(row.clipId, row.prop)
+            : Studio.toggleKeyframe(row.clipId, row.fxIndex, row.prop) }
         ToolTip.visible: km.containsMouse
         ToolTip.delay: 500
         ToolTip.text: row.keyHere ? qsTr("Quitar keyframe") : qsTr("Añadir keyframe en el cabezal")
@@ -99,7 +103,9 @@ RowLayout {
             id: lm
             anchors.fill: parent
             hoverEnabled: true
-            onDoubleClicked: Studio.resetProperty(row.clipId, row.fxIndex, row.prop)
+            onDoubleClicked: row.layerTrack >= 0
+            ? Studio.resetLayerProperty(row.clipId, row.prop)
+            : Studio.resetProperty(row.clipId, row.fxIndex, row.prop)
         }
         ToolTip.visible: lm.containsMouse
         ToolTip.delay: 800

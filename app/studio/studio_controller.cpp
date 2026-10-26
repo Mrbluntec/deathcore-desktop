@@ -67,6 +67,8 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
     connect(this, &StudioController::reqSetTrackDucked, W, &PreviewWorker::setTrackDucked);
     connect(this, &StudioController::reqSetLayerProperty, W, &PreviewWorker::setLayerProperty);
     connect(this, &StudioController::reqSetLayerTransform, W, &PreviewWorker::setLayerTransform);
+    connect(this, &StudioController::reqToggleLayerKeyframe, W, &PreviewWorker::toggleLayerKeyframe);
+    connect(this, &StudioController::reqResetLayerProperty, W, &PreviewWorker::resetLayerProperty);
     connect(this, &StudioController::reqClearTransition, W, &PreviewWorker::clearTransition);
     connect(this, &StudioController::reqTransitionThumbs, W, &PreviewWorker::requestTransitionThumbs);
     connect(this, &StudioController::reqStartExport, W, &PreviewWorker::startExport);
@@ -350,6 +352,12 @@ void StudioController::setLayerProperty(int clipId, const QString& prop, double 
 }
 void StudioController::setLayerTransform(int clipId, const QString& prop, double value) {
     if (clipId > 0) emit reqSetLayerTransform(quint32(clipId), prop, value);
+}
+void StudioController::toggleLayerKeyframe(int clipId, const QString& prop) {
+    if (clipId > 0) emit reqToggleLayerKeyframe(quint32(clipId), prop);
+}
+void StudioController::resetLayerProperty(int clipId, const QString& prop) {
+    if (clipId > 0) emit reqResetLayerProperty(quint32(clipId), prop);
 }
 void StudioController::clearTransition(int a, int b) { if (a > 0 && b > 0) emit reqClearTransition(quint32(a), quint32(b)); }
 void StudioController::requestTransitionThumbs(int a, int b, double dur) { if (a > 0 && b > 0) emit reqTransitionThumbs(quint32(a), quint32(b), qint64(dur)); }

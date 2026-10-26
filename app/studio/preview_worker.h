@@ -88,6 +88,9 @@ public slots:
     void setLayerProperty(quint32 clipId, const QString& prop, double value);
     // El transform de la CAPA, en la pista (se compone con el de cada clip).
     void setLayerTransform(quint32 clipId, const QString& prop, double value);
+    // El ◆ y el reset del transform de la CAPA.
+    void toggleLayerKeyframe(quint32 clipId, const QString& prop);
+    void resetLayerProperty(quint32 clipId, const QString& prop);
     void clearTransition(quint32 aId, quint32 bId);
     // miniaturas de cada tipo de transición, a mitad del cruce a → b
     void requestTransitionThumbs(quint32 aId, quint32 bId, qint64 durUs);

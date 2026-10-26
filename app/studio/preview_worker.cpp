@@ -323,15 +323,6 @@ static std::tuple<double, double, double> paramRange(const std::string& n, float
     return {def < 0 ? -hi : 0, hi, hi > 20 ? 1 : 0.01};
 }
 
-// Las claves de una propiedad, en la misma forma que las de los clips
-// ([{t, v, m}]), para que la UI pueda leerlas igual.
-static QVariantList propKeys(const Property<float>& p) {
-    QVariantList out;
-    for (const auto& k : p.keys())
-        out << QVariant(QVariantList{double(k.t), double(k.value), int(k.mode)});
-    return out;
-}
-
 static QString trackKind(TrackType t) {
     switch (t) {
     case TrackType::Main: return QStringLiteral("main");
@@ -484,8 +475,9 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
         tracks << QVariantMap{{"index", int(i)}, {"label", QStringLiteral("V%1").arg(i + 1)},
                               {"name", i == 0 ? tr("Principal") : tr("Capa %1").arg(i)},
                               {"kind", trackKind(t.type())}, {"muted", t.muted}, {"locked", t.locked}, {"ducked", t.ducked},
-                               {"tpx", propKeys(t.tpx)}, {"tpy", propKeys(t.tpy)},
-                               {"tsx", propKeys(t.tsx)}, {"tsy", propKeys(t.tsy)}, {"trot", propKeys(t.trot)},
+                               {"tpx", describeProp(t.tpx)}, {"tpy", describeProp(t.tpy)},
+                               {"tsx", describeProp(t.tsx)}, {"tsy", describeProp(t.tsy)},
+                               {"trot", describeProp(t.trot)}, {"topacity", describeProp(t.topacity)},
                                {"isAudio", false}, {"clips", clips}};
     }
     // Pistas de audio (música, locución) debajo, como en cualquier editor.
@@ -496,8 +488,9 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
         tracks << QVariantMap{{"index", int(i)}, {"label", QStringLiteral("A%1").arg(i + 1)},
                               {"name", i == 0 ? tr("Música y voz") : tr("Audio %1").arg(i + 1)},
                               {"kind", "audio"}, {"muted", a[i]->muted}, {"locked", a[i]->locked}, {"ducked", a[i]->ducked},
-                           {"tpx", propKeys(a[i]->tpx)}, {"tpy", propKeys(a[i]->tpy)},
-                           {"tsx", propKeys(a[i]->tsx)}, {"tsy", propKeys(a[i]->tsy)}, {"trot", propKeys(a[i]->trot)},
+                           {"tpx", describeProp(a[i]->tpx)}, {"tpy", describeProp(a[i]->tpy)},
+                           {"tsx", describeProp(a[i]->tsx)}, {"tsy", describeProp(a[i]->tsy)},
+                           {"trot", describeProp(a[i]->trot)}, {"topacity", describeProp(a[i]->topacity)},
                            {"isAudio", true}, {"clips", clips}};
     }
     return tracks;
@@ -971,6 +964,42 @@ void PreviewWorker::setLayerTransform(quint32 clipId, const QString& prop, doubl
     if (session_->setLayerTransform(TrackId(track), isAudio, prop.toStdString(), float(value))) {
         logEdit(QStringLiteral("Capa %1%2 · %3 = %4").arg(isAudio ? "A" : "V").arg(track + 1)
                     .arg(propLabel(prop), propValue(prop, value, uint32_t(compW_), uint32_t(compH_))));
+        publish();
+    }
+}
+
+// El ◆ del transform de la CAPA: pone o quita una clave en el cabezal.
+void PreviewWorker::toggleLayerKeyframe(quint32 clipId, const QString& prop) {
+    if (!session_ || clipId == 0) return;
+    int track = -1;
+    bool isAudio = false;
+    if (auto snap = session_->snapshot()) {
+        for (const auto* tracks : {&snap->videoTracks(), &snap->audioTracks()})
+            for (size_t i = 0; i < tracks->size(); ++i)
+                for (const auto& c : (*tracks)[i]->clips_)
+                    if (c->id == clipId) { track = int(i); isAudio = tracks == &snap->audioTracks(); }
+    }
+    if (track < 0) return;
+    if (session_->toggleLayerKeyframe(TrackId(track), isAudio, prop.toStdString(), position_)) {
+        logEdit(QStringLiteral("Capa %1%2 · clave de %3").arg(isAudio ? "A" : "V").arg(track + 1).arg(propLabel(prop)));
+        publish();
+    }
+}
+
+// El reset del transform de la CAPA.
+void PreviewWorker::resetLayerProperty(quint32 clipId, const QString& prop) {
+    if (!session_ || clipId == 0) return;
+    int track = -1;
+    bool isAudio = false;
+    if (auto snap = session_->snapshot()) {
+        for (const auto* tracks : {&snap->videoTracks(), &snap->audioTracks()})
+            for (size_t i = 0; i < tracks->size(); ++i)
+                for (const auto& c : (*tracks)[i]->clips_)
+                    if (c->id == clipId) { track = int(i); isAudio = tracks == &snap->audioTracks(); }
+    }
+    if (track < 0) return;
+    if (session_->resetLayerProperty(TrackId(track), isAudio, prop.toStdString())) {
+        logEdit(QStringLiteral("Capa %1%2 · %3 al valor de fábrica").arg(isAudio ? "A" : "V").arg(track + 1).arg(propLabel(prop)));
         publish();
     }
 }

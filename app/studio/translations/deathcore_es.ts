@@ -1514,895 +1514,895 @@
 <context>
     <name>InspectorPanel</name>
     <message>
-        <location filename="../InspectorPanel.qml" line="25"/>
+        <location filename="../InspectorPanel.qml" line="44"/>
         <source>Cargar LUT</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="26"/>
+        <location filename="../InspectorPanel.qml" line="45"/>
         <source>LUT (*.cube *.png *.tif *.tiff)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="26"/>
+        <location filename="../InspectorPanel.qml" line="45"/>
         <source>Todos (*)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="71"/>
+        <location filename="../InspectorPanel.qml" line="90"/>
         <source>Seleccione un clip en la línea de tiempo para ver y ajustar sus propiedades.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="107"/>
-        <location filename="../InspectorPanel.qml" line="173"/>
+        <location filename="../InspectorPanel.qml" line="126"/>
+        <location filename="../InspectorPanel.qml" line="192"/>
         <source>Texto</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="107"/>
-        <location filename="../InspectorPanel.qml" line="202"/>
+        <location filename="../InspectorPanel.qml" line="126"/>
+        <location filename="../InspectorPanel.qml" line="221"/>
         <source>Ajustes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="108"/>
-        <location filename="../InspectorPanel.qml" line="586"/>
+        <location filename="../InspectorPanel.qml" line="127"/>
+        <location filename="../InspectorPanel.qml" line="605"/>
         <source>Animación</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="109"/>
-        <location filename="../InspectorPanel.qml" line="742"/>
+        <location filename="../InspectorPanel.qml" line="128"/>
+        <location filename="../InspectorPanel.qml" line="761"/>
         <source>Efectos</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="126"/>
+        <location filename="../InspectorPanel.qml" line="145"/>
         <source>Ir a %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="181"/>
-        <location filename="../InspectorPanel.qml" line="508"/>
+        <location filename="../InspectorPanel.qml" line="200"/>
+        <location filename="../InspectorPanel.qml" line="527"/>
         <source>Forma</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="189"/>
+        <location filename="../InspectorPanel.qml" line="208"/>
         <source>Animación por letra</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="217"/>
+        <location filename="../InspectorPanel.qml" line="236"/>
         <source>Quitar los keyframes de todas las propiedades en el cabezal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="218"/>
+        <location filename="../InspectorPanel.qml" line="237"/>
         <source>Poner keyframe en todas las propiedades en el cabezal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="239"/>
+        <location filename="../InspectorPanel.qml" line="258"/>
         <source>Todas</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="252"/>
+        <location filename="../InspectorPanel.qml" line="271"/>
         <source>en %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="258"/>
+        <location filename="../InspectorPanel.qml" line="277"/>
         <source>Posición X</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="263"/>
+        <location filename="../InspectorPanel.qml" line="282"/>
         <source>Posición Y</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="268"/>
+        <location filename="../InspectorPanel.qml" line="287"/>
         <source>Escala</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="273"/>
+        <location filename="../InspectorPanel.qml" line="292"/>
         <source>Rotación</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="278"/>
-        <location filename="../InspectorPanel.qml" line="715"/>
+        <location filename="../InspectorPanel.qml" line="297"/>
+        <location filename="../InspectorPanel.qml" line="734"/>
         <source>Opacidad</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="285"/>
+        <location filename="../InspectorPanel.qml" line="304"/>
         <source>Anclaje X</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="291"/>
+        <location filename="../InspectorPanel.qml" line="310"/>
         <source>Anclaje Y</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="310"/>
+        <location filename="../InspectorPanel.qml" line="329"/>
         <source>Seguir a</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="318"/>
+        <location filename="../InspectorPanel.qml" line="337"/>
         <source>Seguir a: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="318"/>
+        <location filename="../InspectorPanel.qml" line="337"/>
         <source>ninguna</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="322"/>
+        <location filename="../InspectorPanel.qml" line="341"/>
         <source>La capa hereda el movimiento, la escala y el giro de otra (como el látigo de After Effects). Al enlazar no se mueve.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="334"/>
+        <location filename="../InspectorPanel.qml" line="353"/>
         <source>Ninguna</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="344"/>
+        <location filename="../InspectorPanel.qml" line="363"/>
         <source>Ninguna (movimiento propio)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="362"/>
-        <location filename="../InspectorPanel.qml" line="366"/>
+        <location filename="../InspectorPanel.qml" line="381"/>
+        <location filename="../InspectorPanel.qml" line="385"/>
         <source>Desenfoque de movimiento</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="369"/>
+        <location filename="../InspectorPanel.qml" line="388"/>
         <source>Estela natural cuando la capa se mueve, escala o gira (obturador de 180°). Al exportar se calcula con más calidad.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="377"/>
+        <location filename="../InspectorPanel.qml" line="396"/>
         <source>Encuadre</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="379"/>
+        <location filename="../InspectorPanel.qml" line="398"/>
         <source>Ajustar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="379"/>
+        <location filename="../InspectorPanel.qml" line="398"/>
         <source>todo visible</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="384"/>
+        <location filename="../InspectorPanel.qml" line="403"/>
         <source>Rellenar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="384"/>
+        <location filename="../InspectorPanel.qml" line="403"/>
         <source>sin bandas</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="399"/>
+        <location filename="../InspectorPanel.qml" line="418"/>
         <source>Normal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="399"/>
-        <location filename="../InspectorPanel.qml" line="663"/>
+        <location filename="../InspectorPanel.qml" line="418"/>
+        <location filename="../InspectorPanel.qml" line="682"/>
         <source>Sumar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="399"/>
+        <location filename="../InspectorPanel.qml" line="418"/>
         <source>Multiplicar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="399"/>
+        <location filename="../InspectorPanel.qml" line="418"/>
         <source>Pantalla</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="399"/>
+        <location filename="../InspectorPanel.qml" line="418"/>
         <source>Oscurecer</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="399"/>
+        <location filename="../InspectorPanel.qml" line="418"/>
         <source>Aclarar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="400"/>
+        <location filename="../InspectorPanel.qml" line="419"/>
         <source>Superponer</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="400"/>
+        <location filename="../InspectorPanel.qml" line="419"/>
         <source>Luz fuerte</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="400"/>
+        <location filename="../InspectorPanel.qml" line="419"/>
         <source>Luz suave</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="400"/>
+        <location filename="../InspectorPanel.qml" line="419"/>
         <source>Sobreexponer color</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="401"/>
+        <location filename="../InspectorPanel.qml" line="420"/>
         <source>Subexponer color</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="401"/>
-        <location filename="../InspectorPanel.qml" line="663"/>
+        <location filename="../InspectorPanel.qml" line="420"/>
+        <location filename="../InspectorPanel.qml" line="682"/>
         <source>Diferencia</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="401"/>
+        <location filename="../InspectorPanel.qml" line="420"/>
         <source>Exclusión</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="402"/>
+        <location filename="../InspectorPanel.qml" line="421"/>
         <source>Color más oscuro</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="402"/>
+        <location filename="../InspectorPanel.qml" line="421"/>
         <source>Color más claro</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="402"/>
+        <location filename="../InspectorPanel.qml" line="421"/>
         <source>Subexponer lineal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="403"/>
+        <location filename="../InspectorPanel.qml" line="422"/>
         <source>Subexponer color (clásico)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="403"/>
+        <location filename="../InspectorPanel.qml" line="422"/>
         <source>Sobreexponer color (clásico)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="403"/>
+        <location filename="../InspectorPanel.qml" line="422"/>
         <source>Sumar (lineal)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="404"/>
+        <location filename="../InspectorPanel.qml" line="423"/>
         <source>Luz lineal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="404"/>
+        <location filename="../InspectorPanel.qml" line="423"/>
         <source>Luz intensa</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="404"/>
+        <location filename="../InspectorPanel.qml" line="423"/>
         <source>Luz fija</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="405"/>
+        <location filename="../InspectorPanel.qml" line="424"/>
         <source>Mezcla fuerte</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="405"/>
+        <location filename="../InspectorPanel.qml" line="424"/>
         <source>Diferencia (clásica)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="405"/>
-        <location filename="../InspectorPanel.qml" line="663"/>
+        <location filename="../InspectorPanel.qml" line="424"/>
+        <location filename="../InspectorPanel.qml" line="682"/>
         <source>Restar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="406"/>
-        <location filename="../InspectorPanel.qml" line="910"/>
+        <location filename="../InspectorPanel.qml" line="425"/>
+        <location filename="../InspectorPanel.qml" line="929"/>
         <source>Dividir</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="406"/>
+        <location filename="../InspectorPanel.qml" line="425"/>
         <source>Disolver</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="406"/>
+        <location filename="../InspectorPanel.qml" line="425"/>
         <source>Disolver bailando</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="407"/>
+        <location filename="../InspectorPanel.qml" line="426"/>
         <source>Tono</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="407"/>
+        <location filename="../InspectorPanel.qml" line="426"/>
         <source>Saturación</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="407"/>
+        <location filename="../InspectorPanel.qml" line="426"/>
         <source>Color</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="407"/>
+        <location filename="../InspectorPanel.qml" line="426"/>
         <source>Luminancia</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="408"/>
+        <location filename="../InspectorPanel.qml" line="427"/>
         <source>tal cual</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="408"/>
+        <location filename="../InspectorPanel.qml" line="427"/>
         <source>suma luz: destellos, fuego</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="408"/>
+        <location filename="../InspectorPanel.qml" line="427"/>
         <source>oscurece: sombras, texturas</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="409"/>
+        <location filename="../InspectorPanel.qml" line="428"/>
         <source>aclara: luces, humo sobre negro</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="409"/>
+        <location filename="../InspectorPanel.qml" line="428"/>
         <source>lo más oscuro de los dos</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="409"/>
+        <location filename="../InspectorPanel.qml" line="428"/>
         <source>lo más claro de los dos</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="410"/>
+        <location filename="../InspectorPanel.qml" line="429"/>
         <source>contraste y textura</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="410"/>
+        <location filename="../InspectorPanel.qml" line="429"/>
         <source>contraste fuerte</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="410"/>
+        <location filename="../InspectorPanel.qml" line="429"/>
         <source>contraste suave</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="410"/>
+        <location filename="../InspectorPanel.qml" line="429"/>
         <source>brillo intenso</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="411"/>
+        <location filename="../InspectorPanel.qml" line="430"/>
         <source>sombras profundas</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="411"/>
+        <location filename="../InspectorPanel.qml" line="430"/>
         <source>invierte donde coincide</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="411"/>
+        <location filename="../InspectorPanel.qml" line="430"/>
         <source>diferencia suave</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="412"/>
+        <location filename="../InspectorPanel.qml" line="431"/>
         <source>el color entero más oscuro</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="412"/>
+        <location filename="../InspectorPanel.qml" line="431"/>
         <source>el color entero más claro</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="412"/>
+        <location filename="../InspectorPanel.qml" line="431"/>
         <source>oscurece por suma</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="413"/>
-        <location filename="../InspectorPanel.qml" line="413"/>
-        <location filename="../InspectorPanel.qml" line="415"/>
+        <location filename="../InspectorPanel.qml" line="432"/>
+        <location filename="../InspectorPanel.qml" line="432"/>
+        <location filename="../InspectorPanel.qml" line="434"/>
         <source>como AE antes de 2019</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="413"/>
+        <location filename="../InspectorPanel.qml" line="432"/>
         <source>igual que sumar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="414"/>
+        <location filename="../InspectorPanel.qml" line="433"/>
         <source>contraste lineal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="414"/>
+        <location filename="../InspectorPanel.qml" line="433"/>
         <source>contraste intenso</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="414"/>
+        <location filename="../InspectorPanel.qml" line="433"/>
         <source>fija la luz</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="415"/>
+        <location filename="../InspectorPanel.qml" line="434"/>
         <source>solo blanco o negro</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="415"/>
+        <location filename="../InspectorPanel.qml" line="434"/>
         <source>resta luz</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="416"/>
+        <location filename="../InspectorPanel.qml" line="435"/>
         <source>divide luz</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="416"/>
+        <location filename="../InspectorPanel.qml" line="435"/>
         <source>píxeles aleatorios</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="416"/>
+        <location filename="../InspectorPanel.qml" line="435"/>
         <source>píxeles que se mueven</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="417"/>
+        <location filename="../InspectorPanel.qml" line="436"/>
         <source>color del fondo, luz del objeto</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="417"/>
+        <location filename="../InspectorPanel.qml" line="436"/>
         <source>intensidad del color</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="417"/>
+        <location filename="../InspectorPanel.qml" line="436"/>
         <source>tinte del fondo</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="417"/>
+        <location filename="../InspectorPanel.qml" line="436"/>
         <source>solo la luz</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="418"/>
+        <location filename="../InspectorPanel.qml" line="437"/>
         <source>Fusión</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="426"/>
+        <location filename="../InspectorPanel.qml" line="445"/>
         <source>Modo de fusión: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="492"/>
+        <location filename="../InspectorPanel.qml" line="511"/>
         <source>Máscara: capa de arriba</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="495"/>
+        <location filename="../InspectorPanel.qml" line="514"/>
         <source>usa «%1»</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="508"/>
+        <location filename="../InspectorPanel.qml" line="527"/>
         <source>No</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="508"/>
+        <location filename="../InspectorPanel.qml" line="527"/>
         <source>alfa</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="508"/>
+        <location filename="../InspectorPanel.qml" line="527"/>
         <source>Fuera de la forma</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="508"/>
+        <location filename="../InspectorPanel.qml" line="527"/>
         <source>alfa inv.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="509"/>
+        <location filename="../InspectorPanel.qml" line="528"/>
         <source>Luz</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="509"/>
+        <location filename="../InspectorPanel.qml" line="528"/>
         <source>luminancia</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="509"/>
+        <location filename="../InspectorPanel.qml" line="528"/>
         <source>Sombra</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="509"/>
+        <location filename="../InspectorPanel.qml" line="528"/>
         <source>lum. inv.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="519"/>
+        <location filename="../InspectorPanel.qml" line="538"/>
         <source>Sin máscara</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="519"/>
+        <location filename="../InspectorPanel.qml" line="538"/>
         <source>Se ve solo dentro de la capa de arriba (texto, forma, logo)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="520"/>
+        <location filename="../InspectorPanel.qml" line="539"/>
         <source>Se ve todo menos lo que tapa la capa de arriba</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="520"/>
+        <location filename="../InspectorPanel.qml" line="539"/>
         <source>Se ve donde la capa de arriba es clara</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="521"/>
+        <location filename="../InspectorPanel.qml" line="540"/>
         <source>Se ve donde la capa de arriba es oscura</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="535"/>
+        <location filename="../InspectorPanel.qml" line="554"/>
         <source>Curva del keyframe</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="537"/>
+        <location filename="../InspectorPanel.qml" line="556"/>
         <source>◆ en el cabezal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="537"/>
+        <location filename="../InspectorPanel.qml" line="556"/>
         <source>sin ◆ en el cabezal: se aplica a todos</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="545"/>
+        <location filename="../InspectorPanel.qml" line="564"/>
         <source>A todas</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="547"/>
+        <location filename="../InspectorPanel.qml" line="566"/>
         <source>Aplicar esta curva a todos los keyframes del clip</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="558"/>
+        <location filename="../InspectorPanel.qml" line="577"/>
         <source>Lineal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="558"/>
+        <location filename="../InspectorPanel.qml" line="577"/>
         <source>Suave</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="558"/>
+        <location filename="../InspectorPanel.qml" line="577"/>
         <source>Acelerar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="558"/>
+        <location filename="../InspectorPanel.qml" line="577"/>
         <source>Frenar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="559"/>
+        <location filename="../InspectorPanel.qml" line="578"/>
         <source>Mantener</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="559"/>
+        <location filename="../InspectorPanel.qml" line="578"/>
         <source>Pasarse</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="559"/>
+        <location filename="../InspectorPanel.qml" line="578"/>
         <source>Muelle</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="559"/>
+        <location filename="../InspectorPanel.qml" line="578"/>
         <source>Rebote</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="568"/>
+        <location filename="../InspectorPanel.qml" line="587"/>
         <source>Velocidad constante</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="568"/>
+        <location filename="../InspectorPanel.qml" line="587"/>
         <source>Salta de golpe en la clave siguiente</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="568"/>
+        <location filename="../InspectorPanel.qml" line="587"/>
         <source>Easy Ease: arranca y llega suave</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="569"/>
+        <location filename="../InspectorPanel.qml" line="588"/>
         <source>Arranca lento y sale rápido (para salidas)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="569"/>
+        <location filename="../InspectorPanel.qml" line="588"/>
         <source>Llega frenando (para entradas)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="570"/>
+        <location filename="../InspectorPanel.qml" line="589"/>
         <source>Se pasa un poco y vuelve</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="570"/>
+        <location filename="../InspectorPanel.qml" line="589"/>
         <source>Oscila como un muelle</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="570"/>
+        <location filename="../InspectorPanel.qml" line="589"/>
         <source>Rebota contra el valor final</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="578"/>
+        <location filename="../InspectorPanel.qml" line="597"/>
         <source>◆ pone un keyframe en el cabezal; con la propiedad animada, mover el valor crea otro. ‹ › saltan entre keyframes. Doble clic en el nombre: valor de fábrica. F9: suavizar los keyframes del cabezal.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="598"/>
+        <location filename="../InspectorPanel.qml" line="617"/>
         <source>Gráfica de animación</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="604"/>
+        <location filename="../InspectorPanel.qml" line="623"/>
         <source>Comportamientos</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="616"/>
+        <location filename="../InspectorPanel.qml" line="635"/>
         <source>Máscaras</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="619"/>
+        <location filename="../InspectorPanel.qml" line="638"/>
         <source>Añadir una máscara a la capa</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="628"/>
+        <location filename="../InspectorPanel.qml" line="647"/>
         <source>Sin máscaras. Una máscara recorta la capa con un camino (como en After Effects).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="650"/>
+        <location filename="../InspectorPanel.qml" line="669"/>
         <source>Máscara %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="652"/>
+        <location filename="../InspectorPanel.qml" line="671"/>
         <source>%1 puntos</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="654"/>
+        <location filename="../InspectorPanel.qml" line="673"/>
         <source>Quitar la máscara</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="663"/>
+        <location filename="../InspectorPanel.qml" line="682"/>
         <source>Intersecar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="689"/>
+        <location filename="../InspectorPanel.qml" line="708"/>
         <source>Difuminado</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="695"/>
+        <location filename="../InspectorPanel.qml" line="714"/>
         <source>Difuminado de la máscara</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="702"/>
+        <location filename="../InspectorPanel.qml" line="721"/>
         <source>Engorde</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="708"/>
+        <location filename="../InspectorPanel.qml" line="727"/>
         <source>Engorde de la máscara</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="721"/>
+        <location filename="../InspectorPanel.qml" line="740"/>
         <source>Opacidad de la máscara</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="727"/>
+        <location filename="../InspectorPanel.qml" line="746"/>
         <source>Invertir</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="731"/>
+        <location filename="../InspectorPanel.qml" line="750"/>
         <source>Invertir la máscara</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="749"/>
+        <location filename="../InspectorPanel.qml" line="768"/>
         <source>Sin efectos. Abra la pestaña Efectos de la biblioteca y haga doble clic en uno.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="781"/>
+        <location filename="../InspectorPanel.qml" line="800"/>
         <source>Quitar efecto</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="785"/>
+        <location filename="../InspectorPanel.qml" line="804"/>
         <source>Sin parámetros ajustables.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="810"/>
+        <location filename="../InspectorPanel.qml" line="829"/>
         <source>Sin LUT cargada</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="814"/>
+        <location filename="../InspectorPanel.qml" line="833"/>
         <source>Cargar LUT…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="843"/>
+        <location filename="../InspectorPanel.qml" line="862"/>
         <source>Tiempo</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="844"/>
+        <location filename="../InspectorPanel.qml" line="863"/>
         <source>Entrada</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="845"/>
+        <location filename="../InspectorPanel.qml" line="864"/>
         <source>Duración</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="846"/>
+        <location filename="../InspectorPanel.qml" line="865"/>
         <source>Desde la fuente</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="848"/>
+        <location filename="../InspectorPanel.qml" line="867"/>
         <source>Tipo</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="849"/>
+        <location filename="../InspectorPanel.qml" line="868"/>
         <source>Video</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="849"/>
+        <location filename="../InspectorPanel.qml" line="868"/>
         <source>Imagen</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="849"/>
+        <location filename="../InspectorPanel.qml" line="868"/>
         <source>Título</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="849"/>
+        <location filename="../InspectorPanel.qml" line="868"/>
         <source>Audio</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="849"/>
+        <location filename="../InspectorPanel.qml" line="868"/>
         <source>Precomposición</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="854"/>
+        <location filename="../InspectorPanel.qml" line="873"/>
         <source>Abrir la precomposición</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="857"/>
+        <location filename="../InspectorPanel.qml" line="876"/>
         <source>Keyframes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="863"/>
+        <location filename="../InspectorPanel.qml" line="882"/>
         <source>Velocidad</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="881"/>
+        <location filename="../InspectorPanel.qml" line="900"/>
         <source>Visible</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="886"/>
+        <location filename="../InspectorPanel.qml" line="905"/>
         <source>Clip visible</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="904"/>
+        <location filename="../InspectorPanel.qml" line="923"/>
         <source>Acciones</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="911"/>
+        <location filename="../InspectorPanel.qml" line="930"/>
         <source>Duplicar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="912"/>
+        <location filename="../InspectorPanel.qml" line="931"/>
         <source>Eliminar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="913"/>
+        <location filename="../InspectorPanel.qml" line="932"/>
         <source>Y cerrar hueco</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3523,27 +3523,27 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../PropertyRow.qml" line="86"/>
+        <location filename="../PropertyRow.qml" line="90"/>
         <source>Quitar keyframe</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../PropertyRow.qml" line="86"/>
+        <location filename="../PropertyRow.qml" line="90"/>
         <source>Añadir keyframe en el cabezal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../PropertyRow.qml" line="89"/>
+        <location filename="../PropertyRow.qml" line="93"/>
         <source>Keyframe siguiente de %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../PropertyRow.qml" line="106"/>
+        <location filename="../PropertyRow.qml" line="112"/>
         <source>Doble clic: valor de fábrica</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../PropertyRow.qml" line="147"/>
+        <location filename="../PropertyRow.qml" line="153"/>
         <source>Valor de %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6361,13 +6361,13 @@
     </message>
     <message>
         <location filename="../preview_worker.cpp" line="160"/>
-        <location filename="../preview_worker.cpp" line="1820"/>
+        <location filename="../preview_worker.cpp" line="1849"/>
         <source>Carta de ajuste</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../preview_worker.cpp" line="160"/>
-        <location filename="../preview_worker.cpp" line="1820"/>
+        <location filename="../preview_worker.cpp" line="1849"/>
         <source>Generada · %1×%2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6378,13 +6378,13 @@
     </message>
     <message>
         <location filename="../preview_worker.cpp" line="173"/>
-        <location filename="../preview_worker.cpp" line="1826"/>
+        <location filename="../preview_worker.cpp" line="1855"/>
         <source>Insignia</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../preview_worker.cpp" line="173"/>
-        <location filename="../preview_worker.cpp" line="1826"/>
+        <location filename="../preview_worker.cpp" line="1855"/>
         <source>Generada · 640×360 · transparencia</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6400,213 +6400,213 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="395"/>
+        <location filename="../preview_worker.cpp" line="386"/>
         <source>Clip %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="455"/>
+        <location filename="../preview_worker.cpp" line="446"/>
         <location filename="../preview_worker_shapes.cpp" line="28"/>
         <source>Forma</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="485"/>
+        <location filename="../preview_worker.cpp" line="476"/>
         <source>Principal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="485"/>
+        <location filename="../preview_worker.cpp" line="476"/>
         <source>Capa %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="497"/>
+        <location filename="../preview_worker.cpp" line="489"/>
         <source>Música y voz</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="497"/>
+        <location filename="../preview_worker.cpp" line="489"/>
         <source>Audio %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="765"/>
+        <location filename="../preview_worker.cpp" line="758"/>
         <location filename="../preview_worker_menu.cpp" line="163"/>
         <source>%1 no está en el disco.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="785"/>
+        <location filename="../preview_worker.cpp" line="778"/>
         <source>No se pudo añadir %1 a la línea de tiempo.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="793"/>
+        <location filename="../preview_worker.cpp" line="786"/>
         <source>El cabezal no está dentro del clip: no hay nada que dividir.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="821"/>
+        <location filename="../preview_worker.cpp" line="814"/>
         <source>El hueco no se cerró: otra pista tiene material en ese tramo y se desfasaría. Bloquee las pistas que no deban moverse (candado) para cerrarlo solo aquí.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="822"/>
+        <location filename="../preview_worker.cpp" line="815"/>
         <source>El hueco se cerró en parte (%1 s): es lo que cabe en todas las pistas sin desfasarlas.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="838"/>
+        <location filename="../preview_worker.cpp" line="831"/>
         <source>Seleccione un clip para aplicarle el efecto.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="840"/>
+        <location filename="../preview_worker.cpp" line="833"/>
         <location filename="../preview_worker_color.cpp" line="134"/>
         <source>El efecto %1 no se pudo crear en la GPU.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1144"/>
+        <location filename="../preview_worker.cpp" line="1173"/>
         <source>No hay nada que deshacer.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1148"/>
+        <location filename="../preview_worker.cpp" line="1177"/>
         <source>No hay nada que rehacer.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1156"/>
+        <location filename="../preview_worker.cpp" line="1185"/>
         <source>No se pudo leer la imagen %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1160"/>
+        <location filename="../preview_worker.cpp" line="1189"/>
         <source>No se pudo subir la imagen a la GPU.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1217"/>
+        <location filename="../preview_worker.cpp" line="1246"/>
         <source>No hay proyecto donde importar.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1222"/>
+        <location filename="../preview_worker.cpp" line="1251"/>
         <location filename="../preview_worker_subtitles.cpp" line="58"/>
         <source>No se pudo leer %1: %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1357"/>
+        <location filename="../preview_worker.cpp" line="1386"/>
         <source>Formas</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1358"/>
+        <location filename="../preview_worker.cpp" line="1387"/>
         <source>Vectoriales · %1×%2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1367"/>
+        <location filename="../preview_worker.cpp" line="1396"/>
         <source>Sólida</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1368"/>
+        <location filename="../preview_worker.cpp" line="1397"/>
         <source>%1×%2 · %3,%4,%5</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1382"/>
+        <location filename="../preview_worker.cpp" line="1411"/>
         <source>No se pudo importar el archivo Lottie.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1406"/>
+        <location filename="../preview_worker.cpp" line="1435"/>
         <source>No se pudieron añadir las capas al proyecto.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1414"/>
+        <location filename="../preview_worker.cpp" line="1443"/>
         <source>%1 capas importadas de %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1422"/>
+        <location filename="../preview_worker.cpp" line="1451"/>
         <source>No hay proyecto que exportar.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1532"/>
+        <location filename="../preview_worker.cpp" line="1561"/>
         <source>No se pudo generar el documento Lottie.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1539"/>
+        <location filename="../preview_worker.cpp" line="1568"/>
         <source>No se pudo escribir %1: %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1544"/>
+        <location filename="../preview_worker.cpp" line="1573"/>
         <source>No se pudo guardar %1: %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1554"/>
+        <location filename="../preview_worker.cpp" line="1583"/>
         <source>%1 capas exportadas a %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1596"/>
+        <location filename="../preview_worker.cpp" line="1625"/>
         <source>falta el archivo de destino</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1610"/>
+        <location filename="../preview_worker.cpp" line="1639"/>
         <source>la GPU no pudo preparar el dibujo a %1×%2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1615"/>
+        <location filename="../preview_worker.cpp" line="1644"/>
         <source>sin memoria de GPU para leer los fotogramas</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1650"/>
-        <location filename="../preview_worker.cpp" line="1709"/>
+        <location filename="../preview_worker.cpp" line="1679"/>
+        <location filename="../preview_worker.cpp" line="1738"/>
         <source>cancelada</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1663"/>
+        <location filename="../preview_worker.cpp" line="1692"/>
         <source>la GPU no pudo dibujar el fotograma %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1703"/>
+        <location filename="../preview_worker.cpp" line="1732"/>
         <source>%1 · %2 en %3 s (%4× tiempo real)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1868"/>
+        <location filename="../preview_worker.cpp" line="1897"/>
         <source>el archivo no es un proyecto válido</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1941"/>
+        <location filename="../preview_worker.cpp" line="1970"/>
         <source>No se encuentra · %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1968"/>
-        <location filename="../preview_worker.cpp" line="1971"/>
+        <location filename="../preview_worker.cpp" line="1997"/>
+        <location filename="../preview_worker.cpp" line="2000"/>
         <source>Precomposición</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location filename="../preview_worker.cpp" line="1994"/>
+        <location filename="../preview_worker.cpp" line="2023"/>
         <source>Faltan %n archivo(s): %1</source>
         <translation type="unfinished">
             <numerusform></numerusform>
@@ -6614,7 +6614,7 @@
         </translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="2049"/>
+        <location filename="../preview_worker.cpp" line="2078"/>
         <source>La GPU no pudo preparar un lienzo de %1×%2.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6822,33 +6822,33 @@
 <context>
     <name>dcore::studio::StudioController</name>
     <message>
-        <location filename="../studio_controller.cpp" line="203"/>
+        <location filename="../studio_controller.cpp" line="205"/>
         <source>Vulkan · composición %1×%2 · vista previa %3×%4</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../studio_controller.cpp" line="210"/>
+        <location filename="../studio_controller.cpp" line="212"/>
         <source>No se pudo abrir el proyecto: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../studio_controller.cpp" line="291"/>
+        <location filename="../studio_controller.cpp" line="293"/>
         <source>La interfaz recibió %1 fotogramas y mostró %2 · espera hasta la interfaz media %3 ms (peor %4 ms) · subir a pantalla %5 ms</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../studio_controller.cpp" line="309"/>
-        <location filename="../studio_controller.cpp" line="364"/>
+        <location filename="../studio_controller.cpp" line="311"/>
+        <location filename="../studio_controller.cpp" line="372"/>
         <source>No existe el archivo %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../studio_controller.cpp" line="359"/>
+        <location filename="../studio_controller.cpp" line="367"/>
         <source>Proyecto sin título</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../studio_controller.cpp" line="586"/>
+        <location filename="../studio_controller.cpp" line="594"/>
         <source>Idioma: %1. Se aplica al reiniciar la app.</source>
         <translation type="unfinished"></translation>
     </message>

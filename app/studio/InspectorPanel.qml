@@ -13,6 +13,25 @@ Rectangle {
     readonly property var info: { Studio.tracks; return Project.find(clipId) }
     readonly property var clip: info && info.clip ? info.clip : null
     readonly property var track: info && info.track ? info.track : null
+    // En la vista de CAPAS, el transform es de la CAPA (la pista): los
+    // valores que se ven y se editan son los de la pista, no los del clip.
+    readonly property bool layerEdit: Studio.layerMode && !!clip && !track.isAudio
+                                      && (track.clips || []).length > 1
+    // La pista del clip elegido (con las claves de su transform de capa).
+    readonly property var layerData: {
+        Studio.tracks
+        if (!track) return null
+        for (const t of Studio.tracks) if (t.index === track.index && !t.isAudio) return t
+        return null
+    }
+    // Los datos de una propiedad: de la capa si toca, del clip si no.
+    function propData(name) {
+        if (layerEdit && layerData) {
+            const clave = name === "scale" ? "tsx" : (name === "pos_x" ? "tpx" : (name === "pos_y" ? "tpy" : (name === "rotation" ? "trot" : "topacity")))
+            return layerData[clave] || null
+        }
+        return clip ? clip.props[name] : null
+    }
     readonly property bool isText: !!clip && clip.kind === "text"
     function editText() { if (isText) textPanel.focusText() }
     readonly property int curve: { Studio.position; return Project.curveAt(clip, Studio.position) }
@@ -256,27 +275,27 @@ Rectangle {
                 }
                 PropertyRow {
                     label: qsTr("Posición X"); clipId: insp.clipId; prop: "pos_x"
-                    pdata: insp.clip ? insp.clip.props.pos_x : null
+                    pdata: insp.propData("pos_x")
                     min: -2; max: 2; factor: Studio.frameWidth / 2; unit: " px"
                 }
                 PropertyRow {
                     label: qsTr("Posición Y"); clipId: insp.clipId; prop: "pos_y"
-                    pdata: insp.clip ? insp.clip.props.pos_y : null
+                    pdata: insp.propData("pos_y")
                     min: -2; max: 2; factor: Studio.frameHeight / 2; unit: " px"
                 }
                 PropertyRow {
                     label: qsTr("Escala"); clipId: insp.clipId; prop: "scale"
-                    pdata: insp.clip ? insp.clip.props.scale_x : null
+                    pdata: insp.propData("scale")
                     min: 0; max: 4; factor: 100; unit: " %"
                 }
                 PropertyRow {
                     label: qsTr("Rotación"); clipId: insp.clipId; prop: "rotation"
-                    pdata: insp.clip ? insp.clip.props.rotation : null
+                    pdata: insp.propData("rotation")
                     min: -2 * Math.PI; max: 2 * Math.PI; factor: 180 / Math.PI; unit: " °"
                 }
                 PropertyRow {
                     label: qsTr("Opacidad"); clipId: insp.clipId; prop: "opacity"
-                    pdata: insp.clip ? insp.clip.props.opacity : null
+                    pdata: insp.propData("opacity")
                     min: 0; max: 1; factor: 100; unit: " %"
                 }
                 // Punto de anclaje: el pivote del giro y la escala (también se arrastra en el visor)

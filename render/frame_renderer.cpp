@@ -181,20 +181,21 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
         // compone con el de cada uno. Por defecto es la identidad, así que
         // el resultado es el mismo de siempre.
         const Mat3* trackM = track->hasLayerTransform() ? &trackMat : nullptr;
+        const float trackOp = track->topacity.evaluate(t);
 
         if (!partner) {
-            items.push_back({clip, evalClipT, 1.f, 0, 0.f, 0, scratchCount++, isText, clip->frameAt(evalClipT, trackM), {}});
+            items.push_back({clip, evalClipT, 1.f, 0, 0.f, 0, scratchCount++, isText, clip->frameAt(evalClipT, trackM, trackOp), {}});
             continue;
         }
 
         int type = clip->transitionOutType;
         if (type == 1) {
             // Fade real (cross-dissolve)
-            items.push_back({clip, evalClipT, 1.f, 0, 0.f, 0, scratchCount++, isText, clip->frameAt(evalClipT, trackM), {}});
-            items.push_back({partner, evalClipT, progress, 0, 0.f, 0, scratchCount++, isText, partner->frameAt(evalClipT, trackM), {}});
+            items.push_back({clip, evalClipT, 1.f, 0, 0.f, 0, scratchCount++, isText, clip->frameAt(evalClipT, trackM, trackOp), {}});
+            items.push_back({partner, evalClipT, progress, 0, 0.f, 0, scratchCount++, isText, partner->frameAt(evalClipT, trackM, trackOp), {}});
         } else {
-            items.push_back({clip, evalClipT, 1.f, type, progress, 0, scratchCount++, isText, clip->frameAt(evalClipT, trackM), {}});
-            items.push_back({partner, evalClipT, 1.f, type, progress, 1, scratchCount++, isText, partner->frameAt(evalClipT, trackM), {}});
+            items.push_back({clip, evalClipT, 1.f, type, progress, 0, scratchCount++, isText, clip->frameAt(evalClipT, trackM, trackOp), {}});
+            items.push_back({partner, evalClipT, 1.f, type, progress, 1, scratchCount++, isText, partner->frameAt(evalClipT, trackM, trackOp), {}});
         }
     }
 
