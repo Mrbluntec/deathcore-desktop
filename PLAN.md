@@ -1,12 +1,14 @@
 # Deathcore Studio · Plan de implementación (lo que falta)
 
-Estado real a 2026-10-25: 17 suites en verde, 60 casos golden idénticos, el
+Estado real a 2026-10-25: 19 suites en verde, 60 casos golden idénticos, el
 núcleo sin GPU ni plataforma, Lottie exporting/importing (vectores, recorte
 de trazados, degradados, fusión de caminos), export a H.264/HEVC/ProRes 4444
-(con alfa)/PNG, servidor MCP y asistente de IA, espacio de trabajo flotante
-(RGBA16F) con interruptor, subtítulos SRT/WebVTT (importar y exportar),
-ducking de audio de proyecto, y atajos de línea de tiempo al estilo Premiere
-(⌫ con ripple, Ctrl+B, Q/W, objetivos de pista).
+(con alfa, también en PQ)/PNG, servidor MCP y asistente de IA, espacio de
+trabajo flotante (RGBA16F) con interruptor, subtítulos SRT/WebVTT (importar y
+exportar), sonoridad EBU R128 (medidor en vivo y normalización al exportar),
+panel de preferencias, ducking de audio de proyecto con sidechain por pista,
+línea de tiempo al estilo Premiere (⌫ con ripple, Ctrl+B, Q/W, objetivos de
+pista, roll y slide) y, en la vista de capas, una pista = una capa.
 
 Este documento es el **plan**: qué falta por funciones, en qué orden, con
 cuánto cuesta y cómo se comprueba. La lista corta de "lo que queda" está en
