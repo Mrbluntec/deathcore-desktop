@@ -314,6 +314,10 @@ solas) y los demás paneles se crean al entrar en su página y se sueltan al sal
   del `.dcproj` y lo aplican **el visor y la exportación** por igual, para que el
   archivo suene como lo que se oye. La prueba de interfaz guarda un proyecto con
   ducking y comprueba que llega al archivo.
+- **Time Stretch** (2026-10-26): ralentizar el clip **con la imagen
+  congelada**, que es el «Time Stretch» de After Effects (sin congelar, a media
+  velocidad el vídeo salta frames y se ve a tirones). El inspector tiene los
+  presets ½× y ¼×: el primero baja la velocidad y pone el posterize a 12 fps.
 - **Quitar y borrar medios de la biblioteca** (2026-10-26): los medios
   importados (vídeos, audios, imágenes) se pueden **quitar de la biblioteca**
   con el menú de clic derecho, con **Supr/Retroceso** sobre el medio elegido en

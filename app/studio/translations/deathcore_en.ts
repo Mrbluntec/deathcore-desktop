@@ -1697,7 +1697,7 @@
     </message>
     <message>
         <location filename="../InspectorPanel.qml" line="418"/>
-        <location filename="../InspectorPanel.qml" line="906"/>
+        <location filename="../InspectorPanel.qml" line="929"/>
         <source>Normal</source>
         <translation>Normal</translation>
     </message>
@@ -1826,7 +1826,7 @@
     </message>
     <message>
         <location filename="../InspectorPanel.qml" line="425"/>
-        <location filename="../InspectorPanel.qml" line="945"/>
+        <location filename="../InspectorPanel.qml" line="968"/>
         <source>Dividir</source>
         <translation>Divide</translation>
     </message>
@@ -2378,37 +2378,62 @@
         <translation>Speed</translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="898"/>
-        <source>Posterize Time</source>
+        <location filename="../InspectorPanel.qml" line="904"/>
+        <source>Time Stretch (congelado)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../InspectorPanel.qml" line="909"/>
+        <source>½×</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../InspectorPanel.qml" line="911"/>
+        <source>Ralentizar a la mitad con la imagen congelada a 12 fps</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../InspectorPanel.qml" line="914"/>
+        <source>¼×</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../InspectorPanel.qml" line="916"/>
-        <source>Visible</source>
-        <translation>Visible</translation>
+        <source>Ralentizar a un cuarto con la imagen congelada a 12 fps</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../InspectorPanel.qml" line="921"/>
-        <source>Clip visible</source>
+        <source>Posterize Time</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../InspectorPanel.qml" line="939"/>
+        <source>Visible</source>
+        <translation>Visible</translation>
+    </message>
+    <message>
+        <location filename="../InspectorPanel.qml" line="944"/>
+        <source>Clip visible</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../InspectorPanel.qml" line="962"/>
         <source>Acciones</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="946"/>
+        <location filename="../InspectorPanel.qml" line="969"/>
         <source>Duplicar</source>
         <translation>Duplicate</translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="947"/>
+        <location filename="../InspectorPanel.qml" line="970"/>
         <source>Eliminar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspectorPanel.qml" line="948"/>
+        <location filename="../InspectorPanel.qml" line="971"/>
         <source>Y cerrar hueco</source>
         <translation type="unfinished"></translation>
     </message>

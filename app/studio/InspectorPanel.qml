@@ -893,6 +893,29 @@ Rectangle {
                             }
                         }
                     }
+                    // Time Stretch (como el de After Effects): ralentizar el
+                    // clip y CONGELAR la imagen (sin congelar, salta frames
+                    // y a media velocidad se ve a tirones).
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        Text {
+                            Layout.fillWidth: true
+                            text: qsTr("Time Stretch (congelado)")
+                            color: Theme.text2
+                            font { family: Theme.sans; pixelSize: Theme.fontSmall }
+                        }
+                        TextButton {
+                            text: qsTr("½×")
+                            onClicked: { Studio.setClipSpeed(insp.clipId, 0.5); Studio.setPosterizeFps(insp.clipId, 12) }
+                            ToolTip.text: qsTr("Ralentizar a la mitad con la imagen congelada a 12 fps")
+                        }
+                        TextButton {
+                            text: qsTr("¼×")
+                            onClicked: { Studio.setClipSpeed(insp.clipId, 0.25); Studio.setPosterizeFps(insp.clipId, 12) }
+                            ToolTip.text: qsTr("Ralentizar a un cuarto con la imagen congelada a 12 fps")
+                        }
+                    }
                     // Posterize Time (como el de After Effects): la imagen solo
                     // cambia las veces por segundo que se marquen.
                     Text { text: qsTr("Posterize Time"); color: Theme.text2; font { family: Theme.sans; pixelSize: Theme.fontSmall } }
