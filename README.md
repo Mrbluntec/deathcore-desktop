@@ -314,6 +314,13 @@ solas) y los demás paneles se crean al entrar en su página y se sueltan al sal
   del `.dcproj` y lo aplican **el visor y la exportación** por igual, para que el
   archivo suene como lo que se oye. La prueba de interfaz guarda un proyecto con
   ducking y comprueba que llega al archivo.
+- **Grupos de formas** (2026-10-26): una forma puede ser un **grupo**: tiene
+  una lista de partes que se dibujan encima, cada una con su propio estilo (y
+  con sus propias partes: el árbol es recursivo, como el de After Effects y el
+  del importador de Lottie). Vive en el estilo del clip (`parts`), sobrevive al
+  guardado y al JSON, y se edita con `add_part` / `remove_part` / `part` en la
+  orden `set_shape_style` (la IA ya lo usa). Pruebas: `dcore_shape_tests` (96
+  comprobaciones, incluido el grupo anidado).
 - **La CAPA, con anclaje y como un todo en el visor** (2026-10-26): el
   **anclaje** (el pivote del giro y la escala) es de la capa, como el de los
   clips, y se compone igual. Y en el visor, la vista de capas maneja **el clip

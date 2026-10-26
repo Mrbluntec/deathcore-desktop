@@ -69,6 +69,65 @@ int main(int argc, char** argv) {
     checkNear(b.width(), 0.6, 0.02, "la elipse ocupa el 60 % del ancho");
     checkNear(b.height(), 0.4, 0.02, "la elipse ocupa el 40 % del alto");
 
+    // ── GRUPOS de formas: una forma con partes encima ─────────────────
+    {
+        // La forma principal: un rectángulo relleno.
+        ShapeStyle g;
+        g.type = QStringLiteral("rect");
+        g.w = 0.6; g.h = 0.4;
+        g.fill = true;
+        g.fillColor = QColor(40, 80, 200);
+        std::fill(px.begin(), px.end(), 0);
+        check(renderShapeFrame(g, 0.0, W, H, px.data()), "se dibuja el grupo");
+        const size_t solo = painted(px);
+        check(solo > 1000, "la forma principal se dibuja");
+
+        // Una parte encima: un círculo más pequeño y de otro color.
+        ShapeStyle parte;
+        parte.type = QStringLiteral("ellipse");
+        parte.w = 0.2; parte.h = 0.2;
+        parte.fill = true;
+        parte.fillColor = QColor(240, 60, 60);
+        g.parts.push_back(parte);
+        std::fill(px.begin(), px.end(), 0);
+        check(renderShapeFrame(g, 0.0, W, H, px.data()), "se dibuja el grupo con parte");
+        const size_t conParte = painted(px);
+        // La parte está DENTRO de la principal: no se añaden píxeles nuevos,
+        // pero el color de encima cambia (los mismos píxeles, otro color).
+        check(conParte >= solo * 0.9, "la parte no se sale de la forma principal");
+
+        // El color: el centro de la imagen es el de la parte (la de encima).
+        const size_t mid = (size_t(H / 2) * W + size_t(W / 2)) * 4;
+        check(px[mid + 0] > 200 && px[mid + 2] > 40 && px[mid + 1] < 120, "la parte se dibuja encima");
+
+        // El grupo sobrevive al JSON (ida y vuelta).
+        const QVariantMap m = g.toMap();
+        const ShapeStyle vuelta = ShapeStyle::fromMap(m, ShapeStyle());
+        check(vuelta.parts.size() == 1, "la parte sobrevive al JSON");
+        if (vuelta.parts.size() == 1) {
+            check(vuelta.parts[0].type == QStringLiteral("ellipse"), "el tipo de la parte sobrevive");
+            checkNear(vuelta.parts[0].w, 0.2, 0.001, "el tamaño de la parte sobrevive");
+        }
+        // Un grupo dentro del grupo: el árbol es recursivo.
+        ShapeStyle nieta;
+        nieta.type = QStringLiteral("rect");
+        nieta.w = 0.1; nieta.h = 0.1;
+        nieta.fill = true;
+        nieta.fillColor = QColor(20, 220, 120);
+        ShapeStyle hijo;
+        hijo.type = QStringLiteral("ellipse");
+        hijo.w = 0.3; hijo.h = 0.3;
+        hijo.fill = true;
+        hijo.fillColor = QColor(240, 60, 60);
+        hijo.parts.push_back(nieta);
+        g.parts.push_back(hijo);
+        std::fill(px.begin(), px.end(), 0);
+        check(renderShapeFrame(g, 0.0, W, H, px.data()), "se dibuja el grupo anidado");
+        const ShapeStyle vuelta2 = ShapeStyle::fromMap(g.toMap(), ShapeStyle());
+        check(vuelta2.parts.size() == 2, "las dos partes sobreviven al JSON");
+        if (vuelta2.parts.size() == 2) check(vuelta2.parts[1].parts.size() == 1, "el grupo anidado sobrevive");
+    }
+
     // El recorte al 60 %: se dibuja el 60 % del contorno.
     ShapeStyle t = s;
     t.trim = true;

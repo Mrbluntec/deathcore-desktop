@@ -3674,74 +3674,74 @@
     </message>
     <message>
         <location filename="../commands_builtin.cpp" line="451"/>
-        <location filename="../commands_builtin.cpp" line="499"/>
+        <location filename="../commands_builtin.cpp" line="505"/>
         <source>Ese clip no es una forma.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="552"/>
+        <location filename="../commands_builtin.cpp" line="561"/>
         <source>No hay comportamiento n.º %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="600"/>
+        <location filename="../commands_builtin.cpp" line="609"/>
         <source>Elija al menos dos clips (⇧clic en la línea de tiempo).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="789"/>
+        <location filename="../commands_builtin.cpp" line="798"/>
         <source>No existe el efecto «%1».</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1050"/>
+        <location filename="../commands_builtin.cpp" line="1059"/>
         <source>Falta la ruta del archivo Lottie.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1152"/>
+        <location filename="../commands_builtin.cpp" line="1161"/>
         <source>El idioma puede ser «system», «es» o «en».</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1157"/>
+        <location filename="../commands_builtin.cpp" line="1166"/>
         <source>Falta la carpeta de exportación.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1163"/>
+        <location filename="../commands_builtin.cpp" line="1172"/>
         <source>La calidad va de 0 (normal) a 2 (máxima).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1175"/>
-        <location filename="../commands_builtin.cpp" line="1220"/>
+        <location filename="../commands_builtin.cpp" line="1184"/>
+        <location filename="../commands_builtin.cpp" line="1229"/>
         <source>El objetivo de sonoridad va en LUFS negativos (−14, −16, −23).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../commands_builtin.cpp" line="200"/>
-        <location filename="../commands_builtin.cpp" line="1051"/>
+        <location filename="../commands_builtin.cpp" line="1060"/>
         <source>No existe el archivo %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1111"/>
+        <location filename="../commands_builtin.cpp" line="1120"/>
         <source>Tecla desconocida: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1121"/>
+        <location filename="../commands_builtin.cpp" line="1130"/>
         <source>No hay ventana para la tecla.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1184"/>
+        <location filename="../commands_builtin.cpp" line="1193"/>
         <source>Ajuste desconocido: %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1198"/>
+        <location filename="../commands_builtin.cpp" line="1207"/>
         <source>Ya hay una exportación en curso.</source>
         <translation type="unfinished"></translation>
     </message>

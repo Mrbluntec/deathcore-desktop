@@ -28,6 +28,13 @@ QVariantMap ShapeStyle::toMap() const {
                   {"strokeWidth", strokeWidth}, {"draw", draw}, {"drawIn", drawIn}, {"drawOut", drawOut}, {"clipDur", clipDur},
                   {"trim", trim}, {"trimStart", trimStart}, {"trimEnd", trimEnd}, {"trimOffset", trimOffset},
                   {"path", pathToVariant(path)}};
+    // Las partes del grupo (vacío = la forma de arriba es la única).
+    if (!parts.empty()) {
+        QVariantList l;
+        for (const ShapeStyle& p : parts) l << p.toMap();
+        m.insert("parts", l);
+        m.insert("partIndex", partIndex);
+    }
     m.insert(anim.toMap());
     return m;
 }
@@ -49,6 +56,13 @@ ShapeStyle ShapeStyle::fromMap(const QVariantMap& m, const ShapeStyle& b) {
     bo("trim", s.trim); num("trimStart", s.trimStart, 0, 1); num("trimEnd", s.trimEnd, 0, 1);
     num("trimOffset", s.trimOffset, -360, 360);
     if (m.contains("path")) s.path = pathFromVariant(m.value("path"));
+    // Las partes del grupo (recursivo: una parte puede ser un grupo).
+    if (m.contains("parts")) {
+        s.parts.clear();
+        for (const QVariant& v : m.value("parts").toList())
+            s.parts.push_back(ShapeStyle::fromMap(v.toMap(), ShapeStyle()));
+        s.partIndex = std::clamp(m.value("partIndex", -1).toInt(), -1, int(s.parts.size()) - 1);
+    }
     s.anim = AnimSpec::fromMap(m, s.anim);
     return s;
 }
@@ -224,6 +238,32 @@ QRectF shapeBounds(const ShapeStyle& s, int w, int h) {
     return QRectF(r.x() / w, r.y() / h, r.width() / w, r.height() / h);
 }
 
+// Las PARTES del grupo: se dibujan ENCIMA de la forma principal, cada una con
+// su estilo (y sus propias partes: el grupo es recursivo).
+static void drawParts(QPainter& p, const ShapeStyle& s, double t, int w, int h, double unit, double k) {
+    for (const ShapeStyle& part : s.parts) {
+        // Cada parte es una forma completa: se dibuja con su propio trazo y
+        // relleno, pero hereda la animación de entrada/salida del grupo.
+        const double kk = unit / 1080.0;
+        const QPainterPath pp = shapePath(part, w / 2.0, h / 2.0, unit);
+        const bool isLine = part.type == QLatin1String("line") || part.type == QLatin1String("arrow");
+        if (part.fill && !isLine) {
+            p.setOpacity(1.0);
+            p.setPen(Qt::NoPen);
+            p.setBrush(part.fillColor);
+            p.drawPath(pp);
+        }
+        const bool strokeOn = part.stroke || isLine;
+        if (strokeOn) {
+            const QColor c = part.stroke ? part.strokeColor : part.fillColor;
+            p.setPen(QPen(c, std::max(1.0, part.strokeWidth * kk), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            p.setBrush(Qt::NoBrush);
+            p.drawPath(pp);
+        }
+        drawParts(p, part, t, w, h, unit, k);   // un grupo dentro del grupo
+    }
+}
+
 bool renderShapeFrame(const ShapeStyle& s, double t, int w, int h, uint8_t* rgba) {
     if (w <= 0 || h <= 0 || !rgba) return false;
     QImage img(rgba, w, h, w * 4, QImage::Format_RGBA8888_Premultiplied);
@@ -290,6 +330,8 @@ bool renderShapeFrame(const ShapeStyle& s, double t, int w, int h, uint8_t* rgba
             p.drawPath(a <= 0 && b >= 1 ? path : trimmed(path, a, b));
         }
     }
+    // Las partes del grupo, encima de la forma principal.
+    drawParts(p, s, t, w, h, unit, k);
     p.end();
     return true;
 }

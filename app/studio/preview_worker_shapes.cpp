@@ -92,7 +92,33 @@ void PreviewWorker::setShapeStyle(quint32 clipId, const QVariantMap& changes) {
         dcore::Path fp;
         s.path = s.toFreePath(&fp) ? fp : defaultFreePath();
     }
-    s = ShapeStyle::fromMap(changes, s);
+    // ── GRUPOS de formas ──────────────────────────────────────────────
+    // «addPart» añade una forma al grupo (y la deja seleccionada),
+    // «removePart» la quita y «partIndex» elige cuál se edita. El resto de
+    // los cambios se aplican a la parte seleccionada (o a la principal).
+    if (changes.contains(QStringLiteral("addPart"))) {
+        ShapeStyle np;
+        const QVariantMap def = changes.value(QStringLiteral("addPart")).toMap();
+        if (!def.isEmpty()) np = ShapeStyle::fromMap(def, ShapeStyle());
+        s.parts.push_back(np);
+        s.partIndex = int(s.parts.size()) - 1;
+    } else if (changes.contains(QStringLiteral("removePart"))) {
+        const int i = changes.value(QStringLiteral("removePart")).toInt();
+        if (i >= 0 && i < int(s.parts.size())) s.parts.erase(s.parts.begin() + i);
+        s.partIndex = s.parts.empty() ? -1 : std::min(s.partIndex, int(s.parts.size()) - 1);
+    }
+    if (changes.contains(QStringLiteral("partIndex")))
+        s.partIndex = std::clamp(changes.value(QStringLiteral("partIndex")).toInt(), -1, int(s.parts.size()) - 1);
+    // Los cambios de estilo van a la parte seleccionada.
+    if (s.partIndex >= 0 && s.partIndex < int(s.parts.size())) {
+        QVariantMap solo = changes;
+        solo.remove(QStringLiteral("addPart"));
+        solo.remove(QStringLiteral("removePart"));
+        solo.remove(QStringLiteral("partIndex"));
+        s.parts[size_t(s.partIndex)] = ShapeStyle::fromMap(solo, s.parts[size_t(s.partIndex)]);
+    } else {
+        s = ShapeStyle::fromMap(changes, s);
+    }
     if (s.type == QLatin1String("path") && s.path.vertices.size() < 2) s.path = defaultFreePath();
     s.clipDur = double(c->duration) / 1e6;
     // dentro de un gesto (deslizador) la fuente se rehace en su sitio; fuera, una nueva (deshacer limpio)

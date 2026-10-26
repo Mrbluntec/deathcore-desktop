@@ -491,14 +491,23 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                s->removeShapePoint(a.value("clip").toInt(), a.value("point", 0).toInt());
                return Commands::ok();
            }});
-    R.add({"set_shape_style", "Estilo de la forma", "Formas", "Cambia tamaño, colores, contorno, el trazo animado o el recorte de trazados de una forma (también type).",
-               {clipP(), st2, P("type", "string", "cambiar de forma", false, {"rect", "ellipse", "line", "star", "polygon", "arrow", "path"})},
-               true, true, false, true,
-               [s, clipOk, noClip](const QVariantMap& a) {
+    R.add({"set_shape_style", "Estilo de la forma", "Formas",
+           "Cambia tamaño, colores, contorno, el trazo animado o el recorte de trazados de una forma (también type). "
+           "Una forma puede ser un GRUPO: con add_part se le añade otra forma encima (queda seleccionada), "
+           "con remove_part se quita y con part se elige a cuál de las formas del grupo se aplican los cambios (−1 = la principal).",
+           {clipP(), st2, P("type", "string", "cambiar de forma", false, {"rect", "ellipse", "line", "star", "polygon", "arrow", "path"}),
+            P("add_part", "object", "añade una forma al grupo (con su estilo)"),
+            P("remove_part", "integer", "quita la forma del grupo"),
+            P("part", "integer", "forma del grupo a la que se aplican los cambios (−1 = la principal)")},
+           true, true, false, true,
+           [s, clipOk, noClip](const QVariantMap& a) {
                    QVariantMap stt; if (!clipOk(a, &stt)) return Commands::fail(noClip);
                    if (stt.value("kind").toString() != "shape") return Commands::fail(QObject::tr("Ese clip no es una forma."));
                    QVariantMap m = a.value("style").toMap();
                    if (a.contains("type")) m["type"] = a.value("type");
+                   if (a.contains("add_part")) m["addPart"] = a.value("add_part");
+                   if (a.contains("remove_part")) m["removePart"] = a.value("remove_part");
+                   if (a.contains("part")) m["partIndex"] = a.value("part");
                    s->setShapeStyle(a.value("clip").toInt(), m);
                    return Commands::ok();
                }});

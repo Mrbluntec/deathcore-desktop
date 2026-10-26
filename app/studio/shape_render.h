@@ -10,6 +10,7 @@
 #include <QColor>
 #include <QString>
 #include <QVariantMap>
+#include <vector>
 
 namespace dcore::studio {
 
@@ -42,6 +43,13 @@ struct ShapeStyle {
     // fracciones del lado corto del lienzo y con el origen en el centro
     // (el mismo espacio que ShapeStyle::w/h).
     dcore::Path path;
+    // Las PARTES del grupo: formas que se dibujan ENCIMA de la principal, cada
+    // una con su propio estilo. Es recursivo (una parte puede ser un grupo),
+    // como el árbol de formas de After Effects y de Lottie. Vacío = la forma
+    // de arriba es la única.
+    std::vector<ShapeStyle> parts;
+    // Qué parte se está editando: −1 = la forma principal, 0.. = una parte.
+    int partIndex = -1;
     AnimSpec anim{QStringLiteral("pop"), QStringLiteral("fade"), 0.5, 0.35, QStringLiteral("none"), 1.0};
 
     QVariantMap toMap() const;
