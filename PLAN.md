@@ -284,7 +284,7 @@ están ✓.
 
 ## Fase 6 · Familias de efectos (continuo)
 
-Lo que hay (84 ✓): color y grado ✓, nitidez y desenfoque ✓, estilización
+Lo que hay (86 ✓): color y grado ✓, nitidez y desenfoque ✓, estilización
 (glitch, VHS, CRT, pop-art ✓), distorsión ✓, luces y resplandores ✓, degradados ✓
 (sombras, brillos, destellos ✓), canal ✓, modos de fusión ✓ (los 32 de AE ✓),
 más 19 efectos y 23 *looks* del pack ✓. Nuevos: **twirl** ✓ (espiral centrada),
@@ -294,12 +294,16 @@ Brownian Motion), **channel_mixer** ✓ (matriz RGB recombina canales).
 Lo que falta, por familia de AE:
 - **Time**: *time stretch*, *timewarp*, *posterize temporal* ✗ (necesitan acceso a
   historial de fotogramas — el motor solo tiene `inputTex` del frame actual).
-- **Stylize**: *turbulent displace* ✗, *animate* ✗. (`roughen` y `twirl` ✓.)
-- **Distort**: *mesh warp* ✗. (`bulge` ✓, `ripple` propio ya estaba ✓.)
+- **Stylize**: *turbulent displace* ✗ (el `roughen` ✓ es lo más parecido),
+  *animate* ✗. (`roughen` ✓ y `twirl` ✓.)
+- **Distort**: *mesh warp* ✓ (la imagen se deforma como una malla elástica: el
+  centro quieto y los bordes abombados, con ruido suave animado); el *displace*
+  turbulento ✗. (`bulge` ✓, `ripple` propio ya estaba ✓.)
 - **Noise y grano**: el *grain* avanzado (por canal ✓, animado ✓) ✗. (`film_grain` ✓.)
-- **Channel**: *shuffle*, *mixer* ya están en `channel_mixer` ✓ (la matriz 3×3
-  permite cualquier combinación incluyendo identidad, escala de gris, invertir
-  canales, o mezcla artística libre).
+- **Channel**: *shuffle* ✓ (`channel_shuffle`: R←G, G←B, B←R, o el inverso),
+  *mixer* y *channel mixer* ✓ (`channel_mixer`: la matriz 3×3 permite cualquier
+  combinación, incluida la identidad, la escala de gris, invertir canales o la
+  mezcla artística libre).
 - **Simulation**: las partículas ✗ (el sistema de AE ✓ — requiere motor de física).
 - **Content-aware fill** ✗ (requiere IA/ML).
 - Los **CC de pago** ✗ (no son un diferencial ✗).
