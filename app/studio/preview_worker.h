@@ -130,6 +130,8 @@ public slots:
     // modo capas (After Effects) — preview_worker_layers.cpp
     void setLayerMode(bool on);
     void moveLayer(int fromTrack, int toTrack);
+    // Reparte cada clip de una pista en su propia capa (modelo After Effects).
+    void splitTracksToLayers();
     void setSolo(const QVariantList& clipIds);
     void setWorkArea(qint64 startUs, qint64 endUs);   // 0,0 = toda la composición
     void setMarkers(const QVariantList& markers);     // [{t, name}]
@@ -366,6 +368,7 @@ private:
     double adaptiveScale() const { return adaptiveScale_; }
     std::vector<uint32_t> solo_;
     void explodeToLayers();
+
     bool scopesOn_ = false;
     QImage lastFrame_;
     QElapsedTimer scopesClock_;

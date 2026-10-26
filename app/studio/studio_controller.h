@@ -110,6 +110,8 @@ public:
     Q_INVOKABLE void setWorkArea(double startUs, double endUs);
     Q_INVOKABLE void setMarkers(const QVariantList& markers);
     Q_INVOKABLE void setLayerMode(bool on);
+    // Reparte cada clip de una pista en su propia capa (modelo After Effects).
+    Q_INVOKABLE void splitTracksToLayers();
     Q_INVOKABLE void moveLayer(int fromTrack, int toTrack);
     Q_INVOKABLE void setSolo(const QVariantList& clipIds);
     QVariantMap scopeStats() const { return scopeStats_; }
@@ -447,6 +449,7 @@ signals:
     void reqEnsureColorGrade(quint32 clipId);
     void reqSetClipAudioFlags(quint32 clipId, bool reverb, bool gate);
     void reqLayerMode(bool on);
+    void reqSplitTracksToLayers();
     void reqWorkArea(qint64 s, qint64 e);
     void reqMarkers(const QVariantList& m);
     void reqMoveLayer(int fromTrack, int toTrack);

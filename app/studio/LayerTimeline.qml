@@ -19,6 +19,7 @@ import DeathcoreStudio
 // área de trabajo y marcadores en la regla, claves seleccionables (F9).
 Rectangle {
     id: lt
+    objectName: "layerTimeline"
     property int selectedClipId: 0
     property real pps: 50                     // píxeles por segundo (zoom de la línea de tiempo)
     property bool snapping: true
@@ -59,13 +60,28 @@ Rectangle {
     }
 
     // capas: pistas de video de arriba (frente) a abajo; luego el audio
+    // En la vista de CAPAS, la capa es la PISTA: sus clips son segmentos de la
+    // misma fila y se mueven juntos (mover la capa = mover la pista entera).
+    // Es lo que hace falta para animar una pista como una sola unidad.
     readonly property var layers: {
         const out = []
         const v = Studio.tracks.filter(t => !t.isAudio).sort((a, b) => b.index - a.index)
         let n = 1
-        for (const t of v) for (const c of t.clips) out.push({ clip: c, track: t, num: n++ })
-        for (const t of Studio.tracks.filter(t => t.isAudio)) for (const c of t.clips) out.push({ clip: c, track: t, num: n++, audio: true })
+        for (const t of v) out.push({ track: t, num: n++, audio: false, clips: t.clips })
+        for (const t of Studio.tracks.filter(t => t.isAudio)) out.push({ track: t, num: n++, audio: true, clips: t.clips })
         return out
+    }
+    // El clip "de referencia" de una capa: el elegido si lo hay, si no el
+    // primero (para los interruptores y las propiedades de la fila).
+    function refClip(layer) {
+        if (!layer) return null
+        const sel = layer.clips.find(c => lt.isSel(c.id))
+        return sel || layer.clips[0] || null
+    }
+    // La pista de un clip (para saber a qué capa pertenece).
+    function trackOf(clipId) {
+        for (const t of Studio.tracks) for (const c of t.clips) if (c.id === clipId) return t
+        return null
     }
     readonly property var allProps: [
         { p: "anchor_x", key: "A", t: qsTr("Anclaje X") }, { p: "anchor_y", key: "A", t: qsTr("Anclaje Y") },
@@ -98,17 +114,23 @@ Rectangle {
     // ── selección múltiple ───────────────────────────────────────────
     property int anchorId: 0
     readonly property var selIds: selection.length > 0 ? selection : (selectedClipId > 0 ? [selectedClipId] : [])
+    // Todos los clips, en orden de capa (para el teclado y las selecciones).
+    readonly property var allClipIds: {
+        const out = []
+        for (const l of layers) for (const c of l.clips) out.push(c.id)
+        return out
+    }
     function isSel(id) { return selIds.indexOf(id) >= 0 }
     // Recorrido con el teclado por las capas: las flechas izquierda/derecha
     // mueven el foco a la capa anterior/siguiente (el modo capas era
     // inalcanzable sin ratón).
     function focusPrevLayer(id) {
-        const ids = layers.map(x => x.clip.id)
+        const ids = allClipIds
         const i = ids.indexOf(id)
         if (i > 0) focusLayer(ids[i - 1])
     }
     function focusNextLayer(id) {
-        const ids = layers.map(x => x.clip.id)
+        const ids = allClipIds
         const i = ids.indexOf(id)
         if (i >= 0 && i + 1 < ids.length) focusLayer(ids[i + 1])
     }
@@ -120,10 +142,19 @@ Rectangle {
     }
     // El foco real lo pide el delegado: cada fila vigila esta propiedad.
     property var focusRequest: -1
+    // Estado del gesto (compartido por todos los segmentos de la vista).
+    property string mode: ""
+    property bool moved: false
+    property var group: []
+    property real gx: 0
+    property real s0: 0
+    property real e0: 0
+    property real ns: 0
+    property real nd: 0
 
     function clickLayer(id, mods) {
         keySel = []
-        const ids = layers.map(x => x.clip.id)
+        const ids = allClipIds
         if ((mods & Qt.ShiftModifier) && (anchorId > 0 || selectedClipId > 0)) {
             const a = ids.indexOf(anchorId > 0 ? anchorId : selectedClipId), b = ids.indexOf(id)
             if (a >= 0 && b >= 0) { setSelection(ids.slice(Math.min(a, b), Math.max(a, b) + 1)); selectClip(id); return }
@@ -141,9 +172,31 @@ Rectangle {
         selectClip(id)
     }
     function clearSelection() { keySel = []; setSelection([]); selectClip(0); anchorId = 0 }
+    // Lo que se mueve al arrastrar una capa: TODOS los clips de su pista
+    // (la capa es la pista). Si la selección abarca varias pistas, manda la
+    // selección (movimientos de varias capas a la vez).
     function groupFor(id) {
-        const ids = isSel(id) ? selIds : [id]
-        return layers.filter(x => ids.indexOf(x.clip.id) >= 0 && !(x.track && x.track.locked)).map(x => ({ id: x.clip.id, s: x.clip.start, d: x.clip.duration }))
+        const sel = selIds
+        let ids = [id]
+        if (sel.length > 1) {
+            const pistas = new Set(sel.map(i => { const t = trackOf(i); return t ? t.index : -1 }))
+            ids = pistas.size > 1 ? sel : (isSel(id) ? sel : [id])
+        } else {
+            const t = trackOf(id)
+            if (t) ids = t.clips.map(c => c.id)
+        }
+        const fuera = []
+        for (const i of ids) {
+            const t = trackOf(i)
+            if (t && t.locked) continue
+            const c = findClipIn(i)
+            if (c) fuera.push({ id: i, s: c.start, d: c.duration })
+        }
+        return fuera
+    }
+    function findClipIn(id) {
+        for (const t of Studio.tracks) for (const c of t.clips) if (c.id === id) return c
+        return null
     }
     function deleteSelection() {
         if (keySel.length) { removeSelectedKeys(); return }
@@ -157,7 +210,7 @@ Rectangle {
     // orden de apilado de la capa principal (como ⌘] ⌘[ en AE)
     function restack(delta, toEnd) {
         const vids = layers.filter(x => !x.audio)
-        const i = vids.findIndex(x => x.clip.id === selectedClipId)
+        const i = vids.findIndex(x => x.track.index === (trackOf(selectedClipId) ? trackOf(selectedClipId).index : -2))
         if (i < 0) return
         const j = toEnd ? (delta < 0 ? 0 : vids.length - 1) : Math.max(0, Math.min(vids.length - 1, i + delta))
         if (j !== i) Studio.moveLayer(vids[i].track.index, vids[j].track.index)
@@ -195,9 +248,9 @@ Rectangle {
         if (skip.indexOf("playhead") < 0) t.push(Studio.position)
         if (hasWork) t.push(Studio.workStart, Studio.workEnd)
         for (const m of (Studio.markers || [])) t.push(m.t)
-        for (const x of layers) {
-            if (excl.indexOf(x.clip.id) >= 0) continue
-            t.push(x.clip.start, x.clip.start + x.clip.duration)
+        for (const l of layers) for (const c of l.clips) {
+            if (excl.indexOf(c.id) >= 0) continue
+            t.push(c.start, c.start + c.duration)
         }
         if (selected && selected.clip && excl.indexOf(selected.clip.id) < 0) for (const k of (selected.clip.keyframes || [])) t.push(k)
         return t.filter(c => !skip.some(s => typeof s === "number" && Math.abs(s - c) < 1))
@@ -250,8 +303,7 @@ Rectangle {
         const stepX = px / Math.max(1, Studio.frameWidth)
         const stepY = px / Math.max(1, Studio.frameHeight)
         const t = Studio.position / 1e6
-        for (const l of layers) {
-            const c = l.clip
+        for (const l of layers) for (const c of l.clips) {
             if (selIds.indexOf(c.id) < 0) continue
             const pr = c.props || {}
             if (dx !== 0) Studio.setProperty(c.id, -1, "pos_x", Project.evaluate(pr.pos_x, t) + dx * stepX)
@@ -279,12 +331,70 @@ Rectangle {
     }
     function easeSelectedKeys() { if (!keySel.length) return false; interpKeys(keySel, 2); return true }
 
+    // ── el gesto (una sola fuente de verdad) ─────────────────────────
+    // Estas funciones son lo que hace el ratón. Están aparte para poder
+    // llamarlas también sin ratón (las pruebas de arrastre).
+    function beginDrag(clipId, x, y, edge) {
+        const lyr = layerOf(clipId)
+        if (!lyr) return
+        const c = lyr.clips.find(k => k.id === clipId)
+        if (!c) return
+        if (!isSel(c.id)) clickLayer(c.id, 0)
+        gx = x
+        mode = edge
+        moved = false
+        s0 = c.start; e0 = c.start + c.duration
+        ns = s0; nd = e0 - s0
+        group = mode === "move" ? groupFor(c.id) : []
+    }
+    function moveDrag(x, inv) {
+        if (mode === "") return
+        const dx = x - gx
+        if (!moved) { if (Math.abs(dx) < 3) return; moved = true; Studio.beginGesture() }
+        let dt = dx / pps * 1e6
+        if (mode === "move") {
+            const edges = []
+            for (const g of group) edges.push(g.s, g.s + g.d)
+            dt = snapDelta(edges, dt, group.map(g => g.id), inv)
+            dt = Math.max(-Math.min(...group.map(g => g.s)), dt)
+            // De atrás hacia delante: si no, al mover uno a uno el motor
+            // recorta el que aún no se ha movido (por solape) y la capa se
+            // acorta. Moviendo el último primero, cada uno entra en el hueco
+            // que deja el anterior.
+            for (let i = group.length - 1; i >= 0; --i) Studio.moveClip(group[i].id, group[i].s + dt)
+            ns = s0 + dt; nd = e0 - s0
+        }
+    }
+    // El gesto por punto (sin ratón): busca el clip que hay bajo el cursor y
+    // lo arrastra. Lo usan las pruebas.
+    function beginDragByPoint(x, y, button, modifiers) {
+        // El x es del contenido de la vista (columna de la izquierda + tiempo).
+        const t = x - leftW
+        if (t < 0) return
+        const us = t / pps * 1e6
+        // El clip de la capa cuyo segmento cae en ese instante.
+        let elegido = null
+        for (const l of layers) for (const c of l.clips)
+            if (us >= c.start && us < c.start + c.duration) { elegido = c; break }
+        if (!elegido) return
+        const edge = "move"   // el cuerpo del segmento: mover la capa
+        beginDrag(elegido.id, x, y, edge)
+    }
+    function endDrag() {
+        if (moved) Studio.endGesture(true)
+        mode = ""; moved = false; snapLine = -1
+    }
+    // La capa (pista) a la que pertenece un clip.
+    function layerOf(clipId) {
+        for (const l of layers) for (const c of l.clips) if (c.id === clipId) return l
+        return null
+    }
     // ── navegación (J/K): claves, marcadores, área y extremos de capa ─
     function navTargets() {
         const t = []
-        const sel = layers.filter(x => isSel(x.clip.id))
+        const sel = layers.filter(x => x.clips.some(c => isSel(c.id)))
         for (const x of (sel.length ? sel : layers)) {
-            t.push(x.clip.start, x.clip.start + x.clip.duration)
+            for (const c of x.clips) t.push(c.start, c.start + c.duration)
             for (const k of (x.clip.keyframes || [])) t.push(k)
         }
         for (const m of (Studio.markers || [])) t.push(m.t)
@@ -326,7 +436,7 @@ Rectangle {
     Shortcut { enabled: lt.visible; sequence: "B"; onActivated: lt.setWork(Studio.position, lt.wE) }
     Shortcut { enabled: lt.visible; sequence: "N"; onActivated: lt.setWork(lt.wS, Studio.position) }
     Shortcut { enabled: lt.visible; sequence: "*"; onActivated: lt.addMarker(Studio.position, "") }
-    Shortcut { enabled: lt.visible; sequence: "Ctrl+A"; onActivated: { lt.keySel = []; const ids = lt.layers.map(x => x.clip.id); lt.setSelection(ids.length > 1 ? ids : []); if (ids.length) lt.selectClip(ids[0]) } }
+    Shortcut { enabled: lt.visible; sequence: "Ctrl+A"; onActivated: { lt.keySel = []; const ids = lt.allClipIds; lt.setSelection(ids.length > 1 ? ids : []); if (ids.length) lt.selectClip(ids[0]) } }
     Shortcut { enabled: lt.visible; sequence: "Escape"; onActivated: { if (lt.keySel.length) lt.keySel = []; else if (lt.selIds.length === 0 && Studio.compPath.length > 1) Studio.closeComp(1); else lt.clearSelection() } }
     Shortcut { enabled: lt.visible && (lt.selIds.length > 0 || lt.keySel.length > 0); sequences: ["Backspace", "Delete"]; onActivated: lt.deleteSelection() }
     // Las flechas las lleva Main.qml (para que funcionen en las dos vistas y
@@ -360,8 +470,9 @@ Rectangle {
                 delegate: Column {
                     id: lyr
                     required property int index
-                    readonly property var modelData: lt.layers[index] || ({ clip: null, track: ({ index: 0, locked: false, isAudio: false }), num: 0, audio: false })
-                    readonly property var c: modelData && modelData.clip ? modelData.clip : ({ id: -1, start: 0, duration: 0, props: ({}), keyframes: [], name: "" })
+                    readonly property var modelData: lt.layers[index] || ({ track: ({ index: 0, locked: false, isAudio: false }), num: 0, audio: false, clips: [] })
+                    // El clip de referencia de la fila (el elegido, si no el primero).
+                    readonly property var c: lt.refClip(modelData) || ({ id: -1, start: 0, duration: 0, props: ({}), keyframes: [], name: "" })
                     readonly property bool sel: lt.isSel(c.id)
                     readonly property bool primary: c.id === lt.selectedClipId
                     readonly property bool locked: !!modelData && !!modelData.track && !!modelData.track.locked
@@ -381,26 +492,30 @@ Rectangle {
                                 else if (!(m.modifiers & (Qt.ShiftModifier | Qt.ControlModifier | Qt.MetaModifier))) lt.clearSelection()
                             }
                         }
-                        // barra de la capa (a la derecha)
-                        Rectangle {
+                        // Los clips de la pista, cada uno como un segmento de la
+                        // misma fila (la capa es la pista).
+                        Repeater {
+                            model: lyr.modelData && lyr.modelData.clips ? lyr.modelData.clips : []
+                            delegate: Rectangle {
                             id: bar
-                            x: lt.leftW + lt.xOf(dragMa.moved ? dragMa.ns : lyr.c.start)
-                            width: Math.max(4, lt.xOf(dragMa.moved ? dragMa.nd : lyr.c.duration))
+                            required property var modelData
+                            x: lt.leftW + lt.xOf(lt.moved ? lt.ns : bar.modelData.start)
+                            width: Math.max(4, lt.xOf(lt.moved ? lt.nd : bar.modelData.duration))
                             y: 4; height: lt.rowH - 8
                             radius: 4
-                            color: lyr.c.kind === "text" ? "#5a4417" : lyr.c.kind === "shape" ? "#0f3d3a" : lyr.c.kind === "comp" ? "#3d2a66"
-                                 : lyr.c.kind === "audio" ? "#173a5c" : "#22406b"
-                            opacity: lyr.c.hidden ? 0.4 : 1
-                            border { width: lyr.primary ? 2 : (lyr.sel ? 1.5 : 1); color: lyr.sel ? Theme.interactive : Qt.rgba(1, 1, 1, 0.12) }
+                            color: bar.modelData.kind === "text" ? "#5a4417" : bar.modelData.kind === "shape" ? "#0f3d3a" : bar.modelData.kind === "comp" ? "#3d2a66"
+                                 : bar.modelData.kind === "audio" ? "#173a5c" : "#22406b"
+                            opacity: bar.modelData.hidden ? 0.4 : 1
+                            border { width: lt.isSel(bar.modelData.id) ? 2 : 1; color: lt.isSel(bar.modelData.id) ? Theme.interactive : Qt.rgba(1, 1, 1, 0.12) }
                             Text {
                                 anchors { left: parent.left; leftMargin: 6; verticalCenter: parent.verticalCenter; right: parent.right; rightMargin: 4 }
-                                text: lyr.c.kind === "text" && lyr.c.text ? lyr.c.text.text.split("\n")[0] : lyr.c.name
+                                text: bar.modelData.kind === "text" && bar.modelData.text ? bar.modelData.text.text.split("\n")[0] : bar.modelData.name
                                 elide: Text.ElideRight
                                 color: Theme.text1
                                 font { family: Theme.sans; pixelSize: 10; weight: Font.DemiBold }
                             }
                             Repeater {
-                                model: (lyr.c.keyframes || []).map(k => k - lyr.c.start)   // relativas al inicio de la capa
+                                model: (bar.modelData.keyframes || []).map(k => k - bar.modelData.start)   // relativas al inicio de la capa
                                 delegate: Rectangle {
                                     required property real modelData
                                     x: lt.xOf(modelData) - 3; y: 14
@@ -414,61 +529,50 @@ Rectangle {
                                 preventStealing: true          // si el Flickable roba el arrastre, el gesto se cancela y el movimiento se pierde
                                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                                 hoverEnabled: true
-                                cursorShape: mode === "" ? (mouseX < 7 || mouseX > width - 7 ? Qt.SizeHorCursor : Qt.OpenHandCursor) : Qt.ClosedHandCursor
-                                property string mode: ""
-                                property bool moved: false
+                                cursorShape: lt.mode === "" ? (mouseX < 7 || mouseX > width - 7 ? Qt.SizeHorCursor : Qt.OpenHandCursor) : Qt.ClosedHandCursor
                                 property bool collapse: false
-                                property var group: []
-                                property real gx: 0
-                                property real s0: 0
-                                property real e0: 0
-                                property real ns: 0
-                                property real nd: 0
                                 onPressed: (m) => {
                                     if (m.button === Qt.RightButton) {
-                                        if (!lt.isSel(lyr.c.id)) lt.clickLayer(lyr.c.id, 0)
+                                        if (!lt.isSel(bar.modelData.id)) lt.clickLayer(bar.modelData.id, 0)
                                         const p = mapToItem(lt, m.x, m.y); lt.openMenu(lyr.c, p.x, p.y); return
                                     }
                                     collapse = false
-                                    if (m.modifiers & (Qt.ShiftModifier | Qt.ControlModifier | Qt.MetaModifier)) lt.clickLayer(lyr.c.id, m.modifiers)
-                                    else if (!lt.isSel(lyr.c.id)) lt.clickLayer(lyr.c.id, 0)
-                                    else { collapse = lt.selIds.length > 1; lt.keySel = []; lt.selectClip(lyr.c.id) }
-                                    gx = mapToItem(flick.contentItem, m.x, 0).x
-                                    mode = m.x < 7 ? "left" : (m.x > width - 7 ? "right" : "move")
-                                    moved = false
-                                    s0 = lyr.c.start; e0 = lyr.c.start + lyr.c.duration
-                                    ns = s0; nd = e0 - s0
-                                    group = mode === "move" ? lt.groupFor(lyr.c.id) : []
+                                    if (m.modifiers & (Qt.ShiftModifier | Qt.ControlModifier | Qt.MetaModifier)) lt.clickLayer(bar.modelData.id, m.modifiers)
+                                    else if (!lt.isSel(bar.modelData.id)) lt.clickLayer(bar.modelData.id, 0)
+                                    else { collapse = lt.selIds.length > 1; lt.keySel = []; lt.selectClip(bar.modelData.id) }
+                                    const gxLocal = mapToItem(flick.contentItem, m.x, 0).x
+                                    const edge = m.x < 7 ? "left" : (m.x > width - 7 ? "right" : "move")
+                                    lt.beginDrag(bar.modelData.id, gxLocal, 0, edge)
                                 }
                                 onPositionChanged: (m) => {
-                                    if (mode === "") return
-                                    const dx = mapToItem(flick.contentItem, m.x, 0).x - gx
-                                    if (!moved) { if (Math.abs(dx) < 3) return; moved = true; Studio.beginGesture() }
-                                    let dt = dx / lt.pps * 1e6
+                                    if (lt.mode === "") return
                                     const inv = !!(m.modifiers & Qt.ShiftModifier)
-                                    if (mode === "move") {
-                                        const edges = []
-                                        for (const g of group) edges.push(g.s, g.s + g.d)
-                                        dt = lt.snapDelta(edges, dt, group.map(g => g.id), inv)
-                                        dt = Math.max(-Math.min(...group.map(g => g.s)), dt)
-                                        for (const g of group) Studio.moveClip(g.id, g.s + dt)
-                                        ns = s0 + dt; nd = e0 - s0
-                                    } else if (mode === "left") {
-                                        const b = Math.min(e0 - 40000, Math.max(0, lt.snapTime(s0 + dt, [lyr.c.id], inv)))
-                                        ns = b; nd = e0 - b; Studio.trimClip(lyr.c.id, true, b)
+                                    if (lt.mode === "move") {
+                                        lt.moveDrag(mapToItem(flick.contentItem, m.x, 0).x, inv)
                                     } else {
-                                        const b = Math.max(s0 + 40000, lt.snapTime(e0 + dt, [lyr.c.id], inv))
-                                        ns = s0; nd = b - s0; Studio.trimClip(lyr.c.id, false, b)
+                                        // Los extremos se recortan del segmento.
+                                        const dx = mapToItem(flick.contentItem, m.x, 0).x - lt.gx
+                                        let dt = dx / lt.pps * 1e6
+                                        if (!lt.moved) { if (Math.abs(dx) < 3) return; lt.moved = true; Studio.beginGesture() }
+                                        if (lt.mode === "left") {
+                                            const b = Math.min(lt.e0 - 40000, Math.max(0, lt.snapTime(lt.s0 + dt, [bar.modelData.id], inv)))
+                                            lt.ns = b; lt.nd = lt.e0 - b; Studio.trimClip(bar.modelData.id, true, b)
+                                        } else {
+                                            const b = Math.max(lt.s0 + 40000, lt.snapTime(lt.e0 + dt, [bar.modelData.id], inv))
+                                            lt.ns = lt.s0; lt.nd = b - lt.s0; Studio.trimClip(bar.modelData.id, false, b)
+                                        }
                                     }
                                 }
                                 onReleased: {
-                                    if (moved) Studio.endGesture(true)
-                                    else if (collapse) lt.clickLayer(lyr.c.id, 0)
-                                    mode = ""; moved = false; lt.snapLine = -1
+                                    if (lt.moved) Studio.endGesture(true)
+                                    else if (collapse) lt.clickLayer(bar.modelData.id, 0)
+                                    lt.endDrag()
                                 }
-                                onCanceled: { if (moved) Studio.endGesture(false); mode = ""; moved = false; lt.snapLine = -1 }
+                                onCanceled: { if (lt.moved) Studio.endGesture(false); lt.endDrag() }
                             }
                         }
+                        }
+
                         // columna izquierda fija (sigue al desplazamiento horizontal)
                         Rectangle {
                             x: flick.contentX
@@ -521,7 +625,7 @@ Rectangle {
                                             if (steps === 0) return
                                             // bajar en la lista = bajar en el apilado (índice de pista menor)
                                             const vids = lt.layers.filter(x => !x.audio)
-                                            const i = vids.findIndex(x => x.clip.id === lyr.c.id)
+                                            const i = vids.findIndex(x => x.track.index === lyr.modelData.track.index)
                                             const j = Math.max(0, Math.min(vids.length - 1, i + steps))
                                             if (i >= 0 && j !== i) Studio.moveLayer(lyr.modelData.track.index, vids[j].track.index)
                                         }
@@ -580,7 +684,7 @@ Rectangle {
                                 Col {
                                     id: parentCol
                                     visible: !lyr.modelData.audio
-                                    readonly property var others: [{ id: 0, n: qsTr("Ninguno") }].concat(lt.layers.filter(x => !x.audio && x.clip.id !== lyr.c.id).map(x => ({ id: x.clip.id, n: x.num + ". " + (x.clip.kind === "text" && x.clip.text ? x.clip.text.text.split("\n")[0] : x.clip.name) })))
+                                    readonly property var others: [{ id: 0, n: qsTr("Ninguno") }].concat(lt.layers.filter(x => !x.audio).map(x => lt.refClip(x)).filter(c => c && c.id !== lyr.c.id).map(c => ({ id: c.id, n: c.kind === "text" && c.text ? c.text.text.split("\n")[0] : c.name })))
                                     model: others.map(o => o.n)
                                     currentIndex: Math.max(0, others.findIndex(o => o.id === (lyr.c.parent || 0)))
                                     onActivated: (i) => Studio.setParentClip(lyr.c.id, others[i].id)

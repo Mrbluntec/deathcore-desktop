@@ -135,6 +135,7 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
     connect(this, &StudioController::reqSetClipAudioFlags, W, &PreviewWorker::setClipAudioFlags);
     connect(this, &StudioController::reqEditKey, W, &PreviewWorker::editKey);
     connect(this, &StudioController::reqLayerMode, W, &PreviewWorker::setLayerMode);
+    connect(this, &StudioController::reqSplitTracksToLayers, W, &PreviewWorker::splitTracksToLayers);
     connect(this, &StudioController::reqMoveLayer, W, &PreviewWorker::moveLayer);
     connect(this, &StudioController::reqSolo, W, &PreviewWorker::setSolo);
     connect(this, &StudioController::reqWorkArea, W, &PreviewWorker::setWorkArea);
@@ -421,6 +422,7 @@ QString StudioController::checkExpression(const QString& code) const { return dc
 void StudioController::editKey(int id, const QString& prop, double from, double to, double value, bool remove) { if (id > 0) emit reqEditKey(quint32(id), prop, qint64(from), qint64(to), value, remove); }
 void StudioController::setKeyInterpAt(int id, const QString& prop, int mode, double at) { if (id > 0) emit reqSetKeyInterp(quint32(id), -1, prop, mode, qint64(at)); }
 void StudioController::setLayerMode(bool on) { emit reqLayerMode(on); }
+void StudioController::splitTracksToLayers() { emit reqSplitTracksToLayers(); }
 void StudioController::moveLayer(int from, int to) { emit reqMoveLayer(from, to); }
 void StudioController::setSolo(const QVariantList& ids) { emit reqSolo(ids); }
 // optimistas: el valor se ve al instante; el worker confirma con timelineMetaChanged

@@ -993,6 +993,13 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                s->setComposition(m);
                return Commands::ok();
            }});
+    R.add({"split_tracks_to_layers", "Separar las pistas en capas", "Línea de tiempo",
+           "Reparte cada clip de una pista en su propia capa (el modelo de After Effects: capas independientes que se pisan). "
+           "En la vista de capas, por defecto, una PISTA es una CAPA (sus clips son segmentos de la misma fila y se mueven y animan juntos); "
+           "con esta orden se pasa al modelo de capas sueltas. Los clips unidos por una transición siguen juntos.",
+           {}, true, true, false, false,
+           [s](const QVariantMap&) { s->splitTracksToLayers(); return Commands::ok(); }});
+
     R.add({"set_work_area", "Área de trabajo", "Proyecto",
            "Como el área de trabajo de After Effects: la reproducción se repite dentro de ella y puede exportarse solo ese tramo. "
            "start y end en segundos; sin end (o end 0) = toda la composición.",

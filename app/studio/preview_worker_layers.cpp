@@ -27,13 +27,21 @@ void PreviewWorker::setLayerMode(bool on) {
     layerMode_ = on;
     g_layerMode = on;
     settingsDirty_ = true; settingsAutosaved_ = false;
-    if (on) explodeToLayers();
-    logAt(AppLog::Info, "Línea de tiempo", on ? QStringLiteral("Modo capas (After Effects)") : QStringLiteral("Modo pistas (editor)"));
+    // NO se reparte nada al entrar: en la vista de capas, una PISTA es una
+    // CAPA (sus clips son segmentos de la misma fila y se animan juntos).
+    // Antes se partía cada clip en su propia pista, y con ello se perdía el
+    // grupo: una pista con tres clips se convertía en tres capas sueltas.
+    // Repartir es ahora una orden explícita («Separar en capas»), para quien
+    // quiera el modelo de After Effects (capas independientes que se pisan).
+    logAt(AppLog::Info, "Línea de tiempo", on ? QStringLiteral("Modo capas (una pista = una capa)")
+                                               : QStringLiteral("Modo pistas (editor)"));
     emit layerModeChanged(on);
 }
 
-// Una capa por fila. Los clips unidos por una transición siguen juntos (la
-// transición vive entre dos clips de la MISMA pista).
+// Reparte cada clip de una pista en su propia capa (el modelo de After
+// Effects: capas independientes que se pisan). Los clips unidos por una
+// transición siguen juntos (la transición vive entre dos clips de la MISMA
+// pista). Es una orden explícita, no un efecto de cambiar de vista.
 void PreviewWorker::explodeToLayers() {
     if (!session_) return;
     int moved = 0;
@@ -63,6 +71,11 @@ void PreviewWorker::explodeToLayers() {
         return moved > 0;
     });
     if (moved) { logEdit(QStringLiteral("Separado en capas: %1 capa(s) nueva(s)").arg(moved)); publish(); }
+}
+
+// Repartir las pistas en capas (una por clip). Se llama desde la orden.
+void PreviewWorker::splitTracksToLayers() {
+    explodeToLayers();
 }
 
 // Arrastrar una capa a otra altura (índice de pista = orden de apilado).

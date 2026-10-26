@@ -496,7 +496,7 @@ Rectangle {
                     text: qsTr("Capas")
                     current: Studio.layerMode
                     onClicked: Studio.setLayerMode(true)
-                    ToolTip.text: qsTr("Modo After Effects: una capa por fila, interruptores, propiedades desplegables y atajos [ ] P S R T U")
+                    ToolTip.text: qsTr("Modo capas: una PISTA es una CAPA (sus clips son segmentos de la misma fila y se mueven juntos), interruptores, propiedades desplegables y atajos [ ] P S R T U")
                 }
             }
         }

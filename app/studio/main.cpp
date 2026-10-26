@@ -434,18 +434,34 @@ int main(int argc, char* argv[]) {
                 // al QML en modo «offscreen»: la ventana solo reenvía a la
                 // plataforma los que son espontáneos, y ahí no hay plataforma.)
                 if (!engine.rootObjects().isEmpty()) {
-                    auto* panel = engine.rootObjects().first()->findChild<QObject*>(QStringLiteral("timelinePanel"));
+                    auto* root = engine.rootObjects().first();
+                    // La vista que esté visible: pistas o capas.
+                    // La vista que esté visible: en modo capas, la de capas.
+                    QObject* panel = studio.layerMode()
+                        ? root->findChild<QObject*>(QStringLiteral("layerTimeline"))
+                        : root->findChild<QObject*>(QStringLiteral("timelinePanel"));
                     if (panel) {
                         const double x1 = num(1), y1 = num(2);
                         const double x2 = op == "drag" ? num(3) : x1, y2 = op == "drag" ? num(4) : y1;
-                        QMetaObject::invokeMethod(panel, "beginDrag", Q_ARG(QVariant, x1), Q_ARG(QVariant, y1),
-                                                  Q_ARG(QVariant, int(Qt::LeftButton)), Q_ARG(QVariant, int(Qt::NoModifier)));
-                        for (int i = 1; i <= 12; ++i) {
-                            const double f = i / 12.0;
-                            QMetaObject::invokeMethod(panel, "dragMoveTo", Q_ARG(QVariant, x1 + (x2 - x1) * f),
-                                                      Q_ARG(QVariant, y1 + (y2 - y1) * f));
+                        if (panel->objectName() == QLatin1String("layerTimeline")) {
+                            // En capas el gesto es por clip: hay que decir cuál.
+                            QMetaObject::invokeMethod(panel, "beginDragByPoint", Q_ARG(QVariant, x1), Q_ARG(QVariant, y1),
+                                                      Q_ARG(QVariant, int(Qt::LeftButton)), Q_ARG(QVariant, int(Qt::NoModifier)));
+                            for (int i = 1; i <= 12; ++i) {
+                                const double f = i / 12.0;
+                                QMetaObject::invokeMethod(panel, "moveDrag", Q_ARG(QVariant, x1 + (x2 - x1) * f), Q_ARG(QVariant, false));
+                            }
+                            QMetaObject::invokeMethod(panel, "endDrag");
+                        } else {
+                            QMetaObject::invokeMethod(panel, "beginDrag", Q_ARG(QVariant, x1), Q_ARG(QVariant, y1),
+                                                      Q_ARG(QVariant, int(Qt::LeftButton)), Q_ARG(QVariant, int(Qt::NoModifier)));
+                            for (int i = 1; i <= 12; ++i) {
+                                const double f = i / 12.0;
+                                QMetaObject::invokeMethod(panel, "dragMoveTo", Q_ARG(QVariant, x1 + (x2 - x1) * f),
+                                                          Q_ARG(QVariant, y1 + (y2 - y1) * f));
+                            }
+                            QMetaObject::invokeMethod(panel, "endDrag");
                         }
-                        QMetaObject::invokeMethod(panel, "endDrag");
                     }
                 }
             }

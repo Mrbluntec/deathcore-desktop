@@ -314,6 +314,16 @@ solas) y los demás paneles se crean al entrar en su página y se sueltan al sal
   del `.dcproj` y lo aplican **el visor y la exportación** por igual, para que el
   archivo suene como lo que se oye. La prueba de interfaz guarda un proyecto con
   ducking y comprueba que llega al archivo.
+- **En la vista de capas, una PISTA es una CAPA** (2026-10-25): antes, al
+  cambiar a la vista de capas la app **repartía** cada clip de una pista en su
+  propia pista (el modelo de After Effects: capas sueltas que se pisan) y con
+  ello se perdía el grupo: una pista con tres clips se convertía en tres capas
+  y no se podían mover ni animar juntas. Ahora la vista de capas muestra **una
+  fila por pista**, con sus clips como **segmentos** de la misma fila: al
+  arrastrar uno se mueven todos (conservando su duración y su posición
+  relativa), y las propiedades (posición, escala, giro, opacidad) y las claves
+  son de la capa. El modelo de After Effects sigue disponible, pero como orden
+  explícita (`split_tracks_to_layers`, «separar las pistas en capas»).
 - **Windows: el camino para entregarlo** (2026-10-25): el núcleo ya compilaba y
   se probaba en Windows (CI ✓); faltaba la app. Ahora hay un job de CI que
   compila y prueba la **app completa** en Windows (Qt + FFmpeg + Vulkan, con
