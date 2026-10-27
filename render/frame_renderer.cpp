@@ -216,7 +216,7 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
         // compone con el de cada uno. Por defecto es la identidad, así que
         // el resultado es el mismo de siempre.
         const Mat3* trackM = track->hasLayerTransform() ? &trackMat : nullptr;
-        const float trackOp = track->topacity.evaluate(t);
+        const float trackOp = track->layerOpacityAt(t);   // claves × transición de entrada/salida
 
         // El 3D: la profundidad de la capa en el espacio de la cámara (también
         // cuando es hija de otra capa 3D ✓). Se usa para ORDENAR las capas 3D

@@ -29,6 +29,23 @@ enum class TrackType : uint8_t {
     ColorAdjust  // canal de ajuste de color general (curva/hsl/brillo/etc.)
 };
 
+// La entrada y la salida de la CAPA entera (la pista), por encima de los
+// cortes entre sus clips: la capa aparece al empezar su primer clip y se va
+// al terminar el último. Se componen con el transform y la opacidad de la
+// capa. Los deslizamientos indican el lado por el que entra o sale.
+enum class LayerTransition : uint8_t {
+    None = 0, Fade, SlideLeft, SlideRight, SlideUp, SlideDown, Zoom,
+};
+inline constexpr int kLayerTransitionCount = 7;
+
+// Lo que la transición le hace a la capa en un instante: opacidad, un
+// desplazamiento (en las unidades de Clip::px/py: 1 = medio lienzo) y una
+// escala alrededor del centro del lienzo.
+struct LayerPose {
+    float opacity = 1.f, dx = 0.f, dy = 0.f, scale = 1.f;
+    bool identity() const { return opacity == 1.f && dx == 0.f && dy == 0.f && scale == 1.f; }
+};
+
 // Invariante: clips_ ordenados por start, sin solapes.
 class Track {
 public:
@@ -40,6 +57,7 @@ public:
     Track(const Track& o) : muted(o.muted), locked(o.locked), ducked(o.ducked),
                             tpx(o.tpx), tpy(o.tpy), tsx(o.tsx), tsy(o.tsy), trot(o.trot),
                             topacity(o.topacity), tax(o.tax), tay(o.tay),
+                            layerIn(o.layerIn), layerOut(o.layerOut), layerInUs(o.layerInUs), layerOutUs(o.layerOutUs),
                             type_(o.type_), nextId_(o.nextId_) { // deep copy para COW
         clips_.reserve(o.clips_.size());
         for (auto& c : o.clips_) clips_.push_back(c->deepCopy());
@@ -73,11 +91,56 @@ public:
     // El ANCLAJE de la capa: el pivote del giro y la escala (como el del
     // clip, pero de toda la pista).
     Property<float> tax{0.f}, tay{0.f};
-    bool hasLayerTransform() const {
+    // La entrada y la salida de la capa (ver LayerTransition) y su duración.
+    LayerTransition layerIn = LayerTransition::None, layerOut = LayerTransition::None;
+    TimeUs layerInUs = 500'000, layerOutUs = 500'000;
+    bool hasLayerTransitions() const {
+        return layerIn != LayerTransition::None || layerOut != LayerTransition::None;
+    }
+    // Las claves del transform de la capa (lo que se guarda en el proyecto).
+    bool hasLayerKeys() const {
         return !tpx.keys().empty() || !tpy.keys().empty() || !tsx.keys().empty() ||
                !tsy.keys().empty() || !trot.keys().empty() || !topacity.keys().empty() ||
                !tax.keys().empty() || !tay.keys().empty();
     }
+    // ¿La capa cambia a sus clips? (claves o transiciones de entrada/salida)
+    bool hasLayerTransform() const { return hasLayerKeys() || hasLayerTransitions(); }
+
+    // La pose de la transición en t. La capa abarca de su primer clip al
+    // final del último; las duraciones se recortan a la mitad de ese tramo
+    // para que la entrada y la salida no se pisen.
+    LayerPose layerTransitionAt(TimeUs t) const {
+        LayerPose pose;
+        if (!hasLayerTransitions() || clips_.empty()) return pose;
+        const TimeUs s0 = clips_.front()->start, s1 = clips_.back()->end();
+        const TimeUs half = std::max<TimeUs>(1, (s1 - s0) / 2);
+        auto apply = [&](LayerTransition type, TimeUs dur, double u) {   // u: 0 fuera … 1 en su sitio
+            const float e = float(1.0 - std::pow(1.0 - std::clamp(u, 0.0, 1.0), 3.0));   // ease-out cúbico
+            switch (type) {
+                case LayerTransition::None: break;
+                case LayerTransition::Fade: pose.opacity *= e; break;
+                case LayerTransition::SlideLeft: pose.dx -= 2.f * (1.f - e); break;
+                case LayerTransition::SlideRight: pose.dx += 2.f * (1.f - e); break;
+                // En este motor una py positiva BAJA la capa en pantalla
+                // (comprobado exportando): desde arriba = dy negativa.
+                case LayerTransition::SlideUp: pose.dy -= 2.f * (1.f - e); break;
+                case LayerTransition::SlideDown: pose.dy += 2.f * (1.f - e); break;
+                case LayerTransition::Zoom: pose.opacity *= e; pose.scale *= 0.8f + 0.2f * e; break;
+            }
+            (void)dur;
+        };
+        if (layerIn != LayerTransition::None && layerInUs > 0) {
+            const TimeUs d = std::min(layerInUs, half);
+            apply(layerIn, d, double(t - s0) / double(d));
+        }
+        if (layerOut != LayerTransition::None && layerOutUs > 0) {
+            const TimeUs d = std::min(layerOutUs, half);
+            apply(layerOut, d, double(s1 - t) / double(d));
+        }
+        return pose;
+    }
+    // La opacidad de la capa en t (sus claves por la transición).
+    float layerOpacityAt(TimeUs t) const { return topacity.evaluate(t) * layerTransitionAt(t).opacity; }
     // La matriz de la pista (el padre de sus clips) en el instante t. Misma
     // fórmula que Clip::buildTransform (con aspect para girar en píxeles reales).
     Mat3 buildTransform(TimeUs t, float aspect = 1.f) const {
@@ -92,6 +155,14 @@ public:
         if (ax != 0.f || ay != 0.f) {
             tx += ax - (m0 * ax + m3 * ay);
             ty += ay - (m1 * ax + m4 * ay);
+        }
+        // La transición de entrada/salida va POR FUERA de todo: escala
+        // alrededor del centro del lienzo y luego desplaza.
+        const LayerPose pose = layerTransitionAt(t);
+        if (pose.dx != 0.f || pose.dy != 0.f || pose.scale != 1.f) {
+            const float k2 = pose.scale;
+            return {{ m0 * k2, m1 * k2, 0.f, m3 * k2, m4 * k2, 0.f,
+                      tx * k2 + pose.dx, ty * k2 + pose.dy, 1.f }};
         }
         return {{ m0, m1, 0.f, m3, m4, 0.f, tx, ty, 1.f }};
     }

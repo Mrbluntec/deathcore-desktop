@@ -187,6 +187,9 @@ public:
     Q_INVOKABLE void setTrackLocked(int index, bool isAudio, bool locked);
     // La pista que cede cuando hay voz (sidechain).
     Q_INVOKABLE void setTrackDucked(int index, bool isAudio, bool ducked);
+    // La entrada (in) o la salida de la capa V(index+1): type 0 ninguna,
+    // 1 fundido, 2..5 desde izquierda/derecha/arriba/abajo, 6 zoom.
+    Q_INVOKABLE void setLayerTransition(int index, bool in, int type, double seconds);
     // El posterize temporal del clip (0 = apagado).
     Q_INVOKABLE void setPosterizeFps(int clipId, double fps);
     // Convierte la capa en 3D (o la deja en 2D).
@@ -441,6 +444,7 @@ signals:
     void reqSetTransition(quint32 aId, quint32 bId, int type, qint64 durUs, int align);
     void reqSetTrackLocked(int index, bool isAudio, bool locked);
     void reqSetTrackDucked(int index, bool isAudio, bool ducked);
+    void reqSetLayerTransition(int index, bool in, int type, double seconds);
     void reqSetClipSidechain(quint32 clipId, int duckRole, quint32 sourceClipId);
     void reqSetPosterizeFps(quint32 clipId, double fps);
     void reqSetLayer3D(quint32 clipId, bool is3D);

@@ -18,7 +18,7 @@ Rectangle {
     readonly property var track: info && info.track ? info.track : null
     // En la vista de CAPAS, el transform es de la CAPA (la pista): los
     // valores que se ven y se editan son los de la pista, no los del clip.
-    readonly property bool layerEdit: Studio.layerMode && !!clip && !track.isAudio
+    readonly property bool layerEdit: Studio.layerMode && !!clip && !!track && !track.isAudio
                                       && (track.clips || []).length > 1
     // La pista del clip elegido (con las claves de su transform de capa).
     readonly property var layerData: {
@@ -319,6 +319,60 @@ Rectangle {
                     label: qsTr("Anclaje Y"); clipId: insp.clipId; prop: "anchor_y"
                     pdata: insp.propData("anchor_y")
                     min: -1; max: 1; factor: Studio.frameHeight / 2; unit: " px"   // en px, como la posición y la línea de capas
+                }
+                // ── Entrada y salida de la CAPA (vista de capas) ─────────
+                // La capa entera entra al empezar su primer clip y sale al
+                // terminar el último, por encima de los cortes entre clips.
+                Repeater {
+                    model: (Studio.layerMode && !!insp.clip && !!insp.track && !insp.track.isAudio && insp.layerData)
+                           ? [{ which: true, label: qsTr("Entrada") }, { which: false, label: qsTr("Salida") }] : []
+                    delegate: ColumnLayout {
+                        id: lt
+                        required property var modelData
+                        Layout.fillWidth: true
+                        spacing: 4
+                        readonly property int kind: modelData.which ? (insp.layerData.layerIn || 0) : (insp.layerData.layerOut || 0)
+                        readonly property real secs: modelData.which ? (insp.layerData.layerInS || 0.5) : (insp.layerData.layerOutS || 0.5)
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            Text {
+                                Layout.preferredWidth: 70
+                                text: lt.modelData.label
+                                color: Theme.text2
+                                font { family: Theme.sans; pixelSize: Theme.fontSmall }
+                            }
+                            ComboBox {
+                                Layout.fillWidth: true
+                                model: [qsTr("Ninguna"), qsTr("Fundido"), qsTr("Desde la izquierda"), qsTr("Desde la derecha"),
+                                        qsTr("Desde arriba"), qsTr("Desde abajo"), qsTr("Zoom")]
+                                currentIndex: lt.kind
+                                onActivated: (i) => Studio.setLayerTransition(insp.track.index, lt.modelData.which, i, lt.secs)
+                                Accessible.name: qsTr("%1 de la capa").arg(lt.modelData.label)
+                            }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: lt.kind !== 0
+                            spacing: 6
+                            Text {
+                                Layout.preferredWidth: 70
+                                text: qsTr("Duración")
+                                color: Theme.text3
+                                font { family: Theme.sans; pixelSize: Theme.fontMeta }
+                            }
+                            SpinBox {
+                                Layout.fillWidth: true
+                                from: 5; to: 1000; stepSize: 5
+                                value: Math.round(lt.secs * 100)
+                                editable: true
+                                textFromValue: (v) => (v / 100).toFixed(2) + " s"
+                                valueFromText: (t) => Math.round(parseFloat(t.replace(",", ".")) * 100)
+                                onValueModified: Studio.setLayerTransition(insp.track.index, lt.modelData.which, lt.kind, value / 100)
+                                Accessible.name: qsTr("Duración de la %1 de la capa").arg(lt.modelData.label.toLowerCase())
+                            }
+                        }
+                    }
                 }
                 // ── El 3D ───────────────────────────────────────────────
                 // Una capa 3D tiene profundidad: se ordena por ella (las más

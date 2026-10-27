@@ -836,6 +836,20 @@ void EditSession::setTrackDucked(TrackId track, bool ducked, bool isAudio) {
     });
 }
 
+bool EditSession::setLayerTransition(TrackId track, bool in, LayerTransition type, TimeUs durationUs) {
+    const TimeUs dur = std::clamp<TimeUs>(durationUs, 50'000, 10'000'000);
+    return store_.editTrackedIf([&](Timeline& tl) -> bool {
+        Track* t = tl.findTrackMut(false, track);   // solo las capas de vídeo
+        if (!t) return false;
+        LayerTransition& kind = in ? t->layerIn : t->layerOut;
+        TimeUs& d = in ? t->layerInUs : t->layerOutUs;
+        if (kind == type && (type == LayerTransition::None || d == dur)) return false;
+        kind = type;
+        if (type != LayerTransition::None) d = dur;
+        return true;
+    });
+}
+
 void EditSession::setClipSidechain(ClipId id, int duckRole, ClipId sourceClipId) {
     const int role = std::clamp(duckRole, 0, 2);
     const ClipId src = (sourceClipId == id) ? 0 : sourceClipId;

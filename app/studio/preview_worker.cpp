@@ -503,6 +503,8 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
                                {"tsx", describeProp(t.tsx)}, {"tsy", describeProp(t.tsy)},
                                {"trot", describeProp(t.trot)}, {"topacity", describeProp(t.topacity)},
                                {"tax", describeProp(t.tax)}, {"tay", describeProp(t.tay)},
+                               {"layerIn", int(t.layerIn)}, {"layerInS", double(t.layerInUs) / 1e6},
+                               {"layerOut", int(t.layerOut)}, {"layerOutS", double(t.layerOutUs) / 1e6},
                                {"isAudio", false}, {"clips", clips}};
     }
     // Pistas de audio (música, locución) debajo, como en cualquier editor.
@@ -1227,6 +1229,16 @@ void PreviewWorker::setTrackLocked(int index, bool isAudio, bool locked) {
     if (!session_ || index < 0) return;
     session_->setTrackLocked(TrackId(index), locked, isAudio);
     logEdit(QStringLiteral("Pista %1%2 %3").arg(isAudio ? "A" : "V").arg(index + 1).arg(locked ? QStringLiteral("bloqueada") : QStringLiteral("desbloqueada")));
+    publish();
+}
+
+void PreviewWorker::setLayerTransition(int index, bool in, int type, double seconds) {
+    if (!session_ || index < 0 || type < 0 || type >= kLayerTransitionCount || !std::isfinite(seconds)) return;
+    if (!session_->setLayerTransition(TrackId(index), in, LayerTransition(type), TimeUs(seconds * 1e6))) return;
+    static const char* const kNames[] = {"ninguna", "fundido", "desde la izquierda", "desde la derecha",
+                                         "desde arriba", "desde abajo", "zoom"};
+    logEdit(QStringLiteral("Capa V%1: %2 %3 (%4 s)").arg(index + 1).arg(in ? QStringLiteral("entrada") : QStringLiteral("salida"))
+                .arg(QString::fromLatin1(kNames[type])).arg(seconds, 0, 'f', 2));
     publish();
 }
 

@@ -552,8 +552,7 @@ ImportResult importLottie(const std::string& jsonText, const ImportOptions& opt)
             // Cada capa importada va a su propia pista (como las capas de
             // Lottie, que son independientes y pueden solaparse).
             const TrackType tt = (ty == 5) ? TrackType::Text : TrackType::Secondary;
-            const TrackId track = tl->addVideoTrack(tt);
-            if (track < 0) continue;
+            const TrackId track = tl->addVideoTrack(tt);   // siempre crea la pista
             tl->addClip(track, std::move(clip), /*audio*/false, /*overwrite*/false);
             ++res.layers;
         }

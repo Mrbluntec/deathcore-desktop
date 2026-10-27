@@ -83,6 +83,7 @@ public slots:
     void setTrackLocked(int index, bool isAudio, bool locked);
     // Pista que cede (sidechain): su audio baja cuando hay voz.
     void setTrackDucked(int index, bool isAudio, bool ducked);
+    void setLayerTransition(int index, bool in, int type, double seconds);
     // El posterize temporal del clip (la imagen solo cambia N veces/segundo).
     void setPosterizeFps(quint32 clipId, double fps);
     // Convierte la capa en 3D (o la deja en 2D).

@@ -563,11 +563,62 @@ static void test_frame_rate() {
     CHECK(monotonic);
 }
 
+// La entrada y la salida de la CAPA (la pista): su pose en el tiempo, que no
+// se pisen en una capa corta, y que viajen por el proyecto — junto con la
+// opacidad animada de la capa, que antes NO se guardaba.
+static void test_layer_transitions() {
+    Scene s; Timeline& tl = s.tl;
+    Track& t = *tl.findTrackMut(false, s.layer);   // clips de 12 s a 26 s
+    CHECK(!t.hasLayerTransitions());
+    CHECK(t.layerTransitionAt(13 * S).identity());
+    t.layerIn = LayerTransition::Fade;   t.layerInUs = 1 * S;
+    t.layerOut = LayerTransition::SlideLeft; t.layerOutUs = 2 * S;
+    CHECK(t.hasLayerTransform());
+    CHECK(t.layerTransitionAt(12 * S).opacity == 0.f);                    // empieza invisible
+    const float half = t.layerTransitionAt(12 * S + S / 2).opacity;
+    CHECK(half > 0.5f && half < 1.f);                                      // ease-out: pasado de la mitad
+    CHECK(t.layerTransitionAt(18 * S).identity());                         // en medio, en su sitio
+    {
+        // El convenio de signos (py positiva = abajo en pantalla): «desde
+        // arriba» empieza ARRIBA (dy < 0) y «desde abajo», abajo.
+        Track& u = *tl.findTrackMut(false, s.text);
+        u.layerIn = LayerTransition::SlideUp;   u.layerInUs = S / 2;
+        CHECK(u.layerTransitionAt(u.clips_.front()->start).dy == -2.f);
+        u.layerIn = LayerTransition::SlideDown;
+        CHECK(u.layerTransitionAt(u.clips_.front()->start).dy == 2.f);
+        u.layerIn = LayerTransition::None;
+    }
+    CHECK(t.layerTransitionAt(26 * S).dx == -2.f);                         // al final, fuera por la izquierda
+    CHECK(t.layerTransitionAt(25 * S).dx < 0.f && t.layerTransitionAt(25 * S).dx > -2.f);
+    // La matriz de la capa lleva el desplazamiento; la de los clips no cambia.
+    CHECK(std::fabs(t.buildTransform(26 * S).m[6] - (-2.f)) < 1e-6f);
+    // Una capa corta (2 s) con entrada y salida de 5 s: se recortan a la
+    // mitad del tramo y no se pisan (a mitad, la capa está entera).
+    Track& m = *tl.findTrackMut(false, s.main);   // 0..30 s
+    m.layerIn = LayerTransition::Zoom; m.layerInUs = 40 * S;
+    CHECK(m.layerTransitionAt(15 * S).identity());
+    m.layerIn = LayerTransition::None;
+    // Viaje por el proyecto, con la opacidad animada de la capa.
+    t.topacity.setKeys({{12 * S, 0.25f, Interp::Linear}, {20 * S, 1.f, Interp::Linear}});
+    std::unique_ptr<Timeline> back;
+    try { back = fromJson(toJson(tl), nullptr); }
+    catch (const std::exception& e) { std::printf("    excepción: %s\n", e.what()); }
+    CHECK(back != nullptr);
+    if (!back) return;
+    const Track& b = *back->videoTracks()[s.layer];
+    CHECK(b.layerIn == LayerTransition::Fade && b.layerInUs == 1 * S);
+    CHECK(b.layerOut == LayerTransition::SlideLeft && b.layerOutUs == 2 * S);
+    CHECK_EQ(b.topacity.keys().size(), size_t(2));                        // antes se perdía
+    CHECK(std::fabs(b.topacity.evaluate(16 * S) - t.topacity.evaluate(16 * S)) < 1e-6f);
+    CHECK(!back->videoTracks()[s.main]->hasLayerTransitions());
+}
+
 int main() {
     const std::vector<std::pair<const char*, std::function<void()>>> tests = {
         {"comportamientos", test_behaviors},
         {"propiedades animables: la tabla compartida", test_anim_props_contract},
         {"cadencia racional (NTSC exacta)", test_frame_rate},
+        {"entrada y salida de la capa (y su opacidad guardada)", test_layer_transitions},
         {"insertar y cortar", test_insert_and_split},
         {"cerrar espacio sincroniza todas las pistas", test_ripple_delete_synced},
         {"cerrar espacio: la capa entera dentro del tramo se va con él", test_ripple_delete_blocked_track_never_overlaps},

@@ -100,6 +100,9 @@ public:
     bool resetLightProperty(const std::string& prop);
     // Marca la pista como "cede": su audio baja cuando hay voz (sidechain).
     void setTrackDucked(TrackId track, bool ducked, bool isAudio);
+    // La entrada (in = true) o la salida de la CAPA entera: tipo y duración.
+    // Un paso de deshacer; false si no cambia nada o la pista no existe.
+    bool setLayerTransition(TrackId track, bool in, LayerTransition type, TimeUs durationUs);
     // Sidechain por clip: rol (0=pista, 1=voz/manda, 2=música/cede) y fuente (0=cualquier voz, >0=clip específico).
     void setClipSidechain(ClipId id, int duckRole, ClipId sourceClipId = 0);
     // El transform de la CAPA (la pista entera): la misma propiedad en todos

@@ -504,7 +504,7 @@ std::string toJson(const Timeline& tl, const SourceMap& sources) {
         if (track->locked) t.set("locked", Value::makeNum(1));
         if (track->ducked) t.set("ducked", Value::makeNum(1));
         // El transform de la CAPA (la pista): se compone con el de cada clip.
-        if (track->hasLayerTransform()) {
+        if (track->hasLayerKeys()) {
             t.set("tpx", propToJson(track->tpx));
             t.set("tpy", propToJson(track->tpy));
             t.set("tsx", propToJson(track->tsx));
@@ -512,6 +512,16 @@ std::string toJson(const Timeline& tl, const SourceMap& sources) {
             t.set("trot", propToJson(track->trot));
             t.set("tax", propToJson(track->tax));
             t.set("tay", propToJson(track->tay));
+            // La opacidad de la capa no se guardaba: una capa con la opacidad
+            // animada la perdía al guardar y volver a abrir.
+            t.set("topacity", propToJson(track->topacity));
+        }
+        // La entrada y la salida de la capa.
+        if (track->hasLayerTransitions()) {
+            t.set("lin", Value::makeNum(double(uint8_t(track->layerIn))));
+            t.set("linUs", Value::makeNum(double(track->layerInUs)));
+            t.set("lout", Value::makeNum(double(uint8_t(track->layerOut))));
+            t.set("loutUs", Value::makeNum(double(track->layerOutUs)));
         }
         Value clips = Value::makeArr();
         for (auto& c : track->clips_) clips.push(clipToJson(*c));
@@ -558,7 +568,7 @@ std::string toJson(const Timeline& tl, const SourceMap& sources) {
         if (track->locked) t.set("locked", Value::makeNum(1));
         if (track->ducked) t.set("ducked", Value::makeNum(1));
         // El transform de la CAPA (la pista): se compone con el de cada clip.
-        if (track->hasLayerTransform()) {
+        if (track->hasLayerKeys()) {
             t.set("tpx", propToJson(track->tpx));
             t.set("tpy", propToJson(track->tpy));
             t.set("tsx", propToJson(track->tsx));
@@ -566,6 +576,16 @@ std::string toJson(const Timeline& tl, const SourceMap& sources) {
             t.set("trot", propToJson(track->trot));
             t.set("tax", propToJson(track->tax));
             t.set("tay", propToJson(track->tay));
+            // La opacidad de la capa no se guardaba: una capa con la opacidad
+            // animada la perdía al guardar y volver a abrir.
+            t.set("topacity", propToJson(track->topacity));
+        }
+        // La entrada y la salida de la capa.
+        if (track->hasLayerTransitions()) {
+            t.set("lin", Value::makeNum(double(uint8_t(track->layerIn))));
+            t.set("linUs", Value::makeNum(double(track->layerInUs)));
+            t.set("lout", Value::makeNum(double(uint8_t(track->layerOut))));
+            t.set("loutUs", Value::makeNum(double(track->layerOutUs)));
         }
         Value clips = Value::makeArr();
         for (auto& c : track->clips_) clips.push(clipToJson(*c));
@@ -678,6 +698,15 @@ std::unique_ptr<Timeline> fromJson(const json::Value& rootIn, SourceMap* sources
                 jsonToProp(trackVal.find("trot"), t->trot);
                 jsonToProp(trackVal.find("tax"), t->tax);
                 jsonToProp(trackVal.find("tay"), t->tay);
+                jsonToProp(trackVal.find("topacity"), t->topacity);
+                auto transition = [](const Value* v) {
+                    const int k = v ? int(v->asNum()) : 0;
+                    return (k > 0 && k < kLayerTransitionCount) ? LayerTransition(k) : LayerTransition::None;
+                };
+                t->layerIn = transition(trackVal.find("lin"));
+                t->layerOut = transition(trackVal.find("lout"));
+                if (auto* v = trackVal.find("linUs")) t->layerInUs = std::clamp<TimeUs>(TimeUs(v->asNum()), 0, 60'000'000);
+                if (auto* v = trackVal.find("loutUs")) t->layerOutUs = std::clamp<TimeUs>(TimeUs(v->asNum()), 0, 60'000'000);
             }
             if (auto* clips = trackVal.find("clips")) {
                 for (auto& clipVal : clips->arr)
@@ -724,6 +753,15 @@ std::unique_ptr<Timeline> fromJson(const json::Value& rootIn, SourceMap* sources
                 jsonToProp(trackVal.find("trot"), t->trot);
                 jsonToProp(trackVal.find("tax"), t->tax);
                 jsonToProp(trackVal.find("tay"), t->tay);
+                jsonToProp(trackVal.find("topacity"), t->topacity);
+                auto transition = [](const Value* v) {
+                    const int k = v ? int(v->asNum()) : 0;
+                    return (k > 0 && k < kLayerTransitionCount) ? LayerTransition(k) : LayerTransition::None;
+                };
+                t->layerIn = transition(trackVal.find("lin"));
+                t->layerOut = transition(trackVal.find("lout"));
+                if (auto* v = trackVal.find("linUs")) t->layerInUs = std::clamp<TimeUs>(TimeUs(v->asNum()), 0, 60'000'000);
+                if (auto* v = trackVal.find("loutUs")) t->layerOutUs = std::clamp<TimeUs>(TimeUs(v->asNum()), 0, 60'000'000);
             }
             if (auto* lv = trackVal.find("locked"))
                 if (auto* t = tl->findTrackMut(true, tid)) t->locked = lv->asNum() != 0;

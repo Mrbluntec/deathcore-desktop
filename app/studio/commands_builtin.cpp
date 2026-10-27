@@ -793,6 +793,22 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
            Mutating | Ai,
            [s](const QVariantMap& a) { s->setTrackDucked(a.value("track").toInt(), a.value("audio").toBool(), a.value("ducked").toBool()); return Commands::ok(); }});
 
+    R.add({"set_layer_transition", "Entrada o salida de la capa", "Animación",
+           "La capa entera (la pista V) entra al empezar su primer clip y sale al terminar el último, por encima de los cortes entre sus clips. "
+           "track: índice 0 = V1. which: in (entrada) u out (salida). type: none, fade, slide_left, slide_right, slide_up, slide_down (el lado por el que entra o sale) o zoom.",
+           {P("track", "integer", "capa (0 = V1)", true), P("which", "string", "entrada o salida", true, {"in", "out"}),
+            P("type", "string", "transición", true, {"none", "fade", "slide_left", "slide_right", "slide_up", "slide_down", "zoom"}),
+            P("seconds", "number", "duración en segundos (0,05 a 10; por defecto 0,5)")},
+           Mutating | Ai | Palette,
+           [s](const QVariantMap& a) {
+               static const QStringList kTypes = {"none", "fade", "slide_left", "slide_right", "slide_up", "slide_down", "zoom"};
+               const int type = kTypes.indexOf(a.value("type").toString());
+               if (type < 0) return Commands::fail(QObject::tr("Transición desconocida: %1").arg(a.value("type").toString()));
+               s->setLayerTransition(a.value("track").toInt(), a.value("which").toString() != QLatin1String("out"), type,
+                                     a.value("seconds", 0.5).toDouble());
+               return Commands::ok();
+           }});
+
     R.add({"set_track_matte", "Usar la capa de arriba como máscara", "Línea de tiempo",
            "Mate de seguimiento (After Effects): el clip solo se ve donde la capa de ARRIBA (o matte_clip) tiene forma (alpha) o luz (luma). "
            "El mate se oculta solo y conserva su animación. Ej.: video dentro de las letras de un título; revelar con una forma que se dibuja. mode none lo quita.",
