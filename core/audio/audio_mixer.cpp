@@ -1,4 +1,5 @@
 #include "audio_mixer.h"
+#include "channels.h"
 #include <algorithm>
 #include <cmath>
 
@@ -205,20 +206,28 @@ bool AudioMixer::renderClipBlock(const Clip& c, std::vector<float>& clipBlock, s
     }
 
     clipBlock.assign(numFrames * 2, 0.f);
+    // Pliegue a estéreo según la disposición de la fuente (BS.775 para 5.1 y
+    // 7.1; ver core/audio/channels.h). Antes se tomaban los canales 0 y 1 de
+    // cualquier fuente: un 5.1 perdía el central (los diálogos), el LFE y
+    // los envolventes.
+    const StereoFold fold = stereoFold(srcCh);
+    const int foldCh = fold.channels;   // ≤ kMaxFoldChannels (los de más se ignoran)
     double ratio = (double)srcFrames / (double)numFrames;
+    float a[kMaxFoldChannels], b[kMaxFoldChannels];
     for (size_t i = 0; i < numFrames; ++i) {
         double srcPos = i * ratio;
         size_t i0 = (size_t)srcPos;
         size_t i1 = std::min(i0 + 1, srcFrames - 1);
         float frac = (float)(srcPos - (double)i0);
-
-        for (int ch = 0; ch < 2; ++ch) {
-            int srcCh0 = srcCh == 1 ? 0 : ch;
-            float s0 = pcm[i0 * srcCh + srcCh0] / 32768.f;
-            float s1 = pcm[i1 * srcCh + srcCh0] / 32768.f;
-            float s = s0 + (s1 - s0) * frac;
-            clipBlock[i * 2 + ch] = s;
+        for (int ch = 0; ch < foldCh; ++ch) {
+            a[ch] = pcm[i0 * size_t(srcCh) + size_t(ch)] / 32768.f;
+            b[ch] = pcm[i1 * size_t(srcCh) + size_t(ch)] / 32768.f;
         }
+        float l0, r0, l1, r1;
+        foldSample(fold, a, l0, r0);
+        foldSample(fold, b, l1, r1);
+        clipBlock[i * 2 + 0] = l0 + (l1 - l0) * frac;
+        clipBlock[i * 2 + 1] = r0 + (r1 - r0) * frac;
     }
 
     TimeUs paramT = std::max(atUs, c.start);

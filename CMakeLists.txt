@@ -333,6 +333,13 @@ if(DCORE_BUILD_TESTS)
     dcore_warnings(dcore_audio_sidechain_tests)
     add_test(NAME dcore_audio_sidechain_tests COMMAND dcore_audio_sidechain_tests)
 
+    # El plegado de 5.1/7.1 a estéreo (BS.775, porte de FilmCraft): antes el
+    # mezclador tiraba el canal central (los diálogos) de las fuentes 5.1.
+    add_executable(dcore_audio_channels_tests tests/audio_channels_tests.cpp)
+    target_link_libraries(dcore_audio_channels_tests PRIVATE dcore_core)
+    dcore_warnings(dcore_audio_channels_tests)
+    add_test(NAME dcore_audio_channels_tests COMMAND dcore_audio_channels_tests)
+
     # El historial de fotogramas y la matemática del Timewarp (fase 6): la
     # pieza de datos que faltaba para los efectos de tiempo. Es lógica pura:
     # se prueba sin GPU.

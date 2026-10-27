@@ -15,6 +15,8 @@ Fecha: 20 de octubre de 2026.
 | Cabeceras Vulkan | 1.3.290 | Apache-2.0 / MIT | solo en el código fuente |
 | Manrope | variable | SIL OFL 1.1 | `Contents/Resources/fonts/` |
 | IBM Plex Mono | — | SIL OFL 1.1 | `Contents/Resources/fonts/` |
+| EffectCraft (algoritmos portados) | ver `EFFECTCRAFT_FILMCRAFT.md` | MIT o Apache-2.0 | compilado dentro del binario |
+| FilmCraft (algoritmos portados) | ver `EFFECTCRAFT_FILMCRAFT.md` | MIT o Apache-2.0 | compilado dentro del binario |
 
 ## FFmpeg
 
@@ -45,6 +47,13 @@ libx264/libx265). Solo se enlaza con bibliotecas del sistema.
 
 - Manrope e IBM Plex Mono: SIL Open Font License 1.1. Los textos de la OFL
   están en `app/studio/fonts/`.
+
+## EffectCraft y FilmCraft
+
+Partes del código son portes a C++ (y a shaders) de algoritmos de EffectCraft
+y FilmCraft, © 2026 ArtCraft Team y sus colaboradores, con licencia MIT o
+Apache-2.0 a elección. Se usa la MIT: su texto, la lista de lo portado y el
+commit de origen están en `EFFECTCRAFT_FILMCRAFT.md`.
 
 ## Código fuente
 
