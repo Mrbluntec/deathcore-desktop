@@ -18,6 +18,14 @@ public:
     bool init(bool validation, const char* pipelineCachePath = nullptr);
     void shutdown();
 
+    // La GPU que prefiere la persona (por su nombre, que es estable entre
+    // arranques; el orden de enumeración no lo es). Llamar antes de init().
+    // Vacío o un nombre que ya no está: se usa la mejor de la máquina.
+    void setPreferredGpu(std::string name) { preferredGpu_ = std::move(name); }
+    // Las GPUs utilizables que encontró init() (Vulkan 1.3 con gráficos y
+    // cómputo), para ofrecerlas en Preferencias.
+    const std::vector<std::string>& availableGpus() const { return availableGpus_; }
+
     VkDevice device() const { return device_; }
     VkPhysicalDevice gpu() const { return gpu_; }
     VkInstance instance() const { return instance_; }
@@ -105,6 +113,8 @@ private:
     std::string pipelineCachePath_; // persistencia del cache a disco ("" = off)
     VkPhysicalDeviceMemoryProperties memProps_{};
     VkPhysicalDeviceProperties gpuProps_{}; // ver gpuProperties() arriba
+    std::string preferredGpu_;
+    std::vector<std::string> availableGpus_;
     bool validation_ = false;
     bool advancedBlendSupported_ = false;
     bool deviceLost_ = false;

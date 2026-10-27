@@ -1,12 +1,14 @@
 #include "vulkan_context.h"
 #include <android/log.h>
 #include <cstring>
+#include <algorithm>
 #include <cstdio>
 #if !defined(__ANDROID__)
 #include <atomic>
 #endif
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "DeathCore", __VA_ARGS__)
+#define LOGW(...) __android_log_print(ANDROID_LOG_WARN, "DeathCore", __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "DeathCore", __VA_ARGS__)
 
 namespace dcore {
@@ -356,10 +358,21 @@ bool VulkanContext::pickDevice() {
         }
     }
     if (found.empty()) return false;
-    const auto best = std::max_element(found.begin(), found.end(), [](const Candidate& a, const Candidate& b) {
+    availableGpus_.clear();
+    for (const Candidate& c : found) availableGpus_.emplace_back(c.props.deviceName);
+    auto best = std::max_element(found.begin(), found.end(), [](const Candidate& a, const Candidate& b) {
         if (a.score != b.score) return a.score < b.score;
         return a.memory < b.memory;
     });
+    // La que eligió la persona en Preferencias (útil en equipos con dos
+    // tarjetas): si sigue en la máquina, manda sobre la puntuación.
+    if (!preferredGpu_.empty()) {
+        auto chosen = std::find_if(found.begin(), found.end(), [&](const Candidate& c) {
+            return preferredGpu_ == c.props.deviceName;
+        });
+        if (chosen != found.end()) best = chosen;
+        else LOGW("la GPU elegida (%s) no está en esta máquina: se usa la mejor", preferredGpu_.c_str());
+    }
     gpu_ = best->device;
     gfxFamily_ = best->family;
     gpuProps_ = best->props;

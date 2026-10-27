@@ -7,7 +7,10 @@
 #include "fx_thumbs.h"
 #include "expressions.h"
 #include "app_log.h"
+#include <QDateTime>
 #include <QDir>
+#include <QGuiApplication>
+#include <QQuickWindow>
 #include <QFontDatabase>
 #include <QFileInfo>
 #include <QProcess>
@@ -204,9 +207,10 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
         loudnessIntegrated_ = integrated;
         emit loudnessChanged();
     });
-    connect(W, &PreviewWorker::gpuInfo, this, [this](const QString& name) {
-        if (gpuName_ == name) return;
+    connect(W, &PreviewWorker::gpuInfo, this, [this](const QString& name, const QStringList& available) {
+        if (gpuName_ == name && gpus_ == available) return;
         gpuName_ = name;
+        gpus_ = available;
         emit engineChanged();
     });
     connect(W, &PreviewWorker::canvasChanged, this, [this](int w, int h, int pw, int ph) {
@@ -632,6 +636,18 @@ void StudioController::setExportQuality(int q) {
     emit preferencesChanged();
 }
 
+QString StudioController::preferredGpu() const {
+    return QSettings().value(QStringLiteral("engine/gpu")).toString();
+}
+
+void StudioController::setPreferredGpu(const QString& name) {
+    if (name == preferredGpu()) return;
+    QSettings().setValue(QStringLiteral("engine/gpu"), name);
+    emit preferencesChanged();
+    emit notice(name.isEmpty() ? tr("GPU automática: se aplica al volver a abrir Deathcore Studio.")
+                               : tr("GPU «%1»: se aplica al volver a abrir Deathcore Studio.").arg(name), false);
+}
+
 bool StudioController::exportLoudness() const {
     return QSettings().value(QStringLiteral("export/loudness"), false).toBool();
 }
@@ -710,5 +726,33 @@ QString StudioController::timecode(double us) const {
 }
 
 void StudioController::setError(const QString& e) { if (e != error_) { error_ = e; emit errorChanged(); } }
+
+QString StudioController::captureWindow(const QString& path) {
+    // La ventana principal: la QQuickWindow visible más grande (los diálogos
+    // y la ventana del registro también son ventanas de nivel superior).
+    QQuickWindow* win = nullptr;
+    for (QWindow* w : QGuiApplication::topLevelWindows()) {
+        auto* q = qobject_cast<QQuickWindow*>(w);
+        if (!q || !q->isVisible()) continue;
+        if (!win || q->width() * q->height() > win->width() * win->height()) win = q;
+    }
+    if (!win) { emit notice(tr("No hay ventana que capturar."), true); return {}; }
+    QString out = path;
+    if (out.isEmpty()) {
+        QString dir = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
+        if (dir.isEmpty()) dir = QDir::homePath();
+        dir = QDir(dir).filePath(QStringLiteral("Deathcore Studio"));
+        if (!QDir().mkpath(dir)) { emit notice(tr("No se pudo crear la carpeta %1.").arg(dir), true); return {}; }
+        out = QDir(dir).filePath(QStringLiteral("captura-%1.png")
+                                     .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"))));
+    }
+    if (!win->grabWindow().save(out)) {
+        emit notice(tr("No se pudo guardar la captura en %1.").arg(out), true);
+        return {};
+    }
+    AppLog::post(AppLog::Info, QStringLiteral("Captura"), out);
+    emit notice(tr("Captura guardada en %1").arg(QDir::toNativeSeparators(out)), false);
+    return out;
+}
 
 } // namespace dcore::studio

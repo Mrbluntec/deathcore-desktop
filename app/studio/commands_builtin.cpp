@@ -160,6 +160,14 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
            [s](const QVariantMap&) { s->setPlaying(true); return Commands::ok(); }});
     R.add({"pause", "Pausa", "Reproducción", "Detiene la reproducción.", {}, Palette,
            [s](const QVariantMap&) { s->setPlaying(false); return Commands::ok(); }});
+    R.add({"capture_window", "Capturar la ventana", "Proyecto",
+           "Guarda una captura de la ventana de Deathcore Studio en PNG (por defecto en Imágenes/Deathcore Studio). Devuelve la ruta.",
+           {P("path", "string", "ruta del PNG (opcional)")}, Ai | Palette,
+           [s](const QVariantMap& a) {
+               const QString saved = s->captureWindow(a.value("path").toString());
+               if (saved.isEmpty()) return Commands::fail(QObject::tr("No se pudo guardar la captura."));
+               return Commands::ok({{"path", saved}});
+           }});
     R.add({"undo", "Deshacer", "Edición", "Deshace el último paso.", {}, Mutating | Ai | Palette,
            [s](const QVariantMap&) { s->undo(); return Commands::ok(); }});
     R.add({"redo", "Rehacer", "Edición", "Rehace el último paso deshecho.", {}, Mutating | Ai | Palette,

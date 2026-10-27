@@ -243,7 +243,7 @@ signals:
     // integrada. NaN cuando no hay señal medible.
     void loudnessMeasured(double momentaryLufs, double integratedLufs);
     // La GPU con la que se está dibujando (la elige el motor).
-    void gpuInfo(const QString& name);
+    void gpuInfo(const QString& name, const QStringList& available);   // la GPU en uso y las que hay
     void fileStateChanged(const QString& path, bool modified, qint64 savedAtMs);
     void projectSaved(bool ok, const QString& path, const QString& message);
     void projectOpened(bool ok, const QString& path, const QString& message);

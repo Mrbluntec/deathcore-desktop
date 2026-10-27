@@ -180,6 +180,35 @@ Popup {
             color: Theme.text3
             font { family: Theme.mono; pixelSize: Theme.fontSmall }
         }
+        // La GPU: automática (la mejor de la máquina) o una concreta, útil en
+        // equipos con gráfica integrada y dedicada. Se aplica al reiniciar.
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+            Text {
+                text: qsTr("GPU")
+                color: Theme.text1
+                font { family: Theme.sans; pixelSize: Theme.fontSmall }
+            }
+            ComboBox {
+                id: gpuBox
+                Layout.fillWidth: true
+                readonly property var options: [qsTr("Automática (la mejor de la máquina)")].concat(Studio.gpus)
+                model: options
+                enabled: Studio.gpus.length > 0
+                currentIndex: Studio.preferredGpu === "" ? 0 : Math.max(0, Studio.gpus.indexOf(Studio.preferredGpu) + 1)
+                onActivated: (i) => Studio.setPreferredGpu(i === 0 ? "" : Studio.gpus[i - 1])
+                Accessible.name: qsTr("GPU que usa el motor")
+            }
+        }
+        Text {
+            Layout.fillWidth: true
+            visible: Studio.preferredGpu !== "" && Studio.gpus.indexOf(Studio.preferredGpu) < 0
+            text: qsTr("La GPU elegida (%1) no está en esta máquina: se usa la mejor.").arg(Studio.preferredGpu)
+            wrapMode: Text.WordWrap
+            color: Theme.snap
+            font { family: Theme.sans; pixelSize: Theme.fontMeta }
+        }
 
         Item { Layout.fillWidth: true; Layout.preferredHeight: 8 }
     }

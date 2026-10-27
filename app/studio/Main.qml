@@ -345,6 +345,7 @@ ApplicationWindow {
 
     // ── atajos (convenciones de Premiere y Final Cut; ⌘ = Ctrl en Windows) ──
     Shortcut { sequences: ["Space"]; onActivated: Studio.togglePlay() }
+    Shortcut { sequence: "Ctrl+Alt+C"; onActivated: Studio.captureWindow() }   // ⌥⌘C: captura de la ventana
     Shortcut { sequence: "K"; enabled: !Studio.layerMode; onActivated: Studio.togglePlay() }   // en modo capas K = clave siguiente (AE)
     Shortcut { sequence: "L"; onActivated: Studio.setPlaying(true) }
     Shortcut { sequence: "J"; enabled: !Studio.layerMode; onActivated: Studio.setPlaying(false) }

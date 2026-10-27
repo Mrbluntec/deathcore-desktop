@@ -83,6 +83,8 @@ class StudioController : public QObject {
     Q_PROPERTY(double loudnessTarget READ loudnessTarget WRITE setLoudnessTarget NOTIFY preferencesChanged)
     Q_PROPERTY(bool floatWorkspaceDefault READ floatWorkspaceDefault WRITE setFloatWorkspaceDefault NOTIFY preferencesChanged)
     Q_PROPERTY(QString gpuName READ gpuName NOTIFY engineChanged)
+    Q_PROPERTY(QStringList gpus READ gpus NOTIFY engineChanged)             // las GPUs utilizables
+    Q_PROPERTY(QString preferredGpu READ preferredGpu WRITE setPreferredGpu NOTIFY preferencesChanged)   // "" = automática
     Q_PROPERTY(int frameHeight READ frameHeight NOTIFY canvasChanged)
 
 public:
@@ -142,6 +144,10 @@ public:
 
     // transporte
     Q_INVOKABLE void togglePlay();
+    // Captura la ventana principal a un PNG (⌥⌘C, ⌘P, la IA y los agentes).
+    // Sin ruta: Imágenes/Deathcore Studio/captura-AAAAMMDD-HHMMSS.png.
+    // Devuelve la ruta guardada, o vacío si falló (y lo avisa).
+    Q_INVOKABLE QString captureWindow(const QString& path = QString());
     Q_INVOKABLE void setPlaying(bool playing);
     Q_INVOKABLE void seek(double us);
     Q_INVOKABLE void stepFrames(int n);
@@ -336,6 +342,9 @@ public:
     void setFloatWorkspaceDefault(bool on);
     // La GPU con la que se está dibujando (la elige el motor).
     QString gpuName() const { return gpuName_; }
+    QStringList gpus() const { return gpus_; }
+    QString preferredGpu() const;
+    Q_INVOKABLE void setPreferredGpu(const QString& name);
     // Primera vez que se abre la app (la bienvenida).
     bool firstRun() const;
     Q_INVOKABLE void markWelcomeSeen();
@@ -539,6 +548,7 @@ private:
     int activeTrackTarget_ = 0;
     double loudnessLufs_ = std::nan(""), loudnessIntegrated_ = std::nan("");
     QString gpuName_;
+    QStringList gpus_;
     bool testMode_ = false;
     QVariantList tracks_, media_;
     QStringList effectNames_;

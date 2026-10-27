@@ -109,6 +109,10 @@ void PreviewWorker::start(const QString& initialVideo, const QStringList& initia
     // El espacio de trabajo con margen se puede activar con la variable de
     // entorno (para probarlo sin tocar el proyecto).
     if (std::getenv("DCORE_FLOAT_WORKSPACE") != nullptr) floatWorkspace_ = true;
+    // La GPU elegida en Preferencias (equipos con dos tarjetas). Se lee al
+    // arrancar: cambiarla exige reiniciar (el dispositivo Vulkan es de toda
+    // la sesión).
+    ctx_->setPreferredGpu(QSettings().value(QStringLiteral("engine/gpu")).toString().toStdString());
     if (!ctx_->init(qEnvironmentVariableIsSet("DCORE_VALIDATION"))) {
         ctx_.reset();
         logAt(AppLog::Error, "Motor", QStringLiteral("Vulkan no arrancó en esta GPU."));
@@ -138,7 +142,11 @@ void PreviewWorker::start(const QString& initialVideo, const QStringList& initia
     }
     emit engineReady(tr("Vulkan · %1×%2 de vista previa").arg(w_).arg(h_), names);
     // La GPU con la que se dibuja: lo muestra el panel de preferencias.
-    if (renderer_) emit gpuInfo(QString::fromStdString(renderer_->gpuName()));
+    if (renderer_) {
+        QStringList gpus;
+        for (const std::string& g : ctx_->availableGpus()) gpus << QString::fromStdString(g);
+        emit gpuInfo(QString::fromStdString(renderer_->gpuName()), gpus);
+    }
     applyBackground();
     emit canvasChanged(compW_, compH_, int(w_), int(h_));
     emit compositionChanged(compositionInfo());

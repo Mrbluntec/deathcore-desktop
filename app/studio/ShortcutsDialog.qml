@@ -42,6 +42,7 @@ Popup {
         [qsTr("Mover un keyframe"), "arrastrar el ◆"],
         [qsTr("Buscar y hacer cualquier orden"), "⌘P"],
         [qsTr("Asistente de IA"), "⌘J"],
+        [qsTr("Capturar la ventana (PNG en Imágenes)"), "⌥⌘C"],
         [qsTr("Quitar la selección"), "Esc"],
         [qsTr("Capas · varias capas"), "⇧clic · ⌘clic · ⌘A"],
         [qsTr("Capas · traer adelante / atrás"), "⌘] ⌘[ · ⇧⌘] ⇧⌘["],
