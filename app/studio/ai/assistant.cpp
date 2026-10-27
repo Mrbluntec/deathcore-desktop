@@ -44,7 +44,7 @@ bool destructive(const QString& tool) { return tool == QLatin1String("delete_cli
 // siempre con confirmación humana explícita.
 bool needsFilePermission(const QString& tool) {
     const Command* c = Commands::instance()->find(tool);
-    return c && c->fileAccess;
+    return c && c->fileAccess();
 }
 
 // ¿La persona ya importó este archivo al proyecto?
@@ -399,12 +399,12 @@ void Assistant::runApproved(const QList<LlmToolCall>& calls, bool denyDestructiv
         if (callEdits_.value(sig, -1) != lastRunEdits_) callCounts_[sig] = 0;
         callEdits_[sig] = lastRunEdits_;
         const int repeats = ++callCounts_[sig];
-        if (!cmd || !cmd->ai) res = Commands::fail(tr("Herramienta desconocida: %1").arg(call.name));
+        if (!cmd || !cmd->ai()) res = Commands::fail(tr("Herramienta desconocida: %1").arg(call.name));
         else if (repeats > 2)
             res = Commands::fail(QStringLiteral("Ya hiciste esta MISMA llamada %1 veces en este encargo y no cambió nada. No la repitas: revisa project_after "
                                                 "(ids y tiempos actuales), cambia de enfoque o explícale a la persona qué no pudiste hacer.").arg(repeats - 1));
-        else if (denyDestructive && (destructive(call.name) || cmd->fileAccess)) res = Commands::fail(QStringLiteral("La persona no lo autorizó. No lo intentes de nuevo salvo que lo pida."));
-        else if (cmd->fileAccess) {
+        else if (denyDestructive && (destructive(call.name) || cmd->fileAccess())) res = Commands::fail(QStringLiteral("La persona no lo autorizó. No lo intentes de nuevo salvo que lo pida."));
+        else if (cmd->fileAccess()) {
             // Solo se permite un archivo que la persona ya importó al proyecto.
             // Si no, la IA podría leer cualquier archivo del disco y mandar su
             // contenido a un modelo remoto.
@@ -441,9 +441,9 @@ void Assistant::runApproved(const QList<LlmToolCall>& calls, bool denyDestructiv
         }
         else res = C->run(call.name, call.arguments.toVariantMap());
         const bool ok = res.value("ok").toBool();
-        if (ok && cmd && cmd->mutating) ++lastRunEdits_;
+        if (ok && cmd && cmd->mutating()) ++lastRunEdits_;
         results_.append(QJsonObject{{"id", call.id}, {"name", call.name}, {"result", QJsonObject::fromVariantMap(res)}});
-        if (cmd && (cmd->mutating || call.name == QLatin1String("export_video")))
+        if (cmd && (cmd->mutating() || call.name == QLatin1String("export_video")))
             say("action", cmd->title, {{"ok", ok}, {"detail", ok ? QString() : res.value("error").toString()}});
         AppLog::post(ok ? AppLog::Debug : AppLog::Warning, QStringLiteral("IA"),
                      QStringLiteral("%1 %2 → %3").arg(call.name, toJsonText(call.arguments).left(300), ok ? QStringLiteral("ok") : res.value("error").toString()));

@@ -110,24 +110,86 @@ QString wrap(const QString& code) {
 }
 
 // Un motor por hilo. Se destruye entero tras un aborto.
+//
+// El vigilante (Qt ≥ 6.9) es UN hilo por motor que vive lo mismo que él. Antes
+// se creaba y se unía un std::thread en CADA evaluación: con expresiones en
+// varias capas eran cientos de hilos por segundo en el bucle de dibujo.
 class Ctx {
 public:
-    Ctx() { install(); }
+    Ctx() {
+        install();
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+        watchdog_ = std::thread([this] { watch(); });
+#endif
+    }
+    ~Ctx() {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+        {
+            std::lock_guard lk(wMtx_);
+            quit_ = true;
+        }
+        wCv_.notify_all();
+        watchdog_.join();
+#endif
+    }
+    Ctx(const Ctx&) = delete;
+    Ctx& operator=(const Ctx&) = delete;
 
     std::shared_ptr<QJSEngine> engine;
     QHash<QString, QJSValue> fns;
 
+    // Prepara el presupuesto y arma el vigilante para una evaluación.
+    void arm(int timeoutMs) {
+        ops_ = 0;
+        aborted_ = false;
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
+#if QT_VERSION < QT_VERSION_CHECK(6, 9, 0)
+        deadline_ = deadline;
+#else
+        {
+            std::lock_guard lk(wMtx_);   // el vigilante lee el plazo con este cerrojo
+            deadline_ = deadline;
+            armed_ = true;
+            ++gen_;
+        }
+        wCv_.notify_all();
+#endif
+    }
+
+    // Desarma el vigilante. Al volver, ya no puede interrumpir esta
+    // evaluación (la interrupción se hace con el mismo cerrojo tomado).
+    void disarm() {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+        std::lock_guard lk(wMtx_);
+        armed_ = false;
+#endif
+    }
+
+    // El motor queda inservible tras una interrupción: se reconstruye entero.
+    void recycle() {
+        disarm();
+        fns.clear();
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+        std::lock_guard lk(wMtx_);   // el vigilante lee `engine` con este cerrojo
+#endif
+        install();
+    }
+
+    bool aborted() const { return aborted_; }
+    int ops() const { return ops_; }
+
+private:
     void install() {
         engine = std::make_shared<QJSEngine>();
         engine->installExtensions(QJSEngine::ConsoleExtension);
         engine->evaluate(QString::fromUtf8(kPrelude));
         // Se quitan las construcciones que permiten crear código dinámico:
-        // eval y el constructor Function. La abortion ya está cubierta por
-        // el watchdog, pero quitarlas reduce la superficie.
+        // eval y el constructor Function. La interrupción ya está cubierta por
+        // el vigilante, pero quitarlas reduce la superficie.
         engine->globalObject().setProperty(QStringLiteral("eval"), QJSValue(QJSValue::UndefinedValue));
         engine->globalObject().setProperty(QStringLiteral("Function"), QJSValue(QJSValue::UndefinedValue));
 #if QT_VERSION < QT_VERSION_CHECK(6, 9, 0)
-        // En Qt < 6.9 elqvía de interrupción es el manejador, que se llama
+        // En Qt < 6.9 la vía de interrupción es el manejador, que se llama
         // periódicamente desde el intérprete.
         engine->setInterruptHandler([this](QJSValue::ExceptionType&) {
             ++ops_;
@@ -139,56 +201,34 @@ public:
 #endif
     }
 
-    // Prepara el presupuesto y arma el watchdog para una evaluación.
-    void arm(int timeoutMs) {
-        ops_ = 0;
-        aborted_ = false;
-        deadline_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
 #if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
-        stop_ = false;
-        auto e = engine;   // el watchdog comparte la propiedad: sobrevive al reciclado
-        watchdog_ = std::thread([this, e, timeoutMs] {
-            std::unique_lock lk(wMtx_);
-            if (!wCv_.wait_for(lk, std::chrono::milliseconds(timeoutMs), [this] { return stop_; })) {
-                aborted_ = true;
-                e->setInterrupted(true);   // el intérprete comprueba la bandera en su bucle
-            }
-        });
-#endif
-    }
-
-    // Desarma el watchdog y espera a que termine: a partir de aquí nadie
-    // toca el motor y se puede reciclar sin riesgo.
-    void disarm() {
-#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
-        {
-            std::lock_guard<std::mutex> lk(wMtx_);
-            stop_ = true;
+    void watch() {
+        std::unique_lock lk(wMtx_);
+        for (;;) {
+            wCv_.wait(lk, [this] { return quit_ || armed_; });
+            if (quit_) return;
+            const uint64_t gen = gen_;
+            const auto deadline = deadline_;
+            // Espera al plazo, salvo que se desarme, se rearme o se cierre.
+            if (wCv_.wait_until(lk, deadline, [&] { return quit_ || !armed_ || gen_ != gen; }))
+                continue;
+            aborted_ = true;
+            armed_ = false;
+            engine->setInterrupted(true);   // el intérprete comprueba la bandera en su bucle
         }
-        wCv_.notify_all();
-        if (watchdog_.joinable()) watchdog_.join();
+    }
 #endif
-    }
 
-    // El motor queda inservible tras una abortion: se reconstruye entero.
-    void recycle() {
-        disarm();
-        fns.clear();
-        install();
-    }
-
-    bool aborted() const { return aborted_; }
-    int ops() const { return ops_; }
-
-private:
     std::chrono::steady_clock::time_point deadline_;
     int ops_ = 0;
     std::atomic<bool> aborted_{false};
 #if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
     std::mutex wMtx_;
     std::condition_variable wCv_;
-    bool stop_ = false;
-    std::thread watchdog_;
+    bool armed_ = false;
+    bool quit_ = false;
+    uint64_t gen_ = 0;
+    std::thread watchdog_;   // el último miembro: arranca con todo lo demás ya construido
 #endif
 };
 
@@ -218,7 +258,10 @@ double fromUi(std::string_view target, double v) {
 }
 
 bool hook(const Behavior& b, std::string_view target, double tl, double span, float value, float* out) {
-    thread_local Ctx* ctx = new Ctx;                          // uno por hilo (queda vivo con el hilo)
+    // Uno por hilo; se destruye (y une su vigilante) cuando el hilo termina,
+    // así un hilo de exportación no deja un motor y un hilo huérfanos.
+    thread_local std::unique_ptr<Ctx> ctxOwner = std::make_unique<Ctx>();
+    Ctx* ctx = ctxOwner.get();
     const QString code = QString::fromStdString(b.expr);
     if (estimateNesting(code) > kMaxNesting) { reportOnce(code, QObject::tr("expresión demasiado anidada")); return false; }
     ctx->arm(kFrameTimeoutMs);

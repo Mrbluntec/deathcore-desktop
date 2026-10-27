@@ -1,6 +1,7 @@
 // ESCRITORIO: operaciones de edición trasladadas de engine.cpp (Android).
 // Los comentarios "Android:" señalan dónde y por qué se apartan del original.
 #include "edit_session.h"
+#include "../core/timeline/anim_props.h"
 #include "../core/timeline/effect_factory.h"
 #include <algorithm>
 #include <cmath>
@@ -864,62 +865,33 @@ std::vector<Property<float>*> EditSession::resolveAnimProps(Clip& c, int fxIndex
         auto it = params.find(prop);
         return it == params.end() ? std::vector<Property<float>*>{} : std::vector<Property<float>*>{it->second};
     }
-    if (prop == "opacity")  return {&c.opacity};
-    if (prop == "scale")    return {&c.sx, &c.sy};
-    if (prop == "scale_x")  return {&c.sx};
-    if (prop == "scale_y")  return {&c.sy};
-    if (prop == "pos_x")    return {&c.px};
-    if (prop == "pos_y")    return {&c.py};
-    if (prop == "rotation") return {&c.rot};
-    if (prop == "anchor_x") return {&c.ax};
-    if (prop == "anchor_y") return {&c.ay};
-    // El 3D (fase 3): la profundidad, el pivote Z y la orientación en los tres ejes ✓.
-    if (prop == "pos_z")    return {&c.layer3d.posZ};
-    if (prop == "rot_x")    return {&c.layer3d.rotX};
-    if (prop == "rot_y")    return {&c.layer3d.rotY};
-    if (prop == "rot_z")    return {&c.layer3d.rotZ};
-    if (prop == "anchor_z") return {&c.layer3d.anchorZ};
-    // Audio de escritorio: mismas Property<float> del clip que ya mezcla
-    // AudioMixer y guarda project_io. Nombres idénticos a los de Android
-    // (Engine::resolveAnimProp) para que proyectos, asistente y registro de
-    // órdenes signifiquen lo mismo en ambas plataformas.
-    if (prop == "volume")       return {&c.volume};
-    if (prop == "eq_low")       return {&c.eqLowDb};
-    if (prop == "eq_mid")       return {&c.eqMidDb};
-    if (prop == "eq_high")      return {&c.eqHighDb};
-    if (prop == "pitch")        return {&c.pitchSemitones};
-    if (prop == "reverb_room") return {&c.reverbRoomSize};
-    if (prop == "reverb_wet")  return {&c.reverbWetDry};
-    if (prop == "gate_amount") return {&c.noiseGateAmount};
-    if (prop == "fade_in")      return {&c.audioFadeInMs};
-    if (prop == "fade_out")     return {&c.audioFadeOutMs};
-    if (prop == "duck_attack")  return {&c.duckAttackMs};
-    if (prop == "duck_release") return {&c.duckReleaseMs};
-    return {};
+    // La tabla compartida con Android (core/timeline/anim_props.h).
+    const AnimPropSpec* spec = findAnimProp(prop);
+    if (!spec) return {};
+    if (spec->second) return {spec->first(c), spec->second(c)};
+    return {spec->first(c)};
 }
 
 // Todas las propiedades animables del clip (visual + audio) para prop "*":
 // F9 «suavizar todos los keyframes» y «A todas» del inspector alcanzan también
 // a las claves de audio, no solo a las visuales.
 std::vector<Property<float>*> EditSession::allAnimProps(Clip& c) {
-    return {&c.px, &c.py, &c.sx, &c.sy, &c.rot, &c.opacity,
-            &c.ax, &c.ay, &c.layer3d.posZ, &c.layer3d.rotX, &c.layer3d.rotY, &c.layer3d.rotZ, &c.layer3d.anchorZ,
-            &c.volume, &c.eqLowDb, &c.eqMidDb, &c.eqHighDb, &c.pitchSemitones,
-            &c.reverbRoomSize, &c.reverbWetDry, &c.noiseGateAmount,
-            &c.audioFadeInMs, &c.audioFadeOutMs, &c.duckAttackMs, &c.duckReleaseMs};
+    std::vector<Property<float>*> out;
+    out.reserve(kAnimProps.size());
+    for (const auto& s : kAnimProps)
+        if (!s.isAlias()) out.push_back(s.first(c));
+    return out;
 }
 
 // Variante de lectura: mismos miembros, const (el modelo QML solo mira las
-// claves, no las toca).
+// claves, no las toca). La tabla da punteros mutables; aquí no se escribe.
 std::vector<const Property<float>*> EditSession::allAnimProps(const Clip& c) {
-    return {&c.px, &c.py, &c.sx, &c.sy, &c.rot, &c.opacity,
-            &c.ax, &c.ay, &c.layer3d.posZ, &c.layer3d.rotX, &c.layer3d.rotY, &c.layer3d.rotZ, &c.layer3d.anchorZ,
-            &c.volume, &c.eqLowDb, &c.eqMidDb, &c.eqHighDb, &c.pitchSemitones,
-            &c.reverbRoomSize, &c.reverbWetDry, &c.noiseGateAmount,
-            &c.audioFadeInMs, &c.audioFadeOutMs, &c.duckAttackMs, &c.duckReleaseMs};
+    std::vector<const Property<float>*> out;
+    out.reserve(kAnimProps.size());
+    for (const auto& s : kAnimProps)
+        if (!s.isAlias()) out.push_back(s.first(const_cast<Clip&>(c)));
+    return out;
 }
-
-
 
 bool EditSession::setProperty(ClipId id, int fxIndex, const std::string& prop, float value, TimeUs at) {
     if (!std::isfinite(value)) return false;

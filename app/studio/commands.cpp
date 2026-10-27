@@ -56,12 +56,12 @@ QVariantMap Commands::run(const QString& name, const QVariantMap& argsIn) {
 QVariantList Commands::paletteItems() const {
     QVariantList out;
     for (const auto& c : list_) {
-        if (!c.palette) continue;
+        if (!c.palette()) continue;
         bool needsArgs = false;
         for (const auto& p : c.params)
             if (p.required && p.name != QLatin1String("clip") && p.name != QLatin1String("clips")) needsArgs = true;
         out << QVariantMap{{"name", c.name}, {"title", c.title}, {"category", c.category}, {"description", c.description},
-                           {"needsClip", c.needsClip}, {"needsArgs", needsArgs}};
+                           {"needsClip", c.needsClip()}, {"needsArgs", needsArgs}};
     }
     return out;
 }
@@ -82,7 +82,7 @@ static QJsonObject paramSchema(const CommandParam& p) {
 QJsonArray Commands::toolSchemas() const {
     QJsonArray out;
     for (const auto& c : list_) {
-        if (!c.ai) continue;
+        if (!c.ai()) continue;
         QJsonObject props;
         QJsonArray req;
         for (const auto& p : c.params) {

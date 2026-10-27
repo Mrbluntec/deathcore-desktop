@@ -1,5 +1,6 @@
 #include "engine.h"
 #include "../render/effects/catalog.h"
+#include "../core/timeline/anim_props.h"
 #include "../core/resilience/project_io.h"
 #include "../core/serialize/json.h"
 #include <android/log.h>
@@ -1647,21 +1648,11 @@ static Interp toInterp(int mode) {
 // para clips de texto). Centraliza el switch para que set/remove/clear/get
 // no se desincronicen al agregar una propiedad nueva.
 static Property<float>* resolveAnimProp(Clip& c, const std::string& prop) {
-    if (prop == "opacity")    return &c.opacity;
-    if (prop == "scale_x")    return &c.sx;
-    if (prop == "scale_y")    return &c.sy;
-    if (prop == "pos_x")      return &c.px;
-    if (prop == "pos_y")      return &c.py;
-    if (prop == "rotation")   return &c.rot;
-    if (prop == "volume")     return &c.volume;
-    if (prop == "eq_low")     return &c.eqLowDb;
-    if (prop == "eq_mid")     return &c.eqMidDb;
-    if (prop == "eq_high")    return &c.eqHighDb;
-    if (prop == "reverb_room")return &c.reverbRoomSize;
-    if (prop == "reverb_wet") return &c.reverbWetDry;
-    if (prop == "gate_amount")return &c.noiseGateAmount;
-    if (prop == "pitch")      return &c.pitchSemitones;
-    return nullptr;
+    // La tabla compartida con el escritorio (core/timeline/anim_props.h).
+    // Los alias que mueven dos propiedades ("scale") los resuelve quien los
+    // pide de a una: aquí solo hay un puntero.
+    const AnimPropSpec* spec = findAnimProp(prop);
+    return spec && !spec->isAlias() ? spec->first(c) : nullptr;
 }
 
 void Engine::setClipKeyframe(ClipId clipId, const std::string& propName,

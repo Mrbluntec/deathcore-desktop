@@ -23,6 +23,7 @@
 #include <QVariantList>
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
+#include <cstdint>
 #include <functional>
 
 namespace dcore::studio {
@@ -38,23 +39,40 @@ struct CommandParam {
     QJsonObject schema;           // esquema completo (para array / object); si vacío, se deduce
 };
 
+// Rasgos de una orden. Antes eran cuatro booleanos posicionales
+// (`{}, false, true, false, false,`): con 99 órdenes expuestas por MCP, un
+// booleano en el sitio equivocado convertía una orden destructiva en "solo
+// lectura" sin que nada avisara. Ahora cada rasgo se nombra.
+enum class CmdTraits : uint8_t {
+    None       = 0,
+    Mutating   = 1 << 0,   // cambia el proyecto (cuenta para "deshacer lo de la IA")
+    Ai         = 1 << 1,   // disponible para el asistente
+    Palette    = 1 << 2,   // aparece en ⌘K
+    NeedsClip  = 1 << 3,   // en ⌘K, usa el clip seleccionado como "clip"
+    // La orden lee un archivo de una ruta que da quien la llama. Para la IA
+    // esto es una vía de exfiltración: import_media con una ruta absoluta
+    // seguido de watch_clip manda los fotogramas de ese archivo a un modelo
+    // remoto. Las órdenes con este rasgo requieren confirmación humana
+    // explícita y su ruta se valida contra la biblioteca del proyecto.
+    FileAccess = 1 << 4,
+};
+constexpr CmdTraits operator|(CmdTraits a, CmdTraits b) { return CmdTraits(uint8_t(a) | uint8_t(b)); }
+constexpr bool hasTrait(CmdTraits set, CmdTraits t) { return (uint8_t(set) & uint8_t(t)) != 0; }
+
 struct Command {
     QString name;                 // snake_case, en inglés (lo que ve la IA)
     QString title;                // lo que ve la persona en ⌘K
     QString category;             // Títulos, Animación, Línea de tiempo, Efectos, Proyecto…
     QString description;          // para la IA y como ayuda en ⌘K
     QList<CommandParam> params;
-    bool mutating = true;         // cambia el proyecto (cuenta para "deshacer lo de la IA")
-    bool ai = true;               // disponible para el asistente
-    bool palette = true;          // aparece en ⌘K
-    bool needsClip = false;       // en ⌘K, usa el clip seleccionado como "clip"
+    CmdTraits traits = CmdTraits::Mutating | CmdTraits::Ai | CmdTraits::Palette;
     std::function<QVariantMap(const QVariantMap&)> run;
-    // La orden lee un archivo de una ruta que da quien la llama. Para la IA
-    // esto es una vía de exfiltración: import_media con una ruta absoluta
-    //seguido de watch_clip manda los fotogramas de ese archivo a un modelo
-    // remoto. Las órdenes con este distintivo requieren confirmación humana
-    // explícita y su ruta se valida contra la biblioteca del proyecto.
-    bool fileAccess = false;
+
+    bool mutating() const   { return hasTrait(traits, CmdTraits::Mutating); }
+    bool ai() const         { return hasTrait(traits, CmdTraits::Ai); }
+    bool palette() const    { return hasTrait(traits, CmdTraits::Palette); }
+    bool needsClip() const  { return hasTrait(traits, CmdTraits::NeedsClip); }
+    bool fileAccess() const { return hasTrait(traits, CmdTraits::FileAccess); }
 };
 
 class Commands : public QObject {

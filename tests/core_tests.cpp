@@ -2,6 +2,7 @@
 // Compilan contra core/ + render/vk/effect_node_data.cpp + platform/null.
 // Ejecutar:  ./dcore_core_tests   (código de salida 0 = todo correcto)
 #include "../core/timeline/timeline.h"
+#include "../core/timeline/anim_props.h"
 #include "../core/resilience/timeline_store.h"
 #include "../core/resilience/project_io.h"
 #include "../render/effects/effect_registry.h"
@@ -490,9 +491,43 @@ static void test_behaviors() {
     if (toJson(*back) != toJson(tl)) { const std::string x = toJson(*back), y = toJson(tl); size_t i = 0; while (i < x.size() && i < y.size() && x[i] == y[i]) ++i; std::printf("    difiere en %zu: «%s» vs «%s»\n", i, x.substr(i > 60 ? i - 60 : 0, 140).c_str(), y.substr(i > 60 ? i - 60 : 0, 140).c_str()); }
 }
 
+
+// La tabla de propiedades animables es un CONTRATO: los nombres viajan en los
+// proyectos, en las órdenes MCP, en las expresiones y entre plataformas.
+static void test_anim_props_contract() {
+    // Los nombres no se pueden quitar ni cambiar (romperían proyectos viejos).
+    const char* const frozen[] = {
+        "pos_x", "pos_y", "scale_x", "scale_y", "rotation", "opacity", "anchor_x", "anchor_y",
+        "pos_z", "rot_x", "rot_y", "rot_z", "anchor_z",
+        "volume", "eq_low", "eq_mid", "eq_high", "pitch", "reverb_room", "reverb_wet",
+        "gate_amount", "fade_in", "fade_out", "duck_attack", "duck_release", "scale"};
+    for (const char* n : frozen) CHECK(dcore::findAnimProp(n) != nullptr);
+    CHECK(dcore::findAnimProp("no_existe") == nullptr);
+
+    Clip c;
+    std::vector<const void*> seen;
+    std::vector<std::string_view> names;
+    for (const auto& s : dcore::kAnimProps) {
+        for (auto n : names) CHECK(n != s.name);          // sin nombres repetidos
+        names.push_back(s.name);
+        Property<float>* p = s.first(c);
+        CHECK(p != nullptr);
+        if (s.isAlias()) continue;
+        for (const void* q : seen) CHECK(q != p);         // cada fila, una propiedad distinta
+        seen.push_back(p);
+        // El puntero apunta DENTRO del clip (no a una copia temporal).
+        const auto* base = reinterpret_cast<const char*>(&c);
+        const auto* at = reinterpret_cast<const char*>(p);
+        CHECK(at >= base && at < base + sizeof(Clip));
+    }
+    const auto* scale = dcore::findAnimProp("scale");
+    CHECK(scale && scale->isAlias() && scale->first(c) == &c.sx && scale->second(c) == &c.sy);
+}
+
 int main() {
     const std::vector<std::pair<const char*, std::function<void()>>> tests = {
         {"comportamientos", test_behaviors},
+        {"propiedades animables: la tabla compartida", test_anim_props_contract},
         {"insertar y cortar", test_insert_and_split},
         {"cerrar espacio sincroniza todas las pistas", test_ripple_delete_synced},
         {"cerrar espacio: la capa entera dentro del tramo se va con él", test_ripple_delete_blocked_track_never_overlaps},

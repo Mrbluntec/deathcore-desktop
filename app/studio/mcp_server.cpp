@@ -281,7 +281,7 @@ QJsonObject McpServer::toolCall(const QJsonObject& args) {
                 !c.title.contains(filter, Qt::CaseInsensitive))
                 continue;
             QJsonObject o{{"name", c.name}, {"title", c.title}, {"category", c.category},
-                          {"description", c.description}, {"mutating", c.mutating}};
+                          {"description", c.description}, {"mutating", c.mutating()}};
             if (schemas) {
                 QJsonObject props;
                 QJsonArray req;
@@ -304,8 +304,8 @@ QJsonObject McpServer::toolCall(const QJsonObject& args) {
         const Command* c = C->find(cmd);
         if (!c) return err(QStringLiteral("no existe la orden «%1»").arg(cmd));
         return okJson(QJsonObject{{"name", c->name}, {"title", c->title}, {"category", c->category},
-                                  {"description", c->description}, {"mutating", c->mutating},
-                                  {"needs_clip", c->needsClip}});
+                                  {"description", c->description}, {"mutating", c->mutating()},
+                                  {"needs_clip", c->needsClip()}});
     }
     if (name == QLatin1String("execute_command")) {
         const QString cmd = params.value("command").toString();

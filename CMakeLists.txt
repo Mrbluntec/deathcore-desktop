@@ -17,7 +17,22 @@ option(DCORE_BUILD_TESTS "Compilar las pruebas del núcleo" ON)
 # compile_commands.json: lo usa el chequeo de capas (tools/check_layers.py) y
 # cualquier editor con clangd.
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-option(DCORE_SANITIZE "Compilar con AddressSanitizer + UBSan (clang/gcc)" OFF)
+# Sanitizers: OFF, address (ASan + UBSan; ON es sinónimo) o thread (TSan).
+# Se aplican a TODO el árbol, no solo a las pruebas: TSan da falsos positivos
+# si una parte del código no está instrumentada, y ASan no ve un desborde en
+# una biblioteca compilada sin él.
+set(DCORE_SANITIZE "OFF" CACHE STRING "Sanitizers: OFF, address (ASan + UBSan) o thread (TSan)")
+set_property(CACHE DCORE_SANITIZE PROPERTY STRINGS OFF address thread)
+if(DCORE_SANITIZE AND NOT MSVC)
+    if(DCORE_SANITIZE STREQUAL "thread")
+        set(DCORE_SANITIZE_FLAGS -fsanitize=thread)
+    else()
+        set(DCORE_SANITIZE_FLAGS -fsanitize=address,undefined -fno-sanitize-recover=undefined)
+    endif()
+    add_compile_options(${DCORE_SANITIZE_FLAGS} -fno-omit-frame-pointer -g)
+    add_link_options(${DCORE_SANITIZE_FLAGS})
+    message(STATUS "dcore: sanitizers ${DCORE_SANITIZE_FLAGS}")
+endif()
 if(DCORE_BUILD_TESTS)
     enable_testing()
 endif()
@@ -27,10 +42,6 @@ function(dcore_warnings target)
         target_compile_options(${target} PRIVATE /W4 /utf-8 /permissive-)
     else()
         target_compile_options(${target} PRIVATE -Wall -Wextra)
-        if(DCORE_SANITIZE)
-            target_compile_options(${target} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
-            target_link_options(${target} PRIVATE -fsanitize=address,undefined)
-        endif()
     endif()
 endfunction()
 
@@ -198,6 +209,14 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
             target_link_libraries(dcore_shape_tests PRIVATE Qt6::Gui dcore_core)
             dcore_warnings(dcore_shape_tests)
             add_test(NAME dcore_shape_tests COMMAND dcore_shape_tests)
+            # Expresiones: código no confiable (también lo escribe la IA). Se
+            # prueban los plazos, el reciclado del motor y el coste por evaluación.
+            # (AppLog lo sustituye la propia prueba: el real arrastra FFmpeg.)
+            add_executable(dcore_expressions_tests tests/expressions_tests.cpp app/studio/expressions.cpp)
+            target_include_directories(dcore_expressions_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/app/studio)
+            target_link_libraries(dcore_expressions_tests PRIVATE Qt6::Gui Qt6::Qml dcore_core)
+            dcore_warnings(dcore_expressions_tests)
+            add_test(NAME dcore_expressions_tests COMMAND dcore_expressions_tests)
         endif()
         # Lector de video: genera un clip de prueba con el ffmpeg del sistema (4 s,
         # H.264 con fotogramas B y un fotograma clave por segundo) y comprueba que
