@@ -143,6 +143,7 @@ ApplicationWindow {
             }
             Platform.Menu {
                 title: qsTr("Ayuda")
+                Platform.MenuItem { text: qsTr("Manual"); shortcut: "F1"; onTriggered: manual.open() }
                 Platform.MenuItem { text: qsTr("¿Qué es esto?"); onTriggered: welcome.open() }
                 Platform.MenuItem { text: qsTr("Preferencias…"); shortcut: "Ctrl+,"; onTriggered: settings.open() }
                 Platform.MenuSeparator {}
@@ -440,6 +441,8 @@ ApplicationWindow {
     LogWindow { id: logWindow }
     ExportDialog { id: exportDialog; objectName: "exportDialog" }
     SettingsDialog { id: settings; objectName: "settingsDialog" }
+    ManualDialog { id: manual; objectName: "manualDialog" }
+    Shortcut { sequence: "F1"; onActivated: manual.open() }
     WelcomeDialog {
         id: welcome
         objectName: "welcomeDialog"

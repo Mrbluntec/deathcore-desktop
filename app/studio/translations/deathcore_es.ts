@@ -3558,7 +3558,7 @@
     </message>
     <message>
         <location filename="../Main.qml" line="120"/>
-        <location filename="../Main.qml" line="487"/>
+        <location filename="../Main.qml" line="490"/>
         <source>Guardar</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3649,124 +3649,277 @@
     </message>
     <message>
         <location filename="../Main.qml" line="146"/>
-        <source>¿Qué es esto?</source>
+        <source>Manual</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../Main.qml" line="147"/>
+        <source>¿Qué es esto?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../Main.qml" line="148"/>
         <source>Preferencias…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="149"/>
+        <location filename="../Main.qml" line="150"/>
         <source>Atajos de teclado</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="279"/>
+        <location filename="../Main.qml" line="280"/>
         <source>Abrir proyecto</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="281"/>
-        <location filename="../Main.qml" line="289"/>
+        <location filename="../Main.qml" line="282"/>
+        <location filename="../Main.qml" line="290"/>
         <source>Proyecto de Deathcore (*.dcproj)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="286"/>
+        <location filename="../Main.qml" line="287"/>
         <source>Guardar proyecto</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="295"/>
+        <location filename="../Main.qml" line="296"/>
         <source>Importar medios</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="297"/>
+        <location filename="../Main.qml" line="298"/>
         <source>Medios (*.mp4 *.mov *.m4v *.mkv *.webm *.avi *.mp3 *.wav *.m4a *.aac *.flac *.ogg *.aif *.aiff *.png *.jpg *.jpeg *.webp *.heic *.tif *.tiff)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="298"/>
+        <location filename="../Main.qml" line="299"/>
         <source>Video (*.mp4 *.mov *.m4v *.mkv *.webm *.avi)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="298"/>
+        <location filename="../Main.qml" line="299"/>
         <source>Audio (*.mp3 *.wav *.m4a *.aac *.flac *.ogg *.aif *.aiff)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="299"/>
+        <location filename="../Main.qml" line="300"/>
         <source>Imagen (*.png *.jpg *.jpeg *.webp *.heic *.tif *.tiff)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="299"/>
+        <location filename="../Main.qml" line="300"/>
         <source>Todos los archivos (*)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="323"/>
+        <location filename="../Main.qml" line="324"/>
         <source>No se pudo guardar: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="324"/>
+        <location filename="../Main.qml" line="325"/>
         <source>Guardado en %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="455"/>
+        <location filename="../Main.qml" line="458"/>
         <source>Importar Lottie</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="457"/>
-        <location filename="../Main.qml" line="467"/>
+        <location filename="../Main.qml" line="460"/>
+        <location filename="../Main.qml" line="470"/>
         <source>Lottie (*.json)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="465"/>
+        <location filename="../Main.qml" line="468"/>
         <source>Exportar a Lottie</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="485"/>
+        <location filename="../Main.qml" line="488"/>
         <source>¿Guardar los cambios de «%1»?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="486"/>
+        <location filename="../Main.qml" line="489"/>
         <source>Si no los guarda, se perderán.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="488"/>
+        <location filename="../Main.qml" line="491"/>
         <source>No guardar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="498"/>
+        <location filename="../Main.qml" line="501"/>
         <source>Recuperar el proyecto anterior</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="499"/>
+        <location filename="../Main.qml" line="502"/>
         <source>Deathcore Studio se cerró sin guardar. Hay una copia automática del %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="501"/>
+        <location filename="../Main.qml" line="504"/>
         <source>Recuperar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="502"/>
+        <location filename="../Main.qml" line="505"/>
         <source>Descartar</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>ManualDialog</name>
+    <message>
+        <location filename="../ManualDialog.qml" line="25"/>
+        <source>Primeros pasos</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ManualDialog.qml" line="25"/>
+        <source>&lt;b&gt;Deathcore Studio&lt;/b&gt; es un editor de vídeo y motion graphics: una línea de tiempo con pistas, capas animables al estilo After Effects, efectos que se dibujan en la GPU y un asistente de IA que trabaja sobre el mismo proyecto que usted.&lt;br&gt;&lt;br&gt;&lt;b&gt;1. Traiga material.&lt;/b&gt; Arrastre vídeo, audio o imágenes a la ventana, o use Archivo › Importar medios (⌘I). Lo importado aparece en &lt;i&gt;Medios&lt;/i&gt;, a la izquierda; arrástrelo a la línea de tiempo.&lt;br&gt;&lt;b&gt;2. Monte.&lt;/b&gt; Corte en el cabezal con ⌘K (o ⌘B), recorte hasta el cabezal con Q y W, y borre con ⌫ (con ⇧⌫ se cierra el hueco).&lt;br&gt;&lt;b&gt;3. Ajuste.&lt;/b&gt; Elija un clip: el &lt;i&gt;Inspector&lt;/i&gt; (derecha) muestra su posición, escala, giro, opacidad, efectos y animación.&lt;br&gt;&lt;b&gt;4. Exporte.&lt;/b&gt; Archivo › Exportar (⌘E).&lt;br&gt;&lt;br&gt;Un proyecto nuevo trae una escena de ejemplo (una carta de ajuste y una insignia animada) para probar sin material propio.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ManualDialog.qml" line="32"/>
+        <source>La línea de tiempo</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ManualDialog.qml" line="32"/>
+        <source>&lt;b&gt;Herramientas:&lt;/b&gt; V selecciona, C corta con un clic. N activa o desactiva el imán.&lt;br&gt;&lt;b&gt;Recortar:&lt;/b&gt; arrastre los bordes de un clip; Q y W lo recortan por delante o por detrás hasta el cabezal.&lt;br&gt;&lt;b&gt;Mover con precisión:&lt;/b&gt; las flechas mueven el clip elegido un píxel de la composición (con ⇧, diez).&lt;br&gt;&lt;b&gt;Varios clips:&lt;/b&gt; ⇧clic añade a la selección.&lt;br&gt;&lt;b&gt;Acercar:&lt;/b&gt; ⌘+ y ⌘−; ⇧Z ajusta toda la línea de tiempo a la ventana.&lt;br&gt;&lt;b&gt;Pistas y Capas:&lt;/b&gt; el botón &lt;i&gt;Capas&lt;/i&gt; cambia a la vista de capas, al estilo After Effects: cada pista es una capa con sus propiedades desplegables. En esa vista: P posición, S escala, R giro, T opacidad, A anclaje, U las propiedades animadas; B y N marcan el inicio y el fin del área de trabajo; ⌘] y ⌘[ cambian el orden.&lt;br&gt;&lt;b&gt;Precomponer:&lt;/b&gt; elija clips y pulse ⇧⌘C; doble clic entra en la precomposición y Esc sale.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ManualDialog.qml" line="40"/>
+        <source>Animar</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ManualDialog.qml" line="40"/>
+        <source>Cada propiedad del Inspector tiene un rombo ◆: púlselo para poner una clave en el cabezal. Mueva el cabezal, cambie el valor y la app interpola entre claves.&lt;br&gt;&lt;br&gt;&lt;b&gt;Curvas:&lt;/b&gt; F9 suaviza (ease) las claves elegidas. El editor de gráficas de la pestaña &lt;i&gt;Animación&lt;/i&gt; ajusta la curva entre dos claves.&lt;br&gt;&lt;b&gt;Presets:&lt;/b&gt; la pestaña &lt;i&gt;Animación&lt;/i&gt; tiene entradas, salidas y bucles listos (aparecer, deslizar, rebotar…) para cualquier capa.&lt;br&gt;&lt;b&gt;Comportamientos:&lt;/b&gt; oscilar, temblar (wiggle), latir… generan movimiento sin claves; se ajustan con intensidad y velocidad.&lt;br&gt;&lt;b&gt;Expresiones:&lt;/b&gt; código corto al estilo After Effects sobre una propiedad: &lt;tt&gt;value&lt;/tt&gt;, &lt;tt&gt;time&lt;/tt&gt;, &lt;tt&gt;wiggle(frec, amp)&lt;/tt&gt;, &lt;tt&gt;linear()&lt;/tt&gt;, &lt;tt&gt;ease()&lt;/tt&gt;, &lt;tt&gt;Math.sin()&lt;/tt&gt;… La última línea es el resultado.&lt;br&gt;&lt;b&gt;Desenfoque de movimiento:&lt;/b&gt; se activa por capa (menú del clip o Inspector).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ManualDialog.qml" line="47"/>
+        <source>Títulos y formas</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ManualDialog.qml" line="47"/>
+        <source>&lt;b&gt;Títulos:&lt;/b&gt; T añade un título en el cabezal; doble clic sobre él en el visor para editar el texto. El Inspector cambia tipografía, color, contorno, sombra y la animación letra a letra.&lt;br&gt;&lt;br&gt;&lt;b&gt;Formas:&lt;/b&gt; el botón de formas de la barra de la línea de tiempo (o clic derecho en un hueco › Añadir forma aquí) crea un rectángulo, una elipse, una estrella, un polígono, una línea, una flecha o un camino libre. Cada forma tiene relleno, contorno, «Dibujar trazo» (el contorno se dibuja al entrar) y recorte de trazado (inicio, fin y desplazamiento, como Trim Paths).&lt;br&gt;&lt;b&gt;Camino libre:&lt;/b&gt; en el visor, clic añade puntos; arrastrar un punto lo mueve y sus tiradores curvan el tramo.&lt;br&gt;&lt;b&gt;Grupos:&lt;/b&gt; una forma puede tener partes, cada una con su estilo y su orden.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ManualDialog.qml" line="52"/>
+        <source>Máscaras</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ManualDialog.qml" line="52"/>
+        <source>Una máscara recorta una capa con un camino, como en After Effects.&lt;br&gt;&lt;br&gt;&lt;b&gt;Añadir:&lt;/b&gt; en el Inspector, sección &lt;i&gt;Máscaras&lt;/i&gt;, botón +. La nueva queda elegida: sus puntos se editan en el visor.&lt;br&gt;&lt;b&gt;Varias máscaras:&lt;/b&gt; una capa puede tener varias. Cada una se combina con las anteriores según su modo: &lt;i&gt;Sumar&lt;/i&gt;, &lt;i&gt;Restar&lt;/i&gt;, &lt;i&gt;Intersecar&lt;/i&gt; o &lt;i&gt;Diferencia&lt;/i&gt;. Pulse una tarjeta (o su botón de selección) para editar su camino en el visor.&lt;br&gt;&lt;b&gt;Ajustes:&lt;/b&gt; difuminado del borde, engorde (positivo agranda, negativo encoge), opacidad e invertir.&lt;br&gt;&lt;br&gt;Todo se dibuja en la GPU a la resolución de salida: la máscara sale nítida también al exportar en alta resolución.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ManualDialog.qml" line="58"/>
+        <source>Efectos y color</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ManualDialog.qml" line="58"/>
+        <source>&lt;b&gt;Efectos:&lt;/b&gt; la pestaña &lt;i&gt;Efectos&lt;/i&gt; (a la izquierda) tiene el catálogo: desenfoques, resplandor, viñeta, grano, glitch, distorsiones, efectos de tiempo (Timewarp, Echo, diferencia temporal)… Arrastre uno sobre un clip o añádalo desde el Inspector. Sus parámetros se animan igual que el resto.&lt;br&gt;&lt;b&gt;Modos de fusión:&lt;/b&gt; los 32 de After Effects, por capa.&lt;br&gt;&lt;b&gt;Color:&lt;/b&gt; el espacio de trabajo &lt;i&gt;Color&lt;/i&gt; (arriba) reúne el etalonaje del clip elegido: ruedas de color, curvas y LUT (.cube); los &lt;i&gt;Scopes&lt;/i&gt; del visor muestran el fotograma del cabezal. HSL, mezclador de canales y looks están en el catálogo de efectos.&lt;br&gt;&lt;b&gt;Copiar y pegar atributos:&lt;/b&gt; copie un clip y pegue sus atributos en otro con ⌥⌘V.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ManualDialog.qml" line="63"/>
+        <source>3D: capas, cámara y luz</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ManualDialog.qml" line="63"/>
+        <source>Active &lt;i&gt;Capa 3D&lt;/i&gt; en el Inspector: la capa gana profundidad (Z) y giro en los tres ejes, todos animables.&lt;br&gt;&lt;br&gt;Las capas 3D se ordenan por su profundidad respecto a la cámara; una capa 2D entre ellas hace de separador, como en After Effects.&lt;br&gt;&lt;b&gt;Cámara:&lt;/b&gt; de uno o dos nodos (con punto de interés), con su posición, giro y campo de visión, animables con claves.&lt;br&gt;&lt;b&gt;Luz:&lt;/b&gt; una luz puntual con posición, intensidad, luz ambiente, especular y brillo, animables; las capas 3D que aceptan luces se iluminan con sombreado difuso y reflejo especular.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ManualDialog.qml" line="68"/>
+        <source>Audio</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ManualDialog.qml" line="68"/>
+        <source>El espacio de trabajo &lt;i&gt;Audio&lt;/i&gt; reúne volumen, ecualizador, tono, reverberación y puerta de ruido por clip, todo animable.&lt;br&gt;&lt;br&gt;&lt;b&gt;Ducking:&lt;/b&gt; la música baja sola cuando hay voz. Cada pista puede marcarse como la que cede (botón ⇣ en su cabecera), y cada clip puede elegir su papel (voz o música), ante qué clip de voz cede y su ataque y relajación.&lt;br&gt;&lt;b&gt;Sonoridad:&lt;/b&gt; el medidor muestra la sonoridad momentánea e integrada (EBU R128). Al exportar, el audio se puede normalizar al objetivo de cada plataforma: redes −14 LUFS, música −16, cine −20, podcast −23.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ManualDialog.qml" line="72"/>
+        <source>Subtítulos</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ManualDialog.qml" line="72"/>
+        <source>El espacio de trabajo &lt;i&gt;Subtítulos&lt;/i&gt; crea y edita subtítulos sobre la línea de tiempo. Se importan y exportan en SRT y WebVTT.&lt;br&gt;&lt;br&gt;El asistente puede transcribir un clip (palabra a palabra si hace falta) y montar los subtítulos con sus tiempos.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ManualDialog.qml" line="75"/>
+        <source>Exportar</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ManualDialog.qml" line="75"/>
+        <source>Archivo › Exportar (⌘E). Formatos:&lt;br&gt;• &lt;b&gt;H.264&lt;/b&gt; y &lt;b&gt;HEVC&lt;/b&gt;: para publicar.&lt;br&gt;• &lt;b&gt;ProRes 4444&lt;/b&gt; (.mov): con transparencia (alfa), para composición o para otro editor; con una fuente HDR conserva el PQ.&lt;br&gt;• &lt;b&gt;ProRes 422&lt;/b&gt;: intermedio de alta calidad, sin alfa.&lt;br&gt;• &lt;b&gt;Secuencia de PNG&lt;/b&gt;: una imagen por fotograma, con alfa.&lt;br&gt;&lt;br&gt;La exportación escribe a un archivo temporal y lo renombra al terminar: si se interrumpe, no deja un archivo roto con el nombre final. Las cadencias 23,976, 29,97 y 59,94 salen exactas (24000/1001, 30000/1001, 60000/1001).&lt;br&gt;&lt;br&gt;&lt;b&gt;Lottie:&lt;/b&gt; Archivo › Exportar a Lottie escribe las capas de texto, imagen, sólido y forma (como vectores) con su animación; After Effects no puede exportar a Lottie. También se puede &lt;i&gt;importar&lt;/i&gt; un Lottie.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ManualDialog.qml" line="83"/>
+        <source>El asistente de IA</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ManualDialog.qml" line="83"/>
+        <source>El asistente (⌘J) entiende el proyecto y usa las mismas órdenes que usted: «pon un título que diga Hola», «oscurece el fondo», «quita los silencios de este clip», «exporta a ProRes con alfa».&lt;br&gt;&lt;br&gt;Todo lo que hace se deshace con ⌘Z. Las órdenes que leen archivos de su disco piden su permiso antes.&lt;br&gt;Se configura en el propio panel: el proveedor (Anthropic u otro compatible con OpenAI) y su llave, que se guarda en el llavero del sistema.&lt;br&gt;&lt;br&gt;&lt;b&gt;Buscar orden (⌘P):&lt;/b&gt; cualquier orden de la app, escribiendo su nombre.&lt;br&gt;&lt;b&gt;Agentes (MCP):&lt;/b&gt; &lt;tt&gt;Deathcore Studio --mcp&lt;/tt&gt; convierte la app en un servidor MCP: un agente externo hace exactamente lo mismo que usted.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ManualDialog.qml" line="89"/>
+        <source>Preferencias y problemas</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ManualDialog.qml" line="89"/>
+        <source>&lt;b&gt;Preferencias (⌘,):&lt;/b&gt; idioma, carpeta y calidad de exportación, normalización de la sonoridad, espacio de trabajo flotante (HDR) y la &lt;b&gt;GPU&lt;/b&gt;: automática (la mejor de la máquina) o una concreta, útil con dos tarjetas; se aplica al reiniciar.&lt;br&gt;&lt;br&gt;&lt;b&gt;Si algo falla:&lt;/b&gt; Ventana › Log (⌥⌘L) muestra lo que pasa por dentro (vídeo, audio, GPU, asistente); su contenido ayuda a diagnosticar.&lt;br&gt;&lt;b&gt;Recuperación:&lt;/b&gt; el proyecto se autoguarda; si la app se cierra de golpe, al abrirla ofrece recuperar lo último.&lt;br&gt;&lt;b&gt;Captura:&lt;/b&gt; ⌥⌘C guarda una imagen de la ventana en Imágenes › Deathcore Studio (útil para enseñar un problema).&lt;br&gt;&lt;b&gt;Atajos:&lt;/b&gt; ? muestra la lista completa.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ManualDialog.qml" line="115"/>
+        <source>MANUAL</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ManualDialog.qml" line="163"/>
+        <source>Cerrar (Esc)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ManualDialog.qml" line="188"/>
+        <source>‹ Anterior</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ManualDialog.qml" line="194"/>
+        <source>%1 de %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ManualDialog.qml" line="200"/>
+        <source>Siguiente ›</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -6610,7 +6763,7 @@
     </message>
     <message>
         <location filename="../WelcomeDialog.qml" line="154"/>
-        <source>El manual completo está en el README del proyecto.</source>
+        <source>El manual completo está en Ayuda › Manual (F1).</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

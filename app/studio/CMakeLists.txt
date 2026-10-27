@@ -46,6 +46,7 @@ qt_add_qml_module(dcore_studio
         ai/assistant.h ai/assistant.cpp
     QML_FILES
         Main.qml
+        ManualDialog.qml
         Theme.qml
         Project.qml
         TopBar.qml

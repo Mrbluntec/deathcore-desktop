@@ -151,7 +151,7 @@ Popup {
 
         Text {
             Layout.fillWidth: true
-            text: qsTr("El manual completo está en el README del proyecto.")
+            text: qsTr("El manual completo está en Ayuda › Manual (F1).")
             wrapMode: Text.WordWrap
             color: Theme.text4
             font { family: Theme.sans; pixelSize: Theme.fontMeta }

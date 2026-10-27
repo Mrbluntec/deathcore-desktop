@@ -269,6 +269,11 @@ int main(int argc, char* argv[]) {
                     {"quality", a.size() > 6 ? a.value(6).toInt() : 1},
                     {"audio", a.value(7) != "noaudio"}});
             }
+            else if (op == "manual") {   // manual[:sección]  (capturas y pruebas de interfaz)
+                if (!engine.rootObjects().isEmpty())
+                    if (auto* d = engine.rootObjects().first()->findChild<QObject*>("manualDialog"))
+                        QMetaObject::invokeMethod(d, "openAt", Q_ARG(QVariant, a.value(1).toInt()));
+            }
             else if (op == "settingsdialog") {   // abre Preferencias (para capturas y pruebas de interfaz)
                 if (!engine.rootObjects().isEmpty())
                     if (auto* d = engine.rootObjects().first()->findChild<QObject*>("settingsDialog")) QMetaObject::invokeMethod(d, "open");
