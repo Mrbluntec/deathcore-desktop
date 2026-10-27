@@ -71,7 +71,12 @@ public:
     // hilos a la vez (una capa por hilo): la función debe ser reentrante.
     // Compartidas con initShared (exportar, precomposiciones).
     using Generator = std::function<bool(TimeUs local, uint32_t w, uint32_t h, std::vector<uint8_t>& rgba)>;
-    void setGenerator(SourceId id, Generator g);          // g vacío = quitar
+    // `timeVarying`: la imagen cambia con el instante (títulos letra a letra,
+    // «Dibujar trazo»). Si es false, el fotograma pintado se reutiliza
+    // aunque cambie el instante: una forma que solo se mueve con la
+    // transformación de su capa no se vuelve a rasterizar (1,1 ms a 1080p con
+    // QPainter, más la subida de 8 MB) en cada fotograma.
+    void setGenerator(SourceId id, Generator g, bool timeVarying = true);   // g vacío = quitar
     bool isGenerator(SourceId id) const;
 
     // Abre un archivo de video como fuente. 0 = error (motivo en *error).
@@ -131,7 +136,8 @@ private:
     std::shared_ptr<std::unordered_map<SourceId, Source>> sources_;   // compartidas con initShared
     struct Generators {
         mutable std::mutex mtx;
-        std::unordered_map<SourceId, std::pair<std::shared_ptr<const Generator>, uint64_t>> map;   // función + versión
+        struct Entry { std::shared_ptr<const Generator> fn; uint64_t version; bool timeVarying; };
+        std::unordered_map<SourceId, Entry> map;
         uint64_t nextVersion = 1;
     };
     std::shared_ptr<Generators> generators_ = std::make_shared<Generators>();

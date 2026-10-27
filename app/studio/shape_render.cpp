@@ -278,6 +278,12 @@ static void drawParts(QPainter& p, const ShapeStyle& s, double t, int w, int h, 
     }
 }
 
+bool shapeDependsOnTime(const ShapeStyle& s) {
+    // renderShapeFrame solo usa t para «Dibujar trazo» de la forma principal;
+    // las partes del grupo se dibujan igual en todo instante (drawParts).
+    return s.draw != QLatin1String("none");
+}
+
 bool renderShapeFrame(const ShapeStyle& s, double t, int w, int h, uint8_t* rgba) {
     if (w <= 0 || h <= 0 || !rgba) return false;
     QImage img(rgba, w, h, w * 4, QImage::Format_RGBA8888_Premultiplied);

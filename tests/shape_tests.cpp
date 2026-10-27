@@ -528,6 +528,34 @@ int main(int argc, char** argv) {
     checkNear(my0, -5.0, 1e-4, "la malla conserva la caja del relleno");
     checkNear(my1, 5.0, 1e-4, "la malla conserva la caja del relleno");
 
+    // ── La caché del generador: una forma que no depende del tiempo ──
+    // El visor reutiliza su imagen aunque cambie el instante (no la vuelve
+    // a rasterizar en cada fotograma). Eso solo es correcto si de verdad da
+    // los mismos píxeles en cualquier instante: aquí se comprueba, también
+    // con un grupo con partes y con recorte de trazado.
+    {
+        const int W2 = 320, H2 = 180;
+        ShapeStyle st;
+        st.type = QStringLiteral("star");
+        st.stroke = true;
+        st.trim = true; st.trimStart = 0.1; st.trimEnd = 0.7; st.trimOffset = 30;
+        ShapeStyle part;
+        part.type = QStringLiteral("ellipse");
+        part.w = 0.2; part.h = 0.2;
+        st.parts.push_back(part);
+        check(!shapeDependsOnTime(st), "sin «Dibujar trazo», la forma no depende del tiempo");
+        std::vector<uint8_t> a(size_t(W2) * H2 * 4), b(a.size());
+        renderShapeFrame(st, 0.0, W2, H2, a.data());
+        renderShapeFrame(st, 2.37, W2, H2, b.data());
+        check(a == b, "la forma sin «Dibujar trazo» da los mismos píxeles en t=0 y t=2,37");
+        st.draw = QStringLiteral("in");
+        st.trim = false;   // con recorte, el recorte manda sobre el trazo (no avanza)
+        check(shapeDependsOnTime(st), "con «Dibujar trazo», la forma depende del tiempo");
+        renderShapeFrame(st, 0.1, W2, H2, a.data());
+        renderShapeFrame(st, 0.6, W2, H2, b.data());
+        check(a != b, "y su imagen cambia de verdad con el instante");
+    }
+
     if (g_fail) {
         std::printf("dcore_shape_tests: %d fallos de %d comprobaciones\n", g_fail, g_checks);
         return 1;

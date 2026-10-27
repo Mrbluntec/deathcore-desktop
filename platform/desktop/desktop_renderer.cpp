@@ -76,9 +76,12 @@ bool DesktopRenderer::initCommon(VulkanContext& ctx, const std::string& assetsDi
         // instante y se sube como un fotograma; en pausa no se repinta.
         std::shared_ptr<const Generator> gen;
         uint64_t genVer = 0;
+        bool genTimeVarying = true;
         {
             std::lock_guard lk(generators_->mtx);
-            if (auto g = generators_->map.find(req.src); g != generators_->map.end()) { gen = g->second.first; genVer = g->second.second; }
+            if (auto g = generators_->map.find(req.src); g != generators_->map.end()) {
+                gen = g->second.fn; genVer = g->second.version; genTimeVarying = g->second.timeVarying;
+            }
         }
         if (gen) {
             const uint32_t W = renderer_.width(), H = renderer_.height();
@@ -86,7 +89,7 @@ bool DesktopRenderer::initCommon(VulkanContext& ctx, const std::string& assetsDi
             ClipTex& v = clipTex(req.clipId, req.src);
             std::lock_guard lk(v.mtx);
             v.lastFrame.store(frame_, std::memory_order_relaxed);
-            if (!v.genValid || v.genT != local || v.genW != W || v.genH != H || v.genVer != genVer) {
+            if (!v.genValid || (genTimeVarying && v.genT != local) || v.genW != W || v.genH != H || v.genVer != genVer) {
                 thread_local std::vector<uint8_t> buf;
                 buf.assign(size_t(W) * H * 4, 0);
                 if (!(*gen)(local, W, H, buf)) return {};
@@ -228,10 +231,10 @@ bool DesktopRenderer::imageSize(SourceId id, uint32_t* w, uint32_t* h) const {
     return true;
 }
 
-void DesktopRenderer::setGenerator(SourceId id, Generator g) {
+void DesktopRenderer::setGenerator(SourceId id, Generator g, bool timeVarying) {
     std::lock_guard lk(generators_->mtx);
     if (!g) { generators_->map.erase(id); return; }
-    generators_->map[id] = {std::make_shared<const Generator>(std::move(g)), generators_->nextVersion++};
+    generators_->map[id] = {std::make_shared<const Generator>(std::move(g)), generators_->nextVersion++, timeVarying};
 }
 bool DesktopRenderer::isGenerator(SourceId id) const {
     std::lock_guard lk(generators_->mtx);

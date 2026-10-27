@@ -79,6 +79,10 @@ QPainterPath shapeOutline(const ShapeStyle& s, int w, int h, double cx = -1.0, d
 
 // Fotograma de la forma en t (s desde el inicio del clip), w×h, RGBA8 premultiplicado. Reentrante.
 bool renderShapeFrame(const ShapeStyle& s, double t, int w, int h, uint8_t* rgba);
+// ¿La imagen de la forma cambia con el instante? Solo con «Dibujar trazo»
+// (el contorno avanza y se recoge): el resto de la animación de una forma es
+// la transformación de su capa, que no cambia su imagen.
+bool shapeDependsOnTime(const ShapeStyle& s);
 // Caja de la forma en 0..1 del lienzo (para la máscara de "Escribir", que aquí no se usa).
 QRectF shapeBounds(const ShapeStyle& s, int w, int h);
 

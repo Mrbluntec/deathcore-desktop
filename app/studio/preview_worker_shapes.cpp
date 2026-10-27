@@ -24,7 +24,7 @@ SourceId PreviewWorker::shapeSource(const ShapeStyle& s, SourceId reuse) {
     const ShapeStyle copy = s;
     renderer_->setGenerator(id, [copy](TimeUs local, uint32_t W, uint32_t H, std::vector<uint8_t>& out) {
         return renderShapeFrame(copy, double(local) / 1e6, int(W), int(H), out.data());
-    });
+    }, shapeDependsOnTime(s));
     sources_[id] = {shapeName(s.type), "shape", 0, tr("Forma"), QString()};
     return id;
 }
