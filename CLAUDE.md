@@ -98,7 +98,9 @@ Jerarquía estricta de dependencias: `core` → `engine` → `render`/`platform`
 
 ## Estado verificado (2026-10-27) — Resumen para agentes
 
-- **Suites CTest**: **22/22 en verde** (`ctest --test-dir build --output-on-failure`).
+- **Suites CTest**: **23/23 en verde** con `DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure` (sin esa variable, una máquina sin Vulkan marca las pruebas de GPU como OMITIDAS —código 77—, nunca como aprobadas; ver `tests/gpu_skip.h`).
+- **Repositorio**: remoto privado `origin` = github.com/Mrbluntec/deathcore-desktop; el CI corre en cada push (núcleo en Linux y Windows, app en macOS, sanitizers ASan/UBSan/TSan del núcleo).
+- **Sanitizers**: `-DDCORE_SANITIZE=address` (ASan+UBSan) o `=thread` (TSan), aplicados a todo el árbol.
 - **Regresión Golden**: **84 casos** (`tests/golden/hashes.txt`, 42 bloques a `0.500 s` y `1.500 s`). Nunca regenerar ni alterar hashes existentes sin justificación explícita.
 - **Capas**: `python3 tools/check_layers.py` (`capas: ok`). `core/` no incluye nada de Vulkan, Qt ni FFmpeg.
 - **Hitos recién completados (no volver a implementar)**:
@@ -124,9 +126,19 @@ Jerarquía estricta de dependencias: `core` → `engine` → `render`/`platform`
      - Presets de sonoridad por plataforma en `core/audio/loudness.h` (`loudnessPresetForPlatform`, `planLoudnessForPlatform`: `social` −14 LUFS, `music` −16 LUFS, `cinema` −20 LUFS / −2 dBFS, `podcast`/`ebu_r128` −23 LUFS) y selector en vivo en `app/studio/AudioPanel.qml` junto con la sección `SIDECHAIN DEL CLIP`.
      - Pruebas en `dcore_audio_sidechain_tests`, `dcore_audio_loudness_tests` y `dcore_edit_tests`.
 
-## Qué queda pendiente (ver `PLAN.md` para el detalle)
+## Hechos tras la auditoría del 2026-10-27 (no volver a implementar)
 
-1. **Fase 1.2 / 2.2**: ~~Difuminado (`feather`) y expansión (`expansion`) de las máscaras vectoriales~~ ✓ (hecho: el refinado es de GPU, `shaders/mask_refine.frag` ✓, con sus dos pases de desenfoque de caja ✓; y de paso se arregló el fallo de que una máscara con difuminado tapaba la capa entera ✗). Falta: **rasterizar las formas directamente en el path renderer de GPU** (las formas viven en la capa de la app, no en el núcleo ✓) y las **múltiples máscaras por capa** (el acumulador del shader ya está ✓, pero la interfaz solo usa la primera ✓).
+- **Varias máscaras por capa** en la GPU, combinadas (sumar/restar/intersecar/diferencia) con un acumulador de dos imágenes; el inspector elige qué máscara se edita en el visor. `PathRenderer` guarda **una malla por clave** con retiro diferido (`kRetireFrames`); `MaskRefineEffect::levelsFor` es la única fórmula de radio/borde (arregla el engorde sin difuminado).
+- **Tabla de propiedades animables** compartida con Android: `core/timeline/anim_props.h` (añadir una fila = propiedad animable en los dos motores).
+- **Cadencia racional**: `core/time/frame_rate.h` (`FrameRate`, NTSC exacta); el exportador la usa.
+- **Tiempo real**: `LiveAudio` sin cerrojos (buzones atómicos + seqlock), `LoudnessMeter::History::Live` (histograma O(1)), `ThreadPool::parallelFor` sin reservas, `Compositor::composite` con `std::span`.
+- **Órdenes**: `CmdTraits` con nombre (`Mutating | Ai | Palette | NeedsClip | FileAccess`).
+- **Expresiones**: un vigilante persistente por motor (no un hilo por evaluación); `dcore_expressions_tests`.
+- Los `.spv` de `assets/shaders/` están todos versionados y al día; el CI falla si alguno no coincide.
+
+## Qué queda pendiente (ver `PLAN.md` y la auditoría del proyecto para el detalle)
+
+1. **Fase 2.2**: **rasterizar las formas en el path renderer de GPU** (hoy son un generador de CPU con QPainter que se sube cada fotograma; las formas viven en la capa de la app, no en el núcleo).
 2. **Fase 2.1**: Grupos de formas avanzados en el editor (edición de `Trim Paths`, `Merge Paths` y degradados por sub-grupo en el inspector, y edición con el plumín de sub-partes de un grupo en `TransformOverlay.qml`).
 3. **Fase 3 (extras)**: Profundidad de campo (post-proceso de cámara 3D) y z-buffer para intersección píxel a píxel entre planos 3D.
 4. **Fase 4**: Tracker de un punto / planar y rotoscopia asistida.

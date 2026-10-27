@@ -434,9 +434,10 @@ el ProRes 4444 en PQ, el loudness R128 y el panel de preferencias — ya están 
    (al exportar salían borrosas ✗). El **difuminado, el engorde, la inversión
    y la opacidad** de la máscara también son de GPU ✓
    (`shaders/mask_refine.frag` ✓, dos pases de desenfoque de caja ✓), así que
-   todas las máscaras van por la GPU ✓. Falta: las **formas** (que viven en la
-   capa de la app, no en el núcleo) y las **múltiples máscaras por capa** (el
-   acumulador del shader ya está, pero la interfaz solo usa la primera ✓).
+   todas las máscaras van por la GPU ✓, y **varias por capa** ✓ (combinadas
+   con su modo en un acumulador; el inspector elige cuál se edita en el visor
+   ✓; una malla por máscara con retiro diferido ✓). Falta: las **formas** (que
+   viven en la capa de la app, no en el núcleo).
 2. **Los grupos de formas** (fase 2.1): el modelo ya está ✓ (una forma con
    una lista de partes, recursivo, con su estilo propio y con el mismo
    lenguaje de árbol que el importador de Lottie), la IA lo edita ✓
