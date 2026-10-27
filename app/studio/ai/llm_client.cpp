@@ -1,4 +1,6 @@
 #include "llm_client.h"
+#include "../app_log.h"
+#include <QJsonParseError>
 #include <QJsonDocument>
 #include <QNetworkReply>
 #include <QUrl>
@@ -197,8 +199,19 @@ void LlmClient::chat(const LlmConfig& cfg, const QString& system, const QJsonArr
         if (!st_.buf.isEmpty()) feed("\n");   // última línea sin salto
         if (st_.events) { emit replied(finishStream()); return; }
         // Sin eventos: el servidor ignoró stream y mandó la respuesta entera.
-        const QJsonObject o = QJsonDocument::fromJson(data).object();
-        out = anthropic ? parseAnthropic(o) : parseOpenai(o);
+        QJsonParseError perr;
+        const QJsonDocument doc = QJsonDocument::fromJson(data, &perr);
+        if (perr.error != QJsonParseError::NoError || !doc.isObject()) {
+            // Un proxy, una página de error HTML con 200 o una respuesta
+            // cortada: antes salía una respuesta VACÍA sin error (la IA
+            // "no decía nada"). Ahora se dice qué pasó.
+            out.error = tr("Respuesta no válida del servidor (%1).").arg(perr.errorString());
+            AppLog::post(AppLog::Warning, QStringLiteral("IA"),
+                         QStringLiteral("Respuesta no JSON: %1").arg(QString::fromUtf8(data.left(200))));
+            emit replied(out);
+            return;
+        }
+        out = anthropic ? parseAnthropic(doc.object()) : parseOpenai(doc.object());
         emit replied(out);
     });
 }
@@ -216,7 +229,17 @@ void LlmClient::feed(const QByteArray& chunk) {
         st_.events = true;
         if (line == "[DONE]") continue;
         const QString before = st_.text;
-        onEvent(QJsonDocument::fromJson(line).object());
+        QJsonParseError perr;
+        const QJsonDocument ev = QJsonDocument::fromJson(line, &perr);
+        if (perr.error != QJsonParseError::NoError || !ev.isObject()) {
+            // Un evento SSE ilegible no se ignora en silencio: queda en el
+            // registro (el resto del flujo sigue; un evento roto suele ser
+            // un keep-alive o un comentario del servidor).
+            AppLog::post(AppLog::Debug, QStringLiteral("IA"),
+                         QStringLiteral("Evento SSE no JSON: %1").arg(QString::fromUtf8(line.left(120))));
+            continue;
+        }
+        onEvent(ev.object());
         grew |= st_.text != before;
     }
     if (grew) emit partial(st_.text);

@@ -302,6 +302,41 @@ int main() {
         check(pFast < pSlow, "duckAttackMs por clip: ataque de 2 ms atenúa antes que ataque de 500 ms");
     }
 
+    // ── 7. la envolvente es del clip, no de su posición ──────────────
+    {
+        // Antes la clave era (pista, índice, id) con los bits solapados: un id
+        // ≥ 65 536 chocaba con el índice, y añadir una pista delante cambiaba
+        // la clave y devolvía la música de golpe a volumen pleno.
+        Timeline tl;
+        addVideoTrack(tl, 1, 1.0f, false);
+        addAudioTrack(tl, 2, 0.5f, true);
+        tl.audioTracks().back()->clips_.front()->id = 70'000;
+
+        AudioMixer mixer;
+        mixer.setSynchronousOpen(true);
+        mixer.setPathLookup([](SourceId) { return std::string("fake"); });
+        mixer.setDucking(true, 0.8f);
+        std::vector<float> mix;
+        auto peakAt = [&](int block) {
+            mixer.renderInto(tl, mix, 1024, TimeUs(block) * 1024 * 1'000'000 / kRate, kRate);
+            float p = 0;
+            for (float s : mix) p = std::max(p, std::fabs(s));
+            return p;
+        };
+        float settled = 0;
+        for (int b = 0; b < 12; ++b) settled = peakAt(b);
+        // Un clip corto (ya terminado) delante en la misma pista: cambia el
+        // índice de la música, no su identidad.
+        auto& clips = tl.audioTracks().back()->clips_;
+        auto earlier = std::make_unique<Clip>();
+        earlier->id = 5; earlier->sourceId = 3; earlier->sourceType = SourceType::Video;
+        earlier->start = 0; earlier->duration = 1;
+        clips.insert(clips.begin(), std::move(earlier));
+        const float after = peakAt(12);
+        check(std::fabs(after - settled) < settled * 0.05f,
+              "un clip nuevo delante no reinicia la envolvente del ducking");
+    }
+
     std::cout << (g_fail == 0 ? "OK" : "FALLOS") << ": " << g_checks << " comprobaciones, "
               << g_fail << " fallos\n";
     return g_fail == 0 ? 0 : 1;

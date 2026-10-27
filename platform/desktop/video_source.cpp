@@ -1,5 +1,6 @@
 #include "video_source.h"
 #include <android/log.h>
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -119,13 +120,15 @@ struct VideoSource::Impl {
         const AVPixelFormat pf = static_cast<AVPixelFormat>(f->format);
         // Matriz de color: la que declare el archivo; si no la declara, la
         // convención habitual (alta definición = BT.709, el resto = BT.601).
+        // Se mira el lado MAYOR: un vertical de móvil de 720×1280 es HD
+        // aunque su ancho no llegue a 720.
         int csp = SWS_CS_ITU709, matrix = 709;
         switch (f->colorspace) {
             case AVCOL_SPC_BT709: csp = SWS_CS_ITU709; matrix = 709; break;
             case AVCOL_SPC_BT470BG: case AVCOL_SPC_SMPTE170M: csp = SWS_CS_ITU601; matrix = 601; break;
             case AVCOL_SPC_BT2020_NCL: case AVCOL_SPC_BT2020_CL: csp = SWS_CS_BT2020; matrix = 2020; break;
             default:
-                if (f->height >= 720) { csp = SWS_CS_ITU709; matrix = 709; }
+                if (std::max(f->width, f->height) >= 1280 || std::min(f->width, f->height) >= 720) { csp = SWS_CS_ITU709; matrix = 709; }
                 else { csp = SWS_CS_ITU601; matrix = 601; }
                 break;
         }

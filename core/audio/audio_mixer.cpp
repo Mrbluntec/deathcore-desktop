@@ -33,20 +33,11 @@ float blockRms(const std::vector<float>& buf) {
     for (float s : buf) sumSq += double(s) * s;
     return float(std::sqrt(sumSq / double(buf.size())));
 }
-// FIX SIN TOPE DE DECODERS DE AUDIO CONCURRENTES (auditoría 2026-09-08,
-// fase 1): a diferencia de CodecManager (video), que capa kMaxDecoders=10
-// con eviction LRU explícito (ver codec_manager.h), decoders_ acá solo se
-// poda por proximidad temporal al playhead (updateActiveClips, ventana de
-// 3s) -- un proyecto con MUCHAS pistas de audio/clips con audio embebido
-// solapados en el mismo instante (varias capas de overlay + música + voz
-// en off, todos activos a la vez) puede intentar abrir más instancias de
-// AMediaCodec de audio de las que el pool global del sistema permite
-// (compartido con el video, cámara, y cualquier otra app). AMediaCodec_
-// createDecoderByType ya devuelve null de forma segura en ese caso --
-// IAudioDecoder::open() ya lo maneja (retorna false) -- así que esto no era
-// un crash, pero SÍ era un intento de abrir codecs sin límite superior
-// bajo un patrón de proyecto legítimo aunque extremo. Se agrega un tope
-// conservador, mismo orden de magnitud que kMaxDecoders de video.
+// Tope de decodificadores de audio abiertos a la vez. decoders_ solo se poda
+// por cercanía al cabezal (updateActiveClips, ventana de 3 s): un proyecto con
+// muchas pistas de audio solapadas podría abrir decodificadores sin límite.
+// En Android eso agota el pool de AMediaCodec (compartido con el vídeo); en
+// escritorio, memoria e hilos de FFmpeg. Mismo orden que el tope de vídeo.
 constexpr size_t kMaxAudioDecoders = 12;
 
 // Limitador suave (soft-knee) aplicado a la MEZCLA FINAL (suma de todas las
@@ -76,7 +67,8 @@ void AudioMixer::updateActiveClips(const Timeline& tl, TimeUs currentTimeUs) {
     };
 
     // Recolectar ids de clips vivos ahora mismo (video + audio tracks).
-    std::vector<ClipId> alive;
+    std::vector<ClipId>& alive = aliveScratch_;   // reutilizado: sin asignar por bloque
+    alive.clear();
     for (auto& tracks : {&tl.videoTracks(), &tl.audioTracks()}) {
         for (auto& t : *tracks) {
             for (auto& c : t->clips_) {
@@ -92,6 +84,14 @@ void AudioMixer::updateActiveClips(const Timeline& tl, TimeUs currentTimeUs) {
         else
             ++it;
     }
+    // La envolvente de ducking de un clip que ya no suena se descarta con su
+    // decodificador: sin esto el mapa crecía con cada clip tocado en la sesión.
+    for (auto it = clipDuckGain_.begin(); it != clipDuckGain_.end(); ) {
+        if (!std::binary_search(alive.begin(), alive.end(), it->first))
+            it = clipDuckGain_.erase(it);
+        else
+            ++it;
+    }
 }
 
 AudioMixer::ActiveDecoder* AudioMixer::getOrCreateDecoder(const Clip& clip) {
@@ -100,26 +100,17 @@ AudioMixer::ActiveDecoder* AudioMixer::getOrCreateDecoder(const Clip& clip) {
     if (!pathLookup_) return nullptr;
     std::string path = pathLookup_(clip.sourceId);
     if (path.empty()) return nullptr;
-    // Tope de decoders concurrentes (ver kMaxAudioDecoders arriba): negarse
-    // a abrir uno más en vez de presionar el pool global de MediaCodec.
-    // Degradación explícita y silenciosa (el clip que no entra se salta,
-    // igual que "sin pista de audio real") en vez de competir por codecs
-    // con el pipeline de VIDEO, que es el recurso más escaso y crítico.
+    // Pasado el tope, el clip que no entra aporta silencio (como un clip sin
+    // pista de audio) en vez de competir por recursos con el vídeo.
     if (decoders_.size() >= kMaxAudioDecoders) return nullptr;
 
-    // FIX (robustez de audio con overlays simultáneos): decoder->open() es
-    // un MediaCodec real — el logcat mostró aperturas de varios segundos
-    // bajo presión de codec (CCodecConfig CORRUPTED, pipelineFull) — y esta
-    // función corre en el HILO DE AUDIO EN VIVO (LivePlaybackAudio.kt →
-    // Engine::renderAudioBlock, JNI directo, sin pasar por la cola del
-    // engine thread). Antes, ese open() bloqueaba ese hilo entero →
-    // cortes/underruns audibles, riesgo que crece con varias capas de
-    // overlay activando decoders al mismo tiempo (ver resolveOverlayTrack
-    // en Kotlin). Ahora se abre en un hilo aparte; mixTrack() salta la
-    // contribución de este clip (silencio momentáneo, no bloqueo) hasta
-    // que `ready` esté en true. El shared_ptr mantiene vivo el objeto para
-    // ese hilo aunque updateActiveClips() ya haya expulsado el clip del
-    // mapa antes de que la apertura termine.
+    // Esta función corre en el HILO DE AUDIO EN VIVO, y open() puede tardar
+    // (en Android, MediaCodec bajo presión tardaba segundos; en escritorio,
+    // un archivo en red o en un disco dormido): abrir aquí bloquearía el hilo
+    // y cortaría el sonido. Por eso se abre en un hilo aparte y mixTrack()
+    // salta este clip (silencio momentáneo) hasta que `ready` sea true. El
+    // shared_ptr mantiene vivo el objeto para ese hilo aunque
+    // updateActiveClips() ya haya expulsado el clip del mapa.
     auto ad = std::make_shared<ActiveDecoder>();
     // El decodificador lo crea la plataforma (fábrica): el núcleo no sabe
     // cómo se decodifica el audio, solo lo consume.
@@ -317,14 +308,10 @@ void AudioMixer::renderInto(const Timeline& tl, std::vector<float>& out, size_t 
     const float dtMs = (float)numFrames / (float)outSampleRate * 1000.f;
     out = voiceBuf;
 
-    uint32_t trackSlot = 0;
     auto mixMusicFromTracks = [&](const std::vector<std::unique_ptr<Track>>& tracks, bool isAudio) {
         for (const auto& t : tracks) {
-            const uint32_t curTrack = trackSlot++;
             if (t->muted || t->type() == TrackType::Effects || t->type() == TrackType::Text) continue;
-            uint32_t clipIdx = 0;
             for (const auto& c : t->clips_) {
-                const uint32_t curClip = clipIdx++;
                 if (!isClipDucked(*t, isAudio, *c, anyAudioMarked)) continue;
                 const bool hasSignal = renderClipBlock(*c, clipScratch_, numFrames, atUs, outSampleRate);
                 float triggerRms = voiceRms;
@@ -338,8 +325,10 @@ void AudioMixer::renderInto(const Timeline& tl, std::vector<float>& out, size_t 
                 const TimeUs paramT = std::max(atUs, c->start);
                 const float attackMs  = std::clamp(c->duckAttackMs.evaluate(paramT), 1.f, 2000.f);
                 const float releaseMs = std::clamp(c->duckReleaseMs.evaluate(paramT), 5.f, 5000.f);
-                const uint64_t envKey = (uint64_t(curTrack) << 32) | (uint64_t(curClip) << 16) | uint32_t(c->id);
-                auto [envIt, inserted] = clipDuckGain_.emplace(envKey, 1.f);
+                // La envolvente es del CLIP (su id es único en la línea de
+                // tiempo), no de su posición: insertar o reordenar clips no
+                // debe pasarle el estado de uno a otro.
+                auto [envIt, inserted] = clipDuckGain_.emplace(c->id, 1.f);
                 float& gainSmoothed = envIt->second;
                 const float tauMs = duckGainTarget < gainSmoothed ? attackMs : releaseMs;
                 const float coeff = 1.f - std::exp(-dtMs / tauMs);

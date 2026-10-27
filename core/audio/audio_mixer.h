@@ -143,7 +143,8 @@ private:
     std::vector<float> clipScratch_;      // bloque estéreo por clip (mixTrack)
     std::vector<float> voiceScratch_;     // ducking: voz
     std::vector<float> musicScratch_;     // ducking: música
-    std::unordered_map<uint64_t, float> clipDuckGain_; // envolvente attack/release por instancia de clip
+    std::unordered_map<ClipId, float> clipDuckGain_;   // envolvente attack/release por clip (se poda en updateActiveClips)
+    std::vector<ClipId> aliveScratch_;                   // ids vivos (updateActiveClips), reutilizado
     std::unordered_map<ClipId, float> clipRms_;        // RMS de cada clip activo en el bloque actual
 };
 
