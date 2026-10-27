@@ -1,0 +1,273 @@
+# Deathcore Studio · Estado verificado (2026-10-27)
+
+Qué **está** y qué **falta**, comprobado **en el código** y no en la memoria de
+nadie: cada punto lleva el archivo, la función o la prueba donde se ve. Este
+documento sustituye a las listas de pendientes del README, del CLAUDE.md y del
+PLAN.md, que se habían quedado desfasadas (daban por falta cosas que ya
+estaban: las luces 3D, la profundidad de campo, el manual, la captura de la
+ventana, el selector de GPU, el panel de preferencias, el audio 5.1 y las
+transiciones de la capa).
+
+## Cómo se comprobó
+
+```
+DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure   → 24/24 suites
+bash tools/golden.sh                                              → 86 casos idénticos
+python3 tools/check_layers.py                                    → capas: ok
+./build/dcore_render_still --list-effects                        → 96 efectos
+```
+
+Las 24 suites: núcleo, JSON, pool de hilos, edición, transformación 3D,
+historial temporal, audio (DSP, sonoridad, sidechain, multicanal), color, alfa,
+Lottie, subtítulos, formas, expresiones, video, rasterizado de caminos en la
+GPU, paridad de los 32 modos de fusión, un fotograma real dibujado con las
+capas de validación, el smoke de render, el golden, la interfaz por `--action`,
+el protocolo MCP y las traducciones.
+
+Convención: ✓ está, ✗ falta.
+
+---
+
+## El cuadro
+
+| Fase | Qué es | Estado | Lo que queda |
+|---|---|---|---|
+| 0 | Cimientos: 10 bits y espacio flotante | **Hecha** | la copia cero del decodificador a la GPU |
+| 1 | Máscara vectorial por capa | **Hecha** | — |
+| 2 | Sistema de formas completo | **A medias** | 2.1 los degradados/recortes/fusiones por grupo y editar el camino de una parte; 2.2 rasterizar las **formas** en la GPU |
+| 3 | 3D (capas, cámaras, luces, fusión) | **Casi hecha** | el z-buffer (intersección entre planos 3D) y la fusión 3D |
+| 4 | Rotoscopia y trackers | **Sin empezar** | todo |
+| 5 | Texto fino | **Hecha** | — |
+| 6 | Familias de efectos | **Continua** | *animate*, las partículas, el relleno consciente del contenido, los CC de pago |
+| 7 | Audio fino | **Hecha** | el audio anidado en las precomposiciones sin aplanar |
+| 8 | El programa como programa | **Casi hecha** | la app en Windows y el onboarding con proyecto de ejemplo |
+
+---
+
+## Fase 0 · Cimientos: 10 bits y espacio flotante — **hecha**
+
+✓ El espacio de trabajo flotante (RGBA16F) es un ajuste del proyecto
+(`set_float_workspace` ✓, `FrameRenderer::setFloatWorkspace` ✓) y el
+compositor usa RGBA16F en los intermedios ✓ (`render/vk/effect_node.cpp` ✓).
+✓ La fuente se decodifica a **16 bits por canal** cuando el espacio tiene
+margen (una fuente p010le de 10 bits no se recorta a 8 por el camino ✓).
+✓ La exportación a 10 bits sale: el exportador lee un destino de display de
+16 bits (`R16G16B16A16_UNORM` ✓, `FrameReadback::read16` ✓) y convierte a
+YUV a mano ✓.
+✓ El ProRes 4444 con alfa sale en HDR: con un proyecto PQ/HLG el archivo
+lleva la señal tal cual y se marca **BT.2020 / PQ** ✓
+(`platform/desktop/exporter.cpp` ✓).
+✓ En SDR el camino flotante da **exactamente los mismos píxeles** que el de 8
+bits (hash ✓).
+
+✗ **La copia cero del decodificador a la GPU**: el decoder sigue pasando por
+la CPU (no hay copia cero en `platform/` ✓ ni en `render/` ✓). En el visor,
+además, cada fotograma se **lee a la CPU** para pintarlo (ver «transversales»).
+
+## Fase 1 · Máscara vectorial por capa — **hecha**
+
+✓ El camino del núcleo (`core/graphics/path.h` ✓) con su longitud y su recorte
+por longitud de arco ✓, y `Clip::masks` ✓ (camino, modo, difuminado, engorde,
+opacidad, inversión ✓) serializado en el `.dcproj` ✓.
+✓ **Todo el recorte va por la GPU**: el camino se rasteriza en la GPU
+(`render/vk/path_renderer.*` ✓, con MSAA 4× y stencil ✓) y el refinado
+también (`shaders/mask_refine.frag` ✓, `render/effects/mask_refine.*` ✓), a la
+resolución de cada lienzo ✓ (antes se rasterizaba en CPU y salía borroso al
+exportar ✗).
+✓ **Varias máscaras por capa**, combinadas (sumar, restar, intersecar,
+diferencia) con un acumulador de dos imágenes ✓; el inspector elige cuál se
+edita en el visor ✓; una malla por clave con retiro diferido ✓.
+✓ El **editor de caminos** en el lienzo ✓: los puntos se arrastran ✓, con ⌥ se
+añade uno (el plumín ✓) y con ⌥clic se quita ✓; las **tangentes Bézier** con
+sus tiradores ✓ y el nodo de curva (simétrico ✓).
+✓ Las órdenes para la IA y los agentes (`add_mask`, `set_mask`,
+`remove_mask`, `edit_mask_point`, `add_mask_point`, `remove_mask_point`,
+`edit_mask_tangent` ✓).
+✓ Pruebas: `dcore_path_render_tests` (44 comprobaciones ✓, con las capas de
+validación de Vulkan encendidas ✓).
+
+## Fase 2 · Sistema de formas completo — **a medias**
+
+✓ Las formas paramétricas (rectángulo, elipse, línea, estrella, polígono,
+flecha ✓) y el **camino libre Bézier** ✓ (`type: "path"` ✓, con sus puntos y
+tangentes editables en el lienzo ✓, «Convertir en camino» ✓, y el exportador a
+Lottie lo escribe como vector ✓).
+✓ El **modelo de grupos** (una forma con una lista de partes, recursivo, con
+su estilo propio y el mismo lenguaje de árbol que el importador de Lottie ✓),
+el panel con el orden z ✓ y la edición por la IA (`add_part`, `remove_part`,
+`part`, `move_part` ✓).
+✓ El **recorte de trazados** (el «Dibujar trazo» de AE ✓: inicio, fin y
+desplazamiento en grados sobre la longitud real ✓) y la **fusión de caminos**
+al importar Lottie ✓.
+
+✗ **2.1 — El editor de grupos**: los degradados, los recortes y las fusiones
+**por sub-grupo** solo existen al importar Lottie (el modelo las tiene ✓, el
+editor no ✗), y el camino de una **parte** del grupo no se puede editar en el
+lienzo (solo el de la principal ✗).
+✗ **2.2 — Las formas en la GPU**: las máscaras ya van por la GPU ✓, pero las
+**formas** siguen siendo un generador de **CPU** (`app/studio/shape_render.cpp`
+✓, con QPainter ✓) que se sube en cada fotograma ✗. La caché ya no se
+invalida en cada instante ✓ (`setGenerator(..., timeVarying)` ✓), pero el
+renderizado en GPU no existe ✗.
+
+## Fase 3 · 3D — **casi hecha**
+
+✓ La **transformación 3D por capa** (`Layer3D` en `core/timeline/layer3d.h` ✓:
+`is3D`, `acceptLights`, `posZ`, `rotX`, `rotY`, `rotZ`, `anchorZ` ✓), con
+**pivote 3D** (`anchor_z` ✓) y **emparentado 3D en cadena**
+(`worldModelMatrix3D` ✓, `worldLayerDepth` ✓).
+✓ La **proyección perspectiva real en el compositor**: una capa 3D es un plano,
+así que su proyección cabe en una **homografía 3×3 exacta**
+(`projectModelMatrix3D` ✓) que viaja en el mismo `mat3 transform` del
+compositor ✓; `compositor.vert` escribe `gl_Position = vec4(t.xy, 0.0,
+max(t.z, 1e-4))` ✓ → la GPU divide por *w* e interpola las UV **con
+corrección de perspectiva** ✓. En 2D `t.z = 1.0` → **idéntico bit a bit** ✓
+(lo comprueba `dcore_transform3d_tests` ✓, 78 comprobaciones).
+✓ La **ordenación por profundidad** en bloques contiguos de capas 3D, con las
+2D como separadores (estilo After Effects ✓) en `FrameRenderer::render` ✓.
+✓ La **cámara 3D de 1/2 nodos** (posición, orientación, punto de interés y FOV
+✓, animables con keyframes en el inspector ✓ y con la orden `set_camera` ✓) y
+su **profundidad de campo** ✓ (foco, apertura, nivel, iris de 0/3..10 lados y
+giro ✓; el radio sale exacto por texel del plano de profundidad ✓, así que una
+capa inclinada se desenfoca progresivamente ✓; `shaders/dof_bokeh.frag` ✓, caso
+golden `scene_3d_dof` ✓; las capas 2D no se desenfocan, como en AE ✓).
+✓ La **luz puntual 3D** (`Light3DData` ✓: posición, intensidad, luz ambiente,
+brillo especular y dureza ✓, animables ✓ y con la orden `set_light` ✓), con
+sombreado **Lambertiano + especular Blinn-Phong de doble cara** evaluado en
+`layer3DLighting` ✓ y aplicado en `shaders/copy.frag` ✓ (`Push::lightMult` /
+`Push::lightAdd` ✓) cuando la capa tiene `acceptLights` ✓.
+✓ La matemática contrastada con **EffectCraft** ✓ (MIT/Apache-2.0 ✓, con su
+atribución en `licenses/` ✓): sus rotaciones por eje son idénticas a las
+nuestras ✓ y el orden de orientación (X, luego Y, luego Z ✓) es el de After
+Effects ✓.
+
+✗ El **z-buffer**: no hay oclusión entre planos 3D que se intersectan (la
+profundidad ordena las capas, no las oculta ✗; no hay nada de depth en
+`render/` ✗).
+✗ La **fusión 3D**: los modos que en AE se rompen con la cámara (los que
+usan el espacio de la cámara ✗) no se calculan en ese espacio ✗.
+✗ *(detalle menor)* Al pasar un clip a 2D, sus valores 3D **no se guardan**
+(`core/resilience/project_io.cpp` ✓ los escribe solo `if (c.layer3d.is3D)` ✓):
+al volver a 3D aparecen a cero ✗.
+
+## Fase 4 · Rotoscopia y trackers — **sin empezar**
+
+✗ No hay ni un rastro: el tracker de un punto ✗, el tracker planar ✗, la
+estabilización ✗ y la máscara siguiendo un tracker ✗ (lo único que hay es el
+«shake» como comportamiento ✓). Es la fase más cara y la que más se puede
+recortar si falta tiempo ✓.
+
+## Fase 5 · Texto fino — **hecha**
+
+✓ La tipografía, el estilo, el contorno, la sombra, la caja, el ajuste
+automático, el typewriter, el **texto sobre un camino** (con las letras girando
+con la tangente ✓ y ajustadas al 95 % de la curva ✓), el rango por grupos
+(«Desde/Hasta» ✓) y la **serie de pases apilados** (hasta 8 ✓, cada uno con su
+preset, grupo y rango ✓) están ✓. Las órdenes para la IA y los agentes
+(`edit_text_path_point`, `add_text_path_point`… ✓) también ✓.
+
+## Fase 6 · Familias de efectos — **continua**
+
+✓ **96 efectos** en el catálogo ✓: color y grado ✓, nitidez y desenfoque ✓,
+estilización (glitch, VHS, CRT ✓), distorsión ✓, luces y resplandores ✓,
+degradados ✓, canal ✓, los 32 modos de fusión de AE ✓, más los 19 efectos y
+23 *looks* del pack ✓. Los de **tiempo** están ✓: *posterize* temporal ✓,
+*time stretch* con congelación ✓, *timewarp* ✓ (el historial circular en GPU ✓,
+`render/frame_history.h` ✓, con la matemática en el núcleo ✓), *echo* ✓ (los 7
+operadores de AE ✓), *time difference* ✓ y el grano por canal ✓. También
+*twirl* ✓, *bulge* ✓, *roughen* ✓, *turbulent displace* ✓, *mesh warp* ✓,
+*channel mixer* ✓ y *channel shuffle* ✓.
+
+✗ *animate* ✗. ✗ Las **partículas** (el sistema de AE ✗, requiere motor de
+física ✗). ✗ El **relleno consciente del contenido** ✗ (requiere IA ✗).
+✗ Los **CC de pago** ✗ (no son un diferencial ✗).
+
+## Fase 7 · Audio fino — **hecha**
+
+✓ La mezcla ✓, el EQ de 3 bandas ✓, el gate ✓, el reverb ✓, el pitch granular
+✓, el volumen ✓, el audio en vivo ✓, la sincronía A/V ✓ y el audio dentro de
+las precomposiciones (aplanado ✓).
+✓ El **sidechain por clip** (`duckRole` ✓: según pista / voz / música;
+`sidechainSourceId` ✓: el clip de voz concreto; `duckAttackMs` /
+`duckReleaseMs` ✓ animables).
+✓ La **sonoridad EBU R128** ✓ con presets por plataforma en el núcleo ✓
+(`loudnessPresetForPlatform` ✓), en el medidor en vivo ✓ y en la exportación ✓.
+✓ El **multicanal**: las fuentes 5.1/7.1 se pliegan a estéreo con la tabla
+de **BS.775** (`core/audio/channels.h` ✓, k = 1/√2 ✓, con los cuatro plegados
+de Premiere ✓): antes el mezclador se quedaba con los canales 0 y 1 y un
+máster 5.1 **perdía el canal central** (los diálogos), el LFE y los envolventes
+✗ → ahora el central sale por los dos lados a −3 dB ✓, los envolventes por su
+lado ✓ y el LFE fuera ✓ (`dcore_audio_channels_tests` ✓, 16 comprobaciones ✓).
+
+✗ El **audio anidado en las precomposiciones sin aplanar** ✗ (hoy se aplana ✓).
+
+## Fase 8 · El programa como programa — **casi hecha**
+
+✓ El **panel de preferencias** ✓ (`SettingsDialog.qml` ✓): idioma ✓, carpeta
+de exportación ✓, calidad por defecto ✓, espacio de trabajo flotante ✓, atajo
+de captura ✓ y **selector de GPU** ✓ (`VulkanContext::setPreferredGpu` ✓ /
+`availableGpus` ✓, por nombre, estable entre arranques ✓).
+✓ El **manual de uso integrado** ✓ (`ManualDialog.qml` ✓, 12 secciones ✓, con
+índice ✓, en Ayuda › Manual ✓ y con F1 ✓); cada atajo, orden y propiedad que
+nombra se comprobó contra el código ✓.
+✓ La **captura de la ventana desde la interfaz** ✓ (`capture_window` ✓, ⌥⌘C ✓,
+a Imágenes/Deathcore Studio ✓).
+✓ El diálogo de atajos ✓ y la bienvenida ✓ (`WelcomeDialog.qml` ✓, con la
+escena de ejemplo ✓).
+✓ El **servidor MCP** ✓ (`dcore_studio --mcp` ✓) y el asistente de IA ✓
+(Claude, ChatGPT, Gemini, Ollama o cualquier API compatible con OpenAI ✓).
+✓ El **CI** ✓: macOS con las validaciones de Vulkan ✓, el núcleo en Linux ✓ y
+en Windows ✓, la app en Windows ✓ (con `continue-on-error` ✗) y los
+sanitizers ASan/UBSan/TSan ✓.
+✓ El **empaquetado** ✓ (`tools/package_macos.sh` ✓, `tools/package_windows.ps1` ✓).
+
+✗ La **app completa en Windows**: el núcleo compila y se prueba en el CI ✓,
+pero la app (Qt + FFmpeg + el Vulkan de Windows) no está verificada ✗ y su job
+del CI está en `continue-on-error` ✗.
+✗ El **onboarding interactivo** con proyecto de ejemplo: la bienvenida ✓ y la
+escena de ejemplo ✓ existen, pero no hay el recorrido guiado ✗ ni el «¿qué es
+esto?» por panel ✗.
+
+---
+
+## Transversales (no son de ninguna fase)
+
+- El **preview copia cada fotograma a la CPU** (33 MB por fotograma a 4K):
+  `readbackRgba` ✓ en `app/studio/preview_worker.cpp` ✓. La vista previa
+  adaptativa lo mitiga ✓; el arreglo de fondo es un swapchain sobre el handle
+  nativo de la ventana ✗. Choca con que Qt Quick tenga su propio dispositivo
+  Vulkan ✗.
+- El **pipeline de render es síncrono** (cada fotograma espera a la GPU ✓).
+  Poner varios fotogramas en vuelo es lo que lo mejoraría ✗; cambiar solo la
+  espera es una regresión (medido: 232 → 66 fps a 4K ✓).
+- **Dos vistas de la línea de tiempo** (`TimelinePanel.qml` ✓ y
+  `LayerTimeline.qml` ✓): lo copiado ya es un componente compartido ✓
+  (`TimelineRuler.qml` ✓), pero son dos layouts con atajos distintos ✗ y
+  unificarlos del todo es reescribirlos ✗.
+- Los **tiradores de canvas** (posición, escala y giro) siguen siendo solo de
+  ratón ✗; con teclado lo que hay es mover el clip con las flechas ✓ y las
+  órdenes `nudge_clip` / `select_clip` / `press_key` ✓.
+- La **exportación usa la GPU** para H.264, HEVC y ProRes 422 ✓; el ProRes
+  4444 con alfa sigue por software ✗ (el codificador de Apple lo pide a
+  través de un `CVPixelBuffer` ✗), y la conversión de color y la lectura del
+  lienzo a la CPU son en CPU ✗.
+
+## La lista corta de "lo que queda", por dependencia
+
+1. **Las formas en la GPU** (2.2): las máscaras ya van ✓; las formas siguen
+   en CPU ✗. Es el bloque que más rendimiento da.
+2. **Los grupos de formas en el editor** (2.1): degradados, recortes y fusiones
+   por sub-grupo ✗ y editar el camino de una parte ✗.
+3. **El z-buffer del 3D** ✗: que dos planos 3D que se crucen se recorten
+   píxel a píxel.
+4. **La fusión 3D** ✗: los modos que se rompen con la cámara.
+5. **El tracker de un punto** ✗ (el más barato de la fase 4 ✓).
+6. **El tracker planar** ✗ y la estabilización de cámara ✗.
+7. **La copia cero del decodificador a la GPU** ✗ y el preview sin copia a la
+   CPU ✗.
+8. **El fotograma en vuelo** ✗ (el pipeline síncrono ✗).
+9. **La app en Windows** ✗: dejarla verde en el CI ✗ y probarla en una máquina
+   de verdad ✗.
+10. **Los efectos que faltan**: *animate* ✗, las partículas ✗ y el relleno
+    consciente del contenido ✗.
+11. *(detalle)* Guardar los valores 3D aunque el clip esté en 2D ✗.

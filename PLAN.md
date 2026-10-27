@@ -1,6 +1,6 @@
 # Deathcore Studio · Plan de implementación (lo que falta)
 
-Estado real a 2026-10-27: 22 suites en verde, 84 casos golden idénticos, el
+Estado real a 2026-10-27: 24 suites en verde, 86 casos golden idénticos, el
 núcleo sin GPU ni plataforma, Lottie exporting/importing (vectores, recorte
 de trazados, degradados, fusión de caminos), export a H.264/HEVC/ProRes 4444
 (con alfa, también en PQ)/PNG, servidor MCP y asistente de IA, espacio de
@@ -9,7 +9,8 @@ exportar), sonoridad EBU R128 (medidor en vivo, presets por plataforma y
 normalización al exportar), panel de preferencias, ducking de audio de proyecto
 con sidechain por pista y por clip (rol, clip de voz fuente y ataque/relajación
 propios), capas 3D con proyección perspectiva real, emparentado 3D, ordenación
-Z por bloques, cámara 3D y luz puntual 3D (Lambert + Blinn-Phong), efectos de
+Z por bloques, cámara 3D con profundidad de campo y luz puntual 3D (Lambert + Blinn-Phong),
+efectos de
 tiempo con historial circular en GPU (`time_warp`, `echo`, `time_difference`,
 `posterizeFps`) y grano por canal (`channel_grain`), línea de tiempo al estilo
 Premiere (⌫ con ripple, Ctrl+B, Q/W, objetivos de pista, roll y slide) y, en la
@@ -267,8 +268,8 @@ lista exacta (con nombres y rangos) de lo que nos falta en la fase 6.
 - Una escena 3D de referencia (`scene_3d` con dos capas 3D inclinadas, cámara
   3D animada, ordenación Z y luz 3D ✓) con su render esperado por hash ✓ en
   `tests/golden/hashes.txt` (`tools/golden.sh` ✓).
-- Medir: los 76 casos golden anteriores siguen idénticos bit a bit ✓ (el 3D y
-  la luz 3D no tocan el camino 2D ✓).
+- Medir: los casos golden anteriores siguen idénticos bit a bit ✓ (el 3D,
+  la luz y la profundidad de campo no tocan el camino 2D ✓).
 
 **Riesgo**: el orden de las capas y la mezcla con 2D es lo que más bugs
 trae. Mitigación: empezar por las transformaciones 3D **sin** cámara (la
@@ -389,8 +390,12 @@ música, `sidechainSourceId` para escuchar a un clip de voz concreto y
 de plataforma en el núcleo `loudnessPresetForPlatform`, en el medidor en vivo y
 en la exportación: −14 LUFS Redes, −16 Música, −20 Cine, −23 Podcast/TV ✓).
 
-Lo que falta: **multicanal** ✗ (5.1 ✗) y el **audio anidado en las
-precomposiciones** sin aplanar ✗.
+Lo que falta: el **audio anidado en las precomposiciones** sin aplanar ✗.
+El **multicanal** ✓ ya está: las fuentes 5.1/7.1 se pliegan a estéreo con la
+tabla de BS.775 ✓ (`core/audio/channels.h` ✓, k = 1/√2 ✓, con los cuatro
+plegados de Premiere ✓) y antes perdían el canal central —los diálogos—,
+el LFE y los envolventes ✗; ahora el central sale por los dos lados a −3 dB ✓
+(`dcore_audio_channels_tests` ✓, 16 comprobaciones ✓).
 
 **Cómo se comprueba**: un test de loudness (con señal de referencia y presets de
 plataforma ✓) y un test del ducking y sidechain por clip (`dcore_audio_sidechain_tests` ✓).
@@ -399,15 +404,17 @@ plataforma ✓) y un test del ducking y sidechain por clip (`dcore_audio_sidecha
 
 ## Fase 8 · El programa como programa (1-2 semanas)
 
-- **Panel de preferencias** ✗ (hoy hay `QSettings` ✓ pero no interfaz ✗):
-  idioma ✓, la carpeta de exportación ✓, la calidad por defecto ✓, el espacio
-  de trabajo flotante ✓, el atajo de la captura ✓, la GPU ✓.
-- **Onboarding** ✗: el primer arranque con un proyecto de ejemplo ✓, un
-  "¿qué es esto?" por el panel ✓ y el diálogo de atajos ✓ (ya existe ✓).
-- **Windows**: la app no compila ✗ (el núcleo sí ✓, en el CI ✓). Falta el
-  build con Qt + FFmpeg + Vulkan ✓, el empaquetado ✓ (`tools/package_macos.sh`
-  tiene su equivalente ✗) y las pruebas ✓.
-- **Ayuda**: un manual ✗ (hoy el README ✓ y el diálogo de atajos ✓).
+- **Panel de preferencias** ✓: idioma ✓, la carpeta de exportación ✓, la
+  calidad por defecto ✓, el espacio de trabajo flotante ✓, el atajo de la
+  captura ✓ y la **GPU** ✓ (por nombre, estable entre arranques ✓).
+- **Onboarding** a medias: el diálogo de atajos ✓ y la bienvenida ✓ (con la
+  escena de ejemplo ✓) existen; falta el recorrido guiado del primer arranque
+  ✗ y el "¿qué es esto?" por panel ✗.
+- **Windows**: el núcleo compila y se prueba en el CI ✓; la app completa no
+  está verificada ✗ (el job está en `continue-on-error` ✗). El empaquetado sí
+  está ✓ (`tools/package_windows.ps1` ✓).
+- **Ayuda**: el manual integrado ✓ (`ManualDialog.qml` ✓, 12 secciones ✓, en
+  Ayuda › Manual ✓ y con F1 ✓), además del README ✓ y del diálogo de atajos ✓.
 
 ---
 
@@ -427,61 +434,53 @@ plataforma ✓) y un test del ducking y sidechain por clip (`dcore_audio_sidecha
 
 ## Los diez siguientes pasos concretos
 
-(Los que estaban aquí antes — modelo de caminos en el núcleo, máscara en el
-clip, panel de máscaras, plumín y puntos de control, `core/graphics/path.h`,
-el ProRes 4444 en PQ, el loudness R128 y el panel de preferencias — ya están ✓.)
+(Los que estaban aquí antes — el modelo de caminos en el núcleo, la máscara en
+el clip, el panel de máscaras, el plumín y los puntos de control, el ProRes 4444
+en PQ, el loudness R128, el panel de preferencias, el renderizador de caminos en
+la GPU, los efectos de tiempo, el sidechain por clip, el atajo de captura, el
+selector de GPU, el manual y la captura desde la interfaz — ya están ✓.)
 
-1. **El renderizador de caminos en la GPU** (fases 1.2 y 2.2): ✓ hecho. El
-   teselador (`fillTriangles`, `strokeTriangles`, `buildPathMesh` ✓), los
-   shaders (`path.vert`, `path.frag` ✓) y el `VkPipeline` con el anexo de
-   *stencil* y MSAA 4× ✓ (`render/vk/path_renderer.*`). Las máscaras
-   vectoriales ya se dibujan en la GPU ✓, a la resolución de cada lienzo ✓
-   (al exportar salían borrosas ✗). El **difuminado, el engorde, la inversión
-   y la opacidad** de la máscara también son de GPU ✓
-   (`shaders/mask_refine.frag` ✓, dos pases de desenfoque de caja ✓), así que
-   todas las máscaras van por la GPU ✓, y **varias por capa** ✓ (combinadas
-   con su modo en un acumulador; el inspector elige cuál se edita en el visor
-   ✓; una malla por máscara con retiro diferido ✓). Falta: las **formas** (que
-   viven en la capa de la app, no en el núcleo).
-2. **Los grupos de formas** (fase 2.1): el modelo ya está ✓ (una forma con
-   una lista de partes, recursivo, con su estilo propio y con el mismo
-   lenguaje de árbol que el importador de Lottie), la IA lo edita ✓
-   (`add_part`/`remove_part`/`part`/`move_part`) y el PANEL ✓ (la sección
-   «Grupo de formas»: la lista de partes con añadir, quitar, elegir y mover
-   el ORDEN z ✓). Falta: los degradados/recortes/fusiones por grupo (el
-   modelo de Lottie los tiene; el editor no) y que el camino de una parte
-   se pueda editar en el lienzo (ahora solo el de la principal).
-3. **Sidechain por clip** (fase 7): ✓ hecho. El ducking global ✓ baja la música
-   cuando hay voz, el sidechain por PISTA ✓ decide cuál cede (botón ⇣ en la
-   cabecera) y el sidechain por CLIP ✓ (`duckRole`, `sidechainSourceId`,
-   `duckAttackMs`, `duckReleaseMs`) permite elegir el rol de cada clip, el clip
-   de voz específico ante el que cede y su ataque/relajación propios.
-4. **Onboarding** (fase 8): primer arranque con un proyecto de ejemplo, un
-   "¿qué es esto?" y el diálogo de atajos (este último ya existe ✓).
-5. **Windows** (fase 8): el job de CI que compila y prueba la app completa
-   ✓ ya está (con `continue-on-error` hasta que esté verde) y el empaquetado
-   ✓ (`tools/package_windows.ps1`). Falta que el job esté VERDE: eso solo se
-   puede saber en un Windows de verdad, y ajustar lo que salga.
-6. **Los efectos de tiempo** (fase 6): ✓ hecho. Cola circular de fotogramas en
-   GPU (`GpuFrameHistory` en `render/frame_history.h`) y matemática en el núcleo
-   (`core/timeline/frame_history.h`, probada en `dcore_frame_history_tests` ✓):
-   *posterize temporal* (`posterizeFps` ✓), *time stretch* ✓, *timewarp*
-   (`time_warp` ✓), *echo* (`echo` con 7 operadores AE ✓) y *time difference*
-   (`time_difference` ✓), más *channel grain* (`channel_grain` ✓), todos con
-   sus casos golden ✓.
-7. **El atajo de captura** (fase 8): el comando de captura ✓ existe pero no
-   tiene atajo de teclado. (Lo de borrar medios de la biblioteca ✓ ya está:
-   «quitar de la biblioteca» con Supr y «borrar el archivo del disco» con
-   confirmación.)
-8. **La GPU se puede elegir** (fase 8): el motor usa la mejor GPU de la
-   máquina ✓; falta poder forzarla (útil en equipos con dos tarjetas).
-9. **El manual** (fase 8): el README ✓ y el diálogo de atajos ✓ no sustituyen
-   a un manual de uso.
-10. **Capturar la ventana desde la interfaz** (fase 8): `--capture` ✓ existe
-    pero no hay forma de pedirla desde la propia aplicación.
-11. **La capa, más completa** (fase 2): el transform de la capa vive en la
-    pista ✓, se compone con el de cada clip ✓, se puede animar ✓ (claves a
-    nivel de pista), el inspector muestra sus valores con su ◆ ✓, tiene
-    ANCLAJE propio ✓ y en el visor se maneja como un todo (el clip bajo el
-    cabezal) ✓, con la caja abarcando toda la capa ✓. Falta: las transiciones
-    de la capa.
+**El inventario completo, fase por fase y comprobado en el código, está en
+[ESTADO.md](ESTADO.md)** ✓. Estos son los que quedan, por dependencia:
+
+1. **Las formas en la GPU** (fase 2.2): las máscaras ya van por la GPU ✓, pero
+   las **formas** siguen rasterizándose en CPU (QPainter ✓) y subiéndose en
+   cada fotograma ✗. Es el bloque que más rendimiento da.
+2. **Los grupos de formas en el editor** (fase 2.1): el modelo ya está ✓ (una
+   forma con una lista de partes, recursivo, con su estilo propio ✓), la IA lo
+   edita ✓ y el PANEL ✓ (la lista de partes con añadir, quitar, elegir y mover
+   el ORDEN z ✓). Falta: los degradados/recortes/fusiones por grupo (el modelo
+   de Lottie los tiene ✓; el editor no ✗) y que el camino de una parte se pueda
+   editar en el lienzo (ahora solo el de la principal ✗).
+3. **El z-buffer del 3D** ✗: que dos planos 3D que se crucen se recorten píxel
+   a píxel (hoy la profundidad ORDENA las capas, no las oculta ✗).
+4. **La fusión 3D** ✗: los modos que en AE se rompen con la cámara, calculados
+   en el espacio de la cámara ✗.
+5. **El tracker de un punto** ✗ (el más barato de la fase 4 ✓): el bloque de
+   correlación con la pirámide, la estimación del movimiento y el seguimiento
+   con la máscara ✗.
+6. **El tracker planar** ✗ y la estabilización de cámara ✗ (con él, el
+   «estabilizar» de AE ✗).
+7. **La copia cero del decodificador a la GPU** ✗ (el decoder sigue pasando por
+   la CPU ✗) y el **preview sin copia a la CPU** ✗ (cada fotograma se lee a la
+   CPU para pintarlo ✗: 33 MB por fotograma a 4K ✗).
+8. **El fotograma en vuelo** ✗: el pipeline de render es síncrono ✗ (cambiar
+   solo la espera es una regresión: 232 → 66 fps a 4K ✓).
+9. **La app en Windows** ✗: el job de CI que compila y prueba la app completa
+   ✓ ya está (con `continue-on-error` hasta que esté verde ✗) y el empaquetado
+   ✓ (`tools/package_windows.ps1` ✓). Falta que el job esté VERDE: eso solo se
+   puede saber en un Windows de verdad, y ajustar lo que salga ✗.
+10. **Los efectos que faltan**: *animate* ✗, las partículas ✗ (el sistema de
+    AE, con motor de física ✗) y el relleno consciente del contenido ✗.
+11. **El onboarding**: el primer arranque con un proyecto de ejemplo ✓ (la
+    bienvenida ✓ y la escena de ejemplo ✓ ya existen), un "¿qué es esto?" por
+    el panel ✗ y el recorrido guiado ✗.
+12. *(detalle)* Guardar los valores 3D aunque el clip esté en 2D ✗: hoy
+    `project_io` los escribe solo si el clip es 3D ✗, así que al volver a 3D
+    aparecen a cero ✗.
+13. *(detalle)* La **capa, más completa** (fase 2): el transform de la capa vive
+    en la pista ✓, se compone con el de cada clip ✓, se puede animar ✓, el
+    inspector muestra sus valores con su ◆ ✓, tiene ANCLAJE propio ✓, en el
+    visor se maneja como un todo ✓ y tiene entrada y salida propias ✓
+    (`Track::layerIn`/`layerOut` ✓, con la orden `set_layer_transition` ✓).
+    Falta: poco más aquí ✓.
