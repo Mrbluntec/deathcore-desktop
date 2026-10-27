@@ -2,6 +2,7 @@
 #include "../graphics/path.h"
 #include "time_map.h"
 #include "property.h"
+#include "transform2d.h"
 #include "layer3d.h"
 #include "behavior.h"
 #include "effect_node.h"
@@ -80,25 +81,6 @@ inline bool blendModeNeedsShader(uint32_t mode);
 // ROADMAP.md. Por ahora esto es solo el dato: permite autorar/serializar
 // subtítulos aunque todavía no se vean en pantalla.
 enum class SourceType : uint8_t { Video, Image, Text };
-
-struct Mat3 { // affine 2D, column-major para GLSL
-    float m[9];
-    static Mat3 identity() { return {{1,0,0, 0,1,0, 0,0,1}}; }
-};
-
-// p' = A·p + t, columnas: m[0..1] = col0, m[3..4] = col1, m[6..7] = t.
-// Vive aquí (y no en transform_world.h) porque el clip ya lo necesita para
-// componer con el transform de la pista.
-inline Mat3 mat3Mul(const Mat3& x, const Mat3& y) {
-    Mat3 r = Mat3::identity();
-    r.m[0] = x.m[0] * y.m[0] + x.m[3] * y.m[1];
-    r.m[1] = x.m[1] * y.m[0] + x.m[4] * y.m[1];
-    r.m[3] = x.m[0] * y.m[3] + x.m[3] * y.m[4];
-    r.m[4] = x.m[1] * y.m[3] + x.m[4] * y.m[4];
-    r.m[6] = x.m[0] * y.m[6] + x.m[3] * y.m[7] + x.m[6];
-    r.m[7] = x.m[1] * y.m[6] + x.m[4] * y.m[7] + x.m[7];
-    return r;
-}
 
 struct FrameRequest {
     ClipId clipId; // Fase E: subtítulos — el provider lo usa para buscar la textura rasterizada del clip de texto (ver Engine::textTextures_)
@@ -340,20 +322,34 @@ public:
                 op, m, blend};
     }
 
-    // aspect = alto/ancho del lienzo: el giro se hace en píxeles reales.
-    // 1 (por defecto) = la fórmula de siempre.
-    Mat3 buildTransform(TimeUs t, float aspect = 1.f) const {
-        float scx = sx.evaluate(t), scy = sy.evaluate(t);
-        float r = rot.evaluate(t);
-        float tx = px.evaluate(t), ty = py.evaluate(t);
+    // Los valores del transform 2D en el instante t, con la pila de
+    // comportamientos ya aplicada (los mismos que usa buildTransform ✓).
+    // La ruta 3D los necesita sueltos: su modelo se construye con ellos.
+    struct Transform2D {
+        float scx = 1.f, scy = 1.f, rot = 0.f, tx = 0.f, ty = 0.f;
+    };
+    Transform2D effectiveTransform2D(TimeUs t) const {
+        Transform2D v;
+        v.scx = sx.evaluate(t); v.scy = sy.evaluate(t);
+        v.rot = rot.evaluate(t);
+        v.tx = px.evaluate(t); v.ty = py.evaluate(t);
         if (!behaviors.empty()) {                         // pila de comportamientos (behavior.h)
             const TimeUs l = t - start;
             const float k = applyBehaviors(behaviors, "scale", 1.f, l, duration);
-            scx *= k; scy *= k;
-            r = applyBehaviors(behaviors, "rotation", r, l, duration);
-            tx = applyBehaviors(behaviors, "pos_x", tx, l, duration);
-            ty = applyBehaviors(behaviors, "pos_y", ty, l, duration);
+            v.scx *= k; v.scy *= k;
+            v.rot = applyBehaviors(behaviors, "rotation", v.rot, l, duration);
+            v.tx = applyBehaviors(behaviors, "pos_x", v.tx, l, duration);
+            v.ty = applyBehaviors(behaviors, "pos_y", v.ty, l, duration);
         }
+        return v;
+    }
+
+    // aspect = alto/ancho del lienzo: el giro se hace en píxeles reales.
+    // 1 (por defecto) = la fórmula de siempre.
+    Mat3 buildTransform(TimeUs t, float aspect = 1.f) const {
+        const Transform2D v = effectiveTransform2D(t);
+        const float scx = v.scx, scy = v.scy, r = v.rot;
+        float tx = v.tx, ty = v.ty;
         const float c = std::cos(r), s = std::sin(r);
         const float k = aspect > 0.f ? aspect : 1.f;
         const float m0 = scx * c, m1 = scx * s / k, m3 = -scy * s * k, m4 = scy * c;

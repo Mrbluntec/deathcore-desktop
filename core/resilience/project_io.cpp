@@ -207,15 +207,15 @@ Value clipToJson(const Clip& c) {
     o.set("blend", Value::makeNum((double)(uint32_t)c.blend));
     // Posterize Time (cuantización temporal): 0 = apagado.
     if (c.posterizeFps > 0.f) o.set("posterizeFps", Value::makeNum(c.posterizeFps));
-    // El 3D de la capa: solo si la capa es 3D (si no, no hace falta guardar
-    // nada ✓).
-    if (c.layer3d.is3D) {
-        o.set("is3D", Value::makeNum(1));
-        o.set("posZ", propToJson(c.layer3d.posZ));
-        o.set("rotX", propToJson(c.layer3d.rotX));
-        o.set("rotY", propToJson(c.layer3d.rotY));
-        o.set("rotZ", propToJson(c.layer3d.rotZ));
-    }
+    // El 3D de la capa. La PROFUNDIDAD y la ORIENTACIÓN se guardan siempre,
+    // aunque la capa no sea 3D: si el usuario la vuelve a 2D y después a 3D,
+    // tiene que encontrar sus valores (si no se perdían al guardar ✓).
+    if (c.layer3d.is3D) o.set("is3D", Value::makeNum(1));
+    o.set("posZ", propToJson(c.layer3d.posZ));
+    o.set("rotX", propToJson(c.layer3d.rotX));
+    o.set("rotY", propToJson(c.layer3d.rotY));
+    o.set("rotZ", propToJson(c.layer3d.rotZ));
+    o.set("anchorZ", propToJson(c.layer3d.anchorZ));
     o.set("timeMap", timeMapToJson(c.timeMap));
     o.set("opacity", propToJson(c.opacity));
     o.set("muted", Value::makeNum(c.muted ? 1 : 0));
@@ -343,6 +343,7 @@ std::unique_ptr<Clip> clipFromJson(const Value& o) {
     jsonToProp(o.find("rotX"), c->layer3d.rotX);
     jsonToProp(o.find("rotY"), c->layer3d.rotY);
     jsonToProp(o.find("rotZ"), c->layer3d.rotZ);
+    jsonToProp(o.find("anchorZ"), c->layer3d.anchorZ);
     jsonToTimeMap(o.find("timeMap"), c->timeMap);
     jsonToProp(o.find("opacity"), c->opacity);
     if (auto* v = o.find("muted")) c->muted = v->asNum() != 0;

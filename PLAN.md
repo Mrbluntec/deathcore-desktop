@@ -223,32 +223,42 @@ detallado de esta fase. Lo mismo con su catálogo de **306 efectos**: da la
 lista exacta (con nombres y rangos) de lo que nos falta en la fase 6.
 
 **Trabajo**
-1. **Transformaciones 3D** en el núcleo ✓ (a medias): la capa 3D ya tiene
-   posición en Z y orientación X/Y/Z ✓ (`core/timeline/layer3d.h` ✓,
+1. **Transformaciones 3D** en el núcleo ✓ (casi): el clip 3D tiene posición
+   en Z y orientación X/Y/Z ✓ (`core/timeline/layer3d.h` ✓,
    `core/timeline/clip.h` ✓, la interfaz ✓ y el guardado en el proyecto ✓),
-   y las capas 3D **se ordenan por su profundidad** en el compositor ✓
-   (las más lejos, detrás ✓; las 2D encima ✓, como en AE ✓). Falta: el
-   **pivote 3D** (el ancla en Z) y el emparentado 3D ✗.
-2. **Proyección perspectiva** en el compositor (`shaders/compositor.vert` ✗):
-   la matriz de vista-proyección desde la cámara ✗. La cámara ya está en el
+   **el pivote 3D** (el ancla en Z) también ✓ (gira sobre su ancla ✓), y las
+   capas 3D **se ordenan por su profundidad** en el compositor ✓ (las más
+   lejos, detrás ✓; las 2D encima ✓, como en AE ✓). Falta: el
+   **emparentado 3D** ✗.
+2. **Proyección perspectiva** en el compositor ✓: la cámara ya está en el
    modelo ✓ (posición, orientación, punto de interés, FOV ✓, con la
-   matemática verificada ✓) pero el compositor todavía la usa SOLO para
-   ordenar ✓. Lo que falta es un shader 3D (el `push constant` del
-   compositor es un mat3 de 96 bytes y no cabe un mat4 ✗: hace falta otro
-   pipeline y un z-buffer ✗).
+   matemática verificada ✓) y ahora el compositor la USA para proyectar ✓.
+   No hizo falta otro pipeline: la homografía 3×3 (con la profundidad) viaja
+   en el mismo hueco del `push constant` que la matriz 2D ✓ y el shader
+   divide por la profundidad, con la UV interpolada en perspectiva ✓. Sin
+   cámara propia se usa la **cámara implícita** de la composición, que
+   reproduce el 2D exactamente (un clip 3D en z=0 y sin giro se ve
+   **idéntico** a su versión 2D, bit a bit ✓ — lo comprueban el golden y
+   `dcore_transform3d_tests`). Falta: el **z-buffer** ✗ (la profundidad
+   ordena las capas, pero no hay oclusión entre ellas ✗) y las luces ✗.
 3. **Cámaras**: 1 punto ✓ (la de la composición) y 2/3 puntos ✗, con
    posición, orientación ✓ y FOV ✓ pero sin "profundidad de campo" ✗ (el
    desenfoque por profundidad ✗: es un post-proceso ✗) y sin la interfaz
-   para moverla ✗.
+   para moverla ✗ (la IA la pone con `set_camera` ✓ y el proyecto la
+   guarda ✓, pero no hay forma de moverla con el ratón ✗).
 4. **Luces 3D**: difusa y especular en los materiales de las formas ✗ (los
    shaders de las formas ✗ hay que escribirlos con luz ✗).
 5. **Fusión 3D**: los modos que en AE se rompen con la cámara (los que usan
    el espacio de la cámara ✗) se calculan en ese espacio ✗.
 
 **Cómo se comprueba**
-- Una escena 3D de referencia (cubo + cámara) con su render esperado por
-  hash ✗ (el golden ✓ ya tiene esa infraestructura ✓).
-- Medir: los 60 casos golden siguen idénticos ✓ (el 3D no toca el camino 2D ✓).
+- El golden ✓ comprueba tres PROPIEDADES del 3D (no hashes, así que no
+  dependen de la máquina ✓): en z=0 y sin giro la imagen tiene que ser
+  **idéntica** a la del 2D (bit a bit ✓), y girada o alejada tiene que ser
+  **distinta** (si no, la proyección no llega al compositor ✗).
+- `dcore_render_still --layer3d` (y `--rot3d 0,35,0`) dibujan la escena con
+  el plano en perspectiva ✓.
+- Medir: los casos golden siguen idénticos ✓ (el 3D no toca el camino 2D ✓).
 
 **Riesgo**: el orden de las capas y la mezcla con 2D es lo que más bugs
 trae. Mitigación: empezar por las transformaciones 3D **sin** cámara (la

@@ -89,6 +89,53 @@ for fx in "${EFFECTS[@]}"; do
     done
 done
 
+# El 3D: la MISMA escena con la capa de fondo en 3D.
+#
+#   · en z=0 y sin giro tiene que verse EXACTAMENTE igual que en 2D (el "test
+#     del ácido" a nivel de imagen: el hash tiene que coincidir con el del
+#     caso base ✓). Es la propiedad que hace que la 3D sea una extensión de
+#     la 2D y no otra cosa;
+#   · girada o alejada tiene que verse DISTINTA: si no, la proyección 3D no
+#     está llegando al compositor (o se ignora) ✗.
+#
+# Son PROPIEDADES, no hashes de referencia: no dependen de la máquina ✓.
+run_3d_case() {
+    local t="$1"; shift
+    local out
+    out="$(DYLD_FALLBACK_LIBRARY_PATH="${DYLD_FALLBACK_LIBRARY_PATH:-/opt/homebrew/lib}" \
+        "$RENDER" --hash --time "$t" "$@" 2>/dev/null | head -n 1)"
+    [[ "$out" =~ ^[a-z_0-9]+[[:space:]][0-9.]+[[:space:]][0-9a-f]+$ ]] || return 1
+    printf '%s\n' "$out" | awk '{print $3}'
+}
+
+for t in "${TIMES[@]}"; do
+    base_hash="$(grep -E "^base ${t} " "$tmp" | head -n 1 | awk '{print $3}')"
+    flat_hash="$(run_3d_case "$t" --layer3d)"
+    rot_hash="$(run_3d_case "$t" --rot3d 0,35,0)"
+    far_hash="$(run_3d_case "$t" --pos3d 500)"
+    cam_hash="$(run_3d_case "$t" --layer3d --camera 0,300,-900)"
+    if [[ -z "$base_hash" || -z "$flat_hash" || -z "$rot_hash" || -z "$far_hash" || -z "$cam_hash" ]]; then
+        echo "  x no se pudo dibujar el caso 3d @ $t" >&2
+        exit 1
+    fi
+    if [[ "$flat_hash" != "$base_hash" ]]; then
+        echo "  x el 3D en z=0 no es idéntico al 2D ($base_hash → $flat_hash)" >&2
+        exit 1
+    fi
+    if [[ "$rot_hash" == "$base_hash" ]]; then
+        echo "  x el 3D girado se ve igual que el 2D: la proyección no llega al compositor" >&2
+        exit 1
+    fi
+    if [[ "$far_hash" == "$base_hash" ]]; then
+        echo "  x el 3D con profundidad se ve igual que el 2D: la profundidad no llega al compositor" >&2
+        exit 1
+    fi
+    if [[ "$cam_hash" == "$base_hash" ]]; then
+        echo "  x el 3D con cámara se ve igual que el 2D: la cámara no llega al compositor" >&2
+        exit 1
+    fi
+done
+
 if [[ $UPDATE -eq 1 ]]; then
     mkdir -p "$(dirname "$REF")"
     sort "$tmp" > "$REF"

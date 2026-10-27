@@ -23,6 +23,17 @@ struct DemoOptions {
     // de la cadencia, el instante pedido cae ENTRE dos fotogramas de la
     // fuente, y ahí es donde el Timewarp tiene algo que hacer.
     double clipSpeed = 1.0;
+    // El 3D: la capa superpuesta se vuelve una capa 3D (con su plano en
+    // perspectiva ✓). Sirve para ver la proyección en acción.
+    bool layer3D = false;
+    float rot3D[3] = {0.f, 0.f, 0.f};   // la orientación, en GRADOS (X, Y, Z)
+    float posZ3D = 0.f;                 // la profundidad, en píxeles del lienzo
+    // La cámara de la composición: si se pone, los clips 3D se ven desde ella
+    // (con perspectiva ✓). Sin cámara, la composición usa la cámara implícita,
+    // que reproduce el 2D exactamente ✓.
+    bool useCamera = false;
+    float camPos[3] = {0.f, 0.f, -1000.f};   // en píxeles del lienzo
+    float camFov = 50.f;                     // en GRADOS
 };
 
 inline constexpr TimeUs kDemoDuration = 8'000'000; // duración sin video: 8 s, en bucle
@@ -53,6 +64,24 @@ inline std::string buildDemoScene(DesktopRenderer& r, VulkanContext& ctx, Timeli
     const TimeUs fade = std::min<TimeUs>(600'000, dur / 4);
     bg->start = 0; bg->duration = dur;
     if (opt.clipSpeed > 0.0 && opt.clipSpeed != 1.0) bg->timeMap.setConstant(opt.clipSpeed);
+    // La cámara de la composición ✓.
+    if (opt.useCamera) {
+        tl.camera.enabled = true;
+        tl.camera.posX.setKey(0, opt.camPos[0]);
+        tl.camera.posY.setKey(0, opt.camPos[1]);
+        tl.camera.posZ.setKey(0, opt.camPos[2]);
+        tl.camera.fov.setKey(0, opt.camFov);
+    }
+    // El 3D: el fondo se convierte en un PLANO en perspectiva ✓. Ojo: las
+    // capas 3D se dibujan DETRÁS de las 2D (como en After Effects ✓), así
+    // que el fondo 3D solo se ve detrás de la capa superpuesta.
+    if (opt.layer3D) {
+        bg->layer3d.is3D = true;
+        bg->layer3d.rotX.setKey(0, opt.rot3D[0]);
+        bg->layer3d.rotY.setKey(0, opt.rot3D[1]);
+        bg->layer3d.rotZ.setKey(0, opt.rot3D[2]);
+        bg->layer3d.posZ.setKey(0, opt.posZ3D);
+    }
     for (auto& name : opt.effects) {
         auto fx = EffectRegistry::create(name, ctx);
         if (!fx) return "efecto desconocido: " + name;

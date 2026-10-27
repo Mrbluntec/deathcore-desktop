@@ -9,6 +9,7 @@ layout(push_constant) uniform Push {
     vec2 srcSize;    // dims del frame YA rotadas (swap w/h si rotationDeg 90/270)
     vec2 dstSize;    // dims del destino/render target (px)
     float rotationDeg; // metadata de contenedor: 0/90/180/270
+    float is3D;        // 1 = la capa es 3D (su transform es una homografía)
 } pc;
 layout(location = 0) out vec2 vUv;
 
@@ -40,6 +41,17 @@ void main() {
     vec2 fit = ndc * vec2(scale * src.x / dst.x,
                           scale * src.y / dst.y);
 
-    vec3 t = pc.transform * vec3(fit, 1.0);
-    gl_Position = vec4(t.xy, 0.0, 1.0);
+    if (pc.is3D > 0.5) {
+        // La capa 3D: su PLANO (en píxeles del lienzo, con la Y hacia
+        // arriba) se proyecta con la homografía ✓. La profundidad (w) va en
+        // el w de gl_Position: el hardware divide por ella al rasterizar y
+        // la UV se interpola CON perspectiva (si no, la textura se
+        // deformaría al girar la capa ✓).
+        vec2 local = vec2(fit.x * dst.x * 0.5, -fit.y * dst.y * 0.5);
+        vec3 h = pc.transform * vec3(local, 1.0);
+        gl_Position = vec4(h.xy, 0.0, h.z);
+    } else {
+        vec3 t = pc.transform * vec3(fit, 1.0);
+        gl_Position = vec4(t.xy, 0.0, 1.0);
+    }
 }

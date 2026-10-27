@@ -181,11 +181,18 @@ struct Camera3D {
     }
     // La matriz de proyección (cámara → clip), con el rango de profundidad de
     // Vulkan (0..1).
+    //
+    // `aspect` es el ASPECTO DEL CÓDIGO: alto/ancho (medioAlto/medioAncho) ✓,
+    // NO ancho/alto. Con f = 1/tan(fovY/2):
+    //   p00 = f·aspect → el medio ancho del lienzo queda en ±1 ✓
+    //   p11 = −f       → la Y del mundo (que va hacia arriba) sale hacia
+    //                    arriba en la pantalla: el NDC de Vulkan tiene la Y
+    //                    hacia abajo (y = −1 es el borde superior ✓).
     Mat4 projection(float aspect) const {
         const float f = 1.f / std::tan(fovY * 0.5f * 3.14159265358979f / 180.f);
         Mat4 p = Mat4::zero();
-        p.at(0, 0) = f / (aspect > 0.f ? aspect : 1.f);
-        p.at(1, 1) = f;
+        p.at(0, 0) = f * (aspect > 0.f ? aspect : 1.f);
+        p.at(1, 1) = -f;
         // La profundidad sale 0 en el plano cercano y 1 en el lejano (Vulkan),
         // y w = z (la profundidad en el espacio de la cámara).
         //

@@ -144,6 +144,7 @@ void Compositor::convert(VkCommandBuffer cmd, VkImageView inView, VkSampler inSa
     push.srcSize[1] = float(swapWH ? inW : inH);
     push.dstSize[0] = float(out.width); push.dstSize[1] = float(out.height);
     push.rotationDeg = float(rotationDeg);
+    push.is3D = 0.f;   // la conversión es siempre 2D ✓
 
     vkCmdBeginRendering(cmd, &ri);
     VkViewport vp{0, 0, float(out.width), float(out.height), 0.f, 1.f};
@@ -231,6 +232,7 @@ void Compositor::composite(VkCommandBuffer cmd, const std::vector<LayerInput>& l
         push.srcSize[1] = float(swapWH ? l.srcW : l.srcH);
         push.dstSize[0] = float(target.width); push.dstSize[1] = float(target.height);
         push.rotationDeg = float(l.rotationDeg);
+        push.is3D = l.is3D ? 1.f : 0.f;
         push.filterType = float(l.filterType);
         push.intensity = l.intensity;
         push.isIncoming = float(l.isIncoming);

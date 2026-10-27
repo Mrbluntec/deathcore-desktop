@@ -26,6 +26,33 @@ static Clip* prevTouchingClip(Track& track, Clip* c) {
     return nullptr;
 }
 
+// El modelo 4×4 de una capa 3D: su transform 2D (con los comportamientos ya
+// aplicados ✓) más su orientación 3D, en píxeles del lienzo ✓.
+static Mat4 layerModelOf(const Clip& c, TimeUs t, float halfW, float halfH) {
+    const Clip::Transform2D v = c.effectiveTransform2D(t);
+    return layerModelMatrix(c.layer3d, t, v.tx, v.ty, v.scx, v.scy, v.rot,
+                            c.ax.evaluate(t), c.ay.evaluate(t), halfW, halfH);
+}
+
+// El transform de una capa para el compositor:
+//   · 2D: el afín de NDC de siempre, con «Seguir a» y el transform de la
+//     PISTA (la capa) encima ✓;
+//   · 3D: la HOMOGRAFÍA (3×3 con la profundidad) que lleva el plano de la
+//     capa al NDC de la pantalla ✓. El shader divide por la profundidad.
+//
+// La cadena (la pista y los ancestros) se compone ENCIMA de la proyección,
+// en NDC, igual que en el 2D ✓: así el 3D sigue siendo una extensión del 2D
+// (con la cámara de la composición y en z=0, se ven IGUALES ✓).
+static Mat3 layerCompositeTransform(const Timeline& tl, const Clip& c, TimeUs t,
+                                    const Camera3D& cam, float halfW, float halfH,
+                                    const Mat3& trackM, float aspect) {
+    if (!c.layer3d.is3D)
+        return mat3Mul(trackM, worldTransform(tl, c, t, aspect));
+    const Mat3 chain = mat3Mul(trackM, ancestorTransform(tl, c, t, aspect));
+    return mat3MulFull(chain, layerHomography(layerModelOf(c, t, halfW, halfH),
+                                             cam, halfW, halfH));
+}
+
 // La imagen que trae el decoder (AHB) se importa con initialLayout
 // UNDEFINED: sin la barrera a SHADER_READ_ONLY el sampleo es UB (negro).
 static void barrierImported(VkCommandBuffer cmd, VkImage image) {
@@ -149,6 +176,8 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
         // cámara (para ordenarla ✓).
         bool is3D = false;
         float depth = 0.f;
+        // El transform de la PISTA (la capa), que es el padre de sus clips.
+        Mat3 trackM = Mat3::identity();
         FrameRequest req;
         SourceFrame src;
     };
@@ -157,6 +186,14 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
     std::vector<RenderItem> items;
     items.reserve(16);
     int scratchCount = 0;
+
+    // La mitad del lienzo, en píxeles (el 3D trabaja en ese espacio ✓) y la
+    // CÁMARA del fotograma: la del proyecto si tiene una activada, o la
+    // implícita (que reproduce el 2D exactamente ✓). Se calculan UNA vez:
+    // si cada capa calcularía la suya, la profundidad no compararía con la
+    // imagen que se dibuja ✓.
+    const float halfW = float(w_) * 0.5f, halfH = float(h_) * 0.5f;
+    const Camera3D cam = effectiveCamera(tl.camera, t, halfH);
 
     for (auto& track : tl.videoTracks()) {            // painter: fondo → frente
         if (track->type() == TrackType::Effects) continue;     // se aplican después, sobre el composite
@@ -211,20 +248,20 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
         // El transform de la CAPA (la pista) es el padre de sus clips: se
         // compone con el de cada uno. Por defecto es la identidad, así que
         // el resultado es el mismo de siempre.
-        const Mat3* trackM = track->hasLayerTransform() ? &trackMat : nullptr;
+        const Mat3* trackMp = track->hasLayerTransform() ? &trackMat : nullptr;
+        const Mat3 trackM = trackMp ? *trackMp : Mat3::identity();
         const float trackOp = track->topacity.evaluate(t);
 
         // El 3D: la profundidad de la capa en el espacio de la cámara (solo
         // si la capa es 3D ✓). Se usa para ORDENAR las capas 3D entre sí ✓.
         const bool is3D = clip->layer3d.is3D;
         const float depth = is3D
-            ? layerDepth(clip->layer3d, evalClipT, clip->px.evaluate(evalClipT),
-                         clip->py.evaluate(evalClipT), float(w_) * 0.5f, float(h_) * 0.5f, tl.camera)
+            ? layerDepth(layerModelOf(*clip, evalClipT, halfW, halfH), cam)
             : 0.f;
 
         if (!partner) {
             items.push_back({clip, evalClipT, 1.f, 0, 0.f, 0, scratchCount++, isText, is3D, depth,
-                             clip->frameAt(evalClipT, trackM, trackOp), {}});
+                             trackM, clip->frameAt(evalClipT, trackMp, trackOp), {}});
             continue;
         }
 
@@ -232,14 +269,14 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
         if (type == 1) {
             // Fade real (cross-dissolve)
             items.push_back({clip, evalClipT, 1.f, 0, 0.f, 0, scratchCount++, isText, is3D, depth,
-                             clip->frameAt(evalClipT, trackM, trackOp), {}});
+                             trackM, clip->frameAt(evalClipT, trackMp, trackOp), {}});
             items.push_back({partner, evalClipT, progress, 0, 0.f, 0, scratchCount++, isText, is3D, depth,
-                             partner->frameAt(evalClipT, trackM, trackOp), {}});
+                             trackM, partner->frameAt(evalClipT, trackMp, trackOp), {}});
         } else {
             items.push_back({clip, evalClipT, 1.f, type, progress, 0, scratchCount++, isText, is3D, depth,
-                             clip->frameAt(evalClipT, trackM, trackOp), {}});
+                             trackM, clip->frameAt(evalClipT, trackMp, trackOp), {}});
             items.push_back({partner, evalClipT, 1.f, type, progress, 1, scratchCount++, isText, is3D, depth,
-                             partner->frameAt(evalClipT, trackM, trackOp), {}});
+                             trackM, partner->frameAt(evalClipT, trackMp, trackOp), {}});
         }
     }
 
@@ -283,7 +320,11 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
     // ── FASE 3: Grabación Vulkan Secuencial y Aplicación de Efectos por Capa ──
     for (auto& item : items) {
         if (!item.src.view) continue; // stall de codec: saltar capa
-        item.req.transform = worldTransform(tl, *item.clip, item.evalT, aspect());   // «Seguir a» y giro en píxeles reales
+        // El transform que se compone: el de la PISTA (la capa) + el de la
+        // cadena de ancestros («Seguir a») + el de la capa ✓. En 3D, en vez
+        // del afín de NDC, es la homografía del plano de la capa ✓.
+        item.req.transform = layerCompositeTransform(tl, *item.clip, item.evalT, cam,
+                                                     halfW, halfH, item.trackM, aspect());
 
         // La imagen AHB del decoder se importa con initialLayout=UNDEFINED.
         // Barrera UNDEFINED → SHADER_READ_ONLY: sin ella el sampleo es UB → negro.
@@ -534,7 +575,8 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
                     compositor_.composite(cmd, {ml}, maskScratch_, pool, true);
                     maskScratch_.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
                     LayerInput ll{layerView, layerSampler, item.req.opacity * item.opacityMul, BlendMode::Normal,
-                                  item.req.transform, layerSrcW, layerSrcH, layerRotationDeg, 0, 0.f, 0, tSec};
+                                  item.req.transform, layerSrcW, layerSrcH, layerRotationDeg, 0, 0.f, 0, tSec,
+                                  item.is3D};
                     layerNorm_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
                     compositor_.composite(cmd, {ll}, layerNorm_, pool, true);
                     layerNorm_.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
@@ -609,10 +651,13 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
             const float op = item.req.opacity * item.opacityMul;
             for (int k = 0; k < n; ++k) {
                 const TimeUs ts = item.evalT + TimeUs(double(mbShutter_) * (double(k) / double(n - 1) - 0.5));
-                const Mat3 m = worldTransform(tl, *item.clip, ts, aspect());
+                const Mat3 m = layerCompositeTransform(tl, *item.clip, ts,
+                                                       effectiveCamera(tl.camera, ts, halfH),
+                                                       halfW, halfH, item.trackM, aspect());
                 for (int j : {0, 1, 3, 4, 6, 7}) spread = std::max(spread, std::fabs(m.m[j] - base.m[j]));
                 samples.push_back({layerView, layerSampler, op / float(n), BlendMode::Add, m,
-                                   layerSrcW, layerSrcH, layerRotationDeg, 0, 0.f, 0, float(t) / 1'000'000.f});
+                                   layerSrcW, layerSrcH, layerRotationDeg, 0, 0.f, 0, float(t) / 1'000'000.f,
+                                   item.is3D});
             }
             if (spread > 1e-4f) {
                 while (mbOuts_.size() <= mbCount)
@@ -631,11 +676,15 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
             }
         }
         std::vector<LayerInput>& targetLayers = item.isText ? textLayers_ : layers_;
+        // Si la capa ya viene compuesta (con mate o con desenfoque de
+        // movimiento), entra sin transformar → sin 3D ✓.
+        const bool yaCompuesta = matteApplied || mbApplied;
         targetLayers.push_back({layerView, layerSampler,
-                               matteApplied || mbApplied ? 1.f : item.req.opacity * item.opacityMul, item.req.blend,
-                               matteApplied || mbApplied ? Mat3::identity() : item.req.transform,
+                               yaCompuesta ? 1.f : item.req.opacity * item.opacityMul, item.req.blend,
+                               yaCompuesta ? Mat3::identity() : item.req.transform,
                                layerSrcW, layerSrcH, layerRotationDeg,
-                               item.filterType, item.intensity, item.isIncoming, float(t) / 1'000'000.f});
+                               item.filterType, item.intensity, item.isIncoming, float(t) / 1'000'000.f,
+                               yaCompuesta ? false : item.is3D});
     }
 
     bool anyVideoClips = false;

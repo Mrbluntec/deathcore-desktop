@@ -82,10 +82,16 @@ public:
     // N veces por segundo.
     void setPosterizeFps(ClipId clip, float fps);
     // Convierte la capa en 3D (o la deja en 2D): con el 3D, la capa tiene
-    // profundidad y se ordena por ella ✓ (fase 3).
-    void setLayer3D(ClipId clip, bool is3D);
+    // profundidad y se ordena por ella ✓ (fase 3). Devuelve false si el clip
+    // no existe (así el estudio puede avisar en vez de callar) ✓.
+    bool setLayer3D(ClipId clip, bool is3D);
     // Marca la pista como "cede": su audio baja cuando hay voz (sidechain).
     void setTrackDucked(TrackId track, bool ducked, bool isAudio);
+    // La CÁMARA de la composición: su posición, su orientación, su punto de
+    // interés y su FOV. Al tocarla, la cámara queda activada ✓ (si no, la
+    // composición usa la cámara implícita, que reproduce el 2D ✓).
+    // Devuelve false si la propiedad no existe ✓.
+    bool setCamera(const std::string& prop, float value, TimeUs at = 0);
     // El transform de la CAPA (la pista entera): la misma propiedad en todos
     // sus clips, en UN solo paso de deshacer. Es lo que hace falta en la
     // vista de capas, donde la capa es la pista.

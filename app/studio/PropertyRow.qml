@@ -38,9 +38,17 @@ RowLayout {
             Studio.setProperty(clipId, fxIndex, prop, v)
     }
 
+    // Las propiedades 3D viven en el CLIP (no en la pista): la profundidad y
+    // la orientación son de cada clip, así que en la vista de capas se
+    // editan sobre el clip aunque el resto del transform sea de la capa ✓.
+    readonly property bool is3DProp: prop === "pos_z" || prop === "rot_x"
+                                 || prop === "rot_y" || prop === "rot_z"
+                                 || prop === "anchor_z"
+
     // La pista de la capa a la que pertenece este clip (-1 = el clip solo).
     readonly property int layerTrack: {
         if (!Studio.layerMode || fxIndex >= 0 || clipId <= 0) return -1
+        if (row.is3DProp) return -1
         const f = Project.find(clipId)
         if (!f || f.track.isAudio) return -1
         return (f.track.clips || []).length > 1 ? f.track.index : -1

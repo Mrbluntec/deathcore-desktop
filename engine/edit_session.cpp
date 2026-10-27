@@ -661,11 +661,41 @@ void EditSession::setPosterizeFps(ClipId clipId, float fps) {
 }
 
 // Convierte la capa en 3D (o la deja en 2D).
-void EditSession::setLayer3D(ClipId clipId, bool is3D) {
-    store_.editTrackedIf([&](Timeline& tl) -> bool {
+bool EditSession::setLayer3D(ClipId clipId, bool is3D) {
+    return store_.editTrackedIf([&](Timeline& tl) -> bool {
         Clip* c = findMut(tl, clipId);
         if (!c || c->layer3d.is3D == is3D) return false;
         c->layer3d.is3D = is3D;
+        return true;
+    });
+}
+
+// La cámara de la composición: una propiedad suya por orden. Al tocarla, la
+// cámara queda ACTIVADA ✓ (si no, la composición usa la cámara implícita,
+// que reproduce el 2D exactamente ✓).
+bool EditSession::setCamera(const std::string& prop, float value, TimeUs at) {
+    if (!std::isfinite(value)) return false;
+    return store_.editTrackedIf([&](Timeline& tl) -> bool {
+        Camera3DData& cam = tl.camera;
+        Property<float>* p = nullptr;
+        if (prop == "pos_x")            p = &cam.posX;
+        else if (prop == "pos_y")       p = &cam.posY;
+        else if (prop == "pos_z")       p = &cam.posZ;
+        else if (prop == "rot_x")       p = &cam.rotX;
+        else if (prop == "rot_y")       p = &cam.rotY;
+        else if (prop == "rot_z")       p = &cam.rotZ;
+        else if (prop == "poi_x")       p = &cam.poiX;
+        else if (prop == "poi_y")       p = &cam.poiY;
+        else if (prop == "poi_z")       p = &cam.poiZ;
+        else if (prop == "fov")         p = &cam.fov;
+        else return false;
+        cam.enabled = true;
+        if (isAnimated(*p)) {
+            const auto* k = keyAt(*p, at);
+            p->setKey(k ? k->t : at, value, k ? k->mode : Interp::Linear);
+        } else {
+            p->setKeys({{0, value, Interp::Linear}});
+        }
         return true;
     });
 }
@@ -711,6 +741,7 @@ std::vector<Property<float>*> EditSession::resolveAnimProps(Clip& c, int fxIndex
     if (prop == "rot_x")    return {&c.layer3d.rotX};
     if (prop == "rot_y")    return {&c.layer3d.rotY};
     if (prop == "rot_z")    return {&c.layer3d.rotZ};
+    if (prop == "anchor_z") return {&c.layer3d.anchorZ};
     // Audio de escritorio: mismas Property<float> del clip que ya mezcla
     // AudioMixer y guarda project_io. Nombres idénticos a los de Android
     // (Engine::resolveAnimProp) para que proyectos, asistente y registro de
@@ -733,6 +764,7 @@ std::vector<Property<float>*> EditSession::resolveAnimProps(Clip& c, int fxIndex
 // a las claves de audio, no solo a las visuales.
 std::vector<Property<float>*> EditSession::allAnimProps(Clip& c) {
     return {&c.px, &c.py, &c.sx, &c.sy, &c.rot, &c.opacity,
+            &c.layer3d.posZ, &c.layer3d.rotX, &c.layer3d.rotY, &c.layer3d.rotZ, &c.layer3d.anchorZ,
             &c.volume, &c.eqLowDb, &c.eqMidDb, &c.eqHighDb, &c.pitchSemitones,
             &c.reverbRoomSize, &c.reverbWetDry, &c.noiseGateAmount,
             &c.audioFadeInMs, &c.audioFadeOutMs};
@@ -742,6 +774,7 @@ std::vector<Property<float>*> EditSession::allAnimProps(Clip& c) {
 // claves, no las toca).
 std::vector<const Property<float>*> EditSession::allAnimProps(const Clip& c) {
     return {&c.px, &c.py, &c.sx, &c.sy, &c.rot, &c.opacity,
+            &c.layer3d.posZ, &c.layer3d.rotX, &c.layer3d.rotY, &c.layer3d.rotZ, &c.layer3d.anchorZ,
             &c.volume, &c.eqLowDb, &c.eqMidDb, &c.eqHighDb, &c.pitchSemitones,
             &c.reverbRoomSize, &c.reverbWetDry, &c.noiseGateAmount,
             &c.audioFadeInMs, &c.audioFadeOutMs};

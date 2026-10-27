@@ -12,8 +12,8 @@
 
 namespace dcore {
 
-// mat3Mul vive en clip.h (junto a Mat3): el clip lo necesita para componer
-// con el transform de la pista.
+// mat3Mul y Mat3 viven en transform2d.h (el clip los necesita para componer
+// con el transform de la pista ✓).
 
 inline Mat3 mat3Inverse(const Mat3& x) {
     const float det = x.m[0] * x.m[4] - x.m[3] * x.m[1];
@@ -47,6 +47,19 @@ inline Mat3 worldTransform(const Timeline& tl, const Clip& c, TimeUs t, float as
     const Clip* p = findClipIn(tl, c.parentId);
     if (!p) return local;
     return mat3Mul(worldTransform(tl, *p, t, aspect, depth + 1), mat3Mul(mat3FromParentInv(c.parentInv), local));
+}
+
+// La MISMA cadena de padres pero SIN el transform local del clip: la parte
+// que hereda el clip de sus ancestros («Seguir a») ✓.
+//
+// La ruta 3D la necesita aparte: su transform local no es un afín de NDC sino
+// la proyección de la capa, y la cadena se le compone ENCIMA (en NDC, igual
+// que en el 2D ✓ — así el 3D sigue siendo una extensión del 2D).
+inline Mat3 ancestorTransform(const Timeline& tl, const Clip& c, TimeUs t, float aspect = 1.f, int depth = 0) {
+    if (!c.parentId || depth >= 8 || c.parentId == c.id) return Mat3::identity();
+    const Clip* p = findClipIn(tl, c.parentId);
+    if (!p) return Mat3::identity();
+    return mat3Mul(worldTransform(tl, *p, t, aspect, depth + 1), mat3FromParentInv(c.parentInv));
 }
 
 } // namespace dcore

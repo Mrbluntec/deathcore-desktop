@@ -25,8 +25,12 @@ Rectangle {
         return null
     }
     // Los datos de una propiedad: de la capa si toca, del clip si no.
+    // Las propiedades 3D son SIEMPRE del clip: la pista no tiene profundidad
+    // ni orientación ✓.
     function propData(name) {
-        if (layerEdit && layerData) {
+        const es3D = name === "pos_z" || name === "rot_x" || name === "rot_y" || name === "rot_z"
+                     || name === "anchor_z"
+        if (layerEdit && layerData && !es3D) {
             const clave = name === "scale" ? "tsx" : (name === "pos_x" ? "tpx" : (name === "pos_y" ? "tpy" : (name === "rotation" ? "trot" : (name === "anchor_x" ? "tax" : (name === "anchor_y" ? "tay" : "topacity")))))
             return layerData[clave] || null
         }
@@ -312,21 +316,21 @@ Rectangle {
                     min: -1; max: 1; factor: Studio.frameHeight / 2; unit: " px"   // en px, como la posición y la línea de capas
                 }
                 // ── El 3D ───────────────────────────────────────────────
-                // Una capa 3D tiene profundidad: se ordena por ella (las más
+                // Un CLIP 3D tiene profundidad: se ordena por ella (las más
                 // lejos, detrás ✓) y se puede orientar en los tres ejes.
                 RowLayout {
                     visible: !!insp.clip && insp.clip.kind !== "audio"
                     Layout.fillWidth: true
                     Text {
                         Layout.preferredWidth: 70
-                        text: qsTr("Capa 3D")
+                        text: qsTr("Clip 3D")
                         color: Theme.text2
                         font { family: Theme.sans; pixelSize: Theme.fontSmall }
                     }
                     AppSwitch {
                         checked: !!(insp.clip && insp.clip.is3D)
                         onToggled: Studio.setLayer3D(insp.clipId, checked)
-                        Accessible.name: qsTr("Capa 3D")
+                        Accessible.name: qsTr("Clip 3D")
                     }
                 }
                 PropertyRow {
@@ -352,6 +356,12 @@ Rectangle {
                     label: qsTr("Orientación Z"); clipId: insp.clipId; prop: "rot_z"
                     pdata: insp.propData("rot_z")
                     min: -180; max: 180; factor: 1; unit: " °"
+                }
+                PropertyRow {
+                    visible: !!(insp.clip && insp.clip.is3D)
+                    label: qsTr("Anclaje Z"); clipId: insp.clipId; prop: "anchor_z"
+                    pdata: insp.propData("anchor_z")
+                    min: -2000; max: 2000; factor: 1; unit: " px"
                 }
                 // «Seguir a» (emparentar): hereda el movimiento de otra capa
                 RowLayout {

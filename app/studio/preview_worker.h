@@ -87,6 +87,8 @@ public slots:
     void setPosterizeFps(quint32 clipId, double fps);
     // Convierte la capa en 3D (o la deja en 2D).
     void setLayer3D(quint32 clipId, bool is3D);
+    // La cámara de la composición: una de sus propiedades.
+    void setCamera(const QString& prop, double value);
     // El transform de la CAPA (la pista entera): la propiedad en todos los
     // clips de la pista del clip dado, en un solo paso de deshacer.
     void setLayerProperty(quint32 clipId, const QString& prop, double value);
@@ -263,6 +265,9 @@ private:
     void renderAt(qint64 us);
     void noteFrameTime(double ms, qint64 us, const desktop::PipelineStats& before, const desktop::PipelineStats& after, const Timeline& tl);
     QString clipLabel(quint32 clipId) const;
+    // La pista a la que pertenece un clip (-1 si no está). `isAudio` dice si
+    // es de audio ✓.
+    int trackOfClip(quint32 clipId, bool& isAudio) const;
     void publish();                                   // tras cada edición
     ClipId resolveClip(quint32 clipId) const;
     QVariantList describeTracks(const Timeline& tl) const;

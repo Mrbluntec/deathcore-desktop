@@ -314,20 +314,33 @@ solas) y los demás paneles se crean al entrar en su página y se sueltan al sal
   del `.dcproj` y lo aplican **el visor y la exportación** por igual, para que el
   archivo suene como lo que se oye. La prueba de interfaz guarda un proyecto con
   ducking y comprueba que llega al archivo.
-- **La capa 3D y la cámara** (2026-10-26): el comienzo del 3D de After
-  Effects. Una capa puede pasar a **3D** (el interruptor del inspector): tiene
+- **El clip 3D y la cámara** (2026-10-26): el comienzo del 3D de After
+  Effects. Un clip puede pasar a **3D** (el interruptor del inspector): tiene
   **profundidad** (la posición Z) y **orientación** en los tres ejes, y se
-  ORDENA con las demás capas 3D por su distancia a la cámara (las más lejos,
-  detrás ✓; las 2D se quedan encima, como en AE ✓). La **cámara** de la
+  ORDENA con los demás clips 3D por su distancia a la cámara (los más lejos,
+  detrás ✓; los 2D se quedan encima, como en AE ✓). La **cámara** de la
   composición (posición, orientación, punto de interés y campo de visión) es
   parte de la línea de tiempo y se guarda en el proyecto ✓. La matemática
   (las matrices 4×4, los cuaterniones y la cámara) ya estaba verificada
-  contra EffectCraft; ahora hay también el **modelo** (la capa 3D y la
+  contra EffectCraft; ahora hay también el **modelo** (el clip 3D y la
   cámara) en el núcleo (`core/timeline/layer3d.h`) con **15 comprobaciones
   nuevas** (`dcore_transform3d_tests`, 56 en total). La IA lo pone con
-  `set_layer_3d` y `set_transform` (`pos_z`, `rot_x`, `rot_y`, `rot_z`).
-  **Lo que falta** (y está anotado en `PLAN.md`): la proyección en el
-  compositor (el shader 3D y el z-buffer), las luces y la fusión 3D.
+  `set_clip_3d` y `set_transform` (`pos_z`, `rot_x`, `rot_y`, `rot_z`,
+  `anchor_z`), y la cámara con `set_camera` (posición, orientación, punto de
+  interés y FOV ✓). **Lo que falta** (y está anotado en `PLAN.md`): la
+  interfaz para mover la cámara, las luces, la fusión 3D y el z-buffer (la
+  profundidad ordena las capas, pero no hay oclusión).
+- **La proyección 3D en el compositor** (2026-10-27): la profundidad y la
+  orientación de un clip 3D ya no son un dato sin uso: **se dibujan**. El
+  compositor proyecta el PLANO del clip con la cámara (una homografía 3×3 que
+  viaja en el mismo hueco del push constant que la matriz 2D ✓) y el shader
+  divide por la profundidad, con la UV interpolada **en perspectiva** ✓ (si no,
+  la textura se deformaría al girar la capa). Sin cámara propia, la
+  composición usa la cámara implícita, que reproduce el 2D exactamente: un
+  clip 3D en z=0 y sin giro se ve **idéntico** a su versión 2D (bit a bit ✓
+  — lo comprueban el golden y `dcore_transform3d_tests`). Prueba:
+  `dcore_render_still --layer3d` (el plano en perspectiva) y
+  `--rot3d 0,35,0` (la capa girada).
 - **El renderizador de caminos en la GPU** (2026-10-26): lo que faltaba
   para que las máscaras vectoriales se dibujen en la GPU. Antes se
   rasterizaban en CPU a la resolución de la vista previa y se escalaban: al

@@ -26,6 +26,11 @@ struct LayerInput {
     float intensity = 0.f;
     int isIncoming = 0;
     float time = 0.f;
+
+    // El 3D: si la capa es 3D, `transform` NO es la matriz 2D en NDC sino la
+    // HOMOGRAFÍA 3×3 que lleva el plano de la capa (píxeles locales) al NDC
+    // de la pantalla (con la división por la profundidad dentro ✓).
+    bool is3D = false;
 };
 
 // Mezcla final de N capas con blend modes. Push: mat3 std430 (48B) + opacity (52B).
@@ -77,7 +82,10 @@ private:
         float srcSize[2]; // 64B (ya con w/h swap-eado si rotación es 90/270)
         float dstSize[2]; // 72B
         float rotationDeg; // 76B: 0/90/180/270, rota el muestreo UV en el shader
-        float _pad1;       // 80B: relleno a múltiplo de 16 (tamaño total del push original)
+        // El 3D: 1 = la capa es 3D y su `transform` es una homografía (con
+        // la profundidad) en vez de un afín de NDC ✓. El vertex shader lo lee
+        // para dividir por la profundidad y proyectar el plano de la capa.
+        float is3D;        // 80B
         // Campos de transición (ver LayerInput). copy.frag los lee con
         // layout(offset=...) explícito — no depende de que el vertex shader
         // los declare, así que agregarlos acá no rompe compositor.vert.

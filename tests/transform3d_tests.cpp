@@ -17,6 +17,7 @@
 //     profundidad sale en el rango 0..1 de Vulkan.
 #include "core/timeline/transform3d.h"
 #include "core/timeline/layer3d.h"
+#include "core/timeline/clip.h"   // el clip 2D de referencia (el test del ácido ✓)
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -167,6 +168,8 @@ int main() {
     // ── La capa 3D y la cámara (el modelo, ya con la matemática) ──────
     {
         // 1) La cámara mira al punto de interés.
+        //    OJO con la convención: la cámara mira hacia su +Z (la proyección
+        //    divide por w = z, así que el "adelante" es el +Z ✓).
         Camera3DData cam;
         cam.enabled = true;
         cam.posX.setKey(0, 0.f);
@@ -175,17 +178,13 @@ int main() {
         cam.poiX.setKey(0, 0.f);
         cam.poiY.setKey(0, 0.f);
         cam.poiZ.setKey(0, 0.f);
-        // El "adelante" de la cámara es su eje −Z llevados al mundo (solo la
+        // El "adelante" de la cámara es su eje +Z llevado al mundo (solo la
         // rotación ✓).
         float fx, fy, fz;
         // Con la cámara en (0,0,−1000) y el punto de interés en el origen:
         // mira hacia +Z (hacia el origen ✓).
-        cam.poiX.setKey(0, 0.f);
-        cam.poiY.setKey(0, 0.f);
-        cam.poiZ.setKey(0, 0.f);
-        cam.posZ.setKey(0, -1000.f);
         const Camera3D c1 = cam.camera(0);
-        mat4MulPoint(mat4FromQuat(c1.rot), 0.f, 0.f, -1.f, fx, fy, fz);
+        mat4MulPoint(mat4FromQuat(c1.rot), 0.f, 0.f, 1.f, fx, fy, fz);
         near(fz, 1.f, 1e-3, "la cámara mira hacia su punto de interés");
         near(fx, 0.f, 1e-3, "y no se desvía de lado (X)");
         near(fy, 0.f, 1e-3, "ni de altura (Y)");
@@ -193,7 +192,7 @@ int main() {
         // El punto de interés a la derecha: la cámara gira hacia él.
         cam.poiX.setKey(0, 1000.f);
         const Camera3D c2 = cam.camera(0);
-        mat4MulPoint(mat4FromQuat(c2.rot), 0.f, 0.f, -1.f, fx, fy, fz);
+        mat4MulPoint(mat4FromQuat(c2.rot), 0.f, 0.f, 1.f, fx, fy, fz);
         near(fx, 0.7071f, 1e-3, "con el punto de interés a la derecha, mira hacia él");
         near(fz, 0.7071f, 1e-3, "y en diagonal (está a la derecha y más lejos)");
 
@@ -203,9 +202,9 @@ int main() {
         cam.poiZ.setKey(0, -1000.f);
         cam.rotY.setKey(0, 90.f);
         const Camera3D c3 = cam.camera(0);
-        mat4MulPoint(mat4FromQuat(c3.rot), 0.f, 0.f, -1.f, fx, fy, fz);
-        // La mano derecha: un giro de +90° sobre Y lleva el −Z al −X ✓.
-        near(fx, -1.f, 1e-3, "sin punto de interés, manda la orientación de los ejes");
+        mat4MulPoint(mat4FromQuat(c3.rot), 0.f, 0.f, 1.f, fx, fy, fz);
+        // La mano derecha: un giro de +90° sobre Y lleva el +Z al +X ✓.
+        near(fx, 1.f, 1e-3, "sin punto de interés, manda la orientación de los ejes");
         cam.rotY.setKey(0, 0.f);
 
         // 2) La profundidad: una capa más lejos de la cámara está más
@@ -218,8 +217,11 @@ int main() {
         far3d.is3D = true;
         near3d.posZ.setKey(0, 0.f);
         far3d.posZ.setKey(0, 500.f);
-        const float dNear = layerDepth(near3d, 0, 0.f, 0.f, 960.f, 540.f, cam);
-        const float dFar = layerDepth(far3d, 0, 0.f, 0.f, 960.f, 540.f, cam);
+        const Camera3D camNow = cam.camera(0);
+        const Mat4 nearModel = layerModelMatrix(near3d, 0, 0.f, 0.f, 1.f, 1.f, 0.f, 0.f, 0.f, 960.f, 540.f);
+        const Mat4 farModel = layerModelMatrix(far3d, 0, 0.f, 0.f, 1.f, 1.f, 0.f, 0.f, 0.f, 960.f, 540.f);
+        const float dNear = layerDepth(nearModel, camNow);
+        const float dFar = layerDepth(farModel, camNow);
         check(dFar > dNear, "la capa más lejos tiene más profundidad");
         near(dNear, 1000.f, 1.0, "la profundidad es la distancia a la cámara");
 
@@ -251,6 +253,126 @@ int main() {
         mat4MulPoint(mp, 10.f, 20.f, 0.f, mx, my, mz);
         near(mx, 10.f, 1e-3, "una capa normal no se mueve");
         near(my, 20.f, 1e-3, "una capa normal no se mueve (Y)");
+
+        // 6) EL TEST DEL ÁCIDO: la 3D es una EXTENSIÓN del 2D. Una capa 3D
+        //    en z=0, sin giro 3D y con la cámara de la composición, se ve
+        //    EXACTAMENTE igual que la misma capa en 2D ✓. Si esto falla, la
+        //    3D no es una extensión del 2D sino otra cosa.
+        {
+            const float halfW = 960.f, halfH = 540.f;
+            const float k = halfH / halfW;   // el aspecto del código (alto/ancho ✓)
+
+            Clip c;
+            c.px.setKey(0, 0.25f);
+            c.py.setKey(0, -0.5f);
+            c.sx.setKey(0, 1.5f);
+            c.sy.setKey(0, 1.5f);   // uniforme: el 2D gira en píxeles reales ✓
+            c.rot.setKey(0, 0.4f);
+            c.ax.setKey(0, 0.2f);
+            c.ay.setKey(0, -0.1f);
+            c.layer3d.is3D = true;
+
+            const Mat3 m2d = c.buildTransform(0, k);
+
+            Layer3D l3;
+            l3.is3D = true;
+            const Mat4 model = layerModelMatrix(l3, 0,
+                                               c.px.evaluate(0), c.py.evaluate(0),
+                                               c.sx.evaluate(0), c.sy.evaluate(0),
+                                               c.rot.evaluate(0),
+                                               c.ax.evaluate(0), c.ay.evaluate(0),
+                                               halfW, halfH);
+            const Mat3 h = layerHomography(model, compositionCamera(halfH), halfW, halfH);
+
+            // Puntos del contenido, en píxeles del lienzo con la Y hacia
+            // abajo (como en el 2D ✓).
+            const float pts[4][2] = {{-400.f, -200.f}, {400.f, -200.f},
+                                     {0.f, 300.f}, {123.f, -45.f}};
+            for (const auto& p : pts) {
+                // El 2D: el transform se aplica al NDC del contenido ✓.
+                const float fx = p[0] / halfW, fy = p[1] / halfH;
+                const float x2 = m2d.m[0] * fx + m2d.m[3] * fy + m2d.m[6];
+                const float y2 = m2d.m[1] * fx + m2d.m[4] * fy + m2d.m[7];
+                // El 3D: la homografía sobre el punto en píxeles del mundo
+                // (con la Y hacia arriba ✓) y la división por la profundidad ✓.
+                const float wx = p[0], wy = -p[1];
+                const float w = h.m[2] * wx + h.m[5] * wy + h.m[8];
+                const float x3 = (h.m[0] * wx + h.m[3] * wy + h.m[6]) / w;
+                const float y3 = (h.m[1] * wx + h.m[4] * wy + h.m[7]) / w;
+                near(x3, x2, 1e-3, "el test del ácido: el 3D coincide con el 2D (X)");
+                near(y3, y2, 1e-3, "el test del ácido: el 3D coincide con el 2D (Y)");
+            }
+        }
+
+        // 8) LA RUTA DEL COMPOSITOR: el 2D y el 3D tienen que dar la MISMA
+        //    imagen. El shader hace el "contain" (la fuente encaja en el
+        //    lienzo sin deformarse) y luego aplica el transform: en 2D al
+        //    NDC del contenido, en 3D al PLANO de la capa (en píxeles del
+        //    lienzo, con la Y hacia arriba ✓).
+        //
+        //    Esta es la convención que el shader usa de verdad (compositor.vert
+        //    ✓): si cambia, este test lo dice.
+        {
+            const float W = 1280.f, H = 720.f;        // el lienzo
+            const float srcW = 640.f, srcH = 480.f;   // la fuente (4:3: NO llena el lienzo ✓)
+            const float halfW = W * 0.5f, halfH = H * 0.5f;
+            const float k = halfH / halfW;
+
+            Clip c;
+            c.px.setKey(0, 0.25f);
+            c.py.setKey(0, -0.5f);
+            c.sx.setKey(0, 1.5f);
+            c.sy.setKey(0, 1.5f);
+            c.rot.setKey(0, 0.4f);
+            c.ax.setKey(0, 0.2f);
+            c.ay.setKey(0, -0.1f);
+            c.layer3d.is3D = true;
+
+            const Mat3 m2d = c.buildTransform(0, k);
+            const Mat4 model = layerModelMatrix(c.layer3d, 0, c.px.evaluate(0), c.py.evaluate(0),
+                                                c.sx.evaluate(0), c.sy.evaluate(0), c.rot.evaluate(0),
+                                                c.ax.evaluate(0), c.ay.evaluate(0), halfW, halfH);
+            const Mat3 h = layerHomography(model, compositionCamera(halfH), halfW, halfH);
+
+            // El "contain" del shader: la fuente encaja en el lienzo ✓.
+            const float sc = std::min(W / srcW, H / srcH);
+            const float fx = sc * srcW / W, fy = sc * srcH / H;
+
+            const float corners[4][2] = {{-1.f, -1.f}, {1.f, -1.f}, {-1.f, 1.f}, {1.f, 1.f}};
+            for (const auto& cn : corners) {
+                const float ndcX = cn[0] * fx, ndcY = cn[1] * fy;   // el fit del shader
+                // El 2D: el transform se aplica al NDC del contenido ✓.
+                const float x2 = m2d.m[0] * ndcX + m2d.m[3] * ndcY + m2d.m[6];
+                const float y2 = m2d.m[1] * ndcX + m2d.m[4] * ndcY + m2d.m[7];
+                // El 3D: el plano de la capa, en píxeles del lienzo ✓.
+                const float lx = ndcX * halfW, ly = -ndcY * halfH;
+                const float w3 = h.m[2] * lx + h.m[5] * ly + h.m[8];
+                const float x3 = (h.m[0] * lx + h.m[3] * ly + h.m[6]) / w3;
+                const float y3 = (h.m[1] * lx + h.m[4] * ly + h.m[7]) / w3;
+                near(x3, x2, 1e-3, "la ruta del compositor: el 3D coincide con el 2D (X)");
+                near(y3, y2, 1e-3, "la ruta del compositor: el 3D coincide con el 2D (Y)");
+            }
+        }
+
+        // 7) La PERSPECTIVA: con la cámara de la composición, una capa más
+        //    cerca de la cámara se ve MÁS GRANDE ✓.
+        {
+            const float halfW = 960.f, halfH = 540.f;
+            Layer3D l3;
+            l3.is3D = true;
+            l3.posZ.setKey(0, 0.f);
+            Layer3D closer = l3;
+            closer.posZ.setKey(0, -400.f);   // más cerca de la cámara (posZ+ = más lejos ✓)
+            const Camera3D camComp = compositionCamera(halfH);
+            const Mat3 h0 = layerHomography(layerModelMatrix(l3, 0, 0.f, 0.f, 1.f, 1.f, 0.f, 0.f, 0.f, halfW, halfH),
+                                            camComp, halfW, halfH);
+            const Mat3 h1 = layerHomography(layerModelMatrix(closer, 0, 0.f, 0.f, 1.f, 1.f, 0.f, 0.f, 0.f, halfW, halfH),
+                                            camComp, halfW, halfH);
+            // El punto (400, 0) del contenido, en NDC.
+            const float x0 = (h0.m[0] * 400.f + h0.m[6]) / (h0.m[2] * 400.f + h0.m[8]);
+            const float x1 = (h1.m[0] * 400.f + h1.m[6]) / (h1.m[2] * 400.f + h1.m[8]);
+            check(x1 > x0, "una capa más cerca de la cámara se ve más grande");
+        }
     }
 
     std::printf("%s: %d comprobaciones, %d fallos\n", g_fail == 0 ? "OK" : "FALLOS", g_checks, g_fail);

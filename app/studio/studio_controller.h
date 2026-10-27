@@ -185,6 +185,9 @@ public:
     Q_INVOKABLE void setPosterizeFps(int clipId, double fps);
     // Convierte la capa en 3D (o la deja en 2D).
     Q_INVOKABLE void setLayer3D(int clipId, bool is3D);
+    // La cámara de la composición: una de sus propiedades (la posición, la
+    // orientación, el punto de interés o el FOV) ✓.
+    Q_INVOKABLE void setCamera(const QString& prop, double value);
     // El transform de la CAPA (la pista entera): la propiedad en todos los
     // clips de la pista del clip dado.
     Q_INVOKABLE void setLayerProperty(int clipId, const QString& prop, double value);
@@ -427,6 +430,8 @@ signals:
     void reqSetTrackDucked(int index, bool isAudio, bool ducked);
     void reqSetPosterizeFps(quint32 clipId, double fps);
     void reqSetLayer3D(quint32 clipId, bool is3D);
+    // La cámara de la composición: una de sus propiedades.
+    void reqSetCamera(const QString& prop, double value);
     void reqSetLayerProperty(quint32 clipId, const QString& prop, double value);
     void reqSetLayerTransform(quint32 clipId, const QString& prop, double value);
     void reqToggleLayerKeyframe(quint32 clipId, const QString& prop);

@@ -141,6 +141,23 @@ int main(int argc, char** argv) {
             opt.params.emplace_back(kv.substr(0, eq), float(std::atof(kv.c_str() + eq + 1)));
         }
         else if (a == "--no-overlay") opt.overlay = false;
+        else if (a == "--layer3d") opt.layer3D = true;
+        else if (a == "--rot3d") {
+            const char* v = next();
+            if (std::sscanf(v, "%f,%f,%f", &opt.rot3D[0], &opt.rot3D[1], &opt.rot3D[2]) != 3) {
+                std::printf("--rot3d X,Y,Z (en grados)\n"); return 1;
+            }
+            opt.layer3D = true;
+        }
+        else if (a == "--pos3d") { opt.posZ3D = float(std::atof(next())); opt.layer3D = true; }
+        else if (a == "--camera") {
+            const char* v = next();
+            if (std::sscanf(v, "%f,%f,%f", &opt.camPos[0], &opt.camPos[1], &opt.camPos[2]) != 3) {
+                std::printf("--camera X,Y,Z (en píxeles del lienzo)\n"); return 1;
+            }
+            opt.useCamera = true;
+        }
+        else if (a == "--fov") { opt.camFov = float(std::atof(next())); opt.useCamera = true; }
         else if (a == "--no-validation") validation = false;
         else if (a == "--hash") hashOnly = true;
         else if (a == "--list-effects") listOnly = true;

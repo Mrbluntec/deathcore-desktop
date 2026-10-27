@@ -60,14 +60,16 @@ static QString transitionName(int type) {
 static QString propLabel(const QString& prop) {
     static const QHash<QString, QString> names{
         {"pos_x", "Posición X"}, {"pos_y", "Posición Y"}, {"scale", "Escala"}, {"scale_x", "Escala X"},
-        {"scale_y", "Escala Y"}, {"rotation", "Rotación"}, {"opacity", "Opacidad"}};
+        {"scale_y", "Escala Y"}, {"rotation", "Rotación"}, {"opacity", "Opacidad"},
+        {"pos_z", "Profundidad"}, {"rot_x", "Orientación X"}, {"rot_y", "Orientación Y"}, {"rot_z", "Orientación Z"}};
     return names.value(prop, prop);
 }
 static QString propValue(const QString& prop, double v, uint32_t w, uint32_t h) {
     if (prop == "pos_x") return QString::number(v * w / 2, 'f', 0) + QStringLiteral(" px");
     if (prop == "pos_y") return QString::number(v * h / 2, 'f', 0) + QStringLiteral(" px");
+    if (prop == "pos_z") return QString::number(v, 'f', 0) + QStringLiteral(" px");
     if (prop.startsWith("scale") || prop == "opacity") return QString::number(v * 100, 'f', 1) + QStringLiteral(" %");
-    if (prop == "rotation") return QString::number(v * 180 / M_PI, 'f', 1) + QStringLiteral(" °");
+    if (prop == "rotation" || prop.startsWith("rot_")) return QString::number(v, 'f', 1) + QStringLiteral(" °");
     return QString::number(v, 'g', 4);
 }
 
@@ -80,6 +82,21 @@ QString PreviewWorker::clipLabel(quint32 clipId) const {
     auto src = sources_.find(c->sourceId);
     return src != sources_.end() ? QStringLiteral("«%1» (clip %2)").arg(src->second.name).arg(clipId)
                                  : QStringLiteral("clip %1").arg(clipId);
+}
+
+// La pista de un clip (para las operaciones que son de CAPA, no de clip).
+// Antes esta cuenta estaba copiada cuatro veces en el mismo archivo ✓.
+int PreviewWorker::trackOfClip(quint32 clipId, bool& isAudio) const {
+    isAudio = false;
+    if (!session_ || clipId == 0) return -1;
+    auto snap = session_->snapshot();
+    int track = -1;
+    for (const auto* tracks : {&snap->videoTracks(), &snap->audioTracks()}) {
+        for (size_t i = 0; i < tracks->size(); ++i)
+            for (const auto& c : (*tracks)[i]->clips_)
+                if (c->id == clipId) { track = int(i); isAudio = tracks == &snap->audioTracks(); }
+    }
+    return track;
 }
 
 // Las ediciones sueltas se anotan al momento; dentro de un gesto solo se
@@ -390,9 +407,10 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
             {"in", double(c.in)}, {"kind", kind},
             {"effects", fx}, {"keyframes", keyList}, {"hidden", c.hidden}, {"muted", c.muted},
             {"speed", c.timeMap.toSource(1'000'000) / 1e6}, {"fx", fxDetail},
-            // El 3D: si la capa es 3D y su profundidad ✓.
-            {"is3D", c.layer3d.is3D}, {"posZ", double(c.layer3d.posZ.evaluate(0))},
-              {"posterizeFps", c.posterizeFps},
+            // El 3D: si el clip es 3D ✓ (la profundidad y la orientación van
+            // en «props», con su animación ✓).
+            {"is3D", c.layer3d.is3D},
+            {"posterizeFps", c.posterizeFps},
             {"transitionOut", c.transitionOutType}, {"transitionDur", double(c.transitionOutDurationUs)}, {"transitionAlign", int(c.transitionAlign)}, {"blend", int(c.blend)},
             {"anim", anim.toMap()}, {"fillScale", fillRatio(c)},
             {"props", QVariantMap{{"opacity", describeProp(c.opacity)}, {"scale_x", describeProp(c.sx)},
@@ -402,6 +420,7 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
                                   // El 3D: la profundidad y la orientación ✓.
                                   {"pos_z", describeProp(c.layer3d.posZ)}, {"rot_x", describeProp(c.layer3d.rotX)},
                                   {"rot_y", describeProp(c.layer3d.rotY)}, {"rot_z", describeProp(c.layer3d.rotZ)},
+                                  {"anchor_z", describeProp(c.layer3d.anchorZ)},
                                   // Audio (mezclador de escritorio): los PropertyRow del panel
                                   // las animan con ◆ y auto-clave igual que la opacidad.
                                   {"volume", describeProp(c.volume)},
@@ -927,11 +946,16 @@ void PreviewWorker::endGesture(bool commit) {
 }
 
 void PreviewWorker::setProperty(quint32 clipId, int fxIndex, const QString& prop, double value) {
-    if (session_ && session_->setProperty(clipId, fxIndex, prop.toStdString(), float(value), position_)) {
+    if (!session_) return;
+    if (session_->setProperty(clipId, fxIndex, prop.toStdString(), float(value), position_)) {
         logEdit(fxIndex < 0 ? QStringLiteral("%1 · %2 = %3 (en %4)").arg(clipLabel(clipId), propLabel(prop), propValue(prop, value, uint32_t(compW_), uint32_t(compH_)), secs(position_))
                             : QStringLiteral("%1 · efecto n.º %2 · %3 = %4 (en %5)").arg(clipLabel(clipId)).arg(fxIndex + 1).arg(prop)
                                   .arg(value, 0, 'g', 4).arg(secs(position_)));
         publish();
+    } else {
+        // El motor la rechazó (propiedad desconocida, clip que ya no está):
+        // callado, el usuario movería un deslizador y no vería nada ✓.
+        logAt(AppLog::Warning, "Edición", QStringLiteral("%1 · %2: la edición no se pudo aplicar").arg(clipLabel(clipId), propLabel(prop)));
     }
 }
 
@@ -939,76 +963,74 @@ void PreviewWorker::setProperty(quint32 clipId, int fxIndex, const QString& prop
 // a la que pertenece el clip dado.
 void PreviewWorker::setLayerProperty(quint32 clipId, const QString& prop, double value) {
     if (!session_ || clipId == 0) return;
-    // La pista del clip: el motor la sabe.
-    int track = -1;
     bool isAudio = false;
-    if (auto snap = session_->snapshot()) {
-        for (const auto* tracks : {&snap->videoTracks(), &snap->audioTracks()}) {
-            for (size_t i = 0; i < tracks->size(); ++i)
-                for (const auto& c : (*tracks)[i]->clips_)
-                    if (c->id == clipId) { track = int(i); isAudio = tracks == &snap->audioTracks(); }
-        }
+    const int track = trackOfClip(clipId, isAudio);
+    if (track < 0) {
+        logAt(AppLog::Warning, "Edición", QStringLiteral("No se encontró la capa de %1").arg(clipLabel(clipId)));
+        return;
     }
-    if (track < 0) return;
     if (session_->setLayerProperty(TrackId(track), isAudio, prop.toStdString(), float(value), position_)) {
         logEdit(QStringLiteral("Capa %1%2 · %3 = %4").arg(isAudio ? "A" : "V").arg(track + 1)
                     .arg(propLabel(prop), propValue(prop, value, uint32_t(compW_), uint32_t(compH_))));
         publish();
+    } else {
+        logAt(AppLog::Warning, "Edición", QStringLiteral("Capa %1%2 · %3: la edición no se pudo aplicar")
+                    .arg(isAudio ? "A" : "V").arg(track + 1).arg(propLabel(prop)));
     }
 }
 
 // El transform de la CAPA, en la pista.
 void PreviewWorker::setLayerTransform(quint32 clipId, const QString& prop, double value) {
     if (!session_ || clipId == 0) return;
-    int track = -1;
     bool isAudio = false;
-    if (auto snap = session_->snapshot()) {
-        for (const auto* tracks : {&snap->videoTracks(), &snap->audioTracks()})
-            for (size_t i = 0; i < tracks->size(); ++i)
-                for (const auto& c : (*tracks)[i]->clips_)
-                    if (c->id == clipId) { track = int(i); isAudio = tracks == &snap->audioTracks(); }
+    const int track = trackOfClip(clipId, isAudio);
+    if (track < 0) {
+        logAt(AppLog::Warning, "Edición", QStringLiteral("No se encontró la capa de %1").arg(clipLabel(clipId)));
+        return;
     }
-    if (track < 0) return;
     if (session_->setLayerTransform(TrackId(track), isAudio, prop.toStdString(), float(value))) {
         logEdit(QStringLiteral("Capa %1%2 · %3 = %4").arg(isAudio ? "A" : "V").arg(track + 1)
                     .arg(propLabel(prop), propValue(prop, value, uint32_t(compW_), uint32_t(compH_))));
         publish();
+    } else {
+        logAt(AppLog::Warning, "Edición", QStringLiteral("Capa %1%2 · %3: la edición no se pudo aplicar")
+                    .arg(isAudio ? "A" : "V").arg(track + 1).arg(propLabel(prop)));
     }
 }
 
 // El ◆ del transform de la CAPA: pone o quita una clave en el cabezal.
 void PreviewWorker::toggleLayerKeyframe(quint32 clipId, const QString& prop) {
     if (!session_ || clipId == 0) return;
-    int track = -1;
     bool isAudio = false;
-    if (auto snap = session_->snapshot()) {
-        for (const auto* tracks : {&snap->videoTracks(), &snap->audioTracks()})
-            for (size_t i = 0; i < tracks->size(); ++i)
-                for (const auto& c : (*tracks)[i]->clips_)
-                    if (c->id == clipId) { track = int(i); isAudio = tracks == &snap->audioTracks(); }
+    const int track = trackOfClip(clipId, isAudio);
+    if (track < 0) {
+        logAt(AppLog::Warning, "Edición", QStringLiteral("No se encontró la capa de %1").arg(clipLabel(clipId)));
+        return;
     }
-    if (track < 0) return;
     if (session_->toggleLayerKeyframe(TrackId(track), isAudio, prop.toStdString(), position_)) {
         logEdit(QStringLiteral("Capa %1%2 · clave de %3").arg(isAudio ? "A" : "V").arg(track + 1).arg(propLabel(prop)));
         publish();
+    } else {
+        logAt(AppLog::Warning, "Edición", QStringLiteral("Capa %1%2 · clave de %3: no se pudo aplicar")
+                    .arg(isAudio ? "A" : "V").arg(track + 1).arg(propLabel(prop)));
     }
 }
 
 // El reset del transform de la CAPA.
 void PreviewWorker::resetLayerProperty(quint32 clipId, const QString& prop) {
     if (!session_ || clipId == 0) return;
-    int track = -1;
     bool isAudio = false;
-    if (auto snap = session_->snapshot()) {
-        for (const auto* tracks : {&snap->videoTracks(), &snap->audioTracks()})
-            for (size_t i = 0; i < tracks->size(); ++i)
-                for (const auto& c : (*tracks)[i]->clips_)
-                    if (c->id == clipId) { track = int(i); isAudio = tracks == &snap->audioTracks(); }
+    const int track = trackOfClip(clipId, isAudio);
+    if (track < 0) {
+        logAt(AppLog::Warning, "Edición", QStringLiteral("No se encontró la capa de %1").arg(clipLabel(clipId)));
+        return;
     }
-    if (track < 0) return;
     if (session_->resetLayerProperty(TrackId(track), isAudio, prop.toStdString())) {
         logEdit(QStringLiteral("Capa %1%2 · %3 al valor de fábrica").arg(isAudio ? "A" : "V").arg(track + 1).arg(propLabel(prop)));
         publish();
+    } else {
+        logAt(AppLog::Warning, "Edición", QStringLiteral("Capa %1%2 · %3: no se pudo restablecer")
+                    .arg(isAudio ? "A" : "V").arg(track + 1).arg(propLabel(prop)));
     }
 }
 
@@ -1021,9 +1043,30 @@ void PreviewWorker::setPosterizeFps(quint32 clipId, double fps) {
     publish();
 }
 
+// La cámara de la composición: una de sus propiedades (la posición, la
+// orientación, el punto de interés o el FOV).
+void PreviewWorker::setCamera(const QString& prop, double value) {
+    if (!session_) return;
+    const QByteArray p = prop.toLatin1();
+    if (!session_->setCamera(p.constData(), float(value))) {
+        logAt(AppLog::Warning, "Edición", tr("No se entiende la propiedad de la cámara: %1").arg(prop));
+        return;
+    }
+    logEdit(tr("Cámara · %1 = %2").arg(prop).arg(value));
+    publish();
+}
+
 // Convierte la capa en 3D (o la deja en 2D).
 void PreviewWorker::setLayer3D(quint32 clipId, bool is3D) {
     if (!session_) return;
+    // El clip tiene que existir: si no, avisar (callado, el conmutador
+    // parecería roto ✓).
+    auto snap = session_->snapshot();
+    if (!EditSession::findClip(*snap, clipId)) {
+        logAt(AppLog::Warning, "Edición", QStringLiteral("%1: no se pudo cambiar la capa a %2")
+                    .arg(clipLabel(clipId), is3D ? tr("3D") : tr("2D")));
+        return;
+    }
     session_->setLayer3D(clipId, is3D);
     logEdit(QStringLiteral("%1 · %2").arg(clipLabel(clipId))
                 .arg(is3D ? tr("capa 3D") : tr("capa 2D")));
