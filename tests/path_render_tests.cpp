@@ -26,6 +26,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <memory>
+#include <utility>
 #include <string>
 #include <vector>
 
@@ -83,9 +86,11 @@ int main() {
     const auto vs = loadSpv(assetManager(), "shaders/path.vert.spv");
     const auto fs = loadSpv(assetManager(), "shaders/path.frag.spv");
     if (vs.empty() || fs.empty()) {
-        std::printf("dcore_path_render_tests: faltan los shaders del camino: la prueba se salta.\n");
+        // Con Vulkan pero sin los shaders es un fallo del build (no del
+        // entorno): antes se "saltaba" devolviendo 0, un verde sin probar nada.
+        std::printf("[FALLO] faltan los shaders del camino (path.vert.spv / path.frag.spv)\n");
         ctx.shutdown();
-        return 0;
+        return 1;
     }
 
     const uint32_t W = 256, H = 256;
@@ -220,7 +225,8 @@ int main() {
         check(refine != nullptr && refine->isValid(), "el efecto de refinado de máscara se crea");
         if (refine && refine->isValid()) {
             DescriptorPool pool;
-            pool.init(ctx, 1, 8);
+            pool.init(ctx, 1, 16);   // 8 pases de refinado en esta sección
+            struct PoolGuard { DescriptorPool& p; ~PoolGuard() { p.destroy(); } } poolGuard{pool};
             // Pase 1 con radio 0 y opacidad 1: la salida debe ser la cobertura
             // tal cual (sin difuminado, sin engorde y sin invertir).
             MaskRefineEffect::Params p{};
@@ -296,6 +302,41 @@ int main() {
                 check(px[corner + 3] > 200, "invertida, la esquina se cubre");
             }
 
+            // ENGORDE SIN DIFUMINADO (el caso que fallaba): encoger 6 px
+            // deja el interior OPACO (antes se quedaba en 0,5) y engordar 6 px
+            // deja el exterior VACÍO (antes quedaba a media opacidad).
+            for (float e : {-6.f, 6.f}) {
+                const auto lv = MaskRefineEffect::levelsFor(0.f, e);
+                MaskRefineEffect::Params q0{};
+                q0.dirX = 1.f / float(S); q0.radius = lv.radius; q0.stage = 0;
+                refine->setParams(q0);
+                VkCommandBuffer ce = ctx.beginOneShot();
+                midImg.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                refine->apply(ce, in, midImg, pool, 0, VK_NULL_HANDLE);
+                MaskRefineEffect::Params q1{};
+                q1.dirY = 1.f / float(S); q1.radius = lv.radius; q1.center = lv.center; q1.halfW = lv.halfW;
+                q1.opacity = 1.f; q1.stage = 1; q1.mode = 0; q1.first = 1;
+                refine->setParams(q1);
+                out.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                refine->apply(ce, midImg, out, pool, 0, VK_NULL_HANDLE);
+                ctx.endOneShot(ce);
+                px.clear();
+                readbackRgba(ctx, out, px);
+                if (px.size() != cov.size()) { check(false, "el engorde se puede leer"); continue; }
+                const int centre = px[mid + 3], far = px[corner + 3];
+                // El borde original está en x = 16: a 3 px hacia fuera (x = 13)
+                // y a 3 px hacia dentro (x = 19).
+                const int outside3 = px[(size_t(S / 2) * S + 13) * 4 + 3];
+                const int inside3 = px[(size_t(S / 2) * S + 19) * 4 + 3];
+                if (e < 0) {
+                    check(centre > 245, "encoger sin difuminado: el interior queda opaco");
+                    check(inside3 < 20, "encoger 6 px: a 3 px dentro del borde viejo ya no hay máscara");
+                } else {
+                    check(far < 10, "engordar sin difuminado: el exterior lejano queda vacío");
+                    check(outside3 > 235, "engordar 6 px: a 3 px fuera del borde viejo ya hay máscara");
+                }
+            }
+
             // La OPACIDAD: el alfa del centro es el de la máscara.
             p.invert = 0; p.opacity = 0.5f;
             refine->setParams(p);
@@ -311,17 +352,141 @@ int main() {
         }
     }
 
+    // ── VARIAS mallas en el mismo command buffer (varias capas enmascaradas) ──
+    // Antes había UN búfer: subir la segunda malla destruía el de la primera,
+    // que ya estaba grabada en el command buffer sin enviar (uso después de
+    // liberar en la GPU) y las dos máscaras salían con la misma forma.
+    {
+        auto square = [](float x0, float y0, float x1, float y1) {
+            Path p;
+            for (auto [x, y] : {std::pair{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}}) {
+                PathVertex v; v.x = x; v.y = y; p.vertices.push_back(v);
+            }
+            p.vertices.back().closed = true;
+            return p;
+        };
+        // En el espacio del renderizador: origen en el centro, Y hacia arriba.
+        const Path left = square(-100.f, -40.f, -20.f, 40.f);
+        const Path right = square(20.f, -40.f, 100.f, 40.f);
+        check(pr.setMesh(101, 1, buildPathMesh(left, 0.f)), "la malla de la capa A se sube");
+        check(pr.setMesh(202, 1, buildPathMesh(right, 0.f)), "la malla de la capa B se sube");
+        check(pr.hasMesh(101, 1) && pr.hasMesh(202, 1) && !pr.hasMesh(101, 2), "cada malla queda con su firma");
+        const auto usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
+                           VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+        GpuImage ta = GpuImage::create(ctx, W, H, VK_FORMAT_R8G8B8A8_UNORM, usage);
+        GpuImage tb = GpuImage::create(ctx, W, H, VK_FORMAT_R8G8B8A8_UNORM, usage);
+        GpuImage tc = GpuImage::create(ctx, W, H, VK_FORMAT_R8G8B8A8_UNORM, usage);
+        const float white[4] = {1.f, 1.f, 1.f, 1.f};
+        const size_t retiredBefore = pr.retiredCount();
+        VkCommandBuffer cm = ctx.beginOneShot();
+        const bool da = pr.draw(cm, 101, ta, white, nullptr, 0.f);
+        const bool db = pr.draw(cm, 202, tb, white, nullptr, 0.f);
+        // Y a mitad del command buffer, la malla A cambia (se mueve la
+        // máscara): la vieja se RETIRA, no se destruye — el primer dibujo la usa.
+        check(pr.setMesh(101, 2, buildPathMesh(square(-60.f, -100.f, 60.f, -60.f), 0.f)),
+              "la malla A se sustituye a mitad del fotograma");
+        const bool dc = pr.draw(cm, 101, tc, white, nullptr, 0.f);
+        ctx.endOneShot(cm);
+        check(da && db && dc, "las tres máscaras se dibujan en el mismo command buffer");
+        check(pr.retiredCount() == retiredBefore + 1, "la malla sustituida queda retirada (no destruida)");
+        std::vector<uint8_t> pa, pb, pc;
+        const bool ra = desktop::readbackRgba(ctx, ta, pa), rb = desktop::readbackRgba(ctx, tb, pb),
+                   rc = desktop::readbackRgba(ctx, tc, pc);
+        if (ra && rb && rc && pa.size() == size_t(W) * H * 4 && pb.size() == pa.size() && pc.size() == pa.size()) {
+            // Píxeles: x = 128 + vx, y = 128 − vy.
+            check(at(pa, W, 68, 128).a > 240 && at(pa, W, 188, 128).a < 12, "la capa A lleva SU máscara (izquierda)");
+            check(at(pb, W, 188, 128).a > 240 && at(pb, W, 68, 128).a < 12, "la capa B lleva SU máscara (derecha)");
+            check(at(pc, W, 128, 208).a > 240 && at(pc, W, 68, 128).a < 12, "la malla nueva de A se dibuja con su forma");
+        } else {
+            check(false, "las máscaras se pueden leer");
+        }
+        // Lo retirado se libera tras kRetireFrames fotogramas (no antes).
+        for (uint64_t f = 1; f < PathRenderer::kRetireFrames; ++f) pr.beginFrame();
+        check(pr.retiredCount() == retiredBefore + 1, "lo retirado sigue vivo mientras puede estar en vuelo");
+        pr.beginFrame();
+        check(pr.retiredCount() == retiredBefore, "lo retirado se libera pasados kRetireFrames fotogramas");
+        ta.destroy(); tb.destroy(); tc.destroy();
+    }
+
+    // ── La COMBINACIÓN de varias máscaras (el acumulador del refinado) ──
+    // A = la mitad izquierda, B = la mitad de arriba. Cada modo se comprueba en
+    // los cuatro cuadrantes: solo A, solo B, los dos y ninguno.
+    {
+        const uint32_t S = 64;
+        auto half = [&](bool leftHalf) {
+            std::vector<uint8_t> px(size_t(S) * S * 4, 0);
+            for (uint32_t y = 0; y < S; ++y)
+                for (uint32_t x = 0; x < S; ++x) {
+                    const bool in = leftHalf ? x < S / 2 : y < S / 2;
+                    const size_t i = (size_t(y) * S + x) * 4;
+                    px[i] = px[i + 1] = px[i + 2] = px[i + 3] = in ? 255 : 0;
+                }
+            return px;
+        };
+        const auto pxA = half(true), pxB = half(false);
+        GpuImage a = uploadRgba(ctx, pxA.data(), S, S), b = uploadRgba(ctx, pxB.data(), S, S);
+        const auto usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
+                           VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+        GpuImage acc1 = GpuImage::create(ctx, S, S, VK_FORMAT_R8G8B8A8_UNORM, usage);
+        GpuImage acc2 = GpuImage::create(ctx, S, S, VK_FORMAT_R8G8B8A8_UNORM, usage);
+        std::unique_ptr<GpuEffectNode> node = EffectRegistry::create("mask_refine", ctx);
+        auto* refine = dynamic_cast<MaskRefineEffect*>(node.get());
+        if (refine && refine->isValid()) {
+            DescriptorPool pool;
+            pool.init(ctx, 1, 16);
+            struct PoolGuard { DescriptorPool& p; ~PoolGuard() { p.destroy(); } } poolGuard{pool};
+            // modo de B → {solo A, solo B, los dos, ninguno} esperados (A suma primero).
+            struct Case { int mode; const char* name; int onlyA, onlyB, both, none; };
+            const Case cases[] = {
+                {0, "sumar", 255, 255, 255, 0},
+                {1, "restar", 255, 0, 0, 0},
+                {2, "intersecar", 0, 0, 255, 0},
+                {3, "diferencia", 255, 255, 0, 0},
+            };
+            for (const Case& cs : cases) {
+                MaskRefineEffect::Params p{};
+                p.center = 0.5f; p.halfW = 0.5f; p.opacity = 1.f; p.stage = 1;
+                VkCommandBuffer c = ctx.beginOneShot();
+                p.mode = 0; p.first = 1;
+                refine->setParams(p);
+                acc1.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                refine->apply(c, a, acc1, pool, 0, VK_NULL_HANDLE);
+                acc1.transition(c, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+                p.mode = cs.mode; p.first = 0;
+                refine->setParams(p);
+                acc2.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                refine->apply(c, b, acc2, pool, 0, acc1.view);
+                ctx.endOneShot(c);
+                std::vector<uint8_t> px;
+                if (!desktop::readbackRgba(ctx, acc2, px) || px.size() != size_t(S) * S * 4) {
+                    check(false, std::string("la combinación ") + cs.name + " se puede leer");
+                    continue;
+                }
+                auto near255 = [](int v, int want) { return std::abs(v - want) < 20; };
+                const bool ok = near255(at(px, S, 16, 48).a, cs.onlyA) && near255(at(px, S, 48, 16).a, cs.onlyB) &&
+                                near255(at(px, S, 16, 16).a, cs.both) && near255(at(px, S, 48, 48).a, cs.none);
+                check(ok, std::string("dos máscaras combinadas: ") + cs.name);
+                pool.beginFrame(0);
+            }
+        } else {
+            check(false, "el refinado de máscara existe para combinar");
+        }
+        a.destroy(); b.destroy(); acc1.destroy(); acc2.destroy();
+    }
+
+    // Todo lo de la GPU se libera ANTES que el dispositivo (la imagen, el
+    // rasterizador y los programas compartidos de los efectos): si no, el
+    // cierre deja objetos vivos. Y los avisos de validación se cuentan
+    // DESPUÉS del cierre, para que también cuenten los del vkDestroyDevice.
+    target.destroy();
+    pr.destroy();
+    GpuEffectNode::destroySharedPrograms(ctx);
+    ctx.shutdown();
     const uint32_t msgs = VulkanContext::validationMessageCount();
     if (msgs) {
         std::printf("[FALLO] la prueba del renderizador de caminos dejó %u avisos de validación de Vulkan\n", msgs);
         ++g_fail; ++g_checks;
     }
-
-    // La imagen se destruye ANTES que el contexto: si no, se intenta
-    // destruir un recurso con el device ya apagado.
-    target.destroy();
-    pr.destroy();
-    ctx.shutdown();
     std::printf("%s: %d comprobaciones, %d fallos\n", g_fail == 0 ? "OK" : "FALLOS", g_checks, g_fail);
     return g_fail == 0 ? 0 : 1;
 }

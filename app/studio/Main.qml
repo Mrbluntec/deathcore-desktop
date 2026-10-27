@@ -19,6 +19,10 @@ ApplicationWindow {
     font.pixelSize: Theme.fontBase
 
     property int selectedClipId: 0
+    // La máscara de la capa elegida cuyo camino se edita en el visor (la
+    // elige el inspector; vuelve a la primera al cambiar de capa).
+    property int activeMask: 0
+    onSelectedClipIdChanged: activeMask = 0
     property bool assistantOpen: false
     // espacio de trabajo de la barra superior: 0 Editar · 1 Color · 2 Audio ·
     // 3 Subtítulos (TopBar es el dueño del estado; Main lo refleja)
@@ -204,6 +208,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 selectedClipId: win.selectedClipId
+                activeMask: win.activeMask
                 onSelectClip: (id) => win.select(id)
                 onEditTextRequested: (id) => win.editTextOf(id)
             }
@@ -217,6 +222,8 @@ ApplicationWindow {
                 Layout.preferredWidth: Theme.inspectorWidth
                 Layout.fillHeight: true
                 clipId: win.selectedClipId
+                activeMask: win.activeMask
+                onMaskActivated: (index) => win.activeMask = index
             }
             Loader {
                 active: win.workspace === 1

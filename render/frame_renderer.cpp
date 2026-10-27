@@ -1,10 +1,20 @@
 #include "frame_renderer.h"
 #include "effects/mask_refine.h"
+#include <android/log.h>
+#include <atomic>
 #include <algorithm>
 #include <bit>
 #include <future>
 
 namespace dcore {
+
+namespace {
+// Un aviso que se repetiría en cada fotograma se da una sola vez.
+void warnOnce(const char* msg) {
+    static std::atomic<bool> said{false};
+    if (!said.exchange(true)) __android_log_print(ANDROID_LOG_WARN, "DeathCore", "%s", msg);
+}
+} // namespace
 
 // Vecino directo pegado (o con micro-gap < 100ms) DESPUÉS de c en el mismo track, o nullptr.
 static Clip* nextTouchingClip(Track& track, Clip* c) {
@@ -105,6 +115,7 @@ bool FrameRenderer::init(VulkanContext& ctx, uint32_t w, uint32_t h,
     maskRefineFx_ = EffectRegistry::create("mask_refine", ctx);
     maskBlurTmp_ = GpuImage::create(ctx, w, h, ws, usage);
     maskRefined_ = GpuImage::create(ctx, w, h, ws, usage);
+    maskAccum2_ = GpuImage::create(ctx, w, h, ws, usage);
     matteFx_ = EffectRegistry::create("matte_composite", ctx);
     // El pasado de display (HDR → pantalla). Solo se usa si el proyecto es
     // PQ/HLG; para sRGB no se toca nada.
@@ -139,6 +150,7 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
 
     layers_.clear();
     textLayers_.clear();
+    pathRenderer_.beginFrame();   // libera las mallas retiradas hace kRetireFrames fotogramas
     size_t matteCount = 0;
     size_t mbCount = 0;
 
@@ -419,67 +431,84 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
             }
         }
 
-        // Máscara vectorial de la capa (After Effects ✓) DIBUJADA EN LA GPU:
-        // el camino se rasteriza aquí (con MSAA ✓ y con el stencil ✓) a la
-        // resolución de este lienzo, en vez de采样ar una imagen rasterizada
-        // en CPU ✓. Al exportar en alta resolución, la máscara sale nítida
-        // (antes salía borrosa, porque la imagen venía de la vista previa ✗).
+        // Máscaras vectoriales de la capa (After Effects ✓) DIBUJADAS EN LA
+        // GPU, todas: cada camino se rasteriza aquí (MSAA ✓ y stencil ✓) a la
+        // resolución de este lienzo, se refina (difuminado, engorde, inversión,
+        // opacidad) y se combina con las anteriores según su modo en un
+        // acumulador de dos imágenes que se alternan.
         auto pathIt = clipMaskPaths_.find(item.clip->id);
-        if (pathIt != clipMaskPaths_.end() && pathRenderer_.ready() && maskFx_ && maskFx_->isValid()) {
-            const MaskPath& mp = pathIt->second;
-            // La firma del camino: la malla solo se sube cuando cambia (si
-            // no, se copiaría a la GPU en cada fotograma ✗).
-            uint64_t sig = 1469598103934665603ull;
-            auto feed = [&](uint64_t v) { sig ^= v; sig *= 1099511628211ull; };
-            feed(uint64_t(mp.path.vertices.size()));
-            for (const PathVertex& v : mp.path.vertices) {
-                feed(std::bit_cast<uint32_t>(v.x)); feed(std::bit_cast<uint32_t>(v.y));
-                feed(std::bit_cast<uint32_t>(v.inX)); feed(std::bit_cast<uint32_t>(v.inY));
-                feed(std::bit_cast<uint32_t>(v.outX)); feed(std::bit_cast<uint32_t>(v.outY));
-            }
-            if (maskMeshSig_[item.clip->id] != sig) {
-                // El camino viene en el espacio de la COMPOSICIÓN (con el
-                // origen en la ESQUINA superior izquierda ✓, como lo usa el
-                // rasterizador de CPU) y el shader del rasterizador de la
-                // GPU trabaja con el origen en el CENTRO ✓ (y la Y hacia
-                // arriba). Se hace el cambio de espacio aquí, al construir
-                // la malla ✓.
-                Path scaled = mp.path;
-                const double sx = double(w_) / double(std::max(1, mp.compW));
-                const double sy = double(h_) / double(std::max(1, mp.compH));
-                const double cx = double(w_) * 0.5;
-                const double cy = double(h_) * 0.5;
-                for (PathVertex& v : scaled.vertices) {
-                    v.x = float(v.x * sx - cx);
-                    v.y = float(cy - v.y * sy);
-                    v.inX = float(v.inX * sx); v.inY = float(-v.inY * sy);
-                    v.outX = float(v.outX * sx); v.outY = float(-v.outY * sy);
+        if (pathIt != clipMaskPaths_.end() && !pathIt->second.empty() && pathRenderer_.ready() &&
+            maskFx_ && maskFx_->isValid()) {
+            const std::vector<GpuMask>& masks = pathIt->second;
+            auto* refine = dynamic_cast<MaskRefineEffect*>(maskRefineFx_.get());
+            const bool canRefine = refine && refine->isValid() && maskRefined_.image && maskAccum2_.image;
+            GpuImage* accum[2] = {&maskRefined_, &maskAccum2_};
+            GpuImage* maskTex = nullptr;
+            for (size_t k = 0; k < masks.size(); ++k) {
+                const GpuMask& mp = masks[k];
+                // Una malla por (clip, máscara), con su firma: solo se vuelve
+                // a subir cuando cambia el camino.
+                const uint64_t key = (uint64_t(item.clip->id) << 16) | uint64_t(k & 0xffff);
+                uint64_t sig = 1469598103934665603ull;
+                auto feed = [&](uint64_t v) { sig ^= v; sig *= 1099511628211ull; };
+                feed(uint64_t(mp.compW)); feed(uint64_t(mp.compH));
+                feed(uint64_t(mp.path.vertices.size()));
+                for (const PathVertex& v : mp.path.vertices) {
+                    feed(std::bit_cast<uint32_t>(v.x)); feed(std::bit_cast<uint32_t>(v.y));
+                    feed(std::bit_cast<uint32_t>(v.inX)); feed(std::bit_cast<uint32_t>(v.inY));
+                    feed(std::bit_cast<uint32_t>(v.outX)); feed(std::bit_cast<uint32_t>(v.outY));
                 }
-                // Solo el relleno: la máscara es la COBERTURA del camino ✓.
-                pathRenderer_.uploadMesh(buildPathMesh(scaled, 0.f));
-                maskMeshSig_[item.clip->id] = sig;
-            }
-            maskScratch_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
-            const float white[4] = {1.f, 1.f, 1.f, 1.f};
-            if (pathRenderer_.draw(cmd, maskScratch_, white, nullptr, 0.f)) {
-                // ── El REFINADO de la máscara (en la GPU ✓) ─────────────
-                // La cobertura que deja el rasterizador de caminos es un
-                // borde duro: aquí se le da el difuminado, el engorde, la
-                // inversión y la opacidad (lo que antes hacía el rasterizador
-                // de CPU ✓), con dos pases (el desenfoque de caja en X y en
-                // Y ✓, shaders/mask_refine.frag ✓).
-                GpuImage* maskTex = &maskScratch_;
+                if (!pathRenderer_.hasMesh(key, sig)) {
+                    // El camino viene en el espacio de la COMPOSICIÓN (origen
+                    // en la ESQUINA superior izquierda, Y hacia abajo) y el
+                    // shader trabaja con el origen en el CENTRO y la Y hacia
+                    // arriba: se cambia de espacio al construir la malla.
+                    Path scaled = mp.path;
+                    const double sx = double(w_) / double(std::max(1, mp.compW));
+                    const double sy = double(h_) / double(std::max(1, mp.compH));
+                    const double cx = double(w_) * 0.5;
+                    const double cy = double(h_) * 0.5;
+                    for (PathVertex& v : scaled.vertices) {
+                        v.x = float(v.x * sx - cx);
+                        v.y = float(cy - v.y * sy);
+                        v.inX = float(v.inX * sx); v.inY = float(-v.inY * sy);
+                        v.outX = float(v.outX * sx); v.outY = float(-v.outY * sy);
+                    }
+                    // Solo el relleno: la máscara es la COBERTURA del camino ✓.
+                    pathRenderer_.setMesh(key, sig, buildPathMesh(scaled, 0.f));
+                }
+                maskScratch_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                const float white[4] = {1.f, 1.f, 1.f, 1.f};
+                const bool drew = pathRenderer_.draw(cmd, key, maskScratch_, white, nullptr, 0.f);
+                if (!drew) {
+                    // Un camino sin área (menos de tres puntos): cobertura
+                    // vacía, que igual cuenta en la combinación (restar o
+                    // intersecar con nada sí cambia el resultado).
+                    maskScratch_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                    compositor_.composite(cmd, std::span<const LayerInput>(), maskScratch_, pool, true);
+                    maskScratch_.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+                }
                 // El difuminado y el engorde vienen en píxeles de la
                 // COMPOSICIÓN: se llevan a los de este lienzo ✓.
-                const float k = std::min(float(w_) / float(std::max(1, mp.compW)),
-                                         float(h_) / float(std::max(1, mp.compH)));
-                const float featherPx = mp.feather * k;
-                const float expansionPx = mp.expansion * k;
-                const float radius = featherPx + std::fabs(expansionPx);
-                auto* refine = dynamic_cast<MaskRefineEffect*>(maskRefineFx_.get());
-                if (refine && refine->isValid() &&
-                    (radius > 0.01f || mp.inverted || mp.opacity < 0.999f)) {
-                    // Pase 0: el desenfoque horizontal.
+                const float kScale = std::min(float(w_) / float(std::max(1, mp.compW)),
+                                              float(h_) / float(std::max(1, mp.compH)));
+                const auto lv = MaskRefineEffect::levelsFor(mp.feather * kScale, mp.expansion * kScale);
+                const float radius = lv.radius;
+                // Una sola máscara que no hay que refinar ni combinar: la
+                // cobertura tal cual (lo más barato). Restar como única
+                // máscara SÍ cambia el resultado (deja ver lo de fuera).
+                const bool plain = masks.size() == 1 && radius <= 0.01f && !mp.inverted &&
+                                   mp.opacity >= 0.999f && mp.mode != 1;
+                if (plain || !canRefine) {
+                    if (!plain)
+                        warnOnce("máscara sin refinado en la GPU (falta el efecto mask_refine): se usa solo la cobertura de la primera");
+                    maskTex = &maskScratch_;
+                    break;   // sin refinado no hay acumulador: vale la primera
+                }
+                // Pase 0: el desenfoque horizontal (solo si hay radio: con
+                // radio < 0,5 px el pase 1 lee la cobertura directamente).
+                GpuImage* coverage = &maskScratch_;
+                if (radius >= 0.5f) {
                     MaskRefineEffect::Params p0{};
                     p0.dirX = 1.f / float(w_);
                     p0.dirY = 0.f;
@@ -488,25 +517,31 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
                     refine->setParams(p0);
                     maskBlurTmp_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
                     refine->apply(cmd, maskScratch_, maskBlurTmp_, pool, item.evalT, VK_NULL_HANDLE);
-                    // Pase 1: el vertical + el nivel del engorde + la
-                    // inversión + la opacidad.
-                    MaskRefineEffect::Params p1{};
-                    p1.dirX = 0.f;
-                    p1.dirY = 1.f / float(h_);
-                    p1.radius = radius;
-                    p1.center = radius > 0.f ? 0.5f - expansionPx / (2.f * radius) : 0.5f;
-                    p1.halfW = radius > 0.f ? std::max(featherPx, 0.5f) / (2.f * radius) : 0.5f;
-                    p1.opacity = mp.opacity;
-                    p1.stage = 1;
-                    p1.invert = mp.inverted ? 1 : 0;
-                    p1.mode = mp.mode;
-                    p1.first = 1;   // la primera máscara de la capa: sin acumulador ✓
-                    refine->setParams(p1);
-                    maskRefined_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
-                    refine->apply(cmd, maskBlurTmp_, maskRefined_, pool, item.evalT, VK_NULL_HANDLE);
-                    maskRefined_.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-                    maskTex = &maskRefined_;
+                    maskBlurTmp_.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+                    coverage = &maskBlurTmp_;
                 }
+                // Pase 1: el vertical + el nivel del engorde + la inversión +
+                // la opacidad + la combinación con las anteriores.
+                MaskRefineEffect::Params p1{};
+                p1.dirX = 0.f;
+                p1.dirY = 1.f / float(h_);
+                p1.radius = radius;
+                p1.center = lv.center;
+                p1.halfW = lv.halfW;
+                p1.opacity = mp.opacity;
+                p1.stage = 1;
+                p1.invert = mp.inverted ? 1 : 0;
+                p1.mode = mp.mode;
+                p1.first = k == 0 ? 1 : 0;
+                refine->setParams(p1);
+                GpuImage* out = accum[k % 2];
+                GpuImage* prev = k == 0 ? nullptr : accum[(k - 1) % 2];
+                out->layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                refine->apply(cmd, *coverage, *out, pool, item.evalT, prev ? prev->view : VK_NULL_HANDLE);
+                out->transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+                maskTex = out;
+            }
+            if (maskTex) {
                 // Y el recorte del alfa de la capa, igual que con la imagen ✓.
                 layerNorm_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
                 compositor_.convert(cmd, layerView, layerSampler, layerSrcW, layerSrcH,
@@ -876,6 +911,14 @@ void FrameRenderer::destroy() {
     // en TODO renderer), esto explica el crash 100% reproducible en cada
     // cierre, sin importar el contenido del proyecto.
     maskScratch_.destroy(); layerNorm_.destroy(); maskBlendOut_.destroy();
+    // El mismo fallo con lo que se añadió para las máscaras en la GPU: el
+    // refinado, sus imágenes y el rasterizador de caminos (sus pipelines,
+    // los attachments con MSAA y las mallas) se liberaban en el destructor,
+    // con el dispositivo ya destruido.
+    maskBlurTmp_.destroy(); maskRefined_.destroy(); maskAccum2_.destroy();
+    maskRefineFx_.reset();
+    pathRenderer_.destroy();
+    clipMaskPaths_.clear();
     maskFx_.reset();
     matteFx_.reset();
     blendFx_.reset();

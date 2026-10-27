@@ -10,6 +10,9 @@ import DeathcoreStudio
 Rectangle {
     id: insp
     property int clipId: 0
+    // La máscara cuyo camino se edita en el visor; el inspector la cambia.
+    property int activeMask: 0
+    signal maskActivated(int index)
     readonly property var info: { Studio.tracks; return Project.find(clipId) }
     readonly property var clip: info && info.clip ? info.clip : null
     readonly property var track: info && info.track ? info.track : null
@@ -834,7 +837,8 @@ Rectangle {
                     IconButton {
                         name: "plus"; tip: qsTr("Añadir una máscara a la capa"); size: 22
                         visible: !!insp.clip && insp.clip.kind !== "audio"
-                        onClicked: Studio.addMask(insp.clipId)
+                        // La nueva queda elegida para editar su camino en el visor.
+                        onClicked: { insp.maskActivated(insp.clip && insp.clip.masks ? insp.clip.masks.length : 0); Studio.addMask(insp.clipId) }
                     }
                 }
                 Text {
@@ -853,9 +857,13 @@ Rectangle {
                         readonly property var mask: insp.clip && insp.clip.masks && insp.clip.masks[index] ? insp.clip.masks[index] : ({})
                         Layout.fillWidth: true
                         Layout.preferredHeight: maskCol.implicitHeight + 16
+                        readonly property bool active: index === insp.activeMask
                         radius: Theme.radiusButton
                         color: Theme.surface1
-                        border.color: Theme.line
+                        border.color: active ? Theme.interactive : Theme.line
+                        border.width: active ? 2 : 1
+                        // Clic en la tarjeta: su camino es el que se edita en el visor.
+                        TapHandler { onTapped: insp.maskActivated(maskCard.index) }
                         ColumnLayout {
                             id: maskCol
                             anchors { left: parent.left; right: parent.right; top: parent.top; margins: 8 }
@@ -867,8 +875,22 @@ Rectangle {
                                 Item { Layout.fillWidth: true }
                                 Text { text: qsTr("%1 puntos").arg(maskCard.mask.points || 0); color: Theme.text3; font { family: Theme.mono; pixelSize: Theme.fontMeta } }
                                 IconButton {
+                                    name: "select"; size: 22
+                                    tip: maskCard.active ? qsTr("Su camino se edita en el visor") : qsTr("Editar su camino en el visor")
+                                    onClicked: insp.maskActivated(maskCard.index)
+                                }
+                                IconButton {
                                     name: "trash"; tip: qsTr("Quitar la máscara"); size: 22
-                                    onClicked: Studio.removeMask(insp.clipId, maskCard.index)
+                                    onClicked: {
+                                        // La elegida sigue siendo la misma máscara: si estaba
+                                        // detrás de la que se quita, baja un puesto; si era la
+                                        // quitada y la última, pasa a la anterior.
+                                        const n = insp.clip && insp.clip.masks ? insp.clip.masks.length : 0
+                                        let a = insp.activeMask
+                                        if (a > maskCard.index || (a === maskCard.index && a === n - 1)) a = Math.max(0, a - 1)
+                                        insp.maskActivated(a)
+                                        Studio.removeMask(insp.clipId, maskCard.index)
+                                    }
                                 }
                             }
                             // El modo: sumar, restar, intersecar o diferencia ✓.

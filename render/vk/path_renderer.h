@@ -21,6 +21,7 @@
 #include "vulkan_context.h"
 #include "../../core/graphics/path.h"
 #include <cstdint>
+#include <unordered_map>
 #include <vector>
 
 namespace dcore {
@@ -40,11 +41,27 @@ public:
 
     bool ready() const { return pipeFillStencil_ != VK_NULL_HANDLE; }
 
-    // Sube la malla del camino (los triángulos del relleno y los del trazo,
-    // en el mismo búfer: el relleno primero).
-    bool uploadMesh(const PathMesh& mesh);
+    // ── Mallas: varias a la vez, cada una con su búfer ───────────────────
+    // Antes había UN búfer y subir una malla destruía el anterior: con dos
+    // capas enmascaradas en el mismo fotograma, el primer dibujo (ya grabado
+    // en el command buffer, sin enviar) apuntaba a un búfer destruido, y la
+    // firma por clip hacía que la segunda máscara se dibujara con la malla
+    // de la otra. Ahora cada clave (la elige quien llama: clip + índice de
+    // máscara, forma…) tiene su búfer; uno sustituido se RETIRA y se libera
+    // kRetireFrames fotogramas después, cuando ninguna GPU puede usarlo.
+    //
+    // El búfer es memoria visible desde la CPU (unificada en Apple Silicon):
+    // sin copia ni vkQueueWaitIdle a mitad de fotograma.
 
-    // Dibuja el camino en `target` (RGBA8, del tamaño del lienzo).
+    // Llamar al empezar cada fotograma: libera lo retirado hace bastante y
+    // retira las mallas que llevan tiempo sin dibujarse.
+    void beginFrame();
+    // ¿La malla `key` ya está subida con esta firma?
+    bool hasMesh(uint64_t key, uint64_t sig) const;
+    // Sube (o sustituye) la malla `key`.
+    bool setMesh(uint64_t key, uint64_t sig, const PathMesh& mesh);
+
+    // Dibuja la malla `key` en `target` (RGBA8, del tamaño del lienzo).
     //
     // Los colores van PREMULTIPLICADOS (como todo el compositor): [r,g,b,a].
     //   · fill:   el color del relleno (a = 0 → sin relleno)
@@ -53,11 +70,24 @@ public:
     //
     // El destino se SOBREESCRIBE (no se mezcla con lo que hubiera): el
     // camino se dibuja sobre un lienzo limpio.
-    bool draw(VkCommandBuffer cmd, GpuImage& target,
+    bool draw(VkCommandBuffer cmd, uint64_t key, GpuImage& target,
               const float fill[4], const float stroke[4], float strokeWidth);
 
-    // La malla que hay subida (para saber si hay que volver a subirla).
-    const PathMesh& mesh() const { return mesh_; }
+    // Atajos de una sola malla (clave 0), para quien dibuja un camino suelto.
+    bool uploadMesh(const PathMesh& mesh) { return setMesh(0, ++singleSig_, mesh); }
+    bool draw(VkCommandBuffer cmd, GpuImage& target,
+              const float fill[4], const float stroke[4], float strokeWidth) {
+        return draw(cmd, 0, target, fill, stroke, strokeWidth);
+    }
+
+    size_t meshCount() const { return meshes_.size(); }
+    size_t retiredCount() const { return retired_.size(); }
+
+    // Fotogramas que espera un búfer retirado antes de liberarse: más que los
+    // fotogramas en vuelo del que dibuja (3 en DesktopRenderer).
+    static constexpr uint64_t kRetireFrames = 4;
+    // Una malla que no se dibuja en este tiempo se retira (la capa se borró).
+    static constexpr uint64_t kIdleFrames = 240;
 
 private:
     bool createPipelines(const uint32_t* vsSpv, size_t vsSize,
@@ -88,13 +118,26 @@ private:
     VkDeviceMemory msaaDepthMem_ = VK_NULL_HANDLE;
     VkImageView msaaDepthView_ = VK_NULL_HANDLE;
 
-    // El búfer de vértices: el relleno primero y luego el trazo.
-    VkBuffer vbuf_ = VK_NULL_HANDLE;
-    VkDeviceMemory vbufMem_ = VK_NULL_HANDLE;
-    VkDeviceSize vbufSize_ = 0;
-    uint32_t fillCount_ = 0, strokeCount_ = 0;
+    struct MeshBuf {
+        VkBuffer buf = VK_NULL_HANDLE;
+        VkDeviceMemory mem = VK_NULL_HANDLE;
+    };
+    struct MeshSlot {
+        MeshBuf vb;                       // el relleno primero y luego el trazo
+        uint32_t fillCount = 0, strokeCount = 0;
+        uint64_t sig = 0;
+        uint64_t lastUsed = 0;
+    };
+    struct Retired { MeshBuf vb; uint64_t frame; };
+    void retire(const MeshBuf& vb);
+    void freeBuf(MeshBuf& vb);
+
+    std::unordered_map<uint64_t, MeshSlot> meshes_;
+    std::vector<Retired> retired_;
+    uint64_t frame_ = 0;
+    uint64_t singleSig_ = 0;
     bool msaaReady_ = false;   // los attachments ya están en su layout
-    PathMesh mesh_;
+    bool msaaUsed_ = false;    // un dibujo anterior escribió en ellos (barrera antes del siguiente)
 };
 
 } // namespace dcore

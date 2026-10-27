@@ -2,9 +2,6 @@
 #include "mask_render.h"
 #include "app_log.h"
 #include <QImage>
-#include "app_log.h"
-#include <QImage>
-#include <QImage>
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -190,13 +187,14 @@ void PreviewWorker::removeMask(quint32 clipId, int index) {
 
 void PreviewWorker::refreshMasks(const Timeline& tl) {
     if (!renderer_) return;
-    // Las máscaras que hay ahora mismo en el proyecto.
-    std::map<ClipId, const Mask*> wanted;
+    // Las capas con máscaras ahora mismo en el proyecto (TODAS sus máscaras,
+    // en orden: cada una se combina con las anteriores según su modo).
+    std::map<ClipId, const std::vector<Mask>*> wanted;
     for (const auto& track : tl.videoTracks())
         for (const auto& clip : track->clips_)
-            if (!clip->masks.empty()) wanted[clip->id] = &clip->masks.front();
+            if (!clip->masks.empty()) wanted[clip->id] = &clip->masks;
 
-    // Las que ya estaban: si su firma no ha cambiado, no se redibujan ✓.
+    // Las que ya estaban: si su firma no ha cambiado, no se rehacen ✓.
     for (auto it = maskSigs_.begin(); it != maskSigs_.end();) {
         if (!wanted.count(it->first)) {
             renderer_->removeClipMask(it->first);
@@ -206,34 +204,35 @@ void PreviewWorker::refreshMasks(const Timeline& tl) {
         }
     }
 
-    for (const auto& [clipId, mask] : wanted) {
-        const uint64_t sig = maskSignature(*mask);
+    for (const auto& [clipId, masks] : wanted) {
+        uint64_t sig = 1469598103934665603ull;
+        for (const Mask& m : *masks) sig = (sig ^ maskSignature(m)) * 1099511628211ull;
+        sig ^= uint64_t(compW_) << 32 | uint64_t(compH_);
         auto it = maskSigs_.find(clipId);
         if (it != maskSigs_.end() && it->second == sig) continue;   // no ha cambiado ✓
         maskSigs_[clipId] = sig;
 
-        // ── La máscara en la GPU ─────────────────────────────────────────
-        // El CAMINO se lo pasa al dibujante y lo rasteriza él en la GPU (con
-        // MSAA ✓ y con el stencil ✓), a la resolución de SU lienzo ✓. Al
-        // exportar en alta resolución, la máscara sale nítida: antes se
-        // rasterizaba en CPU a la resolución de la vista y salía borrosa ✗.
-        //
-        // El difuminado, el engorde, la inversión y la opacidad los hace
-        // también el dibujante (el refinado de la máscara en la GPU ✓,
-        // shaders/mask_refine.frag ✓), así que TODAS las máscaras van por
-        // aquí ✓. El rasterizador de CPU queda solo de plan B (si el
-        // dibujante no tiene el rasterizador de caminos ✓).
+        // ── Las máscaras en la GPU ───────────────────────────────────────
+        // Los CAMINOS van al dibujante, que los rasteriza en la GPU (MSAA ✓
+        // y stencil ✓) a la resolución de SU lienzo ✓, los refina
+        // (difuminado, engorde, inversión, opacidad) y los combina.
         if (renderer_->hasPathRenderer()) {
-            renderer_->setClipMaskPath(clipId, mask->path, compW_, compH_);
-            renderer_->setClipMaskStyle(clipId, mask->feather, mask->expansion,
-                                        mask->opacity, mask->inverted, int(mask->mode));
+            std::vector<GpuMask> gpu;
+            gpu.reserve(masks->size());
+            for (const Mask& m : *masks)
+                gpu.push_back({m.path, compW_, compH_, m.feather, m.expansion, m.opacity, m.inverted, int(m.mode)});
+            renderer_->setClipMaskPaths(clipId, std::move(gpu));
             renderer_->setClipMask(clipId, 0);   // sin la imagen de la máscara
             continue;
         }
-        renderer_->setClipMaskPath(clipId, dcore::Path(), 0, 0);   // sin la de camino
-
-        // El camino está en el espacio del lienzo; el dibujo es a la
-        // resolución de la vista ✓ (misma proporción ✓).
+        // Plan B (sin rasterizador de caminos en esta GPU): la máscara se
+        // rasteriza en CPU a la resolución de la vista. Este camino solo
+        // sabe de UNA máscara: se avisa si la capa tiene más.
+        renderer_->setClipMaskPaths(clipId, {});
+        if (masks->size() > 1)
+            AppLog::post(AppLog::Warning, QStringLiteral("Máscaras"),
+                         tr("Esta GPU no tiene rasterizador de caminos: de las %1 máscaras de la capa solo se aplica la primera.").arg(masks->size()));
+        const Mask* mask = &masks->front();
         const double sx = double(w_) / double(std::max(1, compW_));
         const double sy = double(h_) / double(std::max(1, compH_));
         Path scaled = mask->path;

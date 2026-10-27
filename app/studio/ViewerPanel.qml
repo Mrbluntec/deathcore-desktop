@@ -9,6 +9,7 @@ Rectangle {
     id: viewer
     color: Theme.ink
     property int selectedClipId: 0
+    property int activeMask: 0          // la máscara cuyo camino se edita (la elige el inspector)
     property bool scopesOpen: false
     signal selectClip(int id)
     signal editTextRequested(int id)
@@ -73,6 +74,7 @@ Rectangle {
                     return enCabeza ? enCabeza.id : sel
                 }
                 frame: Qt.rect(preview.x + preview.frameRect.x, preview.y + preview.frameRect.y, preview.frameRect.width, preview.frameRect.height)
+                maskIndex: viewer.activeMask
                 visible: Studio.engineReady
                 onSelectRequested: (id) => viewer.selectClip(id)
                 onEditTextRequested: (id) => viewer.editTextRequested(id)

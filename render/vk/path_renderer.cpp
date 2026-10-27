@@ -21,34 +21,6 @@ constexpr VkImageAspectFlags kDepthStencilAspect =
     VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
 constexpr uint8_t kStrokeBit = 0x02;
 
-// Un búfer visible desde la CPU (para subir la malla).
-struct HostBuffer {
-    VkDevice dev = VK_NULL_HANDLE;
-    VkBuffer buf = VK_NULL_HANDLE;
-    VkDeviceMemory mem = VK_NULL_HANDLE;
-    ~HostBuffer() {
-        if (buf) vkDestroyBuffer(dev, buf, nullptr);
-        if (mem) vkFreeMemory(dev, mem, nullptr);
-    }
-    bool create(VulkanContext& ctx, VkDeviceSize size, VkBufferUsageFlags usage) {
-        dev = ctx.device();
-        VkBufferCreateInfo bci{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
-        bci.size = size;
-        bci.usage = usage;
-        bci.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-        if (vkCreateBuffer(dev, &bci, nullptr, &buf) != VK_SUCCESS) return false;
-        VkMemoryRequirements req;
-        vkGetBufferMemoryRequirements(dev, buf, &req);
-        VkMemoryAllocateInfo mai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-        mai.allocationSize = req.size;
-        mai.memoryTypeIndex = ctx.findMemoryType(req.memoryTypeBits,
-            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-        if (mai.memoryTypeIndex == UINT32_MAX) return false;
-        if (vkAllocateMemory(dev, &mai, nullptr, &mem) != VK_SUCCESS) return false;
-        return vkBindBufferMemory(dev, buf, mem, 0) == VK_SUCCESS;
-    }
-};
-
 // El formato del stencil. No todos lo admiten: en Apple (MoltenVK) el
 // D24_UNORM_S8_UINT NO está soportado, y si el pipeline se crea con un
 // formato que no existe, la creación falla y no se dibuja NADA (sin error
@@ -114,20 +86,56 @@ void PathRenderer::destroy() {
     layout_ = VK_NULL_HANDLE;
     msaaColor_ = VK_NULL_HANDLE; msaaColorMem_ = VK_NULL_HANDLE; msaaColorView_ = VK_NULL_HANDLE;
     msaaDepth_ = VK_NULL_HANDLE; msaaDepthMem_ = VK_NULL_HANDLE; msaaDepthView_ = VK_NULL_HANDLE;
-    mesh_ = PathMesh{};
-    fillCount_ = strokeCount_ = 0;
     msaaReady_ = false;
+    msaaUsed_ = false;
     ctx_ = nullptr;
 }
 
+// Quien destruye el renderizador ya esperó a la GPU (vkDeviceWaitIdle):
+// todas las mallas, vivas o retiradas, se liberan aquí.
 void PathRenderer::destroyBuffers() {
+    for (auto& [key, slot] : meshes_) freeBuf(slot.vb);
+    meshes_.clear();
+    for (auto& r : retired_) freeBuf(r.vb);
+    retired_.clear();
+}
+
+void PathRenderer::freeBuf(MeshBuf& vb) {
     if (ctx_) {
-        if (vbuf_) vkDestroyBuffer(ctx_->device(), vbuf_, nullptr);
-        if (vbufMem_) vkFreeMemory(ctx_->device(), vbufMem_, nullptr);
+        if (vb.buf) vkDestroyBuffer(ctx_->device(), vb.buf, nullptr);
+        if (vb.mem) vkFreeMemory(ctx_->device(), vb.mem, nullptr);
     }
-    vbuf_ = VK_NULL_HANDLE;
-    vbufMem_ = VK_NULL_HANDLE;
-    vbufSize_ = 0;
+    vb = MeshBuf{};
+}
+
+void PathRenderer::retire(const MeshBuf& vb) {
+    if (vb.buf || vb.mem) retired_.push_back({vb, frame_});
+}
+
+void PathRenderer::beginFrame() {
+    ++frame_;
+    // Lo retirado hace kRetireFrames fotogramas ya no lo usa ninguna GPU.
+    size_t keep = 0;
+    for (size_t i = 0; i < retired_.size(); ++i) {
+        if (retired_[i].frame + kRetireFrames <= frame_) freeBuf(retired_[i].vb);
+        else retired_[keep++] = retired_[i];
+    }
+    retired_.resize(keep);
+    // Las mallas que no se dibujan hace tiempo (la capa o la máscara se
+    // borraron) se retiran: el mapa no crece con la sesión.
+    for (auto it = meshes_.begin(); it != meshes_.end();) {
+        if (it->second.lastUsed + kIdleFrames < frame_) {
+            retire(it->second.vb);
+            it = meshes_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
+bool PathRenderer::hasMesh(uint64_t key, uint64_t sig) const {
+    auto it = meshes_.find(key);
+    return it != meshes_.end() && it->second.sig == sig;
 }
 
 bool PathRenderer::createPipelines(const uint32_t* vsSpv, size_t vsSize,
@@ -365,53 +373,59 @@ bool PathRenderer::createImages() {
     return true;
 }
 
-bool PathRenderer::uploadMesh(const PathMesh& mesh) {
+bool PathRenderer::setMesh(uint64_t key, uint64_t sig, const PathMesh& mesh) {
     if (!ctx_) return false;
-    destroyBuffers();
-    mesh_ = mesh;
-    fillCount_ = uint32_t(mesh.fill.size());
-    strokeCount_ = uint32_t(mesh.stroke.size());
+    MeshSlot& slot = meshes_[key];
+    slot.lastUsed = frame_;
+    if (slot.vb.buf && slot.sig == sig) return true;
+    // La malla anterior puede estar en un fotograma en vuelo (o en este mismo
+    // command buffer, aún sin enviar): se retira, no se destruye.
+    retire(slot.vb);
+    slot.vb = MeshBuf{};
+    slot.sig = sig;
+    slot.fillCount = uint32_t(mesh.fill.size());
+    slot.strokeCount = uint32_t(mesh.stroke.size());
     const size_t total = mesh.fill.size() + mesh.stroke.size();
     if (total == 0) return true;   // un camino vacío: no hay nada que subir
 
     const VkDeviceSize bytes = VkDeviceSize(total) * sizeof(PathMeshVertex);
-    // El búfer de la GPU (solo de lectura en el dibujo).
     VkBufferCreateInfo bci{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
     bci.size = bytes;
-    bci.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    bci.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
     bci.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    if (vkCreateBuffer(ctx_->device(), &bci, nullptr, &vbuf_) != VK_SUCCESS) return false;
+    MeshBuf vb;
+    auto fail = [&] { freeBuf(vb); slot.fillCount = slot.strokeCount = 0; slot.sig = 0; return false; };
+    if (vkCreateBuffer(ctx_->device(), &bci, nullptr, &vb.buf) != VK_SUCCESS) return fail();
     VkMemoryRequirements req;
-    vkGetBufferMemoryRequirements(ctx_->device(), vbuf_, &req);
+    vkGetBufferMemoryRequirements(ctx_->device(), vb.buf, &req);
     VkMemoryAllocateInfo mai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
     mai.allocationSize = req.size;
-    mai.memoryTypeIndex = ctx_->findMemoryType(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-    if (mai.memoryTypeIndex == UINT32_MAX) return false;
-    if (vkAllocateMemory(ctx_->device(), &mai, nullptr, &vbufMem_) != VK_SUCCESS) return false;
-    if (vkBindBufferMemory(ctx_->device(), vbuf_, vbufMem_, 0) != VK_SUCCESS) return false;
-    vbufSize_ = bytes;
-
-    // La subida: un búfer de CPU y una copia.
-    HostBuffer staging;
-    if (!staging.create(*ctx_, bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT)) return false;
+    // Visible y coherente: la escritura de la CPU está a la vista de la GPU
+    // al enviar el command buffer (vkQueueSubmit), sin copia ni barrera.
+    mai.memoryTypeIndex = ctx_->findMemoryType(req.memoryTypeBits,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    if (mai.memoryTypeIndex == UINT32_MAX) return fail();
+    if (vkAllocateMemory(ctx_->device(), &mai, nullptr, &vb.mem) != VK_SUCCESS) return fail();
+    if (vkBindBufferMemory(ctx_->device(), vb.buf, vb.mem, 0) != VK_SUCCESS) return fail();
     void* mapped = nullptr;
-    if (vkMapMemory(ctx_->device(), staging.mem, 0, bytes, 0, &mapped) != VK_SUCCESS) return false;
+    if (vkMapMemory(ctx_->device(), vb.mem, 0, bytes, 0, &mapped) != VK_SUCCESS) return fail();
     std::memcpy(mapped, mesh.fill.data(), mesh.fill.size() * sizeof(PathMeshVertex));
     std::memcpy(static_cast<PathMeshVertex*>(mapped) + mesh.fill.size(), mesh.stroke.data(),
                 mesh.stroke.size() * sizeof(PathMeshVertex));
-    vkUnmapMemory(ctx_->device(), staging.mem);
-
-    VkCommandBuffer cmd = ctx_->beginOneShot();
-    VkBufferCopy copy{};
-    copy.size = bytes;
-    vkCmdCopyBuffer(cmd, staging.buf, vbuf_, 1, &copy);
-    ctx_->endOneShot(cmd);
+    vkUnmapMemory(ctx_->device(), vb.mem);
+    slot.vb = vb;
     return true;
 }
 
-bool PathRenderer::draw(VkCommandBuffer cmd, GpuImage& target,
+bool PathRenderer::draw(VkCommandBuffer cmd, uint64_t key, GpuImage& target,
                         const float fill[4], const float stroke[4], float strokeWidth) {
     if (!ready() || !target.image) return false;
+    auto it = meshes_.find(key);
+    if (it == meshes_.end()) return false;
+    MeshSlot& slot = it->second;
+    slot.lastUsed = frame_;
+    const uint32_t fillCount_ = slot.fillCount, strokeCount_ = slot.strokeCount;
+    const VkBuffer vbuf_ = slot.vb.buf;
     const bool wantFill = fill && fill[3] > 0.f && fillCount_ > 0;
     const bool wantStroke = stroke && stroke[3] > 0.f && strokeCount_ > 0 && strokeWidth > 0.f;
     if (!wantFill && !wantStroke) return false;
@@ -477,7 +491,23 @@ bool PathRenderer::draw(VkCommandBuffer cmd, GpuImage& target,
         dep.pImageMemoryBarriers = b;
         vkCmdPipelineBarrier2(cmd, &dep);
         msaaReady_ = true;
+    } else if (msaaUsed_) {
+        // Otro dibujo (de esta u otra malla) ya escribió en los mismos
+        // attachments con MSAA: su CLEAR no puede adelantarse a esas
+        // escrituras (escritura tras escritura en la misma imagen).
+        VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+        mb.srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT |
+                          VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+        mb.srcAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        mb.dstStageMask = mb.srcStageMask;
+        mb.dstAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT |
+                           VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
+        VkDependencyInfo dep{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        dep.memoryBarrierCount = 1;
+        dep.pMemoryBarriers = &mb;
+        vkCmdPipelineBarrier2(cmd, &dep);
     }
+    msaaUsed_ = true;
     // El destino es el resolve: tiene que estar en COLOR_ATTACHMENT durante
     // el pase (y en lectura al final, para que lo puedan samplear).
     target.transition(cmd, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);

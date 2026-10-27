@@ -37,6 +37,18 @@ struct SourceFrame {
 };
 using SourceProvider = std::function<SourceFrame(const FrameRequest&)>;
 
+// Una máscara vectorial de capa para la GPU: el camino (en el espacio de la
+// composición) y su estilo.
+struct GpuMask {
+    Path path;
+    int compW = 0, compH = 0;
+    float feather = 0.f;      // difuminado del borde (px de la composición)
+    float expansion = 0.f;    // engorde (positivo) o adelgazamiento
+    float opacity = 1.f;      // 0..1
+    bool inverted = false;    // invertir la máscara
+    int mode = 0;             // 0 sumar · 1 restar · 2 intersecar · 3 diferencia
+};
+
 class FrameRenderer {
 public:
     bool init(VulkanContext& ctx, uint32_t w, uint32_t h,
@@ -86,39 +98,21 @@ public:
     void removeClipMask(ClipId clip) {
         clipMasks_.erase(clip);
         clipMaskPaths_.erase(clip);
-        maskMeshSig_.erase(clip);
     }
     // ¿Hay rasterizador de caminos? (si no, las máscaras se rasterizan en
     // CPU ✓).
     bool pathRendererReady() const { return pathRenderer_.ready(); }
-    // La máscara vectorial de una capa, como CAMINO: la dibuja el propio
-    // renderizador en la GPU (con MSAA ✓) a la resolución de SU lienzo — la
-    // del visor o la de la exportación ✓. Así la máscara sale nítida al
-    // exportar en alta resolución (hoy se rasteriza en CPU a la resolución
-    // de la vista y se escala: sale borrosa ✗).
-    //
-    // El camino viene en el espacio de la COMPOSICIÓN (compW×compH) y el
-    // renderizador lo escala a su lienzo ✓.
-    //
-    // Solo para máscaras "sencillas": sin difuminado, sin engorde y sin
-    // invertir (esas cosas las sabe hacer el rasterizador de CPU ✓).
-    void setClipMaskPath(ClipId clip, const Path& path, int compW, int compH) {
-        clipMaskPaths_[clip].path = path;
-        clipMaskPaths_[clip].compW = compW;
-        clipMaskPaths_[clip].compH = compH;
-        maskMeshSig_[clip] = 0;   // la malla se vuelve a subir
+    // Las máscaras vectoriales de una capa, EN ORDEN, como caminos: las dibuja
+    // el propio renderizador en la GPU (con MSAA ✓) a la resolución de SU
+    // lienzo — la del visor o la de la exportación ✓ — y las combina según
+    // el modo de cada una (sumar, restar, intersecar, diferencia), como en
+    // After Effects. El camino viene en el espacio de la COMPOSICIÓN
+    // (compW×compH, origen arriba a la izquierda) y aquí se escala.
+    void setClipMaskPaths(ClipId clip, std::vector<GpuMask> masks) {
+        if (masks.empty()) clipMaskPaths_.erase(clip);
+        else clipMaskPaths_[clip] = std::move(masks);
     }
-    // El ESTILO de la máscara de una capa (el difuminado, el engorde, la
-    // inversión, la opacidad y el modo de combinación con las anteriores).
-    // Lo usa el refinado en la GPU (shaders/mask_refine.frag ✓) para que
-    // todo se dibuje en la GPU, no solo la cobertura.
-    void setClipMaskStyle(ClipId clip, float feather, float expansion, float opacity,
-                          bool inverted, int mode) {
-        auto& mp = clipMaskPaths_[clip];
-        mp.feather = feather; mp.expansion = expansion; mp.opacity = opacity;
-        mp.inverted = inverted; mp.mode = mode;
-    }
-    void clearClipMaskPaths() { clipMaskPaths_.clear(); maskMeshSig_.clear(); }
+    void clearClipMaskPaths() { clipMaskPaths_.clear(); }
     // Copia las máscaras de otro renderizador: el de la exportación es otro
     // (mismo tamaño de lienzo, otro conjunto de imágenes ✓) y sin esto el
     // video salia SIN las máscaras ✗ (el visor y el archivo no coinciden ✗).
@@ -127,8 +121,7 @@ public:
         // Las máscaras que se dibujan en la GPU también se heredan: el
         // renderizador de la exportación las dibuja a SU resolución ✓ (y no
         // a la del visor, que es lo que pasaba antes ✗).
-        clipMaskPaths_ = other.clipMaskPaths_;
-        maskMeshSig_.clear();   // la malla se vuelve a subir (otra resolución)
+        clipMaskPaths_ = other.clipMaskPaths_;   // las mallas son de cada renderizador (su resolución)
     }
     // Espacio de trabajo flotante (HDR con margen real): el lienzo de trabajo
     // pasa a ser RGBA16F, así los valores por encima de 1.0 (las altas luces
@@ -154,20 +147,7 @@ public:
     int displayTrc_ = 0;
     bool floatWorkspace_ = false;
     std::map<ClipId, SourceId> clipMasks_;   // máscaras vectoriales por capa (imagen)
-    // Las máscaras que se dibujan en la GPU, con su camino y el tamaño de la
-    // composición en la que está.
-    struct MaskPath {
-        Path path;
-        int compW = 0, compH = 0;
-        // El estilo de la máscara (ver setClipMaskStyle ✓).
-        float feather = 0.f;      // difuminado del borde (px)
-        float expansion = 0.f;    // engorde (positivo) o adelgazamiento
-        float opacity = 1.f;      // 0..1
-        bool inverted = false;    // invertir la máscara
-        int mode = 0;             // 0 sumar · 1 restar · 2 intersecar · 3 diferencia
-    };
-    std::map<ClipId, MaskPath> clipMaskPaths_;
-    std::map<ClipId, uint64_t> maskMeshSig_;   // la firma de la malla subida
+    std::map<ClipId, std::vector<GpuMask>> clipMaskPaths_;   // máscaras vectoriales por capa (en orden)
     PathRenderer pathRenderer_;                // el rasterizador de caminos
     bool displayActive_ = false;
     // Desenfoque de movimiento de las capas que lo activan: obturador (µs,
@@ -209,7 +189,9 @@ private:
     // opacidad y su inversión ✓.
     //   maskBlurTmp_: el desenfoque horizontal (el intermedio).
     //   maskRefined_: la máscara final (la que se aplica a la capa).
-    GpuImage maskBlurTmp_, maskRefined_;
+    //   maskAccum_[2]: el acumulador de las máscaras de la capa (se alternan:
+    //   la máscara k lee el resultado de las anteriores y escribe en el otro).
+    GpuImage maskBlurTmp_, maskRefined_, maskAccum2_;
     // El efecto de refinado (lo instancia el dibujante ✓).
     std::unique_ptr<GpuEffectNode> maskRefineFx_;
     std::unique_ptr<GpuEffectNode> matteFx_;   // ESCRITORIO: mate de seguimiento (matte_composite)
