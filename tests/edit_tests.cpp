@@ -2,6 +2,8 @@
 // Sin GPU: los efectos no se prueban aquí (ctx nulo); sí cortar, recortar,
 // mover, borrar, duplicar, cambiar de pista, gestos y deshacer/rehacer.
 #include "../engine/edit_session.h"
+#include "../core/timeline/transform_world.h"
+#include "../core/resilience/project_io.h"
 #include <cmath>
 #include <cstdio>
 #include <map>
@@ -229,8 +231,66 @@ static void testRollSlide() {
     const Mat3 am2 = a2.snapshot()->videoTracks()[0]->buildTransform(0);
     CHECK(std::fabs(am2.m[6] + 0.5f) < 0.001f);
     CHECK(std::fabs(am2.m[0] - 2.f) < 0.001f);
+    // Y worldTransform (el que consume el renderizador en GPU) compone el
+    // transform de la pista con el del clip.
+    const Mat3 wm = worldTransform(*a2.snapshot(), *clip(a2, ac), 0);
+    CHECK(std::fabs(wm.m[6] + 0.5f) < 0.001f);
+    CHECK(std::fabs(wm.m[0] - 2.f) < 0.001f);
     a2.undo(); a2.undo();
     CHECK(a2.snapshot()->videoTracks()[0]->tax.keys().empty());
+
+    // CAPA 3D y CÁMARA DE COMPOSICIÓN:
+    g_test = "capa 3D y camara";
+    {
+        auto s3 = make();
+        const ClipId c = s3.addVideoClip(1, 0, 0);
+        s3.setLayer3D(c, true);
+        CHECK(clip(s3, c)->layer3d.is3D);
+        CHECK(s3.setProperty(c, -1, "pos_z", 400.f, 0));
+        CHECK(s3.setProperty(c, -1, "rot_y", 30.f, 0));
+        CHECK(s3.setProperty(c, -1, "anchor_z", 120.f, 0));
+        CHECK(std::fabs(clip(s3, c)->layer3d.posZ.evaluate(0) - 400.f) < 0.001f);
+        CHECK(std::fabs(clip(s3, c)->layer3d.rotY.evaluate(0) - 30.f) < 0.001f);
+        CHECK(std::fabs(clip(s3, c)->layer3d.anchorZ.evaluate(0) - 120.f) < 0.001f);
+        CHECK(s3.setCameraProperty("fov", 65.f, 0));
+        CHECK(s3.setCameraProperty("pos_z", -1200.f, 0));
+        CHECK(s3.snapshot()->camera.enabled);
+        CHECK(std::fabs(s3.snapshot()->camera.fov.evaluate(0) - 65.f) < 0.001f);
+        CHECK(std::fabs(s3.snapshot()->camera.posZ.evaluate(0) + 1200.f) < 0.001f);
+        s3.setCameraEnabled(false);
+        CHECK(!s3.snapshot()->camera.enabled);
+    }
+
+    // SIDECHAIN POR CLIP (Fase 7): rol, clip de voz fuente y attack/release propios.
+    g_test = "sidechain por clip";
+    {
+        auto sc = make();
+        const ClipId cVoice = sc.addVideoClip(1, 0, 0);
+        const ClipId cMusic = sc.addAudioClip(2, 0, 0);
+        sc.setClipSidechain(cMusic, 2, cVoice);
+        CHECK_EQ(clip(sc, cMusic)->duckRole, 2);
+        CHECK_EQ(clip(sc, cMusic)->sidechainSourceId, cVoice);
+        CHECK(sc.setProperty(cMusic, -1, "duck_attack", 25.f, 0));
+        CHECK(sc.setProperty(cMusic, -1, "duck_release", 800.f, 0));
+        CHECK(std::fabs(clip(sc, cMusic)->duckAttackMs.evaluate(0) - 25.f) < 1e-4f);
+        CHECK(std::fabs(clip(sc, cMusic)->duckReleaseMs.evaluate(0) - 800.f) < 1e-4f);
+
+        const std::string j = toJson(*sc.snapshot(), {});
+        auto loaded = fromJson(j);
+        CHECK(loaded != nullptr);
+        const Clip* mLoaded = EditSession::findClip(*loaded, cMusic);
+        CHECK(mLoaded != nullptr);
+        CHECK_EQ(mLoaded->duckRole, 2);
+        CHECK_EQ(mLoaded->sidechainSourceId, cVoice);
+        CHECK(std::fabs(mLoaded->duckAttackMs.evaluate(0) - 25.f) < 1e-4f);
+        CHECK(std::fabs(mLoaded->duckReleaseMs.evaluate(0) - 800.f) < 1e-4f);
+
+        sc.undo(); // deshace duck_release
+        sc.undo(); // deshace duck_attack
+        sc.undo(); // deshace setClipSidechain
+        CHECK_EQ(clip(sc, cMusic)->duckRole, 0);
+        CHECK_EQ(clip(sc, cMusic)->sidechainSourceId, ClipId(0));
+    }
 
     // POSTERIZE TIME: la imagen solo cambia N veces por segundo (cuantiza el
     // instante que se le pide a la fuente).
@@ -396,6 +456,55 @@ static void test_history_memory_bound() {
     CHECK(e.canRedo());
 }
 
+static void testCameraAndLight3D() {
+    g_test = "camara 3D, luz 3D y serializacion";
+    EditSession e = makeSession();
+    const ClipId c = e.appendVideoClip(1);
+    CHECK(c != 0);
+
+    e.setLayer3D(c, true);
+    CHECK(clip(e, c)->layer3d.is3D);
+    CHECK(clip(e, c)->layer3d.acceptLights);
+    e.setLayerAcceptLights(c, false);
+    CHECK(!clip(e, c)->layer3d.acceptLights);
+
+    // Cámara 3D con keyframes y reset
+    e.setCameraEnabled(true);
+    CHECK(e.snapshot()->camera.enabled);
+    CHECK(e.setCameraProperty("fov", 65.0f, 0));
+    CHECK(e.toggleCameraKeyframe("fov", 0));
+    CHECK(e.setCameraProperty("fov", 35.0f, S));
+    CHECK(std::fabs(e.snapshot()->camera.fov.evaluate(0) - 65.0f) < 1e-3f);
+    CHECK(std::fabs(e.snapshot()->camera.fov.evaluate(S) - 35.0f) < 1e-3f);
+    CHECK(e.resetCameraProperty("fov"));
+    CHECK(std::fabs(e.snapshot()->camera.fov.evaluate(0) - 50.0f) < 1e-3f);
+
+    // Luz 3D con keyframes y reset
+    e.setLightEnabled(true);
+    CHECK(e.snapshot()->light.enabled);
+    CHECK(e.setLightProperty("intensity", 1.8f, 0));
+    CHECK(e.toggleLightKeyframe("intensity", 0));
+    CHECK(e.setLightProperty("intensity", 0.6f, S));
+    CHECK(std::fabs(e.snapshot()->light.intensity.evaluate(0) - 1.8f) < 1e-3f);
+    CHECK(std::fabs(e.snapshot()->light.intensity.evaluate(S) - 0.6f) < 1e-3f);
+
+    // Ida y vuelta JSON (toJson / fromJson) conserva acceptLights, camera y light
+    const std::string json = toJson(*e.snapshot(), {});
+    auto restored = fromJson(json);
+    CHECK(restored != nullptr);
+    CHECK(restored->camera.enabled);
+    CHECK(restored->light.enabled);
+    CHECK(std::fabs(restored->light.intensity.evaluate(0) - 1.8f) < 1e-3f);
+    CHECK(std::fabs(restored->light.intensity.evaluate(S) - 0.6f) < 1e-3f);
+    const Clip* rc = EditSession::findClip(*restored, c);
+    CHECK(rc != nullptr);
+    CHECK(rc->layer3d.is3D);
+    CHECK(!rc->layer3d.acceptLights);
+
+    CHECK(e.resetLightProperty("intensity"));
+    CHECK(std::fabs(e.snapshot()->light.intensity.evaluate(0) - 1.0f) < 1e-3f);
+}
+
 int main() {
     std::printf("Pruebas de edición (EditSession)\n");
     testBuild();
@@ -406,6 +515,7 @@ int main() {
     testDuplicateTracks();
     testProperties();
     test_history_memory_bound();
+    testCameraAndLight3D();
     std::printf("%d comprobaciones, %d fallidas\n", g_checks, g_failed);
     return g_failed == 0 ? 0 : 1;
 }

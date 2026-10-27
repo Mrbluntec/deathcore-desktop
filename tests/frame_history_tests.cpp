@@ -190,6 +190,28 @@ int main() {
         near(mixWeight(0.25), 0.75, 1e-6, "en medio, se reparten");
     }
 
+    // ── La matemática de Echo y Time Difference ────────────────────────────
+    {
+        using namespace dcore::echo;
+        check(echoSourcePts(100'000, 1, -0.033333) == 66'667, "Echo: primera copia un fotograma atrás");
+        check(echoSourcePts(20'000, 2, -0.033333) == 0, "Echo: el instante de origen no baja de 0");
+        near(echoWeight(0, 1.0f, 0.5f), 1.0, 1e-6, "Echo: peso inicial (k=0) = startingIntensity");
+        near(echoWeight(1, 1.0f, 0.5f), 0.5, 1e-6, "Echo: peso k=1 = startingIntensity * decay");
+        near(echoWeight(3, 1.0f, 0.5f), 0.125, 1e-6, "Echo: peso k=3 = startingIntensity * decay^3");
+        near(combineChannel(0.4f, 0.3f, Operator::Add), 0.7, 1e-6, "Echo Add suma las intensidades");
+        near(combineChannel(0.4f, 0.7f, Operator::Maximum), 0.7, 1e-6, "Echo Maximum toma el mayor");
+        near(combineChannel(0.4f, 0.7f, Operator::Minimum), 0.4, 1e-6, "Echo Minimum toma el menor");
+        near(combineChannel(0.5f, 0.5f, Operator::Screen), 0.75, 1e-6, "Echo Screen: 1 - (1-0.5)*(1-0.5) = 0.75");
+
+        using namespace dcore::time_diff;
+        check(targetPts(100'000, -1, 30.0) == 66'667, "Time Difference: -1 fotograma a 30 fps resta 33 333 µs");
+        check(targetPts(10'000, -2, 30.0) == 0, "Time Difference: se sujeta en 0 µs si mira antes del inicio");
+        near(channelDiff(0.6f, 0.6f, 2.0f, true), 0.0, 1e-6, "Time Difference absoluto: sin cambio = negro (0)");
+        near(channelDiff(0.7f, 0.5f, 2.0f, true), 0.4, 1e-6, "Time Difference absoluto: |0.7 - 0.5| * 2 = 0.4");
+        near(channelDiff(0.6f, 0.6f, 2.0f, false), 0.5, 1e-6, "Time Difference con signo: sin cambio = gris medio (0.5)");
+        near(channelDiff(0.7f, 0.5f, 2.0f, false), 0.7, 1e-6, "Time Difference con signo: cambio positivo sube de 0.5");
+    }
+
     std::printf("%s: %d comprobaciones, %d fallos\n", g_fail == 0 ? "OK" : "FALLOS", g_checks, g_fail);
     return g_fail == 0 ? 0 : 1;
 }

@@ -15,6 +15,8 @@ layout(set = 0, binding = 0) uniform sampler2D inputTex;
 layout(push_constant) uniform Push {
     layout(offset = 0)  mat3 transform;  // no usado acá, solo reserva offsets
     layout(offset = 48) float opacity;
+    layout(offset = 52) float lightShade;
+    layout(offset = 76) float lightSpec;
     layout(offset = 80) float filterType;
     layout(offset = 84) float intensity;
     layout(offset = 88) float isIncoming;
@@ -26,6 +28,11 @@ layout(location = 0) out vec4 outColor;
 void main() {
     vec2 uv = vUv;
     vec4 color = texture(inputTex, uv) * pc.opacity;
+    if (pc.lightShade > 0.0) {
+        // Sombreado 3D (Lambert + Blinn-Phong con caída suave radial para el brillo especular).
+        float radial = clamp(1.0 - dot(uv - 0.5, uv - 0.5) * 1.6, 0.25, 1.0);
+        color.rgb = clamp(color.rgb * pc.lightShade + vec3(pc.lightSpec * radial) * color.a, 0.0, 16.0);
+    }
 
     int uFilterType = int(pc.filterType);
     float uIntensity = pc.intensity;

@@ -196,4 +196,76 @@ inline bool needsNeighbour(Method m) { return m != Method::WholeFrames; }
 inline float mixWeight(float w) { return std::clamp(1.0f - w, 0.0f, 1.0f); }
 
 } // namespace timewarp
+
+// ── Echo (Time › Echo de After Effects / EffectCraft) ────────────────────────
+namespace echo {
+
+enum class Operator : int {
+    Add = 0,             // suma las copias atenudas (estela luminosa)
+    Maximum = 1,         // el máximo de cada canal
+    Minimum = 2,         // el mínimo de cada canal
+    Screen = 3,          // pantalla: 1 - (1 - a)*(1 - b)
+    CompositeBack = 4,   // compone las copias detrás del fotograma actual
+    CompositeFront = 5,  // compone las copias delante del fotograma actual
+    Blend = 6,           // media ponderada entre todas las copias
+};
+
+// Instante de origen de la copia `echoIndex` (1..N) con retardo `echoTimeSec`
+// (normalmente negativo para mirar al pasado, ej. -1/30 s).
+inline TimeUs echoSourcePts(TimeUs currentPts, int echoIndex, double echoTimeSec) {
+    if (echoIndex <= 0) return std::max<TimeUs>(0, currentPts);
+    const TimeUs delta = TimeUs(std::llround(double(echoIndex) * echoTimeSec * 1e6));
+    return std::max<TimeUs>(0, currentPts + delta);
+}
+
+// Peso de la copia `echoIndex` (0 = fotograma actual):
+//   w(k) = startingIntensity · decay^k
+inline float echoWeight(int echoIndex, float startingIntensity, float decay) {
+    const float s = std::max(0.f, startingIntensity);
+    const float d = std::clamp(decay, 0.f, 1.f);
+    if (echoIndex <= 0) return s;
+    return s * std::pow(d, float(echoIndex));
+}
+
+// Combina un canal acumulado `acc` con una muestra `sample` ya escalada por su
+// peso `w`, según el operador del efecto Echo.
+inline float combineChannel(float acc, float sampleScaled, Operator op, float blendWeight = 0.5f) {
+    const float a = std::clamp(acc, 0.f, 1.f);
+    const float b = std::clamp(sampleScaled, 0.f, 1.f);
+    switch (op) {
+    case Operator::Add:            return std::clamp(a + b, 0.f, 1.f);
+    case Operator::Maximum:        return std::max(a, b);
+    case Operator::Minimum:        return std::min(a, b);
+    case Operator::Screen:         return 1.f - (1.f - a) * (1.f - b);
+    case Operator::CompositeBack:  return std::clamp(a + (1.f - a) * b, 0.f, 1.f);
+    case Operator::CompositeFront: return std::clamp(b + (1.f - b) * a, 0.f, 1.f);
+    case Operator::Blend:          return std::clamp(a * (1.f - blendWeight) + b * blendWeight, 0.f, 1.f);
+    }
+    return a;
+}
+
+} // namespace echo
+
+// ── Time Difference (Time › Time Difference de After Effects / EffectCraft) ─
+namespace time_diff {
+
+// Instante de referencia a `offsetFrames` fotogramas de distancia.
+inline TimeUs targetPts(TimeUs currentPts, int offsetFrames, double fps) {
+    const TimeUs dur = frameDurationUs(fps);
+    if (dur <= 0) return std::max<TimeUs>(0, currentPts);
+    const TimeUs target = currentPts + TimeUs(offsetFrames) * dur;
+    return std::max<TimeUs>(0, target);
+}
+
+// Diferencia por canal entre el fotograma actual (`cur`) y el de referencia
+// (`ref`), con ganancia `contrast`. Si `absolute` es true devuelve |cur - ref|·c;
+// si es false devuelve la diferencia con signo centrada en gris 0,5.
+inline float channelDiff(float cur, float ref, float contrast, bool absolute) {
+    const float c = std::max(0.f, contrast);
+    const float d = cur - ref;
+    if (absolute) return std::clamp(std::fabs(d) * c, 0.f, 1.f);
+    return std::clamp(0.5f + d * 0.5f * c, 0.f, 1.f);
+}
+
+} // namespace time_diff
 } // namespace dcore

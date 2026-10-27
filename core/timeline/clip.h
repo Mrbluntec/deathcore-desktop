@@ -86,17 +86,16 @@ struct Mat3 { // affine 2D, column-major para GLSL
     static Mat3 identity() { return {{1,0,0, 0,1,0, 0,0,1}}; }
 };
 
-// p' = A·p + t, columnas: m[0..1] = col0, m[3..4] = col1, m[6..7] = t.
-// Vive aquí (y no en transform_world.h) porque el clip ya lo necesita para
-// componer con el transform de la pista.
+// Producto 3×3 en orden de columnas (GLSL). Para dos matrices afines 2D (fila
+// inferior = 0,0,1) da exactamente el mismo resultado que antes; para capas 3D
+// compone también la tercera fila (homografía proyectiva w_clip).
 inline Mat3 mat3Mul(const Mat3& x, const Mat3& y) {
-    Mat3 r = Mat3::identity();
-    r.m[0] = x.m[0] * y.m[0] + x.m[3] * y.m[1];
-    r.m[1] = x.m[1] * y.m[0] + x.m[4] * y.m[1];
-    r.m[3] = x.m[0] * y.m[3] + x.m[3] * y.m[4];
-    r.m[4] = x.m[1] * y.m[3] + x.m[4] * y.m[4];
-    r.m[6] = x.m[0] * y.m[6] + x.m[3] * y.m[7] + x.m[6];
-    r.m[7] = x.m[1] * y.m[6] + x.m[4] * y.m[7] + x.m[7];
+    Mat3 r{};
+    for (int c = 0; c < 3; ++c)
+        for (int row = 0; row < 3; ++row)
+            r.m[c * 3 + row] = x.m[0 * 3 + row] * y.m[c * 3 + 0]
+                             + x.m[1 * 3 + row] * y.m[c * 3 + 1]
+                             + x.m[2 * 3 + row] * y.m[c * 3 + 2];
     return r;
 }
 
@@ -206,6 +205,13 @@ public:
     // muy cortos (<50ms), rango donde ningún editor suena distinto al fade
     // duro de todas formas. 0 = sin fade.
     Property<float> audioFadeInMs{0.f}, audioFadeOutMs{0.f};
+    // ESCRITORIO · Sidechain y ducking por clip (Fase 7):
+    //   duckRole: 0 = según la pista (Track::ducked), 1 = voz (manda), 2 = música (cede).
+    //   sidechainSourceId: 0 = cualquier voz del proyecto; >0 = solo cede ante ese clip.
+    //   duckAttackMs / duckReleaseMs: constantes de tiempo de bajada y subida (ms).
+    int duckRole = 0;
+    ClipId sidechainSourceId = 0;
+    Property<float> duckAttackMs{12.f}, duckReleaseMs{400.f};
     Property<float> px{0.f}, py{0.f};        // offset NDC (-1..1)
     Property<float> sx{1.f}, sy{1.f};        // escala (1 = fullscreen)
     Property<float> rot{0.f};                // radianes
@@ -283,9 +289,13 @@ public:
         n += pitchSemitones.footprintBytes() + reverbRoomSize.footprintBytes() + reverbWetDry.footprintBytes();
         n += noiseGateAmount.footprintBytes();
         n += audioFadeInMs.footprintBytes() + audioFadeOutMs.footprintBytes();
+        n += duckAttackMs.footprintBytes() + duckReleaseMs.footprintBytes();
         n += px.footprintBytes() + py.footprintBytes();
         n += sx.footprintBytes() + sy.footprintBytes() + rot.footprintBytes();
         n += ax.footprintBytes() + ay.footprintBytes();
+        n += layer3d.posZ.footprintBytes() + layer3d.rotX.footprintBytes()
+           + layer3d.rotY.footprintBytes() + layer3d.rotZ.footprintBytes()
+           + layer3d.anchorZ.footprintBytes();
         n += text.fontSize.footprintBytes();
         for (const auto& fx : fxChain) {
             if (!fx) continue;
@@ -304,7 +314,9 @@ public:
         TimeUs delta = newStart - start;
         for (auto* p : {&opacity, &volume, &eqLowDb, &eqMidDb, &eqHighDb,
                        &pitchSemitones, &reverbRoomSize, &reverbWetDry, &noiseGateAmount,
-                       &audioFadeInMs, &audioFadeOutMs, &px, &py, &sx, &sy, &rot, &ax, &ay,
+                       &audioFadeInMs, &audioFadeOutMs, &duckAttackMs, &duckReleaseMs,
+                       &px, &py, &sx, &sy, &rot, &ax, &ay,
+                       &layer3d.posZ, &layer3d.rotX, &layer3d.rotY, &layer3d.rotZ, &layer3d.anchorZ,
                        &text.fontSize}) p->shiftTime(delta);
         for (auto& fx : fxChain) {
             for (auto& [name, p] : fx->params()) p->shiftTime(delta);
@@ -416,6 +428,8 @@ private:
           reverbEnabled(o.reverbEnabled), reverbRoomSize(o.reverbRoomSize), reverbWetDry(o.reverbWetDry),
           noiseGateEnabled(o.noiseGateEnabled), noiseGateAmount(o.noiseGateAmount),
           audioFadeInMs(o.audioFadeInMs), audioFadeOutMs(o.audioFadeOutMs),
+          duckRole(o.duckRole), sidechainSourceId(o.sidechainSourceId),
+          duckAttackMs(o.duckAttackMs), duckReleaseMs(o.duckReleaseMs),
           px(o.px), py(o.py),
           sx(o.sx), sy(o.sy), rot(o.rot), ax(o.ax), ay(o.ay),
           layer3d(o.layer3d),

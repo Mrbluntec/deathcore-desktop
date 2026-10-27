@@ -1,4 +1,5 @@
 #include "frame_renderer.h"
+#include "effects/mask_refine.h"
 #include <algorithm>
 #include <bit>
 #include <future>
@@ -99,6 +100,11 @@ bool FrameRenderer::init(VulkanContext& ctx, uint32_t w, uint32_t h,
         blendOut_ = GpuImage::create(ctx, w, h, ws, usage);
     }
     maskFx_ = EffectRegistry::create("mask_composite", ctx);
+    // El refinado de la máscara en la GPU (el difuminado, el engorde, la
+    // inversión y la opacidad ✓): lo usa el dibujante, no la persona.
+    maskRefineFx_ = EffectRegistry::create("mask_refine", ctx);
+    maskBlurTmp_ = GpuImage::create(ctx, w, h, ws, usage);
+    maskRefined_ = GpuImage::create(ctx, w, h, ws, usage);
     matteFx_ = EffectRegistry::create("matte_composite", ctx);
     // El pasado de display (HDR → pantalla). Solo se usa si el proyecto es
     // PQ/HLG; para sRGB no se toca nada.
@@ -214,12 +220,12 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
         const Mat3* trackM = track->hasLayerTransform() ? &trackMat : nullptr;
         const float trackOp = track->topacity.evaluate(t);
 
-        // El 3D: la profundidad de la capa en el espacio de la cámara (solo
-        // si la capa es 3D ✓). Se usa para ORDENAR las capas 3D entre sí ✓.
-        const bool is3D = clip->layer3d.is3D;
+        // El 3D: la profundidad de la capa en el espacio de la cámara (también
+        // cuando es hija de otra capa 3D ✓). Se usa para ORDENAR las capas 3D
+        // entre sí ✓.
+        const bool is3D = isChain3D(tl, *clip);
         const float depth = is3D
-            ? layerDepth(clip->layer3d, evalClipT, clip->px.evaluate(evalClipT),
-                         clip->py.evaluate(evalClipT), float(w_) * 0.5f, float(h_) * 0.5f, tl.camera)
+            ? worldLayerDepth(tl, *clip, evalClipT, float(w_) * 0.5f, float(h_) * 0.5f)
             : 0.f;
 
         if (!partner) {
@@ -244,18 +250,26 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
     }
 
     // ── El ORDEN de las capas ────────────────────────────────────────────
-    // Las capas 3D se ORDENAN por su profundidad en el espacio de la cámara
-    // (las más lejos, detrás ✓) y van antes que las 2D (que se quedan
-    // encima, como en After Effects ✓).
+    // Como en After Effects, cada bloque contiguo de capas 3D comparte el
+    // mismo espacio 3D y se ordena por su profundidad en el espacio de la
+    // cámara (las más lejos, detrás ✓), mientras que las capas 2D actúan como
+    // separadores en su posición de la pila (un fondo 2D abajo se queda
+    // detrás de las capas 3D de arriba, y un rótulo 2D arriba se queda
+    // delante ✓).
     //
-    // El orden es ESTABLE: los dos clips de una transición (el que se va y
-    // el que entra) tienen que seguir siendo contiguos y en su orden ✓.
-    if (std::any_of(items.begin(), items.end(), [](const RenderItem& it) { return it.is3D; })) {
-        std::stable_sort(items.begin(), items.end(), [](const RenderItem& a, const RenderItem& b) {
-            if (a.is3D != b.is3D) return a.is3D;   // las 3D primero (detrás)
-            if (a.is3D) return a.depth > b.depth;  // la más lejos, primero
-            return false;                          // las 2D conservan su orden ✓
-        });
+    // El orden es ESTABLE: dos capas 3D a la misma profundidad (o los dos
+    // clips de una transición) conservan su orden de pista ✓.
+    for (size_t i = 0; i < items.size(); ) {
+        if (!items[i].is3D) { ++i; continue; }
+        size_t j = i + 1;
+        while (j < items.size() && items[j].is3D) ++j;
+        if (j - i > 1) {
+            std::stable_sort(items.begin() + ptrdiff_t(i), items.begin() + ptrdiff_t(j),
+                             [](const RenderItem& a, const RenderItem& b) {
+                                 return a.depth > b.depth;  // la más lejos, primero (detrás)
+                             });
+        }
+        i = j;
     }
 
     // ── FASE 2: Multi-Pipeline de Decodificación Concurrente (hasta 5 clips en paralelo) ──
@@ -468,11 +482,56 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
             maskScratch_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
             const float white[4] = {1.f, 1.f, 1.f, 1.f};
             if (pathRenderer_.draw(cmd, maskScratch_, white, nullptr, 0.f)) {
+                // ── El REFINADO de la máscara (en la GPU ✓) ─────────────
+                // La cobertura que deja el rasterizador de caminos es un
+                // borde duro: aquí se le da el difuminado, el engorde, la
+                // inversión y la opacidad (lo que antes hacía el rasterizador
+                // de CPU ✓), con dos pases (el desenfoque de caja en X y en
+                // Y ✓, shaders/mask_refine.frag ✓).
+                GpuImage* maskTex = &maskScratch_;
+                // El difuminado y el engorde vienen en píxeles de la
+                // COMPOSICIÓN: se llevan a los de este lienzo ✓.
+                const float k = std::min(float(w_) / float(std::max(1, mp.compW)),
+                                         float(h_) / float(std::max(1, mp.compH)));
+                const float featherPx = mp.feather * k;
+                const float expansionPx = mp.expansion * k;
+                const float radius = featherPx + std::fabs(expansionPx);
+                auto* refine = dynamic_cast<MaskRefineEffect*>(maskRefineFx_.get());
+                if (refine && refine->isValid() &&
+                    (radius > 0.01f || mp.inverted || mp.opacity < 0.999f)) {
+                    // Pase 0: el desenfoque horizontal.
+                    MaskRefineEffect::Params p0{};
+                    p0.dirX = 1.f / float(w_);
+                    p0.dirY = 0.f;
+                    p0.radius = radius;
+                    p0.stage = 0;
+                    refine->setParams(p0);
+                    maskBlurTmp_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                    refine->apply(cmd, maskScratch_, maskBlurTmp_, pool, item.evalT, VK_NULL_HANDLE);
+                    // Pase 1: el vertical + el nivel del engorde + la
+                    // inversión + la opacidad.
+                    MaskRefineEffect::Params p1{};
+                    p1.dirX = 0.f;
+                    p1.dirY = 1.f / float(h_);
+                    p1.radius = radius;
+                    p1.center = radius > 0.f ? 0.5f - expansionPx / (2.f * radius) : 0.5f;
+                    p1.halfW = radius > 0.f ? std::max(featherPx, 0.5f) / (2.f * radius) : 0.5f;
+                    p1.opacity = mp.opacity;
+                    p1.stage = 1;
+                    p1.invert = mp.inverted ? 1 : 0;
+                    p1.mode = mp.mode;
+                    p1.first = 1;   // la primera máscara de la capa: sin acumulador ✓
+                    refine->setParams(p1);
+                    maskRefined_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                    refine->apply(cmd, maskBlurTmp_, maskRefined_, pool, item.evalT, VK_NULL_HANDLE);
+                    maskRefined_.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+                    maskTex = &maskRefined_;
+                }
                 // Y el recorte del alfa de la capa, igual que con la imagen ✓.
                 layerNorm_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
                 compositor_.convert(cmd, layerView, layerSampler, layerSrcW, layerSrcH,
                                     layerNorm_, pool, layerRotationDeg);
-                maskFx_->setMaskView(maskScratch_.view, compositor_.regularSampler());
+                maskFx_->setMaskView(maskTex->view, compositor_.regularSampler());
                 maskBlendOut_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
                 maskFx_->apply(cmd, layerNorm_, maskBlendOut_, pool, item.evalT);
                 maskBlendOut_.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
@@ -596,6 +655,16 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
             }
         }
 
+        // Sombreado 3D (Lambert + Blinn-Phong) cuando la escena tiene luz 3D activa.
+        float lightShade = 0.f, lightSpec = 0.f;
+        if (item.is3D && item.clip->layer3d.acceptLights && tl.light.enabled) {
+            const float k = aspect() > 0.f ? aspect() : 1.f;
+            const float halfH = 540.f;
+            const float halfW = halfH / k;
+            const Mat4 model = worldModelMatrix3D(tl, *item.clip, item.evalT, halfW, halfH);
+            layer3DLighting(model, tl.camera, tl.light, item.evalT, halfH, lightShade, lightSpec);
+        }
+
         // ESCRITORIO · desenfoque de movimiento: la capa se compone varias veces
         // en el obturador (centrado en t) y se promedia; luego entra al lienzo
         // como una sola capa ya transformada. Sin movimiento, nada cambia.
@@ -610,9 +679,10 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
             for (int k = 0; k < n; ++k) {
                 const TimeUs ts = item.evalT + TimeUs(double(mbShutter_) * (double(k) / double(n - 1) - 0.5));
                 const Mat3 m = worldTransform(tl, *item.clip, ts, aspect());
-                for (int j : {0, 1, 3, 4, 6, 7}) spread = std::max(spread, std::fabs(m.m[j] - base.m[j]));
+                for (int j = 0; j < 9; ++j) spread = std::max(spread, std::fabs(m.m[j] - base.m[j]));
                 samples.push_back({layerView, layerSampler, op / float(n), BlendMode::Add, m,
-                                   layerSrcW, layerSrcH, layerRotationDeg, 0, 0.f, 0, float(t) / 1'000'000.f});
+                                   layerSrcW, layerSrcH, layerRotationDeg, 0, 0.f, 0, float(t) / 1'000'000.f,
+                                   lightShade, lightSpec});
             }
             if (spread > 1e-4f) {
                 while (mbOuts_.size() <= mbCount)
@@ -635,7 +705,8 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
                                matteApplied || mbApplied ? 1.f : item.req.opacity * item.opacityMul, item.req.blend,
                                matteApplied || mbApplied ? Mat3::identity() : item.req.transform,
                                layerSrcW, layerSrcH, layerRotationDeg,
-                               item.filterType, item.intensity, item.isIncoming, float(t) / 1'000'000.f});
+                               item.filterType, item.intensity, item.isIncoming, float(t) / 1'000'000.f,
+                               mbApplied ? 0.f : lightShade, mbApplied ? 0.f : lightSpec});
     }
 
     bool anyVideoClips = false;

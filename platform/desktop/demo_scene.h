@@ -23,6 +23,7 @@ struct DemoOptions {
     // de la cadencia, el instante pedido cae ENTRE dos fotogramas de la
     // fuente, y ahí es donde el Timewarp tiene algo que hacer.
     double clipSpeed = 1.0;
+    bool scene3D = false;                                // escena 3D con perspectiva, cámara, ordenación Z y luz 3D
 };
 
 inline constexpr TimeUs kDemoDuration = 8'000'000; // duración sin video: 8 s, en bucle
@@ -87,7 +88,43 @@ inline std::string buildDemoScene(DesktopRenderer& r, VulkanContext& ctx, Timeli
         ov->opacity.setKey(fade, 1.0f);
         ov->opacity.setKey(dur - fade, 1.0f);
         ov->opacity.setKey(dur, 0.0f);
+        if (opt.scene3D) {
+            ov->layer3d.is3D = true;
+            ov->layer3d.acceptLights = true;
+            ov->layer3d.posZ.setKey(0, -180.0f);
+            ov->layer3d.rotX.setKey(0, 18.0f);
+            ov->layer3d.rotY.setKey(0, -28.0f, Interp::EaseInOut);
+            ov->layer3d.rotY.setKey(dur / 2, 28.0f, Interp::EaseInOut);
+            ov->layer3d.rotY.setKey(dur, -28.0f);
+        }
         if (!tl.addClip(layer, std::move(ov))) return "no se pudo insertar la capa superpuesta";
+        if (opt.scene3D) {
+            const TrackId backLayer = tl.addSecondaryTrack();
+            auto ovBack = std::make_unique<Clip>();
+            ovBack->sourceType = SourceType::Image; ovBack->sourceId = badgeId;
+            ovBack->start = 0; ovBack->duration = dur;
+            ovBack->sx.setKey(0, 0.42f); ovBack->sy.setKey(0, 0.42f);
+            ovBack->px.setKey(0, 0.10f); ovBack->py.setKey(0, 0.48f);
+            ovBack->opacity.setKey(0, 0.85f);
+            ovBack->layer3d.is3D = true;
+            ovBack->layer3d.acceptLights = true;
+            ovBack->layer3d.posZ.setKey(0, 260.0f); // más lejos que ov (-180) aunque su pista está encima: la ordenación Z la dibuja detrás
+            ovBack->layer3d.rotY.setKey(0, 22.0f);
+            if (!tl.addClip(backLayer, std::move(ovBack))) return "no se pudo insertar la segunda capa 3D";
+            tl.camera.enabled = true;
+            tl.camera.posX.setKey(0, -160.0f);
+            tl.camera.posX.setKey(dur, 160.0f);
+            tl.camera.posY.setKey(0, 80.0f);
+            tl.camera.posZ.setKey(0, -1100.0f);
+            tl.camera.fov.setKey(0, 52.0f);
+            tl.light.enabled = true;
+            tl.light.posX.setKey(0, -420.0f);
+            tl.light.posY.setKey(0, 320.0f);
+            tl.light.posZ.setKey(0, -900.0f);
+            tl.light.intensity.setKey(0, 1.15f);
+            tl.light.ambient.setKey(0, 0.35f);
+            tl.light.specular.setKey(0, 0.30f);
+        }
     }
     return "";
 }

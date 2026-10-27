@@ -213,20 +213,20 @@ void PreviewWorker::refreshMasks(const Timeline& tl) {
         maskSigs_[clipId] = sig;
 
         // ── La máscara en la GPU ─────────────────────────────────────────
-        // Si la máscara es "sencilla" (sin difuminado, sin engorde y sin
-        // invertir), el CAMINO se lo pasa al dibujante y lo rasteriza él en
-        // la GPU (con MSAA ✓ y con el stencil ✓), a la resolución de SU
-        // lienzo ✓. Al exportar en alta resolución, la máscara sale nítida:
-        // antes se rasterizaba en CPU a la resolución de la vista y salía
-        // borrosa ✗.
+        // El CAMINO se lo pasa al dibujante y lo rasteriza él en la GPU (con
+        // MSAA ✓ y con el stencil ✓), a la resolución de SU lienzo ✓. Al
+        // exportar en alta resolución, la máscara sale nítida: antes se
+        // rasterizaba en CPU a la resolución de la vista y salía borrosa ✗.
         //
-        // Las máscaras con difuminado, engorde o inversión siguen yendo por
-        // el rasterizador de CPU (esos efectos no los sabe hacer el
-        // rasterizador de la GPU ✓).
-        const bool simple = mask->feather <= 0.01f && std::fabs(mask->expansion) <= 0.01f &&
-                            !mask->inverted;
-        if (simple && renderer_->hasPathRenderer()) {
+        // El difuminado, el engorde, la inversión y la opacidad los hace
+        // también el dibujante (el refinado de la máscara en la GPU ✓,
+        // shaders/mask_refine.frag ✓), así que TODAS las máscaras van por
+        // aquí ✓. El rasterizador de CPU queda solo de plan B (si el
+        // dibujante no tiene el rasterizador de caminos ✓).
+        if (renderer_->hasPathRenderer()) {
             renderer_->setClipMaskPath(clipId, mask->path, compW_, compH_);
+            renderer_->setClipMaskStyle(clipId, mask->feather, mask->expansion,
+                                        mask->opacity, mask->inverted, int(mask->mode));
             renderer_->setClipMask(clipId, 0);   // sin la imagen de la máscara
             continue;
         }

@@ -231,6 +231,8 @@ void Compositor::composite(VkCommandBuffer cmd, const std::vector<LayerInput>& l
         push.srcSize[1] = float(swapWH ? l.srcW : l.srcH);
         push.dstSize[0] = float(target.width); push.dstSize[1] = float(target.height);
         push.rotationDeg = float(l.rotationDeg);
+        push.lightShade = l.lightShade;
+        push.lightSpec = l.lightSpec;
         push.filterType = float(l.filterType);
         push.intensity = l.intensity;
         push.isIncoming = float(l.isIncoming);

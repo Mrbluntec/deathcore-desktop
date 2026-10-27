@@ -79,12 +79,13 @@ public:
                !tax.keys().empty() || !tay.keys().empty();
     }
     // La matriz de la pista (el padre de sus clips) en el instante t. Misma
-    // fórmula que Clip::buildTransform, sin pivote.
-    Mat3 buildTransform(TimeUs t) const {
+    // fórmula que Clip::buildTransform (con aspect para girar en píxeles reales).
+    Mat3 buildTransform(TimeUs t, float aspect = 1.f) const {
         const float rot = trot.evaluate(t);
         const float c = std::cos(rot), s = std::sin(rot);
+        const float k = aspect > 0.f ? aspect : 1.f;
         const float scx = tsx.evaluate(t), scy = tsy.evaluate(t);
-        const float m0 = scx * c, m1 = scx * s, m3 = -scy * s, m4 = scy * c;
+        const float m0 = scx * c, m1 = scx * s / k, m3 = -scy * s * k, m4 = scy * c;
         float tx = tpx.evaluate(t), ty = tpy.evaluate(t);
         // El pivote: t + a − L·a (igual que en el clip).
         const float ax = tax.evaluate(t), ay = tay.evaluate(t);

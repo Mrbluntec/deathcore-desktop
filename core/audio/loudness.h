@@ -110,4 +110,18 @@ struct LoudnessPlan {
 // algo más bajo que saturar).
 LoudnessPlan planLoudness(const LoudnessMeter& meter, double targetLufs, double ceilingDbfs);
 
+// Presets estándar de sonoridad por plataforma / entrega (Fase 7):
+//   · "social" / "youtube" / "tiktok" / "instagram" → −14 LUFS, techo −1 dBFS
+//   · "music" / "spotify" / "apple_music"           → −16 LUFS, techo −1 dBFS
+//   · "cinema" / "streaming"                        → −20 LUFS, techo −2 dBFS
+//   · "podcast" / "ebu_r128" / "broadcast"          → −23 LUFS, techo −1 dBFS
+struct LoudnessPreset {
+    const char* id;
+    double targetLufs;
+    double ceilingDbfs;
+};
+
+LoudnessPreset loudnessPresetForPlatform(const char* id);
+LoudnessPlan planLoudnessForPlatform(const LoudnessMeter& meter, const char* id);
+
 } // namespace dcore

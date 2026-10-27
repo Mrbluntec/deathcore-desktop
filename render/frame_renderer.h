@@ -103,8 +103,20 @@ public:
     // Solo para máscaras "sencillas": sin difuminado, sin engorde y sin
     // invertir (esas cosas las sabe hacer el rasterizador de CPU ✓).
     void setClipMaskPath(ClipId clip, const Path& path, int compW, int compH) {
-        clipMaskPaths_[clip] = {path, compW, compH};
+        clipMaskPaths_[clip].path = path;
+        clipMaskPaths_[clip].compW = compW;
+        clipMaskPaths_[clip].compH = compH;
         maskMeshSig_[clip] = 0;   // la malla se vuelve a subir
+    }
+    // El ESTILO de la máscara de una capa (el difuminado, el engorde, la
+    // inversión, la opacidad y el modo de combinación con las anteriores).
+    // Lo usa el refinado en la GPU (shaders/mask_refine.frag ✓) para que
+    // todo se dibuje en la GPU, no solo la cobertura.
+    void setClipMaskStyle(ClipId clip, float feather, float expansion, float opacity,
+                          bool inverted, int mode) {
+        auto& mp = clipMaskPaths_[clip];
+        mp.feather = feather; mp.expansion = expansion; mp.opacity = opacity;
+        mp.inverted = inverted; mp.mode = mode;
     }
     void clearClipMaskPaths() { clipMaskPaths_.clear(); maskMeshSig_.clear(); }
     // Copia las máscaras de otro renderizador: el de la exportación es otro
@@ -147,6 +159,12 @@ public:
     struct MaskPath {
         Path path;
         int compW = 0, compH = 0;
+        // El estilo de la máscara (ver setClipMaskStyle ✓).
+        float feather = 0.f;      // difuminado del borde (px)
+        float expansion = 0.f;    // engorde (positivo) o adelgazamiento
+        float opacity = 1.f;      // 0..1
+        bool inverted = false;    // invertir la máscara
+        int mode = 0;             // 0 sumar · 1 restar · 2 intersecar · 3 diferencia
     };
     std::map<ClipId, MaskPath> clipMaskPaths_;
     std::map<ClipId, uint64_t> maskMeshSig_;   // la firma de la malla subida
@@ -185,6 +203,15 @@ private:
     // puede leer directo la imagen ycbcr del decoder si el clip no tiene
     // fxChain). maskBlendOut_: resultado final, el que reemplaza a layerView.
     GpuImage maskScratch_, layerNorm_, maskBlendOut_;
+    // El refinado de la máscara en la GPU (shaders/mask_refine.frag ✓): la
+    // cobertura del camino pasa por un desenfoque de caja en X y otro en Y
+    // (el difuminado y el engorde), y de ahí sale la máscara con su
+    // opacidad y su inversión ✓.
+    //   maskBlurTmp_: el desenfoque horizontal (el intermedio).
+    //   maskRefined_: la máscara final (la que se aplica a la capa).
+    GpuImage maskBlurTmp_, maskRefined_;
+    // El efecto de refinado (lo instancia el dibujante ✓).
+    std::unique_ptr<GpuEffectNode> maskRefineFx_;
     std::unique_ptr<GpuEffectNode> matteFx_;   // ESCRITORIO: mate de seguimiento (matte_composite)
     // ESCRITORIO: varias capas con mate en el mismo instante: la 1.ª usa
     // maskBlendOut_, las demás estas (se crean al necesitarlas).

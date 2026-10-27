@@ -35,7 +35,9 @@ static constexpr TimeUs kStillDuration = 8'000'000;   // duración de una imagen
 
 static void logAt(AppLog::Level lv, const char* cat, const QString& text) { AppLog::post(lv, QString::fromUtf8(cat), text); }
 // Piezas internas del dibujo (máscaras, mates): no son efectos para el usuario.
-static bool internalEffect(const std::string& n) { return n == "mask_composite" || n == "matte_composite"; }
+static bool internalEffect(const std::string& n) {
+    return n == "mask_composite" || n == "matte_composite" || n == "mask_refine";
+}
 static QString secs(qint64 us) { return QString::number(double(us) / 1e6, 'f', 2) + QStringLiteral(" s"); }
 static QString mb(size_t b) {
     return b >= size_t(1) << 30 ? QString::number(double(b) / double(size_t(1) << 30), 'f', 1) + QStringLiteral(" GB")
@@ -291,6 +293,7 @@ void PreviewWorker::publish() {
         audio_->setPaths(std::move(paths));
     }
     emit projectChanged(duration_, fps_, describeTracks(*snap), session_->canUndo(), session_->canRedo());
+    emit compositionChanged(compositionInfo());
     emitFileState();
     emit mediaChanged(describeMedia(*snap));
     dirty_ = true;
@@ -309,7 +312,10 @@ static QVariantMap describeProp(const Property<float>& p) {
 static std::tuple<double, double, double> paramRange(const std::string& n, float def) {
     auto has = [&](const char* s) { return n.find(s) != std::string::npos; };
     if (n == "type" || n == "mode" || n == "segments") return {0, std::max(8.0, double(def) * 2), 1};
-    if (n == "inverted") return {0, 1, 1};
+    if (n == "echoes") return {1, 8, 1};
+    if (n == "operatorMode") return {0, 6, 1};
+    if (n == "inverted" || n == "absolute") return {0, 1, 1};
+    if (n == "offsetX" || n == "offsetY") return {-0.2, 0.2, 0.005};
     if (n.rfind("lift_", 0) == 0 || n.rfind("gamma_", 0) == 0 || n.rfind("gain_", 0) == 0 || n.rfind("offset_", 0) == 0) return {-1, 1, 0.01};
     if ((has("saturation") || has("contrast")) && def == 1) return {0, 2, 0.01};
     if (has("Deg") || ((has("angle") || has("rotation")) && std::fabs(def) > 6.3f)) return {-180, 180, 1};
@@ -390,8 +396,8 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
             {"in", double(c.in)}, {"kind", kind},
             {"effects", fx}, {"keyframes", keyList}, {"hidden", c.hidden}, {"muted", c.muted},
             {"speed", c.timeMap.toSource(1'000'000) / 1e6}, {"fx", fxDetail},
-            // El 3D: si la capa es 3D y su profundidad ✓.
-            {"is3D", c.layer3d.is3D}, {"posZ", double(c.layer3d.posZ.evaluate(0))},
+            // El 3D: si la capa es 3D, si recibe luz y su profundidad ✓.
+            {"is3D", c.layer3d.is3D}, {"acceptLights", c.layer3d.acceptLights}, {"posZ", double(c.layer3d.posZ.evaluate(0))},
               {"posterizeFps", c.posterizeFps},
             {"transitionOut", c.transitionOutType}, {"transitionDur", double(c.transitionOutDurationUs)}, {"transitionAlign", int(c.transitionAlign)}, {"blend", int(c.blend)},
             {"anim", anim.toMap()}, {"fillScale", fillRatio(c)},
@@ -399,9 +405,10 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
                                   {"scale_y", describeProp(c.sy)}, {"pos_x", describeProp(c.px)},
                                   {"pos_y", describeProp(c.py)}, {"rotation", describeProp(c.rot)},
                                   {"anchor_x", describeProp(c.ax)}, {"anchor_y", describeProp(c.ay)},
-                                  // El 3D: la profundidad y la orientación ✓.
+                                  // El 3D: la profundidad, el pivote Z y la orientación ✓.
                                   {"pos_z", describeProp(c.layer3d.posZ)}, {"rot_x", describeProp(c.layer3d.rotX)},
                                   {"rot_y", describeProp(c.layer3d.rotY)}, {"rot_z", describeProp(c.layer3d.rotZ)},
+                                  {"anchor_z", describeProp(c.layer3d.anchorZ)},
                                   // Audio (mezclador de escritorio): los PropertyRow del panel
                                   // las animan con ◆ y auto-clave igual que la opacidad.
                                   {"volume", describeProp(c.volume)},
@@ -409,7 +416,8 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
                                   {"eq_high", describeProp(c.eqHighDb)}, {"pitch", describeProp(c.pitchSemitones)},
                                   {"reverb_room", describeProp(c.reverbRoomSize)}, {"reverb_wet", describeProp(c.reverbWetDry)},
                                   {"gate_amount", describeProp(c.noiseGateAmount)},
-                                  {"fade_in", describeProp(c.audioFadeInMs)}, {"fade_out", describeProp(c.audioFadeOutMs)}}}};
+                                  {"fade_in", describeProp(c.audioFadeInMs)}, {"fade_out", describeProp(c.audioFadeOutMs)},
+                                  {"duck_attack", describeProp(c.duckAttackMs)}, {"duck_release", describeProp(c.duckReleaseMs)}}}};
         if (c.parentId) {
             m["parent"] = c.parentId;
             m["parentInv"] = QVariantList{c.parentInv[0], c.parentInv[1], c.parentInv[2], c.parentInv[3], c.parentInv[4], c.parentInv[5]};
@@ -418,6 +426,8 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
         // Conmutadores de audio (cortes duros, sin animar) para el panel del mezclador.
         if (c.reverbEnabled) m["reverbOn"] = true;
         if (c.noiseGateEnabled) m["gateOn"] = true;
+        if (c.duckRole != 0) m["duckRole"] = c.duckRole;
+        if (c.sidechainSourceId != 0) m["sidechainSource"] = int(c.sidechainSourceId);
         {   // tamaño del contenido (para dibujar su caja en el visor)
             double sw = 0, sh = 0;
             if (const VideoInfo* vi = renderer_ ? renderer_->videoInfo(c.sourceId) : nullptr) {
@@ -927,7 +937,10 @@ void PreviewWorker::endGesture(bool commit) {
 }
 
 void PreviewWorker::setProperty(quint32 clipId, int fxIndex, const QString& prop, double value) {
-    if (session_ && session_->setProperty(clipId, fxIndex, prop.toStdString(), float(value), position_)) {
+    if (!session_) return;
+    if (fxIndex == -2) { setCameraProperty(prop, value); return; }
+    if (fxIndex == -3) { setLightProperty(prop, value); return; }
+    if (session_->setProperty(clipId, fxIndex, prop.toStdString(), float(value), position_)) {
         logEdit(fxIndex < 0 ? QStringLiteral("%1 · %2 = %3 (en %4)").arg(clipLabel(clipId), propLabel(prop), propValue(prop, value, uint32_t(compW_), uint32_t(compH_)), secs(position_))
                             : QStringLiteral("%1 · efecto n.º %2 · %3 = %4 (en %5)").arg(clipLabel(clipId)).arg(fxIndex + 1).arg(prop)
                                   .arg(value, 0, 'g', 4).arg(secs(position_)));
@@ -1030,6 +1043,44 @@ void PreviewWorker::setLayer3D(quint32 clipId, bool is3D) {
     publish();
 }
 
+void PreviewWorker::setLayerAcceptLights(quint32 clipId, bool accept) {
+    if (!session_) return;
+    session_->setLayerAcceptLights(clipId, accept);
+    logEdit(QStringLiteral("%1 · %2").arg(clipLabel(clipId))
+                .arg(accept ? tr("recibe luz 3D") : tr("no recibe luz 3D")));
+    publish();
+}
+
+void PreviewWorker::setCameraEnabled(bool enabled) {
+    if (!session_) return;
+    session_->setCameraEnabled(enabled);
+    logEdit(enabled ? tr("Cámara 3D activada") : tr("Cámara 3D desactivada"));
+    publish();
+}
+
+void PreviewWorker::setCameraProperty(const QString& prop, double value) {
+    if (!session_) return;
+    if (session_->setCameraProperty(prop.toStdString(), float(value), position_)) {
+        logEdit(QStringLiteral("Cámara 3D · %1 = %2").arg(prop).arg(value, 0, 'g', 4));
+        publish();
+    }
+}
+
+void PreviewWorker::setLightEnabled(bool enabled) {
+    if (!session_) return;
+    session_->setLightEnabled(enabled);
+    logEdit(enabled ? tr("Luz 3D activada") : tr("Luz 3D desactivada"));
+    publish();
+}
+
+void PreviewWorker::setLightProperty(const QString& prop, double value) {
+    if (!session_) return;
+    if (session_->setLightProperty(prop.toStdString(), float(value), position_)) {
+        logEdit(QStringLiteral("Luz 3D · %1 = %2").arg(prop).arg(value, 0, 'g', 4));
+        publish();
+    }
+}
+
 void PreviewWorker::nudgeClip(quint32 clipId, double dx, double dy, double pixels) {
     if (!session_) return;
     // El paso, en la fracción del lienzo que usa la posición: un píxel de la
@@ -1045,7 +1096,22 @@ void PreviewWorker::nudgeClip(quint32 clipId, double dx, double dy, double pixel
 }
 
 void PreviewWorker::toggleKeyframe(quint32 clipId, int fxIndex, const QString& prop) {
-    if (session_ && session_->toggleKeyframe(clipId, fxIndex, prop.toStdString(), position_)) {
+    if (!session_) return;
+    if (fxIndex == -2) {
+        if (session_->toggleCameraKeyframe(prop.toStdString(), position_)) {
+            logEdit(QStringLiteral("Keyframe de cámara 3D · %1 en %2").arg(prop, secs(position_)));
+            publish();
+        }
+        return;
+    }
+    if (fxIndex == -3) {
+        if (session_->toggleLightKeyframe(prop.toStdString(), position_)) {
+            logEdit(QStringLiteral("Keyframe de luz 3D · %1 en %2").arg(prop, secs(position_)));
+            publish();
+        }
+        return;
+    }
+    if (session_->toggleKeyframe(clipId, fxIndex, prop.toStdString(), position_)) {
         logEdit(QStringLiteral("Keyframe de %1 alternado en %2%3 en %4").arg(propLabel(prop), clipLabel(clipId))
                     .arg(fxIndex < 0 ? QString() : QStringLiteral(" (efecto n.º %1)").arg(fxIndex + 1)).arg(secs(position_)));
         publish();
@@ -1068,7 +1134,22 @@ void PreviewWorker::toggleKeyframes(quint32 clipId, const QStringList& props, bo
 }
 
 void PreviewWorker::resetProperty(quint32 clipId, int fxIndex, const QString& prop) {
-    if (session_ && session_->resetProperty(clipId, fxIndex, prop.toStdString())) {
+    if (!session_) return;
+    if (fxIndex == -2) {
+        if (session_->resetCameraProperty(prop.toStdString())) {
+            logEdit(QStringLiteral("Cámara 3D · %1 vuelve al valor de fábrica").arg(prop));
+            publish();
+        }
+        return;
+    }
+    if (fxIndex == -3) {
+        if (session_->resetLightProperty(prop.toStdString())) {
+            logEdit(QStringLiteral("Luz 3D · %1 vuelve al valor de fábrica").arg(prop));
+            publish();
+        }
+        return;
+    }
+    if (session_->resetProperty(clipId, fxIndex, prop.toStdString())) {
         logEdit(QStringLiteral("%1 de %2 vuelve al valor de fábrica").arg(propLabel(prop), clipLabel(clipId)));
         publish();
     }

@@ -211,10 +211,12 @@ Value clipToJson(const Clip& c) {
     // nada ✓).
     if (c.layer3d.is3D) {
         o.set("is3D", Value::makeNum(1));
+        if (!c.layer3d.acceptLights) o.set("acceptLights", Value::makeNum(0));
         o.set("posZ", propToJson(c.layer3d.posZ));
         o.set("rotX", propToJson(c.layer3d.rotX));
         o.set("rotY", propToJson(c.layer3d.rotY));
         o.set("rotZ", propToJson(c.layer3d.rotZ));
+        if (!c.layer3d.anchorZ.keys().empty()) o.set("anchorZ", propToJson(c.layer3d.anchorZ));
     }
     o.set("timeMap", timeMapToJson(c.timeMap));
     o.set("opacity", propToJson(c.opacity));
@@ -260,6 +262,12 @@ Value clipToJson(const Clip& c) {
     // Fades de audio por clip (port de MogaFilmora), en ms desde cada borde.
     o.set("audioFadeInMs", propToJson(c.audioFadeInMs));
     o.set("audioFadeOutMs", propToJson(c.audioFadeOutMs));
+    if (c.duckRole != 0) o.set("duckRole", Value::makeNum(c.duckRole));
+    if (c.sidechainSourceId != 0) o.set("sidechainSourceId", Value::makeNum(double(c.sidechainSourceId)));
+    if (!c.duckAttackMs.keys().empty() && (c.duckAttackMs.keys().size() > 1 || std::fabs(c.duckAttackMs.evaluate(0) - 12.f) > 1e-4f))
+        o.set("duckAttackMs", propToJson(c.duckAttackMs));
+    if (!c.duckReleaseMs.keys().empty() && (c.duckReleaseMs.keys().size() > 1 || std::fabs(c.duckReleaseMs.evaluate(0) - 400.f) > 1e-4f))
+        o.set("duckReleaseMs", propToJson(c.duckReleaseMs));
     o.set("px", propToJson(c.px));
     o.set("py", propToJson(c.py));
     o.set("sx", propToJson(c.sx));
@@ -339,10 +347,12 @@ std::unique_ptr<Clip> clipFromJson(const Value& o) {
     if (auto* v = o.find("posterizeFps")) c->posterizeFps = float(std::clamp(v->asNum(), 0.0, 240.0));
     // El 3D de la capa ✓.
     if (auto* v = o.find("is3D")) c->layer3d.is3D = v->asNum() != 0;
+    if (auto* v = o.find("acceptLights")) c->layer3d.acceptLights = v->asNum() != 0;
     jsonToProp(o.find("posZ"), c->layer3d.posZ);
     jsonToProp(o.find("rotX"), c->layer3d.rotX);
     jsonToProp(o.find("rotY"), c->layer3d.rotY);
     jsonToProp(o.find("rotZ"), c->layer3d.rotZ);
+    jsonToProp(o.find("anchorZ"), c->layer3d.anchorZ);
     jsonToTimeMap(o.find("timeMap"), c->timeMap);
     jsonToProp(o.find("opacity"), c->opacity);
     if (auto* v = o.find("muted")) c->muted = v->asNum() != 0;
@@ -389,6 +399,10 @@ std::unique_ptr<Clip> clipFromJson(const Value& o) {
     // default 0.f, que es exactamente el estado sin fade.
     jsonToProp(o.find("audioFadeInMs"), c->audioFadeInMs);
     jsonToProp(o.find("audioFadeOutMs"), c->audioFadeOutMs);
+    if (auto* v = o.find("duckRole")) c->duckRole = std::clamp((int)v->asNum(), 0, 2);
+    if (auto* v = o.find("sidechainSourceId")) c->sidechainSourceId = (ClipId)std::max(0.0, v->asNum());
+    jsonToProp(o.find("duckAttackMs"), c->duckAttackMs);
+    jsonToProp(o.find("duckReleaseMs"), c->duckReleaseMs);
     jsonToProp(o.find("px"), c->px);
     jsonToProp(o.find("py"), c->py);
     jsonToProp(o.find("sx"), c->sx);
@@ -506,7 +520,7 @@ std::string toJson(const Timeline& tl, const SourceMap& sources) {
     }
     root.set("videoTracks", std::move(videoArr));
 
-    // La CÁMARA de la composición (fase 3 · el 3D) ✓.
+    // La CÁMARA y la LUZ 3D de la composición (fase 3 · el 3D) ✓.
     if (tl.camera.enabled) {
         Value cam = Value::makeObj();
         cam.set("enabled", Value::makeNum(1));
@@ -521,6 +535,18 @@ std::string toJson(const Timeline& tl, const SourceMap& sources) {
         cam.set("poiZ", propToJson(tl.camera.poiZ));
         cam.set("fov", propToJson(tl.camera.fov));
         root.set("camera", std::move(cam));
+    }
+    if (tl.light.enabled) {
+        Value lt = Value::makeObj();
+        lt.set("enabled", Value::makeNum(1));
+        lt.set("posX", propToJson(tl.light.posX));
+        lt.set("posY", propToJson(tl.light.posY));
+        lt.set("posZ", propToJson(tl.light.posZ));
+        lt.set("intensity", propToJson(tl.light.intensity));
+        lt.set("ambient", propToJson(tl.light.ambient));
+        lt.set("specular", propToJson(tl.light.specular));
+        lt.set("shininess", propToJson(tl.light.shininess));
+        root.set("light", std::move(lt));
     }
 
     // Ahora sí lleva clips reales (AudioMixer, ver core/audio/audio_mixer.h) —
@@ -590,9 +616,9 @@ std::unique_ptr<Timeline> fromJson(const json::Value& rootIn, SourceMap* sources
         }
     }
 
-    // La cámara de la composición ✓.
+    // La cámara y la luz 3D de la composición ✓.
     if (auto* cv = root.find("camera")) {
-        tl->camera.enabled = true;
+        tl->camera.enabled = cv->find("enabled") ? (cv->find("enabled")->asNum() != 0) : true;
         jsonToProp(cv->find("posX"), tl->camera.posX);
         jsonToProp(cv->find("posY"), tl->camera.posY);
         jsonToProp(cv->find("posZ"), tl->camera.posZ);
@@ -603,6 +629,16 @@ std::unique_ptr<Timeline> fromJson(const json::Value& rootIn, SourceMap* sources
         jsonToProp(cv->find("poiY"), tl->camera.poiY);
         jsonToProp(cv->find("poiZ"), tl->camera.poiZ);
         jsonToProp(cv->find("fov"), tl->camera.fov);
+    }
+    if (auto* lv = root.find("light")) {
+        tl->light.enabled = lv->find("enabled") ? (lv->find("enabled")->asNum() != 0) : true;
+        jsonToProp(lv->find("posX"), tl->light.posX);
+        jsonToProp(lv->find("posY"), tl->light.posY);
+        jsonToProp(lv->find("posZ"), tl->light.posZ);
+        jsonToProp(lv->find("intensity"), tl->light.intensity);
+        jsonToProp(lv->find("ambient"), tl->light.ambient);
+        jsonToProp(lv->find("specular"), tl->light.specular);
+        jsonToProp(lv->find("shininess"), tl->light.shininess);
     }
 
     if (auto* vt = root.find("videoTracks")) {

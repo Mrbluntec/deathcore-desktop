@@ -19,6 +19,7 @@
 #include "../render/vk/gpu_image.h"
 #include "../render/vk/vulkan_context.h"
 #include "../render/effects/catalog.h"
+#include "../render/effects/mask_refine.h"
 #include "../core/graphics/path.h"
 #include "../platform/desktop/gpu_transfer.h"
 #include <algorithm>
@@ -28,6 +29,7 @@
 #include <vector>
 
 using namespace dcore;
+using namespace dcore::desktop;
 
 namespace {
 
@@ -75,6 +77,8 @@ int main() {
     AAssetManager am;
     am.root = DCORE_ASSETS_DIR;
     setAssetManager(&am);
+    // El catálogo (para crear el efecto de refinado de máscara ✓).
+    registerCatalog(ctx);
 
     const auto vs = loadSpv(assetManager(), "shaders/path.vert.spv");
     const auto fs = loadSpv(assetManager(), "shaders/path.frag.spv");
@@ -194,6 +198,117 @@ int main() {
             if (a > 25 && a < 230) ++partial;
         }
         check(partial > 0, "el borde tiene cobertura parcial (MSAA)");
+    }
+
+    // ── El REFINADO de la máscara (el difuminado, el engorde y la inversión)
+    {
+        // Una cobertura: un cuadrado blanco en el centro de un lienzo negro.
+        const uint32_t S = 64;
+        std::vector<uint8_t> cov(size_t(S) * S * 4, 0);
+        for (uint32_t y = 16; y < 48; ++y)
+            for (uint32_t x = 16; x < 48; ++x) {
+                const size_t i = (size_t(y) * S + x) * 4;
+                cov[i] = cov[i + 1] = cov[i + 2] = cov[i + 3] = 255;
+            }
+        GpuImage in = uploadRgba(ctx, cov.data(), S, S);
+        GpuImage out = GpuImage::create(ctx, S, S, VK_FORMAT_R8G8B8A8_UNORM,
+                                        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+                                        VK_IMAGE_USAGE_SAMPLED_BIT |
+                                        VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
+        std::unique_ptr<GpuEffectNode> refineNode = EffectRegistry::create("mask_refine", ctx);
+        auto* refine = dynamic_cast<MaskRefineEffect*>(refineNode.get());
+        check(refine != nullptr && refine->isValid(), "el efecto de refinado de máscara se crea");
+        if (refine && refine->isValid()) {
+            DescriptorPool pool;
+            pool.init(ctx, 1, 8);
+            // Pase 1 con radio 0 y opacidad 1: la salida debe ser la cobertura
+            // tal cual (sin difuminado, sin engorde y sin invertir).
+            MaskRefineEffect::Params p{};
+            p.dirX = 0.f; p.dirY = 0.f; p.radius = 0.f;
+            p.center = 0.5f; p.halfW = 0.5f; p.opacity = 1.f;
+            p.stage = 1; p.invert = 0; p.mode = 0; p.first = 1;
+            refine->setParams(p);
+            VkCommandBuffer c1 = ctx.beginOneShot();
+            out.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+            refine->apply(c1, in, out, pool, 0, VK_NULL_HANDLE);
+            ctx.endOneShot(c1);
+            std::vector<uint8_t> px;
+            readbackRgba(ctx, out, px);
+            const size_t mid = (size_t(S / 2) * S + S / 2) * 4;
+            const size_t corner = 0;
+            check(px.size() == cov.size(), "la salida del refinado se puede leer");
+            if (px.size() == cov.size()) {
+                check(px[mid + 3] > 200, "sin difuminado, el centro sigue cubierto");
+                check(px[corner + 3] < 40, "sin difuminado, la esquina sigue vacía");
+            }
+
+            // Con DIFUMINADO (radio 4): son DOS pases (el desenfoque en X y
+            // luego en Y ✓), y el centro sigue cubierto (el cuadrado es
+            // grande) mientras que el borde se suaviza ✓.
+            p.radius = 4.f;
+            p.center = 0.5f; p.halfW = 0.5f;
+            // El pase 0: el desenfoque horizontal.
+            MaskRefineEffect::Params p0 = p;
+            p0.stage = 0;
+            p0.dirX = 1.f / float(S);
+            p0.dirY = 0.f;
+            refine->setParams(p0);
+            GpuImage midImg = GpuImage::create(ctx, S, S, VK_FORMAT_R8G8B8A8_UNORM,
+                                             VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+                                             VK_IMAGE_USAGE_SAMPLED_BIT |
+                                             VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
+            VkCommandBuffer c2 = ctx.beginOneShot();
+            midImg.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+            refine->apply(c2, in, midImg, pool, 0, VK_NULL_HANDLE);
+            // El pase 1: el vertical (y el nivel, la inversión y la opacidad).
+            p.stage = 1;
+            p.dirX = 0.f;
+            p.dirY = 1.f / float(S);
+            refine->setParams(p);
+            out.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+            refine->apply(c2, midImg, out, pool, 0, VK_NULL_HANDLE);
+            ctx.endOneShot(c2);
+            px.clear();
+            readbackRgba(ctx, out, px);
+            if (px.size() == cov.size()) {
+                check(px[mid + 3] > 200, "con difuminado, el centro sigue cubierto");
+                // El borde del cuadrado (x=16) está a medio camino: hay
+                // píxeles con un alfa intermedio ✓.
+                int partial = 0;
+                for (uint32_t x = 8; x < 24; ++x) {
+                    const size_t i = (size_t(S / 2) * S + x) * 4;
+                    if (px[i + 3] > 20 && px[i + 3] < 235) ++partial;
+                }
+                check(partial > 0, "con difuminado, el borde queda suavizado");
+            }
+
+            // INVERTIR: el centro se vacía y la esquina se cubre.
+            p.radius = 0.f; p.invert = 1;
+            refine->setParams(p);
+            VkCommandBuffer c3 = ctx.beginOneShot();
+            out.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+            refine->apply(c3, in, out, pool, 0, VK_NULL_HANDLE);
+            ctx.endOneShot(c3);
+            px.clear();
+            readbackRgba(ctx, out, px);
+            if (px.size() == cov.size()) {
+                check(px[mid + 3] < 40, "invertida, el centro se vacía");
+                check(px[corner + 3] > 200, "invertida, la esquina se cubre");
+            }
+
+            // La OPACIDAD: el alfa del centro es el de la máscara.
+            p.invert = 0; p.opacity = 0.5f;
+            refine->setParams(p);
+            VkCommandBuffer c4 = ctx.beginOneShot();
+            out.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+            refine->apply(c4, in, out, pool, 0, VK_NULL_HANDLE);
+            ctx.endOneShot(c4);
+            px.clear();
+            readbackRgba(ctx, out, px);
+            if (px.size() == cov.size()) {
+                check(px[mid + 3] > 100 && px[mid + 3] < 160, "la opacidad se aplica");
+            }
+        }
     }
 
     const uint32_t msgs = VulkanContext::validationMessageCount();

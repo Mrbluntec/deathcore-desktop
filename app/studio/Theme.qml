@@ -56,7 +56,12 @@ QtObject {
             "edge_detect": qsTr("Bordes"), "filter_day_night": qsTr("Día a noche"), "cinematic": qsTr("Cinemático"),
             "neon_outline": qsTr("Contorno neón"), "look_teal_orange": qsTr("Teal y naranja"), "fx_fisheye": qsTr("Ojo de pez"),
             "vignette": qsTr("Viñeta"), "glow": qsTr("Resplandor"),
-            "color_wheels": qsTr("Ruedas de color"), "curves": qsTr("Curvas"), "lut": qsTr("LUT"), "hsl": qsTr("HSL por color"), "color_grade": qsTr("Corrección de color")
+            "color_wheels": qsTr("Ruedas de color"), "curves": qsTr("Curvas"), "lut": qsTr("LUT"), "hsl": qsTr("HSL por color"), "color_grade": qsTr("Corrección de color"),
+            "time_warp": qsTr("Timewarp"), "echo": qsTr("Eco temporal"), "time_difference": qsTr("Diferencia temporal"),
+            "channel_grain": qsTr("Grano por canal"), "film_grain": qsTr("Grano de película"),
+            "turbulent_displace": qsTr("Desplazamiento turbulento"), "channel_shuffle": qsTr("Permutar canales"),
+            "channel_mixer": qsTr("Mezclador de canales"), "mesh_warp": qsTr("Malla elástica"),
+            "twirl": qsTr("Remolino"), "bulge": qsTr("Abombar"), "roughen": qsTr("Bordes ásperos")
         }
         if (known[id] !== undefined) return known[id]
         const words = id.replace(/^(fx|filter|look)_/, "").split("_")
@@ -83,7 +88,12 @@ QtObject {
             "inverted": qsTr("Invertido"), "mode": qsTr("Modo"), "type": qsTr("Tipo"),
             "r": qsTr("Rojo"), "g": qsTr("Verde"), "b": qsTr("Azul"),
             "keyR": qsTr("Clave R"), "keyG": qsTr("Clave G"), "keyB": qsTr("Clave B"),
-            "offset_r": qsTr("Offset R"), "offset_g": qsTr("Offset G"), "offset_b": qsTr("Offset B")
+            "offset_r": qsTr("Offset R"), "offset_g": qsTr("Offset G"), "offset_b": qsTr("Offset B"),
+            "echoes": qsTr("Ecos"), "decay": qsTr("Decaimiento"), "startingIntensity": qsTr("Intensidad inicial"),
+            "operatorMode": qsTr("Operador"), "offsetX": qsTr("Paso X"), "offsetY": qsTr("Paso Y"),
+            "absolute": qsTr("Absoluto"), "mixOriginal": qsTr("Mezcla original"),
+            "amountR": qsTr("Grano R"), "amountG": qsTr("Grano G"), "amountB": qsTr("Grano B"),
+            "shadowWeight": qsTr("En sombras"), "highlightWeight": qsTr("En altas luces")
         }
         return known[id] !== undefined ? known[id] : id
     }

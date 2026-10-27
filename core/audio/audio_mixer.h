@@ -111,11 +111,6 @@ private:
 
     std::atomic<bool> duckingEnabled_{false};
     std::atomic<float> duckingAmount_{0.6f};
-    // Envolvente suavizada (attack/release) de la ganancia de ducking, ver
-    // renderInto() en el .cpp — solo la toca el hilo que sostiene mixMtx_
-    // durante renderInto (igual que clipScratch_/voiceScratch_ abajo), así
-    // que no necesita ser atómica.
-    float duckGainSmoothed_ = 1.f;
 
     // clip->id -> decoder dedicado a ese clip (ver nota de diseño arriba).
     // shared_ptr (no por valor): getOrCreateDecoder() abre el decoder real
@@ -133,6 +128,11 @@ private:
     std::mutex mixMtx_;
 
     ActiveDecoder* getOrCreateDecoder(const Clip& clip);
+    // Decodifica y procesa (fades, EQ, gate, reverb, pitch, volumen) un solo
+    // clip activo en `clipOut` (tamaño numFrames * 2). Devuelve true si el clip
+    // aportó señal en la ventana [atUs, atUs + numFrames/outSampleRate).
+    bool renderClipBlock(const Clip& clip, std::vector<float>& clipOut, size_t numFrames,
+                         TimeUs atUs, int32_t outSampleRate);
     // Mezcla las contribuciones de un solo Track (Video o Audio) en `out`.
     void mixTrack(const Track& track, std::vector<float>& out, size_t numFrames,
                    TimeUs atUs, int32_t outSampleRate);
@@ -143,6 +143,8 @@ private:
     std::vector<float> clipScratch_;      // bloque estéreo por clip (mixTrack)
     std::vector<float> voiceScratch_;     // ducking: voz
     std::vector<float> musicScratch_;     // ducking: música
+    std::unordered_map<uint64_t, float> clipDuckGain_; // envolvente attack/release por instancia de clip
+    std::unordered_map<ClipId, float> clipRms_;        // RMS de cada clip activo en el bloque actual
 };
 
 } // namespace dcore

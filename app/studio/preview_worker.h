@@ -87,6 +87,12 @@ public slots:
     void setPosterizeFps(quint32 clipId, double fps);
     // Convierte la capa en 3D (o la deja en 2D).
     void setLayer3D(quint32 clipId, bool is3D);
+    void setLayerAcceptLights(quint32 clipId, bool accept);
+    // La CÁMARA y la LUZ 3D de la composición.
+    void setCameraEnabled(bool enabled);
+    void setCameraProperty(const QString& prop, double value);
+    void setLightEnabled(bool enabled);
+    void setLightProperty(const QString& prop, double value);
     // El transform de la CAPA (la pista entera): la propiedad en todos los
     // clips de la pista del clip dado, en un solo paso de deshacer.
     void setLayerProperty(quint32 clipId, const QString& prop, double value);
@@ -170,6 +176,7 @@ public slots:
     // menús contextuales (preview_worker_menu.cpp)
     void setClipMuted(quint32 clipId, bool muted);
     void setClipAudioFlags(quint32 clipId, bool reverb, bool gate);
+    void setClipSidechain(quint32 clipId, int duckRole, quint32 sourceClipId);
     void copyClips(const QVariantList& ids);
     void pasteClips();
     void pasteAttributes(quint32 clipId);

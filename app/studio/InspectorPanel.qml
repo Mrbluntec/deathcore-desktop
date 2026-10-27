@@ -32,6 +32,12 @@ Rectangle {
         }
         return clip ? clip.props[name] : null
     }
+    function camPropData(name) {
+        return (Studio.composition && Studio.composition.camera && Studio.composition.camera.props) ? Studio.composition.camera.props[name] : null
+    }
+    function lightPropData(name) {
+        return (Studio.composition && Studio.composition.light && Studio.composition.light.props) ? Studio.composition.light.props[name] : null
+    }
     readonly property bool isText: !!clip && clip.kind === "text"
     function editText() { if (isText) textPanel.focusText() }
     readonly property int curve: { Studio.position; return Project.curveAt(clip, Studio.position) }
@@ -352,6 +358,155 @@ Rectangle {
                     label: qsTr("Orientación Z"); clipId: insp.clipId; prop: "rot_z"
                     pdata: insp.propData("rot_z")
                     min: -180; max: 180; factor: 1; unit: " °"
+                }
+                PropertyRow {
+                    visible: !!(insp.clip && insp.clip.is3D)
+                    label: qsTr("Anclaje Z"); clipId: insp.clipId; prop: "anchor_z"
+                    pdata: insp.propData("anchor_z")
+                    min: -1000; max: 1000; factor: 1; unit: " px"
+                }
+                RowLayout {
+                    visible: !!(insp.clip && insp.clip.is3D)
+                    Layout.fillWidth: true
+                    Text {
+                        Layout.preferredWidth: 70
+                        text: qsTr("Recibir luz")
+                        color: Theme.text2
+                        font { family: Theme.sans; pixelSize: Theme.fontSmall }
+                    }
+                    AppSwitch {
+                        checked: !!(insp.clip && insp.clip.acceptLights !== false)
+                        onToggled: Studio.setLayerAcceptLights(insp.clipId, checked)
+                        Accessible.name: qsTr("Recibir luz 3D")
+                    }
+                }
+                // La cámara 3D de la composición (visible cuando la capa es 3D)
+                RowLayout {
+                    visible: !!(insp.clip && insp.clip.is3D)
+                    Layout.fillWidth: true
+                    Text {
+                        Layout.preferredWidth: 70
+                        text: qsTr("Cámara 3D")
+                        color: Theme.text2
+                        font { family: Theme.sans; pixelSize: Theme.fontSmall }
+                    }
+                    AppSwitch {
+                        checked: !!(Studio.composition && Studio.composition.camera && Studio.composition.camera.enabled)
+                        onToggled: Studio.setCameraEnabled(checked)
+                        Accessible.name: qsTr("Cámara 3D")
+                    }
+                }
+                PropertyRow {
+                    visible: !!(insp.clip && insp.clip.is3D && Studio.composition && Studio.composition.camera && Studio.composition.camera.enabled)
+                    label: qsTr("Cám. X"); clipId: 0; fxIndex: -2; prop: "pos_x"
+                    pdata: insp.camPropData("pos_x")
+                    min: -2000; max: 2000; factor: 1; unit: " px"
+                }
+                PropertyRow {
+                    visible: !!(insp.clip && insp.clip.is3D && Studio.composition && Studio.composition.camera && Studio.composition.camera.enabled)
+                    label: qsTr("Cám. Y"); clipId: 0; fxIndex: -2; prop: "pos_y"
+                    pdata: insp.camPropData("pos_y")
+                    min: -2000; max: 2000; factor: 1; unit: " px"
+                }
+                PropertyRow {
+                    visible: !!(insp.clip && insp.clip.is3D && Studio.composition && Studio.composition.camera && Studio.composition.camera.enabled)
+                    label: qsTr("Cám. Z"); clipId: 0; fxIndex: -2; prop: "pos_z"
+                    pdata: insp.camPropData("pos_z")
+                    min: -3000; max: 3000; factor: 1; unit: " px"
+                }
+                PropertyRow {
+                    visible: !!(insp.clip && insp.clip.is3D && Studio.composition && Studio.composition.camera && Studio.composition.camera.enabled)
+                    label: qsTr("Mira X"); clipId: 0; fxIndex: -2; prop: "poi_x"
+                    pdata: insp.camPropData("poi_x")
+                    min: -2000; max: 2000; factor: 1; unit: " px"
+                }
+                PropertyRow {
+                    visible: !!(insp.clip && insp.clip.is3D && Studio.composition && Studio.composition.camera && Studio.composition.camera.enabled)
+                    label: qsTr("Mira Y"); clipId: 0; fxIndex: -2; prop: "poi_y"
+                    pdata: insp.camPropData("poi_y")
+                    min: -2000; max: 2000; factor: 1; unit: " px"
+                }
+                PropertyRow {
+                    visible: !!(insp.clip && insp.clip.is3D && Studio.composition && Studio.composition.camera && Studio.composition.camera.enabled)
+                    label: qsTr("Mira Z"); clipId: 0; fxIndex: -2; prop: "poi_z"
+                    pdata: insp.camPropData("poi_z")
+                    min: -2000; max: 2000; factor: 1; unit: " px"
+                }
+                PropertyRow {
+                    visible: !!(insp.clip && insp.clip.is3D && Studio.composition && Studio.composition.camera && Studio.composition.camera.enabled)
+                    label: qsTr("Cám. Gi X"); clipId: 0; fxIndex: -2; prop: "rot_x"
+                    pdata: insp.camPropData("rot_x")
+                    min: -180; max: 180; factor: 1; unit: " °"
+                }
+                PropertyRow {
+                    visible: !!(insp.clip && insp.clip.is3D && Studio.composition && Studio.composition.camera && Studio.composition.camera.enabled)
+                    label: qsTr("Cám. Gi Y"); clipId: 0; fxIndex: -2; prop: "rot_y"
+                    pdata: insp.camPropData("rot_y")
+                    min: -180; max: 180; factor: 1; unit: " °"
+                }
+                PropertyRow {
+                    visible: !!(insp.clip && insp.clip.is3D && Studio.composition && Studio.composition.camera && Studio.composition.camera.enabled)
+                    label: qsTr("Cám. Gi Z"); clipId: 0; fxIndex: -2; prop: "rot_z"
+                    pdata: insp.camPropData("rot_z")
+                    min: -180; max: 180; factor: 1; unit: " °"
+                }
+                PropertyRow {
+                    visible: !!(insp.clip && insp.clip.is3D && Studio.composition && Studio.composition.camera && Studio.composition.camera.enabled)
+                    label: qsTr("FOV cámara"); clipId: 0; fxIndex: -2; prop: "fov"
+                    pdata: insp.camPropData("fov")
+                    min: 10; max: 140; factor: 1; unit: " °"
+                }
+                // La luz 3D de la composición (visible cuando la capa es 3D)
+                RowLayout {
+                    visible: !!(insp.clip && insp.clip.is3D)
+                    Layout.fillWidth: true
+                    Text {
+                        Layout.preferredWidth: 70
+                        text: qsTr("Luz 3D")
+                        color: Theme.text2
+                        font { family: Theme.sans; pixelSize: Theme.fontSmall }
+                    }
+                    AppSwitch {
+                        checked: !!(Studio.composition && Studio.composition.light && Studio.composition.light.enabled)
+                        onToggled: Studio.setLightEnabled(checked)
+                        Accessible.name: qsTr("Luz 3D")
+                    }
+                }
+                PropertyRow {
+                    visible: !!(insp.clip && insp.clip.is3D && Studio.composition && Studio.composition.light && Studio.composition.light.enabled)
+                    label: qsTr("Luz X"); clipId: 0; fxIndex: -3; prop: "pos_x"
+                    pdata: insp.lightPropData("pos_x")
+                    min: -2000; max: 2000; factor: 1; unit: " px"
+                }
+                PropertyRow {
+                    visible: !!(insp.clip && insp.clip.is3D && Studio.composition && Studio.composition.light && Studio.composition.light.enabled)
+                    label: qsTr("Luz Y"); clipId: 0; fxIndex: -3; prop: "pos_y"
+                    pdata: insp.lightPropData("pos_y")
+                    min: -2000; max: 2000; factor: 1; unit: " px"
+                }
+                PropertyRow {
+                    visible: !!(insp.clip && insp.clip.is3D && Studio.composition && Studio.composition.light && Studio.composition.light.enabled)
+                    label: qsTr("Luz Z"); clipId: 0; fxIndex: -3; prop: "pos_z"
+                    pdata: insp.lightPropData("pos_z")
+                    min: -3000; max: 3000; factor: 1; unit: " px"
+                }
+                PropertyRow {
+                    visible: !!(insp.clip && insp.clip.is3D && Studio.composition && Studio.composition.light && Studio.composition.light.enabled)
+                    label: qsTr("Intensidad"); clipId: 0; fxIndex: -3; prop: "intensity"
+                    pdata: insp.lightPropData("intensity")
+                    min: 0; max: 3; factor: 100; unit: " %"
+                }
+                PropertyRow {
+                    visible: !!(insp.clip && insp.clip.is3D && Studio.composition && Studio.composition.light && Studio.composition.light.enabled)
+                    label: qsTr("Ambiente"); clipId: 0; fxIndex: -3; prop: "ambient"
+                    pdata: insp.lightPropData("ambient")
+                    min: 0; max: 1; factor: 100; unit: " %"
+                }
+                PropertyRow {
+                    visible: !!(insp.clip && insp.clip.is3D && Studio.composition && Studio.composition.light && Studio.composition.light.enabled)
+                    label: qsTr("Especular"); clipId: 0; fxIndex: -3; prop: "specular"
+                    pdata: insp.lightPropData("specular")
+                    min: 0; max: 2; factor: 100; unit: " %"
                 }
                 // «Seguir a» (emparentar): hereda el movimiento de otra capa
                 RowLayout {

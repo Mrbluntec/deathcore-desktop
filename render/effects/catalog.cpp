@@ -1,4 +1,5 @@
 #include "catalog.h"
+#include "mask_refine.h"
 #include "../../core/timeline/effect_factory.h"
 #include "../../core/timeline/curves.h"
 #include <android/log.h>
@@ -963,6 +964,231 @@ private:
         float radius;
         float blockSize;
         float size[2];
+    };
+};
+
+// ── Echo (After Effects Time › Echo) ────────────────────────────────────────
+class EchoEffect : public GpuEffectNode {
+public:
+    Property<float> echoes{3.f};
+    Property<float> decay{0.65f};
+    Property<float> startingIntensity{1.0f};
+    Property<float> operatorMode{0.f}; // 0 Add · 1 Max · 2 Min · 3 Screen · 4 Back · 5 Front · 6 Blend
+    Property<float> offsetX{0.018f};
+    Property<float> offsetY{0.008f};
+
+    explicit EchoEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/echo.frag.spv",
+             sizeof(Params), "echo", /*extraCombinedSamplers=*/1);
+        addParam("echoes", &echoes);
+        addParam("decay", &decay);
+        addParam("startingIntensity", &startingIntensity);
+        addParam("operatorMode", &operatorMode);
+        addParam("offsetX", &offsetX);
+        addParam("offsetY", &offsetY);
+    }
+
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->echoes            = echoes.evaluate(t);
+        p->decay             = decay.evaluate(t);
+        p->startingIntensity = startingIntensity.evaluate(t);
+        p->operatorMode      = operatorMode.evaluate(t);
+        p->offsetX           = offsetX.evaluate(t);
+        p->offsetY           = offsetY.evaluate(t);
+    }
+
+    bool needsNeighbourFrame() const override { return true; }
+
+    void apply(VkCommandBuffer cmd, GpuImage& in, GpuImage& out,
+               DescriptorPool& pool, TimeUs t) override {
+        FrameContext empty;
+        applyWithContext(cmd, in, out, pool, t, empty);
+    }
+
+    void applyWithContext(VkCommandBuffer cmd, GpuImage& in, GpuImage& out,
+                          DescriptorPool& pool, TimeUs t, const FrameContext& ctx) override {
+        if (!isValid()) { fallbackCopy(cmd, in, out); return; }
+        VkDescriptorSet set = pool.alloc(prog_->dsl);
+        if (set == VK_NULL_HANDLE) { fallbackCopy(cmd, in, out); return; }
+        VkImageView aux = ctx.auxView != VK_NULL_HANDLE ? ctx.auxView : in.view;
+        VkDescriptorImageInfo infos[2] = {
+            {prog_->sampler, in.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+            {prog_->sampler, aux,     VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+        };
+        VkWriteDescriptorSet writes[2]{};
+        for (int i = 0; i < 2; i++) {
+            writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            writes[i].dstSet = set;
+            writes[i].dstBinding = uint32_t(i);
+            writes[i].descriptorCount = 1;
+            writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            writes[i].pImageInfo = &infos[i];
+        }
+        vkUpdateDescriptorSets(ctx_->device(), 2, writes, 0, nullptr);
+
+        uint8_t pushBlock[kMaxPush] = {};
+        fillParams(t, pushBlock);
+
+        in.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        out.transition(cmd, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+
+        VkRenderingAttachmentInfo att{};
+        att.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+        att.imageView = out.view;
+        att.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        att.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        att.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        VkRenderingInfo ri{};
+        ri.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+        ri.renderArea = {{0, 0}, {out.width, out.height}};
+        ri.layerCount = 1; ri.colorAttachmentCount = 1; ri.pColorAttachments = &att;
+
+        vkCmdBeginRendering(cmd, &ri);
+        VkViewport vp{0, 0, float(out.width), float(out.height), 0.f, 1.f};
+        vkCmdSetViewport(cmd, 0, 1, &vp);
+        VkRect2D sc{{0, 0}, {out.width, out.height}};
+        vkCmdSetScissor(cmd, 0, 1, &sc);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, prog_->pipeline);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, prog_->layout,
+                                0, 1, &set, 0, nullptr);
+        vkCmdPushConstants(cmd, prog_->layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                           uint32_t(prog_->pushSize), pushBlock);
+        vkCmdDraw(cmd, 3, 1, 0, 0);
+        vkCmdEndRendering(cmd);
+    }
+
+private:
+    struct Params {
+        float echoes, decay, startingIntensity, operatorMode, offsetX, offsetY;
+    };
+};
+
+// ── Time Difference (After Effects Time › Time Difference) ──────────────────
+class TimeDifferenceEffect : public GpuEffectNode {
+public:
+    Property<float> contrast{2.5f};
+    Property<float> absolute{1.f};
+    Property<float> mixOriginal{0.25f};
+
+    explicit TimeDifferenceEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/time_difference.frag.spv",
+             sizeof(Params), "time_difference", /*extraCombinedSamplers=*/1);
+        addParam("contrast", &contrast);
+        addParam("absolute", &absolute);
+        addParam("mixOriginal", &mixOriginal);
+    }
+
+    void fillParams(TimeUs t, void* out) override { fillParams(t, out, false); }
+    void fillParams(TimeUs t, void* out, bool hasAux) {
+        auto* p = static_cast<Params*>(out);
+        p->contrast    = contrast.evaluate(t);
+        p->absolute    = absolute.evaluate(t);
+        p->mixOriginal = mixOriginal.evaluate(t);
+        p->hasAux      = hasAux ? 1.f : 0.f;
+    }
+
+    bool needsNeighbourFrame() const override { return true; }
+
+    void apply(VkCommandBuffer cmd, GpuImage& in, GpuImage& out,
+               DescriptorPool& pool, TimeUs t) override {
+        FrameContext empty;
+        applyWithContext(cmd, in, out, pool, t, empty);
+    }
+
+    void applyWithContext(VkCommandBuffer cmd, GpuImage& in, GpuImage& out,
+                          DescriptorPool& pool, TimeUs t, const FrameContext& ctx) override {
+        if (!isValid()) { fallbackCopy(cmd, in, out); return; }
+        VkDescriptorSet set = pool.alloc(prog_->dsl);
+        if (set == VK_NULL_HANDLE) { fallbackCopy(cmd, in, out); return; }
+        const bool hasAux = (ctx.auxView != VK_NULL_HANDLE);
+        VkImageView aux = hasAux ? ctx.auxView : in.view;
+        VkDescriptorImageInfo infos[2] = {
+            {prog_->sampler, in.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+            {prog_->sampler, aux,     VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+        };
+        VkWriteDescriptorSet writes[2]{};
+        for (int i = 0; i < 2; i++) {
+            writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            writes[i].dstSet = set;
+            writes[i].dstBinding = uint32_t(i);
+            writes[i].descriptorCount = 1;
+            writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            writes[i].pImageInfo = &infos[i];
+        }
+        vkUpdateDescriptorSets(ctx_->device(), 2, writes, 0, nullptr);
+
+        uint8_t pushBlock[kMaxPush] = {};
+        fillParams(t, pushBlock, hasAux);
+
+        in.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        out.transition(cmd, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+
+        VkRenderingAttachmentInfo att{};
+        att.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+        att.imageView = out.view;
+        att.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        att.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        att.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        VkRenderingInfo ri{};
+        ri.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+        ri.renderArea = {{0, 0}, {out.width, out.height}};
+        ri.layerCount = 1; ri.colorAttachmentCount = 1; ri.pColorAttachments = &att;
+
+        vkCmdBeginRendering(cmd, &ri);
+        VkViewport vp{0, 0, float(out.width), float(out.height), 0.f, 1.f};
+        vkCmdSetViewport(cmd, 0, 1, &vp);
+        VkRect2D sc{{0, 0}, {out.width, out.height}};
+        vkCmdSetScissor(cmd, 0, 1, &sc);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, prog_->pipeline);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, prog_->layout,
+                                0, 1, &set, 0, nullptr);
+        vkCmdPushConstants(cmd, prog_->layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                           uint32_t(prog_->pushSize), pushBlock);
+        vkCmdDraw(cmd, 3, 1, 0, 0);
+        vkCmdEndRendering(cmd);
+    }
+
+private:
+    struct Params {
+        float contrast, absolute, mixOriginal, hasAux;
+    };
+};
+
+// ── Channel Grain (After Effects Noise & Grain › Add Grain) ─────────────────
+class ChannelGrainEffect : public GpuEffectNode {
+public:
+    Property<float> amountR{0.35f}, amountG{0.25f}, amountB{0.45f};
+    Property<float> size{1.5f};
+    Property<float> saturation{0.7f};
+    Property<float> shadowWeight{0.8f};
+    Property<float> highlightWeight{0.2f};
+
+    explicit ChannelGrainEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/channel_grain.frag.spv",
+             sizeof(Params), "channel_grain");
+        addParam("amountR", &amountR);
+        addParam("amountG", &amountG);
+        addParam("amountB", &amountB);
+        addParam("size", &size);
+        addParam("saturation", &saturation);
+        addParam("shadowWeight", &shadowWeight);
+        addParam("highlightWeight", &highlightWeight);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->amountR         = amountR.evaluate(t);
+        p->amountG         = amountG.evaluate(t);
+        p->amountB         = amountB.evaluate(t);
+        p->size            = size.evaluate(t);
+        p->saturation      = saturation.evaluate(t);
+        p->shadowWeight    = shadowWeight.evaluate(t);
+        p->highlightWeight = highlightWeight.evaluate(t);
+        p->uTime           = float(t) / 1'000'000.f;
+    }
+private:
+    struct Params {
+        float amountR, amountG, amountB, size, saturation, shadowWeight, highlightWeight, uTime;
     };
 };
 
@@ -1964,6 +2190,9 @@ void registerCatalog([[maybe_unused]] VulkanContext& ctx) {
     // Timewarp (efectos de tiempo): necesita el fotograma vecino, que el
     // dibujante le pide al decodificador.
     EffectRegistry::reg("time_warp",      [](VulkanContext& c){ return std::make_unique<TimeWarpEffect>(c); });
+    EffectRegistry::reg("echo",           [](VulkanContext& c){ return std::make_unique<EchoEffect>(c); });
+    EffectRegistry::reg("time_difference",[](VulkanContext& c){ return std::make_unique<TimeDifferenceEffect>(c); });
+    EffectRegistry::reg("channel_grain",  [](VulkanContext& c){ return std::make_unique<ChannelGrainEffect>(c); });
     EffectRegistry::reg("ascii_art",      [](VulkanContext& c){ return std::make_unique<AsciiArtEffect>(c); });
     EffectRegistry::reg("heat_haze",      [](VulkanContext& c){ return std::make_unique<HeatHazeEffect>(c); });
     EffectRegistry::reg("filter_film_portra",   [](VulkanContext& c){ return std::make_unique<FilmPortraEffect>(c); });
@@ -1976,6 +2205,8 @@ void registerCatalog([[maybe_unused]] VulkanContext& ctx) {
     // Registrado igual en el EffectRegistry para reusar EffectRegistry::create
     // en vez de exponer la clase concreta fuera de este .cpp.
     EffectRegistry::reg("mask_composite", [](VulkanContext& c){ return std::make_unique<MaskCompositeEffect>(c); });
+    // El refinado de la máscara en la GPU: lo instancia el dibujante ✓.
+    EffectRegistry::reg("mask_refine", [](VulkanContext& c){ return std::make_unique<MaskRefineEffect>(c); });
     EffectRegistry::reg("matte_composite", [](VulkanContext& c){ return std::make_unique<MatteCompositeEffect>(c); });
     EffectRegistry::reg("blend_composite", [](VulkanContext& c){
         return std::make_unique<BlendCompositeEffect>(c); });

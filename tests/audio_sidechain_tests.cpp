@@ -175,6 +175,133 @@ int main() {
         check(con < sin, "con dos pistas marcadas, el conjunto baja");
     }
 
+    // ── 4. rol por clip (duckRole): en dos pistas de audio sin marcar, ──
+    //       un clip marcado como voz (1) hace bajar al marcado como música (2)
+    {
+        Timeline tl;
+        tl.addAudioTrack();
+        {
+            auto v = std::make_unique<Clip>();
+            v->id = 10; v->sourceId = 1; v->sourceType = SourceType::Video;
+            v->start = 0; v->duration = 10'000'000;
+            v->volume.setKeys({{0, 1.0f, Interp::Linear}});
+            v->duckRole = 1; // voz (manda)
+            tl.audioTracks().back()->clips_.push_back(std::move(v));
+        }
+        tl.addAudioTrack();
+        {
+            auto m = std::make_unique<Clip>();
+            m->id = 20; m->sourceId = 2; m->sourceType = SourceType::Video;
+            m->start = 0; m->duration = 10'000'000;
+            m->volume.setKeys({{0, 0.5f, Interp::Linear}});
+            m->duckRole = 2; // música (cede)
+            tl.audioTracks().back()->clips_.push_back(std::move(m));
+        }
+
+        AudioMixer conDucking;
+        conDucking.setSynchronousOpen(true);
+        conDucking.setPathLookup([](SourceId) { return std::string("fake"); });
+        conDucking.setDucking(true, 0.8f);
+        const float con = lastPeak(conDucking, tl, 8);
+
+        AudioMixer plano;
+        plano.setSynchronousOpen(true);
+        plano.setPathLookup([](SourceId) { return std::string("fake"); });
+        const float sin = lastPeak(plano, tl, 8);
+
+        check(con < sin * 0.9f, "duckRole por clip: el clip de música cede ante el clip de voz");
+    }
+
+    // ── 5. sidechainSourceId específico: solo cede cuando suena ESE clip ─
+    {
+        // El clip 10 (voz A) suena en [5s..10s]; el clip 11 (voz B) suena en [0..5s].
+        // El clip 20 (música) tiene sidechainSourceId = 10: en t=0 (cuando solo
+        // suena el clip 11) NO debe bajar, y en t=6s (cuando suena el clip 10) SÍ.
+        Timeline tl;
+        tl.addVideoTrack(TrackType::Main);
+        {
+            auto vA = std::make_unique<Clip>();
+            vA->id = 10; vA->sourceId = 1; vA->sourceType = SourceType::Video;
+            vA->start = 5'000'000; vA->duration = 5'000'000;
+            vA->volume.setKeys({{0, 1.0f, Interp::Linear}});
+            tl.videoTracks().back()->clips_.push_back(std::move(vA));
+        }
+        tl.addVideoTrack(TrackType::Secondary);
+        {
+            auto vB = std::make_unique<Clip>();
+            vB->id = 11; vB->sourceId = 2; vB->sourceType = SourceType::Video;
+            vB->start = 0; vB->duration = 4'000'000;
+            vB->volume.setKeys({{0, 1.0f, Interp::Linear}});
+            tl.videoTracks().back()->clips_.push_back(std::move(vB));
+        }
+        tl.addAudioTrack();
+        {
+            auto m = std::make_unique<Clip>();
+            m->id = 20; m->sourceId = 3; m->sourceType = SourceType::Video;
+            m->start = 0; m->duration = 10'000'000;
+            m->volume.setKeys({{0, 0.5f, Interp::Linear}});
+            m->duckRole = 2;
+            m->sidechainSourceId = 10; // solo escucha al clip 10
+            tl.audioTracks().back()->clips_.push_back(std::move(m));
+        }
+
+        AudioMixer conDuck, sinDuck;
+        conDuck.setSynchronousOpen(true);
+        sinDuck.setSynchronousOpen(true);
+        conDuck.setPathLookup([](SourceId) { return std::string("fake"); });
+        sinDuck.setPathLookup([](SourceId) { return std::string("fake"); });
+        conDuck.setDucking(true, 0.8f);
+
+        // En [0..8 bloques] suena voz B (11), pero NO voz A (10): no debe atenuar.
+        const float peakConVozB = lastPeak(conDuck, tl, 8);
+        const float peakSinVozB = lastPeak(sinDuck, tl, 8);
+        check(std::fabs(peakConVozB - peakSinVozB) < 0.005f,
+              "sidechainSourceId=10 no baja cuando suena otro clip (11)");
+
+        // En [6s..6s+8 bloques] suena voz A (10): ahora sí debe atenuar.
+        std::vector<float> mixCon, mixSin;
+        float peakConVozA = 0.f, peakSinVozA = 0.f;
+        for (int b = 0; b < 8; ++b) {
+            const TimeUs t = 6'000'000 + TimeUs(b) * 1024 * 1'000'000 / kRate;
+            conDuck.renderInto(tl, mixCon, 1024, t, kRate);
+            sinDuck.renderInto(tl, mixSin, 1024, t, kRate);
+            if (b == 7) {
+                for (float s : mixCon) peakConVozA = std::max(peakConVozA, std::fabs(s));
+                for (float s : mixSin) peakSinVozA = std::max(peakSinVozA, std::fabs(s));
+            }
+        }
+        check(peakConVozA < peakSinVozA * 0.9f,
+              "sidechainSourceId=10 sí baja cuando suena el clip 10");
+    }
+
+    // ── 6. attack y release por clip ─────────────────────────────────
+    {
+        auto makeAttackTimeline = [](float attackMs) {
+            Timeline tl;
+            addVideoTrack(tl, 1, 1.0f, false);
+            addAudioTrack(tl, 2, 0.5f, true);
+            tl.audioTracks().back()->clips_.front()->id = 20;
+            tl.audioTracks().back()->clips_.front()->duckAttackMs.setKeys({{0, attackMs, Interp::Linear}});
+            return tl;
+        };
+        Timeline tlFast = makeAttackTimeline(2.f);
+        Timeline tlSlow = makeAttackTimeline(500.f);
+
+        AudioMixer mFast, mSlow;
+        mFast.setSynchronousOpen(true);
+        mSlow.setSynchronousOpen(true);
+        mFast.setPathLookup([](SourceId) { return std::string("fake"); });
+        mSlow.setPathLookup([](SourceId) { return std::string("fake"); });
+        mFast.setDucking(true, 0.85f);
+        mSlow.setDucking(true, 0.85f);
+
+        // Tras solo 1 bloque (~21 ms), el ataque de 2 ms ya bajó casi al tope,
+        // mientras que el de 500 ms apenas ha empezado a bajar.
+        const float pFast = lastPeak(mFast, tlFast, 1);
+        const float pSlow = lastPeak(mSlow, tlSlow, 1);
+        check(pFast < pSlow, "duckAttackMs por clip: ataque de 2 ms atenúa antes que ataque de 500 ms");
+    }
+
     std::cout << (g_fail == 0 ? "OK" : "FALLOS") << ": " << g_checks << " comprobaciones, "
               << g_fail << " fallos\n";
     return g_fail == 0 ? 0 : 1;

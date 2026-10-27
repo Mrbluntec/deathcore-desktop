@@ -19,14 +19,70 @@ using namespace dcore::studio;
 namespace {
 void logAt(AppLog::Level lv, const char* cat, const QString& text) { AppLog::post(lv, QString::fromUtf8(cat), text); }
 int even(double v) { return std::max(16, int(std::lround(v / 2.0)) * 2); }
+QVariantMap describeCompProp(const Property<float>& p) {
+    QVariantList keys;
+    for (const auto& k : p.keys()) keys << QVariant(QVariantList{double(k.t), double(k.value), int(k.mode)});
+    return QVariantMap{{"def", double(p.defaultValue())}, {"keys", keys}};
+}
 }
 
 QVariantMap PreviewWorker::compositionInfo() const {
+    QVariantMap cam;
+    QVariantMap lt;
+    if (session_) {
+        const auto snap = session_->snapshot();
+        const Camera3DData& c = snap->camera;
+        cam = QVariantMap{
+            {"enabled", c.enabled},
+            {"pos_x", double(c.posX.evaluate(position_))},
+            {"pos_y", double(c.posY.evaluate(position_))},
+            {"pos_z", double(c.posZ.evaluate(position_))},
+            {"poi_x", double(c.poiX.evaluate(position_))},
+            {"poi_y", double(c.poiY.evaluate(position_))},
+            {"poi_z", double(c.poiZ.evaluate(position_))},
+            {"rot_x", double(c.rotX.evaluate(position_))},
+            {"rot_y", double(c.rotY.evaluate(position_))},
+            {"rot_z", double(c.rotZ.evaluate(position_))},
+            {"fov",   double(c.fov.evaluate(position_))},
+            {"props", QVariantMap{
+                {"pos_x", describeCompProp(c.posX)},
+                {"pos_y", describeCompProp(c.posY)},
+                {"pos_z", describeCompProp(c.posZ)},
+                {"poi_x", describeCompProp(c.poiX)},
+                {"poi_y", describeCompProp(c.poiY)},
+                {"poi_z", describeCompProp(c.poiZ)},
+                {"rot_x", describeCompProp(c.rotX)},
+                {"rot_y", describeCompProp(c.rotY)},
+                {"rot_z", describeCompProp(c.rotZ)},
+                {"fov",   describeCompProp(c.fov)}
+            }}
+        };
+        const Light3DData& l = snap->light;
+        lt = QVariantMap{
+            {"enabled", l.enabled},
+            {"pos_x", double(l.posX.evaluate(position_))},
+            {"pos_y", double(l.posY.evaluate(position_))},
+            {"pos_z", double(l.posZ.evaluate(position_))},
+            {"intensity", double(l.intensity.evaluate(position_))},
+            {"ambient",   double(l.ambient.evaluate(position_))},
+            {"specular",  double(l.specular.evaluate(position_))},
+            {"shininess", double(l.shininess.evaluate(position_))},
+            {"props", QVariantMap{
+                {"pos_x",     describeCompProp(l.posX)},
+                {"pos_y",     describeCompProp(l.posY)},
+                {"pos_z",     describeCompProp(l.posZ)},
+                {"intensity", describeCompProp(l.intensity)},
+                {"ambient",   describeCompProp(l.ambient)},
+                {"specular",  describeCompProp(l.specular)},
+                {"shininess", describeCompProp(l.shininess)}
+            }}
+        };
+    }
     return QVariantMap{{"width", compW_}, {"height", compH_}, {"fps", fixedFps_}, {"detectedFps", fps_},
                        {"durationUs", double(fixedDurUs_)}, {"contentUs", double(contentDurUs_)},
                        {"background", bgColor_.alpha() == 0 ? QString() : bgColor_.name(QColor::HexArgb)},
                        {"preview", previewRes_}, {"previewWidth", int(w_)}, {"previewHeight", int(h_)},
-                       {"floatWorkspace", floatWorkspace_}};
+                       {"floatWorkspace", floatWorkspace_}, {"camera", cam}, {"light", lt}};
 }
 
 // Proporción elegida en la barra superior / por la IA: la composición pasa a

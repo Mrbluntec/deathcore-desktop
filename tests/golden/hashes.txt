@@ -4,6 +4,8 @@ base 0.500 23b196fe181427f9
 base 1.500 d2082509be13e180
 bulge 0.500 3d59637eccf06f8e
 bulge 1.500 495ffe7a1f615be7
+channel_grain 0.500 1f1c7c798c12e436
+channel_grain 1.500 c3560b3901ac2700
 channel_mixer 0.500 23b196fe181427f9
 channel_mixer 1.500 d2082509be13e180
 channel_shuffle 0.500 9e8eaa85410410e2
@@ -20,6 +22,8 @@ crt_tv 0.500 8657db30d30c881e
 crt_tv 1.500 99e8bfd45d118c23
 curves 0.500 239bb18d70088010
 curves 1.500 68190433121b40bd
+echo 0.500 742e6db9b8f33eac
+echo 1.500 2b033bcf8d1a3569
 edge_detect 0.500 1677c441df5ec516
 edge_detect 1.500 1a304ac0b9839c1d
 film_grain 0.500 6eda4f2fe4a6bd72
@@ -60,10 +64,14 @@ ripple 0.500 65946c1d8b0a1ce5
 ripple 1.500 373f50f4acee6a51
 roughen 0.500 bde6bed902f5600b
 roughen 1.500 687bda132c273cc2
+scene_3d 0.500 fa6437aa34c5e7d2
+scene_3d 1.500 fbeeca3a7ee2bbec
 sepia 0.500 a1bba172652147db
 sepia 1.500 10848d5191e54e85
 sharpen 0.500 728853ca707c91ea
 sharpen 1.500 8c4853bb8cbafe30
+time_difference 0.500 bcda9204a0482bb5
+time_difference 1.500 e4635b9a46070ae4
 time_warp 0.500 afef8788f8e2d273
 time_warp 1.500 026f600a3ddd4b20
 turbulent_displace 0.500 6a771ff2650db9f9

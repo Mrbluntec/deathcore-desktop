@@ -141,6 +141,7 @@ int main(int argc, char** argv) {
             opt.params.emplace_back(kv.substr(0, eq), float(std::atof(kv.c_str() + eq + 1)));
         }
         else if (a == "--no-overlay") opt.overlay = false;
+        else if (a == "--scene-3d") opt.scene3D = true;
         else if (a == "--no-validation") validation = false;
         else if (a == "--hash") hashOnly = true;
         else if (a == "--list-effects") listOnly = true;
@@ -205,7 +206,7 @@ int main(int argc, char** argv) {
         // Se imprime el hash de los píxeles crudos: no depende del PNG.
         if (!renderTo(ctx, assets, w, h, opt, t, px, error)) { std::printf("Fallo: %s\n", error.c_str()); rc = 1; }
         else {
-            const std::string name = opt.effects.empty() ? std::string("base") : opt.effects.front();
+            const std::string name = opt.scene3D ? std::string("scene_3d") : (opt.effects.empty() ? std::string("base") : opt.effects.front());
             std::printf("%s %.3f %016llx\n", name.c_str(), seconds, (unsigned long long)fnv1a(px));
         }
     } else {

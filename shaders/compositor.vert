@@ -41,5 +41,9 @@ void main() {
                           scale * src.y / dst.y);
 
     vec3 t = pc.transform * vec3(fit, 1.0);
-    gl_Position = vec4(t.xy, 0.0, 1.0);
+    // Para capas 2D la fila inferior de transform es (0,0,1) → t.z = 1.
+    // Para capas 3D esa fila lleva w_clip = Z_c / D: la GPU divide por w y
+    // proyecta el plano en perspectiva real (con interpolación UV correcta).
+    float w = max(t.z, 1e-4);
+    gl_Position = vec4(t.xy, 0.0, w);
 }

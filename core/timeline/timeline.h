@@ -16,12 +16,15 @@ public:
         for (auto& t : o.video_) video_.push_back(std::make_unique<Track>(*t));
         for (auto& t : o.audio_) audio_.push_back(std::make_unique<Track>(*t));
         camera = o.camera;
+        light  = o.light;
     }
     Timeline& operator=(const Timeline&) = delete;
 
-    // La CÁMARA de la composición (fase 3 · el 3D). Con ella, las capas 3D
-    // se ORDENAN por su profundidad ✓ (ver core/timeline/layer3d.h).
+    // La CÁMARA y la LUZ 3D de la composición (fase 3 · el 3D). Con ellas, las
+    // capas 3D se proyectan en perspectiva, se ordenan por su profundidad y
+    // reciben sombreado 3D ✓ (ver core/timeline/layer3d.h).
     Camera3DData camera;
+    Light3DData  light;
 
     TrackId addVideoTrack(TrackType type = TrackType::Main); // índice 0 = fondo, N = frente
     TrackId addAudioTrack();

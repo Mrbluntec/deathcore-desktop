@@ -670,12 +670,179 @@ void EditSession::setLayer3D(ClipId clipId, bool is3D) {
     });
 }
 
+void EditSession::setLayerAcceptLights(ClipId clipId, bool accept) {
+    store_.editTrackedIf([&](Timeline& tl) -> bool {
+        Clip* c = findMut(tl, clipId);
+        if (!c || c->layer3d.acceptLights == accept) return false;
+        c->layer3d.acceptLights = accept;
+        return true;
+    });
+}
+
+namespace {
+Property<float>* resolveCameraProp(Camera3DData& cam, const std::string& prop, float* clampVal = nullptr) {
+    if (prop == "pos_x") return &cam.posX;
+    if (prop == "pos_y") return &cam.posY;
+    if (prop == "pos_z") return &cam.posZ;
+    if (prop == "poi_x") return &cam.poiX;
+    if (prop == "poi_y") return &cam.poiY;
+    if (prop == "poi_z") return &cam.poiZ;
+    if (prop == "rot_x") return &cam.rotX;
+    if (prop == "rot_y") return &cam.rotY;
+    if (prop == "rot_z") return &cam.rotZ;
+    if (prop == "fov") {
+        if (clampVal) *clampVal = std::clamp(*clampVal, 5.f, 160.f);
+        return &cam.fov;
+    }
+    return nullptr;
+}
+
+Property<float>* resolveLightProp(Light3DData& lt, const std::string& prop, float* clampVal = nullptr) {
+    if (prop == "pos_x") return &lt.posX;
+    if (prop == "pos_y") return &lt.posY;
+    if (prop == "pos_z") return &lt.posZ;
+    if (prop == "intensity") {
+        if (clampVal) *clampVal = std::clamp(*clampVal, 0.f, 4.f);
+        return &lt.intensity;
+    }
+    if (prop == "ambient") {
+        if (clampVal) *clampVal = std::clamp(*clampVal, 0.f, 1.f);
+        return &lt.ambient;
+    }
+    if (prop == "specular") {
+        if (clampVal) *clampVal = std::clamp(*clampVal, 0.f, 2.f);
+        return &lt.specular;
+    }
+    if (prop == "shininess") {
+        if (clampVal) *clampVal = std::clamp(*clampVal, 1.f, 256.f);
+        return &lt.shininess;
+    }
+    return nullptr;
+}
+} // namespace
+
+void EditSession::setCameraEnabled(bool enabled) {
+    store_.editTrackedIf([&](Timeline& tl) -> bool {
+        if (tl.camera.enabled == enabled) return false;
+        tl.camera.enabled = enabled;
+        return true;
+    });
+}
+
+bool EditSession::setCameraProperty(const std::string& prop, float value, TimeUs at) {
+    if (!std::isfinite(value)) return false;
+    return store_.editTrackedIf([&](Timeline& tl) -> bool {
+        float v = value;
+        Property<float>* p = resolveCameraProp(tl.camera, prop, &v);
+        if (!p) return false;
+        tl.camera.enabled = true;
+        if (isAnimated(*p)) {
+            const auto* k = keyAt(*p, at);
+            p->setKey(k ? k->t : at, v, k ? k->mode : Interp::Linear);
+        } else {
+            p->setKeys({{0, v, Interp::Linear}});
+        }
+        return true;
+    });
+}
+
+bool EditSession::toggleCameraKeyframe(const std::string& prop, TimeUs at) {
+    return store_.editTrackedIf([&](Timeline& tl) -> bool {
+        Property<float>* p = resolveCameraProp(tl.camera, prop);
+        if (!p) return false;
+        tl.camera.enabled = true;
+        const TimeUs t = at == 0 ? 1 : at;
+        const bool removing = isAnimated(*p) && keyAt(*p, at);
+        if (removing) {
+            if (const auto* k = keyAt(*p, at)) p->removeKey(k->t);
+        } else {
+            const float v = p->evaluate(at);
+            if (!isAnimated(*p)) p->setKeys({{t, v, Interp::Linear}});
+            else p->setKey(t, v, Interp::Linear);
+        }
+        return true;
+    });
+}
+
+bool EditSession::resetCameraProperty(const std::string& prop) {
+    return store_.editTrackedIf([&](Timeline& tl) -> bool {
+        Property<float>* p = resolveCameraProp(tl.camera, prop);
+        if (!p || p->keys().empty()) return false;
+        p->setKeys({});
+        return true;
+    });
+}
+
+void EditSession::setLightEnabled(bool enabled) {
+    store_.editTrackedIf([&](Timeline& tl) -> bool {
+        if (tl.light.enabled == enabled) return false;
+        tl.light.enabled = enabled;
+        return true;
+    });
+}
+
+bool EditSession::setLightProperty(const std::string& prop, float value, TimeUs at) {
+    if (!std::isfinite(value)) return false;
+    return store_.editTrackedIf([&](Timeline& tl) -> bool {
+        float v = value;
+        Property<float>* p = resolveLightProp(tl.light, prop, &v);
+        if (!p) return false;
+        tl.light.enabled = true;
+        if (isAnimated(*p)) {
+            const auto* k = keyAt(*p, at);
+            p->setKey(k ? k->t : at, v, k ? k->mode : Interp::Linear);
+        } else {
+            p->setKeys({{0, v, Interp::Linear}});
+        }
+        return true;
+    });
+}
+
+bool EditSession::toggleLightKeyframe(const std::string& prop, TimeUs at) {
+    return store_.editTrackedIf([&](Timeline& tl) -> bool {
+        Property<float>* p = resolveLightProp(tl.light, prop);
+        if (!p) return false;
+        tl.light.enabled = true;
+        const TimeUs t = at == 0 ? 1 : at;
+        const bool removing = isAnimated(*p) && keyAt(*p, at);
+        if (removing) {
+            if (const auto* k = keyAt(*p, at)) p->removeKey(k->t);
+        } else {
+            const float v = p->evaluate(at);
+            if (!isAnimated(*p)) p->setKeys({{t, v, Interp::Linear}});
+            else p->setKey(t, v, Interp::Linear);
+        }
+        return true;
+    });
+}
+
+bool EditSession::resetLightProperty(const std::string& prop) {
+    return store_.editTrackedIf([&](Timeline& tl) -> bool {
+        Property<float>* p = resolveLightProp(tl.light, prop);
+        if (!p || p->keys().empty()) return false;
+        p->setKeys({});
+        return true;
+    });
+}
+
 // La pista que "cede": su audio baja cuando hay voz (sidechain).
 void EditSession::setTrackDucked(TrackId track, bool ducked, bool isAudio) {
     store_.editTrackedIf([&](Timeline& tl) -> bool {
         Track* t = tl.findTrackMut(isAudio, track);
         if (!t || t->ducked == ducked) return false;
         t->ducked = ducked;
+        return true;
+    });
+}
+
+void EditSession::setClipSidechain(ClipId id, int duckRole, ClipId sourceClipId) {
+    const int role = std::clamp(duckRole, 0, 2);
+    const ClipId src = (sourceClipId == id) ? 0 : sourceClipId;
+    store_.editTrackedIf([&](Timeline& tl) -> bool {
+        Clip* c = findMut(tl, id);
+        if (!c || (c->duckRole == role && c->sidechainSourceId == src)) return false;
+        c->duckRole = role;
+        c->sidechainSourceId = src;
         return true;
     });
 }
@@ -706,11 +873,12 @@ std::vector<Property<float>*> EditSession::resolveAnimProps(Clip& c, int fxIndex
     if (prop == "rotation") return {&c.rot};
     if (prop == "anchor_x") return {&c.ax};
     if (prop == "anchor_y") return {&c.ay};
-    // El 3D (fase 3): la profundidad y la orientación en los tres ejes ✓.
+    // El 3D (fase 3): la profundidad, el pivote Z y la orientación en los tres ejes ✓.
     if (prop == "pos_z")    return {&c.layer3d.posZ};
     if (prop == "rot_x")    return {&c.layer3d.rotX};
     if (prop == "rot_y")    return {&c.layer3d.rotY};
     if (prop == "rot_z")    return {&c.layer3d.rotZ};
+    if (prop == "anchor_z") return {&c.layer3d.anchorZ};
     // Audio de escritorio: mismas Property<float> del clip que ya mezcla
     // AudioMixer y guarda project_io. Nombres idénticos a los de Android
     // (Engine::resolveAnimProp) para que proyectos, asistente y registro de
@@ -723,8 +891,10 @@ std::vector<Property<float>*> EditSession::resolveAnimProps(Clip& c, int fxIndex
     if (prop == "reverb_room") return {&c.reverbRoomSize};
     if (prop == "reverb_wet")  return {&c.reverbWetDry};
     if (prop == "gate_amount") return {&c.noiseGateAmount};
-    if (prop == "fade_in")     return {&c.audioFadeInMs};
-    if (prop == "fade_out")    return {&c.audioFadeOutMs};
+    if (prop == "fade_in")      return {&c.audioFadeInMs};
+    if (prop == "fade_out")     return {&c.audioFadeOutMs};
+    if (prop == "duck_attack")  return {&c.duckAttackMs};
+    if (prop == "duck_release") return {&c.duckReleaseMs};
     return {};
 }
 
@@ -733,18 +903,20 @@ std::vector<Property<float>*> EditSession::resolveAnimProps(Clip& c, int fxIndex
 // a las claves de audio, no solo a las visuales.
 std::vector<Property<float>*> EditSession::allAnimProps(Clip& c) {
     return {&c.px, &c.py, &c.sx, &c.sy, &c.rot, &c.opacity,
+            &c.ax, &c.ay, &c.layer3d.posZ, &c.layer3d.rotX, &c.layer3d.rotY, &c.layer3d.rotZ, &c.layer3d.anchorZ,
             &c.volume, &c.eqLowDb, &c.eqMidDb, &c.eqHighDb, &c.pitchSemitones,
             &c.reverbRoomSize, &c.reverbWetDry, &c.noiseGateAmount,
-            &c.audioFadeInMs, &c.audioFadeOutMs};
+            &c.audioFadeInMs, &c.audioFadeOutMs, &c.duckAttackMs, &c.duckReleaseMs};
 }
 
 // Variante de lectura: mismos miembros, const (el modelo QML solo mira las
 // claves, no las toca).
 std::vector<const Property<float>*> EditSession::allAnimProps(const Clip& c) {
     return {&c.px, &c.py, &c.sx, &c.sy, &c.rot, &c.opacity,
+            &c.ax, &c.ay, &c.layer3d.posZ, &c.layer3d.rotX, &c.layer3d.rotY, &c.layer3d.rotZ, &c.layer3d.anchorZ,
             &c.volume, &c.eqLowDb, &c.eqMidDb, &c.eqHighDb, &c.pitchSemitones,
             &c.reverbRoomSize, &c.reverbWetDry, &c.noiseGateAmount,
-            &c.audioFadeInMs, &c.audioFadeOutMs};
+            &c.audioFadeInMs, &c.audioFadeOutMs, &c.duckAttackMs, &c.duckReleaseMs};
 }
 
 

@@ -120,6 +120,7 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
         render/vk/effect_node_data.cpp    # cache de pipelines y clonado
         render/vk/preview_surface.cpp
         render/effects/catalog.cpp
+        render/effects/mask_refine.cpp
         render/effects/pro_pack.cpp
         render/effects/grade_pack.cpp
         render/frame_renderer.cpp

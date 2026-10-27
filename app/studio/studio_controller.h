@@ -185,6 +185,12 @@ public:
     Q_INVOKABLE void setPosterizeFps(int clipId, double fps);
     // Convierte la capa en 3D (o la deja en 2D).
     Q_INVOKABLE void setLayer3D(int clipId, bool is3D);
+    Q_INVOKABLE void setLayerAcceptLights(int clipId, bool accept);
+    // La CÁMARA y la LUZ 3D de la composición.
+    Q_INVOKABLE void setCameraEnabled(bool enabled);
+    Q_INVOKABLE void setCameraProperty(const QString& prop, double value);
+    Q_INVOKABLE void setLightEnabled(bool enabled);
+    Q_INVOKABLE void setLightProperty(const QString& prop, double value);
     // El transform de la CAPA (la pista entera): la propiedad en todos los
     // clips de la pista del clip dado.
     Q_INVOKABLE void setLayerProperty(int clipId, const QString& prop, double value);
@@ -254,6 +260,7 @@ public:
     Q_INVOKABLE void loadLut(int clipId, int fxIndex, const QUrl& file);
     Q_INVOKABLE void ensureColorGrade(int clipId = 0);          // ruedas+curvas+LUT en el clip (0 = del cabezal)
     Q_INVOKABLE void setClipAudioFlags(int clipId, bool reverb, bool gate);
+    Q_INVOKABLE void setClipSidechain(int clipId, int duckRole, int sourceClipId = 0);
     // gráfica de animación: mover/cambiar/quitar UNA clave (value NaN = no cambiar)
     Q_INVOKABLE void editKey(int clipId, const QString& prop, double fromUs, double toUs, double value, bool remove = false);
     Q_INVOKABLE void setKeyInterpAt(int clipId, const QString& prop, int mode, double atUs);                     // frameGrabbed(n, imagen) con el fotograma del visor
@@ -425,8 +432,14 @@ signals:
     void reqSetTransition(quint32 aId, quint32 bId, int type, qint64 durUs, int align);
     void reqSetTrackLocked(int index, bool isAudio, bool locked);
     void reqSetTrackDucked(int index, bool isAudio, bool ducked);
+    void reqSetClipSidechain(quint32 clipId, int duckRole, quint32 sourceClipId);
     void reqSetPosterizeFps(quint32 clipId, double fps);
     void reqSetLayer3D(quint32 clipId, bool is3D);
+    void reqSetLayerAcceptLights(quint32 clipId, bool accept);
+    void reqSetCameraEnabled(bool enabled);
+    void reqSetCameraProperty(const QString& prop, double value);
+    void reqSetLightEnabled(bool enabled);
+    void reqSetLightProperty(const QString& prop, double value);
     void reqSetLayerProperty(quint32 clipId, const QString& prop, double value);
     void reqSetLayerTransform(quint32 clipId, const QString& prop, double value);
     void reqToggleLayerKeyframe(quint32 clipId, const QString& prop);

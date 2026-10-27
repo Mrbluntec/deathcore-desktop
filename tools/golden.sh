@@ -38,13 +38,13 @@ fi
 
 # La matriz de casos: efectos representativos (uno de cada familia) ×
 # instantes. Ampliar esta lista es la forma de cubrir más superficie.
-EFFECTS=(base vignette sepia gaussian_blur glow chromatic_shift rgb_split
-         pixelate heat_haze old_film film_grain crt_tv color_grade
+EFFECTS=(base scene_3d vignette sepia gaussian_blur glow chromatic_shift rgb_split
+         pixelate heat_haze old_film film_grain channel_grain crt_tv color_grade
          look_copper fx_halftone lut curves hsl mirror edge_detect
          sharpen glitch_vhs cinematic filter_film_portra color_wheels
          ascii_art neon_outline uv_warp ripple kaleidoscope
          twirl bulge roughen channel_mixer mesh_warp channel_shuffle
-         turbulent_displace time_warp)
+         turbulent_displace time_warp echo time_difference)
 TIMES=(0.500 1.500)
 
 # Los efectos que dependen del reloj o de la aleatoriedad se comparan con
@@ -56,13 +56,16 @@ run_case() {
     # bash 3.2 (el de macOS) falla con `set -u` al expandir un array vacío:
     # se construye la línea de órdenes como texto.
     local cmd="\"$RENDER\" --hash --time \"$t\""
-    [[ "$fx" == "base" ]] || cmd="$cmd --effect \"$fx\""
-    # El timewarp necesita DOS fotogramas: uno el que se dibuja y otro el
-    # vecino, y para que el instante pedido caiga entre los dos hace falta
-    # un retime que no sea múltiplo de la cadencia. Por eso este caso usa el
-    # clip de prueba a 0,55x. Sin el clip (FFmpeg no disponible) se dibuja
-    # igual, pero el efecto no tiene vecino con el que mezclar.
-    if [[ "$fx" == "time_warp" && -f "$BUILD/test_clip.mp4" ]]; then
+    if [[ "$fx" == "scene_3d" ]]; then
+        cmd="$cmd --scene-3d"
+    elif [[ "$fx" != "base" ]]; then
+        cmd="$cmd --effect \"$fx\""
+    fi
+    # Los efectos de tiempo (time_warp, echo, time_difference) necesitan DOS
+    # fotogramas: uno el que se dibuja y otro el vecino, y para que el instante
+    # pedido caiga entre los dos hace falta un retime que no sea múltiplo de la
+    # cadencia. Por eso usan el clip de prueba a 0,55x.
+    if [[ ( "$fx" == "time_warp" || "$fx" == "echo" || "$fx" == "time_difference" ) && -f "$BUILD/test_clip.mp4" ]]; then
         cmd="$cmd --video \"$BUILD/test_clip.mp4\" --clip-speed 0.55"
     fi
     local out

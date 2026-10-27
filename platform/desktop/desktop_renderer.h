@@ -86,6 +86,12 @@ public:
     void setClipMaskPath(ClipId clip, const Path& path, int compW, int compH) {
         renderer_.setClipMaskPath(clip, path, compW, compH);
     }
+    // El estilo de la máscara (el difuminado, el engorde, la inversión, la
+    // opacidad y el modo): lo refina el dibujante en la GPU ✓.
+    void setClipMaskStyle(ClipId clip, float feather, float expansion, float opacity,
+                          bool inverted, int mode) {
+        renderer_.setClipMaskStyle(clip, feather, expansion, opacity, inverted, mode);
+    }
     void removeClipMask(ClipId clip) { renderer_.removeClipMask(clip); }
     // Totales de todos los videos: fotogramas decodificados y saltos.
     void videoStats(uint64_t* decoded, uint64_t* seeks) const;

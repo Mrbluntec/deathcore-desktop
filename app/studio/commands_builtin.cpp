@@ -570,9 +570,10 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
            {clipP()}, true, true, true, true,
            [s](const QVariantMap& a) { s->setBehaviors(a.value("clip").toInt(), {}); return Commands::ok(); }});
     R.add({"add_keyframe", "Poner keyframe", "Animación",
-           "Pone una clave en un instante exacto. property: x, y (−1..1), scale (factor), rotation (grados), opacity (0..1). "
+           "Pone una clave en un instante exacto. property: x, y (−1..1), scale (factor), rotation (grados), opacity (0..1), "
+           "pos_z, anchor_z (píxeles), rot_x, rot_y, rot_z (grados). "
            "Para animar, pon al menos dos claves. curve: 0-7 (ver catálogo; 2 = suave, 4 = frenar al llegar).",
-           {clipP(), P("property", "string", "propiedad", true, {"x", "y", "scale", "rotation", "opacity"}),
+           {clipP(), P("property", "string", "propiedad", true, {"x", "y", "scale", "rotation", "opacity", "pos_z", "rot_x", "rot_y", "rot_z", "anchor_z"}),
             P("time", "number", "segundos en la línea de tiempo", true), P("value", "number", "valor", true), P("curve", "integer", "curva 0-7")},
            true, true, false, true,
            [s, clipOk, noClip](const QVariantMap& a) {
@@ -591,10 +592,10 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
     R.add({"set_transform", "Posición, escala, giro u opacidad fijos", "Animación",
            "Fija el valor de una propiedad (si ya está animada, escribe la clave en el cabezal). Mismas unidades que add_keyframe. "
            "Con layer=true el transform se aplica a la CAPA entera (todos los clips de la pista del clip), que es como se anima una pista en la vista de capas. "
-           "Las propiedades 3D (pos_z, rot_x, rot_y, rot_z) solo hacen falta en una capa 3D ✓ "
-           "(la profundidad en píxeles y las orientaciones en GRADOS ✓).",
+           "Las propiedades 3D (pos_z, rot_x, rot_y, rot_z, anchor_z) solo hacen falta en una capa 3D ✓ "
+           "(la profundidad y el pivote Z en píxeles, y las orientaciones en GRADOS ✓).",
            {clipP(), P("property", "string", "propiedad", true,
-                       {"x", "y", "scale", "rotation", "opacity", "pos_z", "rot_x", "rot_y", "rot_z"}), P("value", "number", "valor", true),
+                       {"x", "y", "scale", "rotation", "opacity", "pos_z", "rot_x", "rot_y", "rot_z", "anchor_z"}), P("value", "number", "valor", true),
             P("layer", "boolean", "aplicarlo a la capa (la pista) entera")},
            true, true, false, true,
            [s](const QVariantMap& a) {
@@ -832,10 +833,11 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
     R.add({"set_audio", "Mezcla de audio del clip", "Audio",
            "Fija una propiedad de audio del clip (si ya está animada, escribe la clave en el cabezal; con time, en ese instante). "
            "Unidades del motor: volume 0..2 (1 = sin cambio), eq_low/eq_mid/eq_high en dB (−15..15), pitch en semitonos (−12..12), "
-           "reverb_room y reverb_wet 0..1, gate_amount 0..1, fade_in y fade_out en milisegundos (0..5000). "
+           "reverb_room y reverb_wet 0..1, gate_amount 0..1, fade_in y fade_out en milisegundos (0..5000), "
+           "duck_attack (1..500 ms) y duck_release (20..3000 ms) para la envolvente del sidechain del clip. "
            "La reverb y la puerta solo suenan si sus interruptores están activos (set_audio_flags).",
            {clipP(), P("property", "string", "propiedad", true,
-                       {"volume", "eq_low", "eq_mid", "eq_high", "pitch", "reverb_room", "reverb_wet", "gate_amount", "fade_in", "fade_out"}),
+                       {"volume", "eq_low", "eq_mid", "eq_high", "pitch", "reverb_room", "reverb_wet", "gate_amount", "fade_in", "fade_out", "duck_attack", "duck_release"}),
             P("value", "number", "valor (unidades del motor)", true), P("time", "number", "segundos (opcional, para animarlo)")},
            true, true, false, true,
            [s](const QVariantMap& a) {
@@ -847,9 +849,11 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                return Commands::ok();
            }});
     R.add({"set_audio_flags", "Interruptores de audio del clip", "Audio",
-           "Activa o desactiva el silencio, la reverb y la puerta de ruido del clip (solo se cambian los que se envíen). "
-           "Los valores ya ajustados (sala, mezcla, cantidad) se conservan al apagar.",
-           {clipP(), P("mute", "boolean", "silenciar el audio"), P("reverb", "boolean", "activar la reverb"), P("gate", "boolean", "activar la puerta de ruido")},
+           "Activa o desactiva el silencio, la reverb, la puerta de ruido y el sidechain del clip (solo se cambian los que se envíen). "
+           "Los valores ya ajustados (sala, mezcla, cantidad, ataque/relajación) se conservan al apagar.",
+           {clipP(), P("mute", "boolean", "silenciar el audio"), P("reverb", "boolean", "activar la reverb"), P("gate", "boolean", "activar la puerta de ruido"),
+            P("duck_role", "string", "rol en el ducking: track (según pista), voice (manda), music (cede)", false, {"track", "voice", "music"}),
+            P("sidechain_clip", "integer", "ID del clip de voz ante el que cede (0 = cualquier voz)")},
            true, true, false, true,
            [s](const QVariantMap& a) {
                const int id = a.value("clip").toInt();
@@ -859,6 +863,16 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                    const bool reverb = a.contains("reverb") ? a.value("reverb").toBool() : c.value("reverbOn").toBool();
                    const bool gate = a.contains("gate") ? a.value("gate").toBool() : c.value("gateOn").toBool();
                    s->setClipAudioFlags(id, reverb, gate);
+               }
+               if (a.contains("duck_role") || a.contains("sidechain_clip")) {
+                   const QVariantMap c = s->findClip(id).value("clip").toMap();
+                   int role = c.value("duckRole", 0).toInt();
+                   if (a.contains("duck_role")) {
+                       const QString r = a.value("duck_role").toString();
+                       role = (r == QLatin1String("voice")) ? 1 : (r == QLatin1String("music")) ? 2 : 0;
+                   }
+                   const int src = a.contains("sidechain_clip") ? a.value("sidechain_clip").toInt() : c.value("sidechainSource", 0).toInt();
+                   s->setClipSidechain(id, role, src);
                }
                return Commands::ok();
            }});
@@ -991,13 +1005,67 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
            }});
 
     R.add({"set_layer_3d", "Capa 3D", "Animación",
-           "Convierte una capa en 3D (o la deja en 2D). Una capa 3D tiene PROFUNDIDAD: se ordena con las demás capas 3D "
-           "por su distancia a la cámara (las más lejos, detrás). Sus propiedades 3D (pos_z, rot_x, rot_y, rot_z) se "
-           "cambian con set_property.",
-           {clipP(), P("enabled", "boolean", "3D (true) o 2D (false)", true)},
+           "Convierte una capa en 3D (o la deja en 2D). Una capa 3D tiene PROFUNDIDAD, PROYECCIÓN PERSPECTIVA y SOMBREADO 3D: se ordena con las demás capas 3D "
+           "por su distancia real a la cámara (las más lejos, detrás), se proyecta en perspectiva real y puede recibir la luz 3D de la composición (accept_lights). "
+           "Sus propiedades 3D (pos_z, rot_x, rot_y, rot_z, anchor_z) se cambian con set_transform.",
+           {clipP(), P("enabled", "boolean", "3D (true) o 2D (false)", true),
+            P("accept_lights", "boolean", "recibir la luz 3D de la composición (por defecto true)")},
            true, true, false, true,
            [s](const QVariantMap& a) {
-               s->setLayer3D(a.value("clip").toInt(), a.value("enabled").toBool());
+               const int id = a.value("clip").toInt();
+               s->beginGesture();
+               s->setLayer3D(id, a.value("enabled").toBool());
+               if (a.contains("accept_lights")) s->setLayerAcceptLights(id, a.value("accept_lights").toBool());
+               s->endGesture(true);
+               return Commands::ok();
+           }});
+
+    R.add({"set_camera", "Cámara 3D de la composición", "Animación",
+           "Configura la cámara 3D de la composición (posición, punto de interés, orientación y campo de visión). "
+           "Si el punto de interés es distinto de la posición, la cámara mira hacia él; si coinciden, manda la orientación (rot_x, rot_y, rot_z).",
+           {P("enabled", "boolean", "activar o desactivar la cámara 3D"),
+            P("pos_x", "number", "posición X en píxeles (0 = centro)"),
+            P("pos_y", "number", "posición Y en píxeles (0 = centro, positivo = arriba)"),
+            P("pos_z", "number", "posición Z en píxeles (por defecto −1000)"),
+            P("poi_x", "number", "punto de interés X en píxeles"),
+            P("poi_y", "number", "punto de interés Y en píxeles"),
+            P("poi_z", "number", "punto de interés Z en píxeles"),
+            P("rot_x", "number", "orientación X en grados"),
+            P("rot_y", "number", "orientación Y en grados"),
+            P("rot_z", "number", "orientación Z (alabeo) en grados"),
+            P("fov", "number", "campo de visión vertical en grados (5..160, por defecto 50)")},
+           true, true, false, false,
+           [s](const QVariantMap& a) {
+               s->beginGesture();
+               if (a.contains("enabled")) s->setCameraEnabled(a.value("enabled").toBool());
+               for (const char* k : {"pos_x", "pos_y", "pos_z", "poi_x", "poi_y", "poi_z", "rot_x", "rot_y", "rot_z", "fov"}) {
+                   const QString key = QString::fromLatin1(k);
+                   if (a.contains(key)) s->setCameraProperty(key, a.value(key).toDouble());
+               }
+               s->endGesture(true);
+               return Commands::ok();
+           }});
+
+    R.add({"set_light", "Luz 3D de la composición", "Animación",
+           "Configura la luz puntual 3D de la composición (posición X/Y/Z, intensidad difusa, luz ambiental, brillo especular y dureza del reflejo). "
+           "Ilumina las capas 3D con sombreado Lambertiano + especular Blinn-Phong según el ángulo de su superficie respecto a la luz y la cámara.",
+           {P("enabled", "boolean", "activar o desactivar la luz 3D"),
+            P("pos_x", "number", "posición X de la luz en píxeles (por defecto −400)"),
+            P("pos_y", "number", "posición Y de la luz en píxeles (por defecto 300, positivo = arriba)"),
+            P("pos_z", "number", "posición Z de la luz en píxeles (por defecto −900, delante del plano Z=0)"),
+            P("intensity", "number", "intensidad difusa (0..3, por defecto 1.0)"),
+            P("ambient", "number", "luz ambiental mínima (0..1, por defecto 0.35)"),
+            P("specular", "number", "brillo especular Blinn-Phong (0..2, por defecto 0.25)"),
+            P("shininess", "number", "dureza del reflejo especular (2..128, por defecto 24)")},
+           true, true, false, false,
+           [s](const QVariantMap& a) {
+               s->beginGesture();
+               if (a.contains("enabled")) s->setLightEnabled(a.value("enabled").toBool());
+               for (const char* k : {"pos_x", "pos_y", "pos_z", "intensity", "ambient", "specular", "shininess"}) {
+                   const QString key = QString::fromLatin1(k);
+                   if (a.contains(key)) s->setLightProperty(key, a.value(key).toDouble());
+               }
+               s->endGesture(true);
                return Commands::ok();
            }});
 

@@ -60,6 +60,16 @@ void PreviewWorker::setClipAudioFlags(quint32 clipId, bool reverb, bool gate) {
     publish();
 }
 
+void PreviewWorker::setClipSidechain(quint32 clipId, int duckRole, quint32 sourceClipId) {
+    if (!session_) return;
+    session_->setClipSidechain(clipId, duckRole, sourceClipId);
+    const QString roleTxt = duckRole == 1 ? QStringLiteral("voz (manda)")
+                          : duckRole == 2 ? QStringLiteral("música (cede)")
+                                          : QStringLiteral("según pista");
+    logEdit(QStringLiteral("%1: sidechain %2").arg(clipLabel(clipId), roleTxt));
+    publish();
+}
+
 // ── copiar y pegar ────────────────────────────────────────────────────
 // El portapapeles guarda copias completas (efectos, claves, comportamientos)
 // con su pista y su posición relativa; vale entre pestañas de composición.
@@ -94,6 +104,7 @@ void PreviewWorker::pasteClips() {
             c->transitionOutType = 0; c->transitionOutDurationUs = 0; c->transitionInLeadUs = 0; c->transitionAlign = 0;
             if (c->parentId) { auto p = remap.find(c->parentId); if (p != remap.end()) c->parentId = p->second; else if (!EditSession::findClip(tl, c->parentId)) c->parentId = 0; }
             if (c->maskClipId) { auto m = remap.find(c->maskClipId); if (m != remap.end()) c->maskClipId = m->second; else { c->maskClipId = 0; c->matteMode = 0; } }
+            if (c->sidechainSourceId) { auto sc = remap.find(c->sidechainSourceId); if (sc != remap.end()) c->sidechainSourceId = sc->second; else if (!EditSession::findClip(tl, c->sidechainSourceId)) c->sidechainSourceId = 0; }
             const TrackId track = firstFreeTrack(tl, it.audio, c->start, c->end(), it.track);
             auto& tracks = it.audio ? tl.audioTracks() : tl.videoTracks();
             while (tracks.size() <= track) {

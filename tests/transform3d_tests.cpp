@@ -17,6 +17,7 @@
 //     profundidad sale en el rango 0..1 de Vulkan.
 #include "core/timeline/transform3d.h"
 #include "core/timeline/layer3d.h"
+#include "core/timeline/transform_world.h"
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -251,6 +252,100 @@ int main() {
         mat4MulPoint(mp, 10.f, 20.f, 0.f, mx, my, mz);
         near(mx, 10.f, 1e-3, "una capa normal no se mueve");
         near(my, 20.f, 1e-3, "una capa normal no se mueve (Y)");
+
+        // 6) El pivote 3D (`anchorZ`): mover el ancla sin girar no desplaza la
+        //    capa; al girar 90° sobre Y alrededor de anchorZ = 200, el centro
+        //    (z = 0) orbita a x = -200, z = 200.
+        Layer3D anc;
+        anc.is3D = true;
+        anc.anchorZ.setKey(0, 200.f);
+        const Mat4 mAnc0 = layerModelMatrix(anc, 0, 0.f, 0.f, 1.f, 1.f, 0.f, 0.f, 0.f, 960.f, 540.f);
+        mat4MulPoint(mAnc0, 0.f, 0.f, 0.f, mx, my, mz);
+        near(mx, 0.f, 1e-3, "el pivote Z sin giro no desplaza X");
+        near(mz, 0.f, 1e-3, "el pivote Z sin giro no desplaza Z");
+        anc.rotY.setKey(0, 90.f);
+        const Mat4 mAnc90 = layerModelMatrix(anc, 0, 0.f, 0.f, 1.f, 1.f, 0.f, 0.f, 0.f, 960.f, 540.f);
+        mat4MulPoint(mAnc90, 0.f, 0.f, 0.f, mx, my, mz);
+        near(mx, -200.f, 1e-2, "girar 90° en Y con anchorZ=200 orbita en X");
+        near(mz, 200.f, 1e-2, "girar 90° en Y con anchorZ=200 lleva Z al pivote");
+
+        // 7) La proyección perspectiva (homografía 3×3 para el compositor):
+        //    en Z = 0 sin giro 3D coincide bit a bit con el transform 2D, y
+        //    al alejar en Z o girar en Y proyecta en perspectiva real.
+        Timeline tl;
+        tl.addVideoTrack(TrackType::Main);
+        auto c2d = std::make_unique<Clip>();
+        c2d->id = 1;
+        c2d->duration = 1'000'000;
+        c2d->px.setKey(0, 0.2f);
+        c2d->py.setKey(0, -0.15f);
+        c2d->sx.setKey(0, 0.8f);
+        c2d->sy.setKey(0, 1.2f);
+        c2d->rot.setKey(0, 0.35f);
+        c2d->ax.setKey(0, 0.1f);
+        c2d->ay.setKey(0, -0.1f);
+        Clip* clip = tl.videoTracks()[0]->insert(std::move(c2d));
+        const float aspect = 540.f / 960.f;
+        const Mat3 ref2d = worldTransform(tl, *clip, 0, aspect);
+        clip->layer3d.is3D = true;
+        const Mat3 proj0 = worldTransform(tl, *clip, 0, aspect);
+        for (int i = 0; i < 9; ++i)
+            near(proj0.m[i], ref2d.m[i], 1e-4, "en Z=0 sin giro 3D la proyección coincide con el 2D");
+
+        // Al alejar la capa en Z, w_clip (m[8]) crece (> 1): se ve más pequeña.
+        clip->px.setKey(0, 0.f); clip->py.setKey(0, 0.f);
+        clip->sx.setKey(0, 1.f); clip->sy.setKey(0, 1.f);
+        clip->rot.setKey(0, 0.f); clip->ax.setKey(0, 0.f); clip->ay.setKey(0, 0.f);
+        clip->layer3d.posZ.setKey(0, 500.f);
+        const Mat3 projFar = worldTransform(tl, *clip, 0, aspect);
+        check(projFar.m[8] > 1.3f, "una capa alejada en +Z tiene w_clip > 1 (se encoge por perspectiva)");
+
+        // Al girar 45° en Y, aparece escorzo perspectivo (m[2] != 0): un borde
+        // se acerca y el otro se aleja.
+        clip->layer3d.posZ.setKey(0, 0.f);
+        clip->layer3d.rotY.setKey(0, 45.f);
+        const Mat3 projTilt = worldTransform(tl, *clip, 0, aspect);
+        check(std::fabs(projTilt.m[2]) > 0.1f, "el giro 3D en Y genera escorzo perspectivo (m[2] != 0)");
+        check(projTilt.m[0] < 0.8f && projTilt.m[0] > 0.6f, "el ancho aparente se acorta con cos(45°)");
+
+        // 8) Emparentado 3D: una capa hija hereda la profundidad y el giro 3D
+        //    de su padre.
+        auto childPtr = std::make_unique<Clip>();
+        childPtr->id = 2;
+        childPtr->start = 0;
+        childPtr->duration = 1'000'000;
+        childPtr->layer3d.is3D = true;
+        childPtr->parentId = 1;
+        tl.addVideoTrack(TrackType::Secondary);
+        Clip* child = tl.videoTracks()[1]->insert(std::move(childPtr));
+        clip->layer3d.rotY.setKey(0, 0.f);
+        clip->layer3d.posZ.setKey(0, 600.f);
+        const Mat3 childProj = worldTransform(tl, *child, 0, aspect);
+        check(childProj.m[8] > 1.4f, "la hija 3D hereda el desplazamiento en Z del padre 3D");
+        const float dChild = worldLayerDepth(tl, *child, 0, 960.f, 540.f);
+        check(dChild > 1500.f, "worldLayerDepth incluye el desplazamiento en Z del padre 3D (600 + 1166)");
+
+        // 9) Luz 3D (sombreado Lambertiano + especular Blinn-Phong):
+        //    · De frente a la luz: máximo sombreado difuso y brillo especular.
+        //    · Girada 80°: el término difuso cae hacia la luz ambiental y el especular desaparece.
+        Light3DData light;
+        light.enabled = true;
+        light.posX.setKey(0, 0.f);
+        light.posY.setKey(0, 0.f);
+        light.posZ.setKey(0, -1000.f);
+        light.intensity.setKey(0, 1.0f);
+        light.ambient.setKey(0, 0.25f);
+        light.specular.setKey(0, 0.40f);
+        light.shininess.setKey(0, 24.0f);
+        float shade0 = 0.f, spec0 = 0.f, shade80 = 0.f, spec80 = 0.f;
+        const Mat4 mFlat = Mat4::identity();
+        layer3DLighting(mFlat, tl.camera, light, 0, 540.f, shade0, spec0);
+        near(shade0, 1.0f, 1e-3, "de frente a la luz: ambiente (0.25) + (1 - 0.25)*difusa (1.0) = 1.0");
+        near(spec0, 0.40f, 1e-3, "de frente a la luz y cámara: reflejo especular máximo (0.40)");
+        const Mat4 mGrazing = mat4RotY(float(80.0 * kPi / 180.0));
+        layer3DLighting(mGrazing, tl.camera, light, 0, 540.f, shade80, spec80);
+        check(shade80 < 0.45f && shade80 > 0.25f, "a 80° de inclinación el sombreado cae cerca del ambiente");
+        check(spec80 < 0.01f, "a 80° de inclinación el brillo especular cae a casi cero");
     }
 
     std::printf("%s: %d comprobaciones, %d fallos\n", g_fail == 0 ? "OK" : "FALLOS", g_checks, g_fail);

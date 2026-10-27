@@ -124,14 +124,43 @@ ColumnLayout {
 
     // ── sonoridad (EBU R128) ───────────────────────────────────────────
     // Lo que está sonando ahora y el conjunto de esta reproducción. La
-    // referencia es −14 LUFS (lo que piden las redes); −16 es música y −23
-    // podcast. Sirve para saber si el material ya está al nivel o hay que
-    // normalizar al exportar.
-    Text {
+    // referencia sigue al objetivo elegido (−14 LUFS redes, −16 música,
+    // −20 cine, −23 podcast/TV).
+    RowLayout {
         Layout.fillWidth: true
-        text: qsTr("SONORIDAD")
-        color: Theme.text2
-        font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.DemiBold }
+        spacing: 6
+        Text {
+            Layout.fillWidth: true
+            text: qsTr("SONORIDAD")
+            color: Theme.text2
+            font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.DemiBold }
+        }
+        Repeater {
+            model: [
+                { label: qsTr("Redes −14"), lufs: -14 },
+                { label: qsTr("Música −16"), lufs: -16 },
+                { label: qsTr("Cine −20"), lufs: -20 },
+                { label: qsTr("Podcast −23"), lufs: -23 }
+            ]
+            delegate: AbstractButton {
+                required property var modelData
+                readonly property bool active: Math.abs(Studio.loudnessTarget - modelData.lufs) < 0.1
+                implicitHeight: 20
+                leftPadding: 6; rightPadding: 6
+                onClicked: Studio.loudnessTarget = modelData.lufs
+                Accessible.name: modelData.label + " LUFS"
+                background: Rectangle {
+                    radius: 4
+                    color: parent.active ? Theme.interactiveTint : (parent.hovered ? Theme.surface3 : Theme.surface2)
+                    border { width: 1; color: parent.active ? Theme.interactive : Theme.line }
+                }
+                contentItem: Text {
+                    text: parent.modelData.label
+                    color: parent.active ? Theme.text1 : Theme.text3
+                    font { family: Theme.mono; pixelSize: 9; weight: parent.active ? Font.DemiBold : Font.Normal }
+                }
+            }
+        }
     }
     Rectangle {
         Layout.fillWidth: true
@@ -139,7 +168,7 @@ ColumnLayout {
         radius: Theme.radiusControl
         color: Theme.surface1
         border { width: 1; color: Theme.line }
-        // Escala de −40 a 0 LUFS (la referencia de las redes está en −14).
+        // Escala de −40 a 0 LUFS (la referencia sigue a Studio.loudnessTarget).
         readonly property real lo: -40
         readonly property real hi: 0
         function xOf(lufs) { return (Math.max(lo, Math.min(hi, lufs)) - lo) / (hi - lo) * (width - 16) + 8 }
@@ -155,9 +184,9 @@ ColumnLayout {
             color: Theme.text4
             font { family: Theme.mono; pixelSize: 9 }
         }
-        // La referencia de las redes.
+        // La referencia del objetivo activo.
         Rectangle {
-            x: parent.xOf(-14); y: 18; width: 1; height: 16
+            x: parent.xOf(Studio.loudnessTarget); y: 18; width: 1; height: 16
             color: Theme.interactive
         }
         // El nivel actual (momentario).
@@ -165,7 +194,7 @@ ColumnLayout {
             visible: !isNaN(Studio.loudnessLufs)
             x: parent.xOf(Studio.loudnessLufs) - 1
             y: 16; width: 3; height: 18; radius: 1
-            color: Studio.loudnessLufs < -23 ? Theme.snap : (Studio.loudnessLufs < -14 ? Theme.text2 : Theme.snap)
+            color: Studio.loudnessLufs < -23 ? Theme.snap : (Studio.loudnessLufs < Studio.loudnessTarget ? Theme.text2 : Theme.snap)
         }
         // El nivel integrado de la reproducción.
         Rectangle {
@@ -319,6 +348,107 @@ ColumnLayout {
         label: qsTr("Salida"); clipId: panel.clipId; fxIndex: -1; prop: "fade_out"
         pdata: panel.clip ? panel.clip.props.fade_out : null
         min: 0; max: 5000; unit: " ms"
+    }
+
+    // ── sidechain del clip ──────────────────────────────────────────────
+    readonly property int clipDuckRole: panel.clip && panel.clip.duckRole !== undefined ? panel.clip.duckRole : 0
+    readonly property int clipSidechainSrc: panel.clip && panel.clip.sidechainSource !== undefined ? panel.clip.sidechainSource : 0
+    readonly property bool clipCedes: clipDuckRole === 2 || clipSidechainSrc > 0
+                                      || (clipDuckRole === 0 && panel.found && (panel.found.track.ducked || panel.found.track.kind === "audio"))
+    readonly property var sidechainCandidates: {
+        const out = [{ id: 0, label: qsTr("Cualquier voz del proyecto") }]
+        const tracks = Project.tracks || []
+        for (let ti = 0; ti < tracks.length; ++ti) {
+            const clips = tracks[ti].clips || []
+            for (let ci = 0; ci < clips.length; ++ci) {
+                const c = clips[ci]
+                if (c.id !== panel.clipId && (c.kind === "video" || c.kind === "audio" || c.kind === "comp"))
+                    out.push({ id: c.id, label: c.name + " (#" + c.id + ")" })
+            }
+        }
+        return out
+    }
+    Text {
+        visible: panel.hasAudio
+        Layout.fillWidth: true
+        text: qsTr("SIDECHAIN DEL CLIP")
+        color: Theme.text2
+        font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.DemiBold }
+    }
+    RowLayout {
+        visible: panel.hasAudio
+        Layout.fillWidth: true
+        spacing: 6
+        Text {
+            text: qsTr("Rol")
+            color: Theme.text3
+            font { family: Theme.sans; pixelSize: Theme.fontMeta }
+        }
+        Repeater {
+            model: [
+                { role: 0, label: qsTr("Según pista") },
+                { role: 1, label: qsTr("Voz (manda)") },
+                { role: 2, label: qsTr("Música (cede)") }
+            ]
+            delegate: AbstractButton {
+                required property var modelData
+                readonly property bool active: panel.clipDuckRole === modelData.role
+                Layout.fillWidth: true
+                implicitHeight: 24
+                onClicked: Studio.setClipSidechain(panel.clipId, modelData.role, modelData.role === 1 ? 0 : panel.clipSidechainSrc)
+                Accessible.name: modelData.label
+                background: Rectangle {
+                    radius: Theme.radiusControl
+                    color: parent.active ? Theme.interactiveTint : (parent.hovered ? Theme.surface3 : Theme.surface2)
+                    border { width: 1; color: parent.active ? Theme.interactive : Theme.line }
+                }
+                contentItem: Text {
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    text: parent.modelData.label
+                    color: parent.active ? Theme.text1 : Theme.text2
+                    font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: parent.active ? Font.DemiBold : Font.Normal }
+                }
+            }
+        }
+    }
+    RowLayout {
+        visible: panel.hasAudio && panel.clipCedes
+        Layout.fillWidth: true
+        spacing: 6
+        Text {
+            text: qsTr("Cede ante")
+            color: Theme.text3
+            font { family: Theme.sans; pixelSize: Theme.fontMeta }
+        }
+        ComboBox {
+            id: scCombo
+            Layout.fillWidth: true
+            model: panel.sidechainCandidates
+            textRole: "label"
+            valueRole: "id"
+            currentIndex: Math.max(0, panel.sidechainCandidates.findIndex(item => item.id === panel.clipSidechainSrc))
+            onActivated: (i) => {
+                const srcId = panel.sidechainCandidates[i].id
+                const nextRole = srcId > 0 && panel.clipDuckRole === 1 ? 2 : panel.clipDuckRole
+                Studio.setClipSidechain(panel.clipId, nextRole, srcId)
+            }
+            Accessible.name: qsTr("Clip de voz que activa el sidechain")
+        }
+    }
+    PropertyRow {
+        visible: panel.hasAudio && panel.clipCedes
+        Layout.fillWidth: true
+        label: qsTr("Ataque"); clipId: panel.clipId; fxIndex: -1; prop: "duck_attack"
+        pdata: panel.clip ? panel.clip.props.duck_attack : null
+        min: 1; max: 500; unit: " ms"
+    }
+    PropertyRow {
+        visible: panel.hasAudio && panel.clipCedes
+        Layout.fillWidth: true
+        label: qsTr("Relajación"); clipId: panel.clipId; fxIndex: -1; prop: "duck_release"
+        pdata: panel.clip ? panel.clip.props.duck_release : null
+        min: 20; max: 3000; unit: " ms"
     }
 
     Item { Layout.fillHeight: true }

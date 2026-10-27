@@ -167,6 +167,25 @@ int main() {
         tone(m, 1000.0, 1.0, 4.0, 44100);
         near(m.integratedLufs(), -0.25, 0.4, "a 44,1 kHz también");
     }
+    // ── presets por plataforma (Fase 7) ──────────────────────────────
+    {
+        LoudnessMeter m(kRate);
+        tone(m, 1000.0, 0.1, 4.0, kRate); // ≈ −20,25 LUFS
+        const LoudnessPreset pSocial  = loudnessPresetForPlatform("social");
+        const LoudnessPreset pMusic   = loudnessPresetForPlatform("spotify");
+        const LoudnessPreset pCinema  = loudnessPresetForPlatform("cinema");
+        const LoudnessPreset pPodcast = loudnessPresetForPlatform("podcast");
+        near(pSocial.targetLufs, -14.0, 1e-6, "preset redes = -14 LUFS");
+        near(pMusic.targetLufs, -16.0, 1e-6, "preset música = -16 LUFS");
+        near(pCinema.targetLufs, -20.0, 1e-6, "preset cine = -20 LUFS");
+        near(pCinema.ceilingDbfs, -2.0, 1e-6, "preset cine techo = -2 dBFS");
+        near(pPodcast.targetLufs, -23.0, 1e-6, "preset podcast = -23 LUFS");
+
+        LoudnessPlan planSocial  = planLoudnessForPlatform(m, "youtube");
+        LoudnessPlan planPodcast = planLoudnessForPlatform(m, "ebu_r128");
+        check(planSocial.valid && planPodcast.valid, "planes de plataforma válidos");
+        near(planSocial.gainDb - planPodcast.gainDb, 9.0, 0.05, "9 dB de diferencia entre YouTube (-14) y EBU R128 (-23)");
+    }
 
     std::cout << (g_fail == 0 ? "OK" : "FALLOS") << ": " << g_checks << " comprobaciones, "
               << g_fail << " fallos\n";

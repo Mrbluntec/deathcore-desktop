@@ -84,8 +84,24 @@ public:
     // Convierte la capa en 3D (o la deja en 2D): con el 3D, la capa tiene
     // profundidad y se ordena por ella ✓ (fase 3).
     void setLayer3D(ClipId clip, bool is3D);
+    void setLayerAcceptLights(ClipId clip, bool accept);
+    // La CÁMARA 3D de la composición: encender/apagar y editar sus propiedades
+    // ("pos_x", "pos_y", "pos_z", "poi_x", "poi_y", "poi_z", "rot_x", "rot_y",
+    // "rot_z", "fov"), con soporte de keyframes y reinicio a fábrica ✓.
+    void setCameraEnabled(bool enabled);
+    bool setCameraProperty(const std::string& prop, float value, TimeUs at = 0);
+    bool toggleCameraKeyframe(const std::string& prop, TimeUs at);
+    bool resetCameraProperty(const std::string& prop);
+    // La LUZ 3D de la composición: encender/apagar y editar sus propiedades
+    // ("pos_x", "pos_y", "pos_z", "intensity", "ambient", "specular", "shininess").
+    void setLightEnabled(bool enabled);
+    bool setLightProperty(const std::string& prop, float value, TimeUs at = 0);
+    bool toggleLightKeyframe(const std::string& prop, TimeUs at);
+    bool resetLightProperty(const std::string& prop);
     // Marca la pista como "cede": su audio baja cuando hay voz (sidechain).
     void setTrackDucked(TrackId track, bool ducked, bool isAudio);
+    // Sidechain por clip: rol (0=pista, 1=voz/manda, 2=música/cede) y fuente (0=cualquier voz, >0=clip específico).
+    void setClipSidechain(ClipId id, int duckRole, ClipId sourceClipId = 0);
     // El transform de la CAPA (la pista entera): la misma propiedad en todos
     // sus clips, en UN solo paso de deshacer. Es lo que hace falta en la
     // vista de capas, donde la capa es la pista.

@@ -1,14 +1,19 @@
 # Deathcore Studio · Plan de implementación (lo que falta)
 
-Estado real a 2026-10-25: 19 suites en verde, 60 casos golden idénticos, el
+Estado real a 2026-10-27: 22 suites en verde, 84 casos golden idénticos, el
 núcleo sin GPU ni plataforma, Lottie exporting/importing (vectores, recorte
 de trazados, degradados, fusión de caminos), export a H.264/HEVC/ProRes 4444
 (con alfa, también en PQ)/PNG, servidor MCP y asistente de IA, espacio de
 trabajo flotante (RGBA16F) con interruptor, subtítulos SRT/WebVTT (importar y
-exportar), sonoridad EBU R128 (medidor en vivo y normalización al exportar),
-panel de preferencias, ducking de audio de proyecto con sidechain por pista,
-línea de tiempo al estilo Premiere (⌫ con ripple, Ctrl+B, Q/W, objetivos de
-pista, roll y slide) y, en la vista de capas, una pista = una capa.
+exportar), sonoridad EBU R128 (medidor en vivo, presets por plataforma y
+normalización al exportar), panel de preferencias, ducking de audio de proyecto
+con sidechain por pista y por clip (rol, clip de voz fuente y ataque/relajación
+propios), capas 3D con proyección perspectiva real, emparentado 3D, ordenación
+Z por bloques, cámara 3D y luz puntual 3D (Lambert + Blinn-Phong), efectos de
+tiempo con historial circular en GPU (`time_warp`, `echo`, `time_difference`,
+`posterizeFps`) y grano por canal (`channel_grain`), línea de tiempo al estilo
+Premiere (⌫ con ripple, Ctrl+B, Q/W, objetivos de pista, roll y slide) y, en la
+vista de capas, una pista = una capa.
 
 Este documento es el **plan**: qué falta por funciones, en qué orden, con
 cuánto cuesta y cómo se comprueba. La lista corta de "lo que queda" está en
@@ -206,7 +211,7 @@ se puede empezar el 3D en paralelo ✓.
 compositor está en `core/timeline/transform3d.h` ✓ (matrices 4×4 en columnas,
 cuaterniones, giros por eje, la cámara en perspectiva y su proyección con la
 profundidad 0..1 de Vulkan) y está verificada con tests ✓
-(`dcore_transform3d_tests`, 41 comprobaciones), **contrastada con la
+(`dcore_transform3d_tests`, 78 comprobaciones), **contrastada con la
 implementación de EffectCraft** (MIT/Apache-2.0): sus rotaciones por eje son
 idénticas a las nuestras y su orden de orientación (X, luego Y, luego Z) es el
 de After Effects ✓.
@@ -223,32 +228,42 @@ detallado de esta fase. Lo mismo con su catálogo de **306 efectos**: da la
 lista exacta (con nombres y rangos) de lo que nos falta en la fase 6.
 
 **Trabajo**
-1. **Transformaciones 3D** en el núcleo ✓ (a medias): la capa 3D ya tiene
-   posición en Z y orientación X/Y/Z ✓ (`core/timeline/layer3d.h` ✓,
+1. **Transformaciones 3D** en el núcleo ✓: la capa 3D tiene posición en Z,
+   orientación X/Y/Z, **pivote 3D** (`anchor_z` ✓) y **emparentado 3D** ✓
+   (`core/timeline/layer3d.h` ✓, `core/timeline/transform_world.h` ✓,
    `core/timeline/clip.h` ✓, la interfaz ✓ y el guardado en el proyecto ✓),
    y las capas 3D **se ordenan por su profundidad** en el compositor ✓
-   (las más lejos, detrás ✓; las 2D encima ✓, como en AE ✓). Falta: el
-   **pivote 3D** (el ancla en Z) y el emparentado 3D ✗.
-2. **Proyección perspectiva** en el compositor (`shaders/compositor.vert` ✗):
-   la matriz de vista-proyección desde la cámara ✗. La cámara ya está en el
-   modelo ✓ (posición, orientación, punto de interés, FOV ✓, con la
-   matemática verificada ✓) pero el compositor todavía la usa SOLO para
-   ordenar ✓. Lo que falta es un shader 3D (el `push constant` del
-   compositor es un mat3 de 96 bytes y no cabe un mat4 ✗: hace falta otro
-   pipeline y un z-buffer ✗).
-3. **Cámaras**: 1 punto ✓ (la de la composición) y 2/3 puntos ✗, con
-   posición, orientación ✓ y FOV ✓ pero sin "profundidad de campo" ✗ (el
-   desenfoque por profundidad ✗: es un post-proceso ✗) y sin la interfaz
-   para moverla ✗.
-4. **Luces 3D**: difusa y especular en los materiales de las formas ✗ (los
-   shaders de las formas ✗ hay que escribirlos con luz ✗).
+   (las más lejos, detrás ✓; las 2D encima ✓, como en AE ✓).
+2. **Proyección perspectiva** en el compositor (`shaders/compositor.vert` ✓):
+   una capa 3D es un plano ($z_{local} = 0$), así que su proyección perspectiva
+   completa (modelo 4×4 · vista · proyección de la cámara) desde el cuadro
+   encajado a las coordenadas homogéneas de recorte $(x_{clip}, y_{clip}, w_{clip})$
+   es una **homografía 3×3 exacta** (`projectModelMatrix3D` ✓) que cabe en el
+   mismo `mat3 transform` de 96 bytes del compositor ✓; `compositor.vert`
+   escribe `gl_Position = vec4(t.xy, 0.0, max(t.z, 1e-4))` ✓ (para capas 2D
+   `t.z = 1.0`, idéntico bit a bit ✓; para capas 3D la GPU divide por $w$ e
+   interpola las UV con corrección de perspectiva en hardware ✓).
+3. **Cámaras**: cámara de 1/2 nodos en la composición ✓ (posición X/Y/Z,
+   orientación X/Y/Z, punto de interés X/Y/Z y FOV ✓, todo animable con
+   keyframes `PropertyRow` en el inspector ✓ y orden `set_camera` para la IA y
+   los agentes ✓). Falta: "profundidad de campo" ✗ (el desenfoque por
+   profundidad ✗: es un post-proceso ✗) y el z-buffer para capas 3D que se
+   intersectan entre sí ✗.
+4. **Luces 3D**: luz puntual 3D de la composición (`Light3DData` en `Timeline` ✓:
+   posición X/Y/Z, intensidad difusa, luz ambiental, brillo especular y dureza,
+   animables con keyframes en el inspector ✓ y orden `set_light` ✓). Sombreado
+   Lambertiano + reflejo especular Blinn-Phong de doble cara evaluado en
+   `layer3DLighting` (`core/timeline/layer3d.h` ✓) y aplicado en el compositor
+   (`shaders/copy.frag` ✓) cuando la capa 3D tiene `acceptLights = true` ✓.
 5. **Fusión 3D**: los modos que en AE se rompen con la cámara (los que usan
    el espacio de la cámara ✗) se calculan en ese espacio ✗.
 
 **Cómo se comprueba**
-- Una escena 3D de referencia (cubo + cámara) con su render esperado por
-  hash ✗ (el golden ✓ ya tiene esa infraestructura ✓).
-- Medir: los 60 casos golden siguen idénticos ✓ (el 3D no toca el camino 2D ✓).
+- Una escena 3D de referencia (`scene_3d` con dos capas 3D inclinadas, cámara
+  3D animada, ordenación Z y luz 3D ✓) con su render esperado por hash ✓ en
+  `tests/golden/hashes.txt` (`tools/golden.sh` ✓).
+- Medir: los 76 casos golden anteriores siguen idénticos bit a bit ✓ (el 3D y
+  la luz 3D no tocan el camino 2D ✓).
 
 **Riesgo**: el orden de las capas y la mezcla con 2D es lo que más bugs
 trae. Mitigación: empezar por las transformaciones 3D **sin** cámara (la
@@ -308,12 +323,15 @@ están ✓.
 
 ## Fase 6 · Familias de efectos (continuo)
 
-Lo que hay (87 ✓): color y grado ✓, nitidez y desenfoque ✓, estilización
+Lo que hay (92 ✓): color y grado ✓, nitidez y desenfoque ✓, estilización
 (glitch, VHS, CRT, pop-art ✓), distorsión ✓, luces y resplandores ✓, degradados ✓
 (sombras, brillos, destellos ✓), canal ✓, modos de fusión ✓ (los 32 de AE ✓),
 más 19 efectos y 23 *looks* del pack ✓. Nuevos: **twirl** ✓ (espiral centrada),
 **bulge** ✓ (domo/lente convexa), **roughen** ✓ (ruido turbulento tipo Fractal
-Brownian Motion), **channel_mixer** ✓ (matriz RGB recombina canales).
+Brownian Motion), **channel_mixer** ✓ (matriz RGB recombina canales), **echo** ✓
+(estelas temporales con 7 operadores), **time_difference** ✓ (diferencia
+temporal absoluta o con signo) y **channel_grain** ✓ (grano fotoquímico por
+canal R/G/B y respuesta en sombras/luces).
 
 Lo que falta, por familia de AE:
 - **Time**: *posterize temporal* ✓ (`posterizeFps`: la imagen solo cambia N
@@ -323,25 +341,24 @@ Lo que falta, por familia de AE:
   *timewarp* ✓ (`time_warp`: el historial de fotogramas ✓ —un anillo por capa
   en la GPU, `render/frame_history.h`— y el efecto con los tres métodos de
   After Effects: fotogramas enteros, mezcla y movimiento de píxeles ✓; la
-  matemática en el núcleo ✓, `core/timeline/frame_history.h`, con 64
+  matemática en el núcleo ✓, `core/timeline/frame_history.h`, con 79
   comprobaciones ✓ y 2 casos golden ✓).
-  Falta: *time difference* ✗ (compara la capa con OTRA capa en otro
-  instante: necesita el historial de DOS capas, que el anillo ya da pero
-  falta el efecto) y *echo* ✗ (repite la capa N fotogramas atrás: también
-  falta el efecto, el anillo ya está).
-  **EffectCraft los tiene** y dice cómo: *Posterize Time* cuantiza el tiempo a
-  N fps (su parámetro `frameRate` va de 0,1 a 99); *Timewarp* re-muestrea el
-  tiempo estimando el flujo óptico entre fotogramas vecinos (por bloques);
-  *Time Displacement* usa una capa de mapa; y *Echo* repite el fotograma N
-  veces. Su implementación (`crates/effects/src/time_fx.rs`) es la
-  especificación a portar.
+  *time difference* ✓ (`time_difference`: diferencia absoluta o con signo entre
+  el fotograma actual y el del historial, con contraste y mezcla sobre el
+  original ✓; matemática en `dcore::time_diff` ✓ y 2 casos golden ✓) y *echo* ✓
+  (`echo`: combina hasta 8 copias retardadas con decaimiento e intensidad
+  inicial y los 7 operadores de After Effects —Add, Maximum, Minimum, Screen,
+  Composite in Back, Composite in Front, Blend— ✓; matemática en `dcore::echo`
+  ✓ y 2 casos golden ✓).
 - **Stylize**: *turbulent displace* ✓ (`turbulent_displace`: el ruido del
   roughen con el desplazamiento grande y lento, que deforma en vez de asperar),
   *animate* ✗. (`roughen` ✓ y `twirl` ✓.)
 - **Distort**: *mesh warp* ✓ (la imagen se deforma como una malla elástica: el
   centro quieto y los bordes abombados, con ruido suave animado); el *displace*
   turbulento ✓ (arriba). (`bulge` ✓, `ripple` propio ya estaba ✓.)
-- **Noise y grano**: el *grain* avanzado (por canal ✓, animado ✓) ✗. (`film_grain` ✓.)
+- **Noise y grano**: el *grain* avanzado (por canal ✓, animado ✓) ✓
+  (`channel_grain`: intensidad independiente en R/G/B, tamaño con interpolación
+  bilineal suave, saturación y peso en sombras/altas luces ✓; `film_grain` ✓).
 - **Channel**: *shuffle* ✓ (`channel_shuffle`: R←G, G←B, B←R, o el inverso),
   *mixer* y *channel mixer* ✓ (`channel_mixer`: la matriz 3×3 permite cualquier
   combinación, incluida la identidad, la escala de gris, invertir canales o la
@@ -360,16 +377,18 @@ historial al compositor (pase intermedio o cola circular de frames).
 
 Lo que hay: mezcla ✓, EQ de 3 bandas ✓, gate de ruido ✓, reverb ✓, pitch
 granular ✓, volumen ✓, audio en vivo ✓, sincronía A/V ✓, audio dentro de
-precomps (aplanado ✓).
+precomps (aplanado ✓), **sidechain por clip** ✓ (`duckRole`: según pista / voz /
+música, `sidechainSourceId` para escuchar a un clip de voz concreto y
+`duckAttackMs` / `duckReleaseMs` animables por clip en `AudioMixer` y
+`AudioPanel.qml` ✓) y **normalización de sonoridad** (EBU R128 ✓ — con presets
+de plataforma en el núcleo `loudnessPresetForPlatform`, en el medidor en vivo y
+en la exportación: −14 LUFS Redes, −16 Música, −20 Cine, −23 Podcast/TV ✓).
 
-Lo que falta: **sidechain por clip** ✗ (el ducking global de la voz sobre la
-música ya está ✓, con su interruptor en el espacio Audio y aplicado igual en el
-visor y en la exportación), **normalización de sonoridad** (EBU R128 ✓ — la
-loudness target de las redes ✗), **multicanal** ✗ (5.1 ✗), y el **audio anidado
-en las precomposiciones** sin aplanar ✗.
+Lo que falta: **multicanal** ✗ (5.1 ✗) y el **audio anidado en las
+precomposiciones** sin aplanar ✗.
 
-**Cómo se comprueba**: un test de loudness (con una señal de referencia ✓) y
-un test del ducking (la envolvente de la voz ✓).
+**Cómo se comprueba**: un test de loudness (con señal de referencia y presets de
+plataforma ✓) y un test del ducking y sidechain por clip (`dcore_audio_sidechain_tests` ✓).
 
 ---
 
@@ -412,9 +431,12 @@ el ProRes 4444 en PQ, el loudness R128 y el panel de preferencias — ya están 
    shaders (`path.vert`, `path.frag` ✓) y el `VkPipeline` con el anexo de
    *stencil* y MSAA 4× ✓ (`render/vk/path_renderer.*`). Las máscaras
    vectoriales ya se dibujan en la GPU ✓, a la resolución de cada lienzo ✓
-   (al exportar salían borrosas ✗). Falta: las **formas** (que viven en la
-   capa de la app, no en el núcleo) y el **difuminado/engorde** de la máscara
-   en la GPU (hoy siguen por el rasterizador de CPU ✓).
+   (al exportar salían borrosas ✗). El **difuminado, el engorde, la inversión
+   y la opacidad** de la máscara también son de GPU ✓
+   (`shaders/mask_refine.frag` ✓, dos pases de desenfoque de caja ✓), así que
+   todas las máscaras van por la GPU ✓. Falta: las **formas** (que viven en la
+   capa de la app, no en el núcleo) y las **múltiples máscaras por capa** (el
+   acumulador del shader ya está, pero la interfaz solo usa la primera ✓).
 2. **Los grupos de formas** (fase 2.1): el modelo ya está ✓ (una forma con
    una lista de partes, recursivo, con su estilo propio y con el mismo
    lenguaje de árbol que el importador de Lottie), la IA lo edita ✓
@@ -423,19 +445,24 @@ el ProRes 4444 en PQ, el loudness R128 y el panel de preferencias — ya están 
    el ORDEN z ✓). Falta: los degradados/recortes/fusiones por grupo (el
    modelo de Lottie los tiene; el editor no) y que el camino de una parte
    se pueda editar en el lienzo (ahora solo el de la principal).
-3. **Sidechain por clip** (fase 7): el ducking global ✓ ya baja la música
-   cuando hay voz, y el sidechain por PISTA ✓ ya decide cuál cede (botón ⇣ en
-   la cabecera). Falta el detalle fino: elegir la voz por CLIP (y no por
-   pista) y un attack/release por clip en vez del global.
+3. **Sidechain por clip** (fase 7): ✓ hecho. El ducking global ✓ baja la música
+   cuando hay voz, el sidechain por PISTA ✓ decide cuál cede (botón ⇣ en la
+   cabecera) y el sidechain por CLIP ✓ (`duckRole`, `sidechainSourceId`,
+   `duckAttackMs`, `duckReleaseMs`) permite elegir el rol de cada clip, el clip
+   de voz específico ante el que cede y su ataque/relajación propios.
 4. **Onboarding** (fase 8): primer arranque con un proyecto de ejemplo, un
    "¿qué es esto?" y el diálogo de atajos (este último ya existe ✓).
 5. **Windows** (fase 8): el job de CI que compila y prueba la app completa
    ✓ ya está (con `continue-on-error` hasta que esté verde) y el empaquetado
    ✓ (`tools/package_windows.ps1`). Falta que el job esté VERDE: eso solo se
    puede saber en un Windows de verdad, y ajustar lo que salga.
-6. **Los efectos de tiempo** (fase 6): *time stretch*, *timewarp* y
-   *posterize temporal* necesitan historial de fotogramas; el compositor solo
-   expone el frame actual, así que hay que darle una cola circular.
+6. **Los efectos de tiempo** (fase 6): ✓ hecho. Cola circular de fotogramas en
+   GPU (`GpuFrameHistory` en `render/frame_history.h`) y matemática en el núcleo
+   (`core/timeline/frame_history.h`, probada en `dcore_frame_history_tests` ✓):
+   *posterize temporal* (`posterizeFps` ✓), *time stretch* ✓, *timewarp*
+   (`time_warp` ✓), *echo* (`echo` con 7 operadores AE ✓) y *time difference*
+   (`time_difference` ✓), más *channel grain* (`channel_grain` ✓), todos con
+   sus casos golden ✓.
 7. **El atajo de captura** (fase 8): el comando de captura ✓ existe pero no
    tiene atajo de teclado. (Lo de borrar medios de la biblioteca ✓ ya está:
    «quitar de la biblioteca» con Supr y «borrar el archivo del disco» con

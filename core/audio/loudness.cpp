@@ -181,4 +181,20 @@ LoudnessPlan planLoudness(const LoudnessMeter& meter, double targetLufs, double 
     return plan;
 }
 
+LoudnessPreset loudnessPresetForPlatform(const char* id) {
+    const std::string s = id ? id : "";
+    if (s == "music" || s == "spotify" || s == "apple_music")
+        return {"music", -16.0, -1.0};
+    if (s == "cinema" || s == "streaming")
+        return {"cinema", -20.0, -2.0};
+    if (s == "podcast" || s == "ebu_r128" || s == "broadcast")
+        return {"podcast", -23.0, -1.0};
+    return {"social", -14.0, -1.0};
+}
+
+LoudnessPlan planLoudnessForPlatform(const LoudnessMeter& meter, const char* id) {
+    const LoudnessPreset p = loudnessPresetForPlatform(id);
+    return planLoudness(meter, p.targetLufs, p.ceilingDbfs);
+}
+
 } // namespace dcore

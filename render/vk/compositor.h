@@ -26,6 +26,9 @@ struct LayerInput {
     float intensity = 0.f;
     int isIncoming = 0;
     float time = 0.f;
+    // Sombreado 3D (0 = apagado, sin luz; > 0 = factor difuso+ambiente y brillo especular)
+    float lightShade = 0.f;
+    float lightSpec = 0.f;
 };
 
 // Mezcla final de N capas con blend modes. Push: mat3 std430 (48B) + opacity (52B).
@@ -73,11 +76,11 @@ private:
     struct Push {
         float m[12]; // column-major con padding por columna (48B)
         float opacity; // 52B
-        float _pad0;   // 56B: alineación std430 de vec2
+        float lightShade; // 56B: sombreado difuso+ambiente 3D (0 = sin luz)
         float srcSize[2]; // 64B (ya con w/h swap-eado si rotación es 90/270)
         float dstSize[2]; // 72B
         float rotationDeg; // 76B: 0/90/180/270, rota el muestreo UV en el shader
-        float _pad1;       // 80B: relleno a múltiplo de 16 (tamaño total del push original)
+        float lightSpec;   // 80B: brillo especular Blinn-Phong 3D (0 = sin luz)
         // Campos de transición (ver LayerInput). copy.frag los lee con
         // layout(offset=...) explícito — no depende de que el vertex shader
         // los declare, así que agregarlos acá no rompe compositor.vert.
