@@ -1056,12 +1056,25 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
             P("rot_x", "number", "orientación X en grados"),
             P("rot_y", "number", "orientación Y en grados"),
             P("rot_z", "number", "orientación Z (alabeo) en grados"),
-            P("fov", "number", "campo de visión vertical en grados (5..160, por defecto 50)")},
+            P("fov", "number", "campo de visión vertical en grados (5..160, por defecto 50)"),
+            P("dof", "boolean", "profundidad de campo: las capas 3D se desenfocan según su distancia al plano de foco"),
+            P("dof_focus", "number", "distancia de foco en píxeles desde la cámara (por defecto 1000)"),
+            P("dof_aperture", "number", "apertura en píxeles (0..2000, por defecto 25): más apertura, más desenfoque"),
+            P("dof_blur", "number", "nivel del desenfoque en % (0..1000, por defecto 100)"),
+            P("iris_sides", "number", "forma del iris: 0 = disco, 3..10 = polígono (bokeh hexagonal con 6)"),
+            P("iris_rotation", "number", "giro del iris en grados")},
            Mutating | Ai,
            [s](const QVariantMap& a) {
                s->beginGesture();
                if (a.contains("enabled")) s->setCameraEnabled(a.value("enabled").toBool());
-               for (const char* k : {"pos_x", "pos_y", "pos_z", "poi_x", "poi_y", "poi_z", "rot_x", "rot_y", "rot_z", "fov"}) {
+               if (a.contains("dof") || a.contains("iris_sides")) {
+                   const QVariantMap cam = s->composition().value("camera").toMap();
+                   const bool dof = a.contains("dof") ? a.value("dof").toBool() : cam.value("dof").toBool();
+                   const int sides = a.contains("iris_sides") ? a.value("iris_sides").toInt() : cam.value("iris_sides").toInt();
+                   s->setCameraDof(dof, sides);
+               }
+               for (const char* k : {"pos_x", "pos_y", "pos_z", "poi_x", "poi_y", "poi_z", "rot_x", "rot_y", "rot_z", "fov",
+                                     "dof_focus", "dof_aperture", "dof_blur", "iris_rotation"}) {
                    const QString key = QString::fromLatin1(k);
                    if (a.contains(key)) s->setCameraProperty(key, a.value(key).toDouble());
                }

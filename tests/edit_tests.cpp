@@ -479,6 +479,25 @@ static void testCameraAndLight3D() {
     CHECK(e.resetCameraProperty("fov"));
     CHECK(std::fabs(e.snapshot()->camera.fov.evaluate(0) - 50.0f) < 1e-3f);
 
+    // Profundidad de campo: un paso de deshacer, y se guarda.
+    CHECK(e.setCameraDof(true, 6));
+    CHECK(!e.setCameraDof(true, 6));   // sin cambio, sin paso
+    CHECK(e.snapshot()->camera.dofEnabled && e.snapshot()->camera.irisSides == 6);
+    CHECK(e.setCameraProperty("dof_focus", 800.0f, 0));
+    CHECK(e.setCameraProperty("dof_aperture", 40.0f, 0));
+    CHECK(e.setCameraProperty("dof_blur", 150.0f, 0));
+    CHECK(e.setCameraProperty("iris_rotation", 30.0f, 0));
+    {
+        auto back = fromJson(toJson(*e.snapshot(), {}));
+        CHECK(back && back->camera.dofEnabled && back->camera.irisSides == 6);
+        CHECK(back && std::fabs(back->camera.dofFocus.evaluate(0) - 800.f) < 1e-3f);
+        CHECK(back && std::fabs(back->camera.dofAperture.evaluate(0) - 40.f) < 1e-3f);
+        CHECK(back && std::fabs(back->camera.dofBlur.evaluate(0) - 150.f) < 1e-3f);
+        CHECK(back && std::fabs(back->camera.irisRotation.evaluate(0) - 30.f) < 1e-3f);
+    }
+    CHECK(e.setCameraDof(false, 0));
+    CHECK(!e.snapshot()->camera.dofEnabled);
+
     // Luz 3D con keyframes y reset
     e.setLightEnabled(true);
     CHECK(e.snapshot()->light.enabled);

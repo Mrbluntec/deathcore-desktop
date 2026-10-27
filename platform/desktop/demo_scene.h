@@ -24,6 +24,7 @@ struct DemoOptions {
     // fuente, y ahí es donde el Timewarp tiene algo que hacer.
     double clipSpeed = 1.0;
     bool scene3D = false;                                // escena 3D con perspectiva, cámara, ordenación Z y luz 3D
+    bool sceneDof = false;                               // la escena 3D con profundidad de campo (iris hexagonal)
 };
 
 inline constexpr TimeUs kDemoDuration = 8'000'000; // duración sin video: 8 s, en bucle
@@ -124,6 +125,18 @@ inline std::string buildDemoScene(DesktopRenderer& r, VulkanContext& ctx, Timeli
             tl.light.intensity.setKey(0, 1.15f);
             tl.light.ambient.setKey(0, 0.35f);
             tl.light.specular.setKey(0, 0.30f);
+            if (opt.sceneDof) {
+                // Foco en la capa de delante (≈ 920 px de la cámara): la de
+                // detrás (≈ 1360 px) y el fondo se desenfocan, con bokeh
+                // hexagonal. La capa de delante está inclinada: su borde
+                // lejano se desenfoca un poco (desenfoque progresivo).
+                tl.camera.dofEnabled = true;
+                tl.camera.irisSides = 6;
+                tl.camera.dofFocus.setKey(0, 920.0f);
+                tl.camera.dofAperture.setKey(0, 60.0f);
+                tl.camera.dofBlur.setKey(0, 100.0f);
+                tl.camera.irisRotation.setKey(0, 15.0f);
+            }
         }
     }
     return "";

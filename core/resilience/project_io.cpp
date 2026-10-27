@@ -544,6 +544,12 @@ std::string toJson(const Timeline& tl, const SourceMap& sources) {
         cam.set("poiY", propToJson(tl.camera.poiY));
         cam.set("poiZ", propToJson(tl.camera.poiZ));
         cam.set("fov", propToJson(tl.camera.fov));
+        if (tl.camera.dofEnabled) cam.set("dof", Value::makeNum(1));
+        if (tl.camera.irisSides) cam.set("irisSides", Value::makeNum(tl.camera.irisSides));
+        cam.set("dofFocus", propToJson(tl.camera.dofFocus));
+        cam.set("dofAperture", propToJson(tl.camera.dofAperture));
+        cam.set("dofBlur", propToJson(tl.camera.dofBlur));
+        cam.set("irisRotation", propToJson(tl.camera.irisRotation));
         root.set("camera", std::move(cam));
     }
     if (tl.light.enabled) {
@@ -649,6 +655,12 @@ std::unique_ptr<Timeline> fromJson(const json::Value& rootIn, SourceMap* sources
         jsonToProp(cv->find("poiY"), tl->camera.poiY);
         jsonToProp(cv->find("poiZ"), tl->camera.poiZ);
         jsonToProp(cv->find("fov"), tl->camera.fov);
+        tl->camera.dofEnabled = cv->find("dof") && cv->find("dof")->asNum() != 0;
+        if (auto* v = cv->find("irisSides")) tl->camera.irisSides = std::clamp(int(v->asNum()), 0, 10);
+        jsonToProp(cv->find("dofFocus"), tl->camera.dofFocus);
+        jsonToProp(cv->find("dofAperture"), tl->camera.dofAperture);
+        jsonToProp(cv->find("dofBlur"), tl->camera.dofBlur);
+        jsonToProp(cv->find("irisRotation"), tl->camera.irisRotation);
     }
     if (auto* lv = root.find("light")) {
         tl->light.enabled = lv->find("enabled") ? (lv->find("enabled")->asNum() != 0) : true;

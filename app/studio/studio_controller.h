@@ -197,6 +197,8 @@ public:
     Q_INVOKABLE void setLayerAcceptLights(int clipId, bool accept);
     // La CÁMARA y la LUZ 3D de la composición.
     Q_INVOKABLE void setCameraEnabled(bool enabled);
+    // Profundidad de campo de la cámara 3D: encendida y lados del iris (0 = disco).
+    Q_INVOKABLE void setCameraDof(bool enabled, int irisSides);
     Q_INVOKABLE void setCameraProperty(const QString& prop, double value);
     Q_INVOKABLE void setLightEnabled(bool enabled);
     Q_INVOKABLE void setLightProperty(const QString& prop, double value);
@@ -450,6 +452,7 @@ signals:
     void reqSetLayer3D(quint32 clipId, bool is3D);
     void reqSetLayerAcceptLights(quint32 clipId, bool accept);
     void reqSetCameraEnabled(bool enabled);
+    void reqSetCameraDof(bool enabled, int irisSides);
     void reqSetCameraProperty(const QString& prop, double value);
     void reqSetLightEnabled(bool enabled);
     void reqSetLightProperty(const QString& prop, double value);

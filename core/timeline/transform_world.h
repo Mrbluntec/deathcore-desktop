@@ -102,6 +102,51 @@ inline float worldLayerDepth(const Timeline& tl, const Clip& c, TimeUs t,
     return -vz;
 }
 
+// La profundidad de campo de una capa 3D, como la necesita el shader de
+// bokeh (render/effects/dof_bokeh.*). La capa es un plano, así que su
+// profundidad de cámara es LINEAL en sus coordenadas de textura (u, v ∈ 0..1):
+// la tercera fila de la homografía que dibuja la capa es z/D. De ahí, el radio
+// del desenfoque por texel sale exacto en cada punto, también con la capa
+// inclinada (el desenfoque progresivo de EffectCraft):
+//   z(u, v)  = a·u + b·v + c                        (px del mundo)
+//   radio_u  = kU · |z − foco|   ·   radio_v = kV · |z − foco|   (en u, v)
+// con kU = apertura·nivel / (4·|U|·D). El CoC de EffectCraft es un diámetro
+// en píxeles de pantalla; u ∈ 0..1 ocupa 2·|U|·D/z píxeles en pantalla, así
+// que radio_u = (CoC/2) / (2·|U|·D/z) y la z se cancela. Es exacto mirando de
+// frente; con la capa muy inclinada ignora el escorzo dentro del plano.
+struct LayerDofPass {
+    float a = 0, b = 0, c = 0;     // z(u, v)
+    float kU = 0, kV = 0;          // radio en u y en v por px de desenfoque
+    float focus = 0;
+    int irisSides = 0;
+    float irisRotationRad = 0;
+};
+inline bool layerDofPass(const Timeline& tl, const Clip& c, TimeUs t, float aspect, LayerDofPass* out) {
+    const Camera3DData& cam = tl.camera;
+    if (!cam.enabled || !cam.dofEnabled || !isChain3D(tl, c)) return false;
+    const float k = aspect > 0.f ? aspect : 1.f;
+    const float halfH = 540.f, halfW = halfH / k;            // como worldTransform
+    const Mat4 model = worldModelMatrix3D(tl, c, t, halfW, halfH);
+    float h[9];
+    projectModelMatrix3D(model, halfW, halfH, cam, t, h);
+    const float fovY = std::clamp(cam.fov.evaluate(t), 5.f, 160.f);
+    const float D = halfH / std::tan(fovY * 0.5f * 3.14159265358979f / 180.f);
+    // z(fit) = D·(h2·fx + h5·fy + h8), con fx = 2u − 1 y fy = 2v − 1.
+    out->a = 2.f * D * h[2];
+    out->b = 2.f * D * h[5];
+    out->c = D * (h[8] - h[2] - h[5]);
+    const float lenU = std::hypot(model.at(0, 0), model.at(0, 1), model.at(0, 2)) * halfW;
+    const float lenV = std::hypot(model.at(1, 0), model.at(1, 1), model.at(1, 2)) * halfH;
+    const float strength = std::max(0.f, cam.dofAperture.evaluate(t)) * std::max(0.f, cam.dofBlur.evaluate(t)) / 100.f;
+    if (strength <= 0.f || lenU < 1e-6f || lenV < 1e-6f) return false;
+    out->kU = strength / (4.f * lenU * D);
+    out->kV = strength / (4.f * lenV * D);
+    out->focus = cam.dofFocus.evaluate(t);
+    out->irisSides = cam.irisSides >= 3 ? std::min(cam.irisSides, 10) : 0;
+    out->irisRotationRad = cam.irisRotation.evaluate(t) * 3.14159265358979f / 180.f;
+    return true;
+}
+
 // Cadena de padres con tope (8) contra ciclos. Si la capa es 3D, proyecta su
 // modelo 3D con la cámara de la composición en una homografía 3×3 (`Mat3`).
 inline Mat3 worldTransform(const Timeline& tl, const Clip& c, TimeUs t, float aspect = 1.f, int depth = 0) {

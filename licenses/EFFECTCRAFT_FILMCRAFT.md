@@ -25,6 +25,7 @@ EffectCraft y FilmCraft no son de código abierto).
 | En Deathcore Studio | De | Origen |
 |---|---|---|
 | `core/audio/channels.h` (plegado 5.1/7.1 a estéreo, BS.775, Mixdown) | FilmCraft | `crates/audio-dsp/src/channels.rs` |
+| Profundidad de campo de la cámara 3D: CoC (`Camera3DData::circleOfConfusion`), plano de profundidad por capa (`layerDofPass` en `core/timeline/transform_world.h`) y bokeh con iris poligonal (`shaders/dof_bokeh.frag`, `render/effects/dof_bokeh.*`) | EffectCraft | `crates/render/src/three_d/camera.rs` (`Dof`), `adv/dof.rs`, `bokeh.rs` |
 | Los 32 modos de fusión (`shaders/blend_composite.frag`) y su prueba contra el shader | EffectCraft | modos de fusión de `crates/render` (fórmulas W3C/PDF) |
 | Límites del motor de expresiones (`app/studio/expressions.cpp`: anidamiento, plazo, reciclado del contexto) | EffectCraft | `crates/expr` |
 | Servidor MCP sobre el registro de órdenes (`app/studio/mcp_server.*`) | EffectCraft | patrón de `crates/automation` |

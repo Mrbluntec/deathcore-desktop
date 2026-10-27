@@ -195,9 +195,11 @@ private:
     // El efecto de refinado (lo instancia el dibujante ✓).
     std::unique_ptr<GpuEffectNode> maskRefineFx_;
     std::unique_ptr<GpuEffectNode> matteFx_;   // ESCRITORIO: mate de seguimiento (matte_composite)
-    // ESCRITORIO: varias capas con mate en el mismo instante: la 1.ª usa
-    // maskBlendOut_, las demás estas (se crean al necesitarlas).
-    std::vector<GpuImage> matteOuts_;
+    // Las salidas por capa de máscaras, mates y profundidad de campo en un
+    // mismo instante: la 1.ª usa maskBlendOut_, las demás estas (se crean al
+    // necesitarlas). Ver nextLayerOut en render().
+    std::vector<GpuImage> layerOuts_;
+    std::unique_ptr<GpuEffectNode> dofFx_;     // ESCRITORIO: profundidad de campo (dof_bokeh)
     // ESCRITORIO: modos de fusión avanzados por shader (blend_composite).
     std::unique_ptr<GpuEffectNode> blendFx_;
     GpuImage blendLayer_, blendOut_;

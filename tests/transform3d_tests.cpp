@@ -348,6 +348,60 @@ int main() {
         check(spec80 < 0.01f, "a 80° de inclinación el brillo especular cae a casi cero");
     }
 
+    // 10) Profundidad de campo (porte de EffectCraft): los coeficientes del
+    //     plano de profundidad y del radio del desenfoque por capa.
+    {
+        Timeline tl;
+        tl.addVideoTrack(TrackType::Main);
+        auto cp = std::make_unique<Clip>();
+        cp->id = 1;
+        cp->duration = 1'000'000;
+        cp->layer3d.is3D = true;
+        Clip* clip = tl.videoTracks()[0]->insert(std::move(cp));
+        const float aspect = 540.f / 960.f;
+        LayerDofPass d;
+        tl.camera.enabled = true;
+        check(!layerDofPass(tl, *clip, 0, aspect, &d), "sin profundidad de campo activa no hay pase");
+        tl.camera.dofEnabled = true;
+        tl.camera.dofAperture.setKey(0, 25.f);
+        tl.camera.dofBlur.setKey(0, 100.f);
+        tl.camera.dofFocus.setKey(0, 1000.f);
+        check(layerDofPass(tl, *clip, 0, aspect, &d), "capa 3D con profundidad de campo: hay pase");
+        // La cámara por defecto está a 1000 px de la capa, de frente: la
+        // profundidad es 1000 en toda la capa.
+        near(d.a, 0.f, 1e-2, "de frente, z no cambia con u");
+        near(d.b, 0.f, 1e-2, "de frente, z no cambia con v");
+        near(d.c, 1000.f, 0.5, "de frente, z = distancia de la cámara (1000)");
+        check(std::fabs(tl.camera.circleOfConfusion(1000.f, 0)) < 1e-6f, "en el plano de foco el CoC es 0");
+        // Foco a 500: CoC = 25·|1000−500|/1000 = 12,5 px (diámetro, a 1080).
+        tl.camera.dofFocus.setKey(0, 500.f);
+        near(tl.camera.circleOfConfusion(1000.f, 0), 12.5f, 1e-3, "CoC de EffectCraft: apertura·|z−foco|/z·nivel");
+        layerDofPass(tl, *clip, 0, aspect, &d);
+        // u ∈ 0..1 ocupa 2·960·D/1000 px; el radio es la mitad del CoC.
+        const float D = 540.f / std::tan(25.f * float(kPi) / 180.f);
+        near(d.kU * 500.f, 6.25f / (2.f * 960.f * D / 1000.f), 1e-6, "radio en u = (CoC/2) / ancho en pantalla de la capa");
+        near(d.kV * 500.f, 6.25f / (2.f * 540.f * D / 1000.f), 1e-6, "radio en v = (CoC/2) / alto en pantalla de la capa");
+        // El nivel escala el desenfoque linealmente.
+        tl.camera.dofBlur.setKey(0, 200.f);
+        LayerDofPass d2;
+        layerDofPass(tl, *clip, 0, aspect, &d2);
+        near(d2.kU, 2.f * d.kU, 1e-9, "nivel 200 %: el doble de radio");
+        // Inclinada 45° en Y: la profundidad cambia a lo ancho (desenfoque
+        // progresivo) y no a lo alto.
+        clip->layer3d.rotY.setKey(0, 45.f);
+        layerDofPass(tl, *clip, 0, aspect, &d2);
+        check(std::fabs(d2.a) > 500.f, "inclinada en Y: z varía con u");
+        near(d2.b, 0.f, 1e-2, "inclinada en Y: z no varía con v");
+        near(d2.c + 0.5f * d2.a, 1000.f, 0.5, "el centro de la capa sigue a 1000 px");
+        // El iris: polígono de 3..10 lados, 0 = disco.
+        tl.camera.irisSides = 6;
+        layerDofPass(tl, *clip, 0, aspect, &d2);
+        check(d2.irisSides == 6, "iris hexagonal");
+        // Una capa 2D no se desenfoca.
+        clip->layer3d.is3D = false;
+        check(!layerDofPass(tl, *clip, 0, aspect, &d2), "una capa 2D no tiene profundidad de campo");
+    }
+
     std::printf("%s: %d comprobaciones, %d fallos\n", g_fail == 0 ? "OK" : "FALLOS", g_checks, g_fail);
     return g_fail == 0 ? 0 : 1;
 }

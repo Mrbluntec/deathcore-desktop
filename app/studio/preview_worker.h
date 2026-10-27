@@ -91,6 +91,7 @@ public slots:
     void setLayerAcceptLights(quint32 clipId, bool accept);
     // La CÁMARA y la LUZ 3D de la composición.
     void setCameraEnabled(bool enabled);
+    void setCameraDof(bool enabled, int irisSides);
     void setCameraProperty(const QString& prop, double value);
     void setLightEnabled(bool enabled);
     void setLightProperty(const QString& prop, double value);

@@ -36,6 +36,23 @@ struct Camera3DData {
     Property<float> poiX{0.f}, poiY{0.f}, poiZ{0.f};
     // El campo de visión vertical, en grados.
     Property<float> fov{50.f};
+    // PROFUNDIDAD DE CAMPO (Camera Options de After Effects; matemática de
+    // EffectCraft, crates/render/src/three_d/camera.rs: Dof::coc). Las capas
+    // 3D se desenfocan según su distancia al plano de foco.
+    //   dofFocus: distancia de la cámara al plano enfocado (px del mundo).
+    //   dofAperture: diámetro de la apertura (px); dofBlur: nivel en %.
+    //   irisSides: 0 = disco, 3..10 = polígono; irisRotation en grados.
+    bool dofEnabled = false;
+    int irisSides = 0;
+    Property<float> dofFocus{1000.f}, dofAperture{25.f}, dofBlur{100.f}, irisRotation{0.f};
+    // Diámetro del círculo de confusión (px del mundo) de un punto a la
+    // profundidad de cámara z: apertura · |z − foco| / z · nivel.
+    float circleOfConfusion(float z, TimeUs t) const {
+        const float focus = dofFocus.evaluate(t);
+        if (!dofEnabled || z <= 1e-3f || focus <= 0.f) return 0.f;
+        return std::max(0.f, dofAperture.evaluate(t)) * std::fabs(z - focus) / z *
+               std::max(0.f, dofBlur.evaluate(t)) / 100.f;
+    }
 
     // La cámara matemática en el instante `t`. La orientación sale de mirar
     // al punto de interés ✓ (si no hay punto, mira al eje −Z, como en AE

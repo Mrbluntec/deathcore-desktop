@@ -246,8 +246,13 @@ lista exacta (con nombres y rangos) de lo que nos falta en la fase 6.
 3. **Cámaras**: cámara de 1/2 nodos en la composición ✓ (posición X/Y/Z,
    orientación X/Y/Z, punto de interés X/Y/Z y FOV ✓, todo animable con
    keyframes `PropertyRow` en el inspector ✓ y orden `set_camera` para la IA y
-   los agentes ✓). Falta: "profundidad de campo" ✗ (el desenfoque por
-   profundidad ✗: es un post-proceso ✗) y el z-buffer para capas 3D que se
+   los agentes ✓). **Profundidad de campo** ✓ (2026-10-27, porte de
+   EffectCraft): foco, apertura, nivel, iris de 0/3..10 lados y giro, todo
+   animable y en `set_camera`; el radio sale exacto por texel del plano de
+   profundidad de la capa (una capa inclinada se desenfoca de forma
+   progresiva) y la capa entra con margen para que el bokeh se salga de sus
+   bordes (`shaders/dof_bokeh.frag`, golden `scene_3d_dof`). Las capas 2D no
+   se desenfocan (como en AE). Falta: el z-buffer para capas 3D que se
    intersectan entre sí ✗.
 4. **Luces 3D**: luz puntual 3D de la composición (`Light3DData` en `Timeline` ✓:
    posición X/Y/Z, intensidad difusa, luz ambiental, brillo especular y dureza,

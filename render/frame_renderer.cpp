@@ -1,5 +1,6 @@
 #include "frame_renderer.h"
 #include "effects/mask_refine.h"
+#include "effects/dof_bokeh.h"
 #include <android/log.h>
 #include <atomic>
 #include <algorithm>
@@ -103,7 +104,7 @@ bool FrameRenderer::init(VulkanContext& ctx, uint32_t w, uint32_t h,
     layerNorm_ = GpuImage::create(ctx, w, h, ws, usage);
     maskBlendOut_ = GpuImage::create(ctx, w, h, ws, usage);
     usage_ = usage;
-    matteOuts_.clear(); matteOuts_.reserve(8);
+    layerOuts_.clear(); layerOuts_.reserve(8);
     if (!ctx.advancedBlendSupported()) {   // opcional: sin él, esos modos caen a Normal como antes
         blendFx_ = EffectRegistry::create("blend_composite", ctx);
         blendLayer_ = GpuImage::create(ctx, w, h, ws, usage);
@@ -117,6 +118,7 @@ bool FrameRenderer::init(VulkanContext& ctx, uint32_t w, uint32_t h,
     maskRefined_ = GpuImage::create(ctx, w, h, ws, usage);
     maskAccum2_ = GpuImage::create(ctx, w, h, ws, usage);
     matteFx_ = EffectRegistry::create("matte_composite", ctx);
+    dofFx_ = EffectRegistry::create("dof_bokeh", ctx);   // opcional: sin él, sin desenfoque
     // El pasado de display (HDR → pantalla). Solo se usa si el proyecto es
     // PQ/HLG; para sRGB no se toca nada.
     displayFx_ = EffectRegistry::create("display_transform", ctx);   // opcional: sin él, se usa el modo de Android
@@ -151,8 +153,21 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
     layers_.clear();
     textLayers_.clear();
     pathRenderer_.beginFrame();   // libera las mallas retiradas hace kRetireFrames fotogramas
-    size_t matteCount = 0;
     size_t mbCount = 0;
+    // Las salidas por capa (máscara, mate, profundidad de campo): la lista de
+    // capas se compone al final, así que dos capas del mismo instante no
+    // pueden compartir imagen (antes, con dos capas con máscara, la segunda
+    // pisaba a la primera en maskBlendOut_ y salían las dos iguales).
+    size_t layerOutCount = 0;
+    auto nextLayerOut = [&]() -> GpuImage* {
+        if (layerOutCount == 0) { ++layerOutCount; return &maskBlendOut_; }
+        while (layerOuts_.size() < layerOutCount)
+            layerOuts_.push_back(GpuImage::create(*ctx_, w_, h_, workspaceFormat(), usage_));
+        GpuImage* g = &layerOuts_[layerOutCount - 1];
+        if (!g->image) return &maskBlendOut_;   // sin memoria: como antes
+        ++layerOutCount;
+        return g;
+    };
 
 
     // ── FASE 1: Recolección y preparación de capas activas (timeline scan) ──
@@ -547,10 +562,11 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
                 compositor_.convert(cmd, layerView, layerSampler, layerSrcW, layerSrcH,
                                     layerNorm_, pool, layerRotationDeg);
                 maskFx_->setMaskView(maskTex->view, compositor_.regularSampler());
-                maskBlendOut_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
-                maskFx_->apply(cmd, layerNorm_, maskBlendOut_, pool, item.evalT);
-                maskBlendOut_.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-                layerView = maskBlendOut_.view;
+                GpuImage* mout = nextLayerOut();
+                mout->layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                maskFx_->apply(cmd, layerNorm_, *mout, pool, item.evalT);
+                mout->transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+                layerView = mout->view;
                 layerSampler = compositor_.regularSampler();
                 layerSrcW = w_; layerSrcH = h_; layerRotationDeg = 0;
             }
@@ -576,10 +592,11 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
                 layerNorm_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
                 compositor_.convert(cmd, layerView, layerSampler, layerSrcW, layerSrcH, layerNorm_, pool, layerRotationDeg);
                 maskFx_->setMaskView(maskScratch_.view, compositor_.regularSampler());
-                maskBlendOut_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
-                maskFx_->apply(cmd, layerNorm_, maskBlendOut_, pool, item.evalT);
-                maskBlendOut_.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-                layerView = maskBlendOut_.view;
+                GpuImage* mout = nextLayerOut();
+                mout->layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                maskFx_->apply(cmd, layerNorm_, *mout, pool, item.evalT);
+                mout->transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+                layerView = mout->view;
                 layerSampler = compositor_.regularSampler();
                 layerSrcW = w_; layerSrcH = h_; layerRotationDeg = 0;
             }
@@ -615,13 +632,7 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
                     if (auto it = matteFx_->params().find("mode"); it != matteFx_->params().end())
                         it->second->setKeys({{0, float(item.clip->matteMode), Interp::Linear}});
                     matteFx_->setMaskView(maskScratch_.view, compositor_.regularSampler());
-                    GpuImage* mout = &maskBlendOut_;
-                    if (matteCount > 0) {
-                        while (matteOuts_.size() < matteCount)
-                            matteOuts_.push_back(GpuImage::create(*ctx_, w_, h_, workspaceFormat(), usage_));
-                        if (matteOuts_[matteCount - 1].image) mout = &matteOuts_[matteCount - 1];
-                    }
-                    ++matteCount;
+                    GpuImage* mout = nextLayerOut();
                     mout->layout = VK_IMAGE_LAYOUT_UNDEFINED;
                     matteFx_->apply(cmd, layerNorm_, *mout, pool, item.evalT);
                     mout->transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
@@ -660,13 +671,46 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
                     compositor_.convert(cmd, layerView, layerSampler,
                                         layerSrcW, layerSrcH, layerNorm_, pool, layerRotationDeg);
                     maskFx_->setMaskView(maskScratch_.view, compositor_.regularSampler());
-                    maskBlendOut_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
-                    maskFx_->apply(cmd, layerNorm_, maskBlendOut_, pool, item.evalT);
-                    maskBlendOut_.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-                    layerView = maskBlendOut_.view;
+                    GpuImage* mout = nextLayerOut();
+                    mout->layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                    maskFx_->apply(cmd, layerNorm_, *mout, pool, item.evalT);
+                    mout->transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+                    layerView = mout->view;
                     layerSampler = compositor_.regularSampler();
                     layerSrcW = w_; layerSrcH = h_; layerRotationDeg = 0;
                 }
+            }
+        }
+
+        // Profundidad de campo (porte de EffectCraft): la capa 3D se lleva al
+        // lienzo (u, v = fit) y se desenfoca según su distancia al plano de
+        // foco de la cámara, texel a texel (una capa inclinada se desenfoca de
+        // forma progresiva). Sigue entrando con su transformación de siempre.
+        // La capa entra con margen (encogida 1/pad) para que el desenfoque
+        // se salga de sus bordes; su transformación se agranda otro tanto.
+        float dofPad = 1.f;
+        if (item.is3D && !matteApplied && dofFx_) {
+            LayerDofPass dof;
+            auto* bokeh = static_cast<DofBokehEffect*>(dofFx_.get());
+            if (bokeh->isValid() && layerDofPass(tl, *item.clip, item.evalT, aspect(), &dof) &&
+                DofBokehEffect::maxRadiusPx(dof, w_, h_) >= 0.5f) {
+                dofPad = DofBokehEffect::padScaleFor(dof);
+                const float inv = 1.f / dofPad;
+                LayerInput li{layerView, layerSampler, 1.f, BlendMode::Normal,
+                              Mat3{{inv, 0, 0, 0, inv, 0, 0, 0, 1}},
+                              layerSrcW, layerSrcH, layerRotationDeg, 0, 0.f, 0, float(t) / 1'000'000.f};
+                layerNorm_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                compositor_.composite(cmd, std::span(&li, 1), layerNorm_, pool, true);
+                layerNorm_.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+                GpuImage* out = nextLayerOut();
+                bokeh->setParams(DofBokehEffect::paramsFor(dof, w_, h_, dofPad));
+                out->layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                bokeh->apply(cmd, layerNorm_, *out, pool, item.evalT);
+                out->transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+                layerView = out->view;
+                layerSampler = compositor_.regularSampler();
+                layerSrcW = w_; layerSrcH = h_; layerRotationDeg = 0;
+                item.req.transform = mat3Mul(item.req.transform, Mat3{{dofPad, 0, 0, 0, dofPad, 0, 0, 0, 1}});
             }
         }
 
@@ -693,7 +737,8 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
             const float op = item.req.opacity * item.opacityMul;
             for (int k = 0; k < n; ++k) {
                 const TimeUs ts = item.evalT + TimeUs(double(mbShutter_) * (double(k) / double(n - 1) - 0.5));
-                const Mat3 m = worldTransform(tl, *item.clip, ts, aspect());
+                Mat3 m = worldTransform(tl, *item.clip, ts, aspect());
+                if (dofPad != 1.f) m = mat3Mul(m, Mat3{{dofPad, 0, 0, 0, dofPad, 0, 0, 0, 1}});
                 for (int j = 0; j < 9; ++j) spread = std::max(spread, std::fabs(m.m[j] - base.m[j]));
                 samples.push_back({layerView, layerSampler, op / float(n), BlendMode::Add, m,
                                    layerSrcW, layerSrcH, layerRotationDeg, 0, 0.f, 0, float(t) / 1'000'000.f,
@@ -923,8 +968,9 @@ void FrameRenderer::destroy() {
     matteFx_.reset();
     blendFx_.reset();
     blendLayer_.destroy(); blendOut_.destroy();
-    for (auto& m : matteOuts_) m.destroy();
-    matteOuts_.clear();
+    for (auto& m : layerOuts_) m.destroy();
+    layerOuts_.clear();
+    dofFx_.reset();
     for (auto& m : mbOuts_) m.destroy();
     mbOuts_.clear();
     // FIX B4: liberar los scratch del canal de ajuste

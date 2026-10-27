@@ -38,7 +38,7 @@ fi
 
 # La matriz de casos: efectos representativos (uno de cada familia) ×
 # instantes. Ampliar esta lista es la forma de cubrir más superficie.
-EFFECTS=(base scene_3d vignette sepia gaussian_blur glow chromatic_shift rgb_split
+EFFECTS=(base scene_3d scene_3d_dof vignette sepia gaussian_blur glow chromatic_shift rgb_split
          pixelate heat_haze old_film film_grain channel_grain crt_tv color_grade
          look_copper fx_halftone lut curves hsl mirror edge_detect
          sharpen glitch_vhs cinematic filter_film_portra color_wheels
@@ -58,6 +58,8 @@ run_case() {
     local cmd="\"$RENDER\" --hash --time \"$t\""
     if [[ "$fx" == "scene_3d" ]]; then
         cmd="$cmd --scene-3d"
+    elif [[ "$fx" == "scene_3d_dof" ]]; then
+        cmd="$cmd --scene-3d-dof"
     elif [[ "$fx" != "base" ]]; then
         cmd="$cmd --effect \"$fx\""
     fi

@@ -513,6 +513,69 @@ Rectangle {
                     pdata: insp.camPropData("fov")
                     min: 10; max: 140; factor: 1; unit: " °"
                 }
+                // Profundidad de campo (porte de EffectCraft): las capas 3D se
+                // desenfocan según su distancia al plano de foco.
+                RowLayout {
+                    visible: !!(insp.clip && insp.clip.is3D && Studio.composition && Studio.composition.camera && Studio.composition.camera.enabled)
+                    Layout.fillWidth: true
+                    Text {
+                        Layout.preferredWidth: 70
+                        text: qsTr("Prof. campo")
+                        color: Theme.text2
+                        font { family: Theme.sans; pixelSize: Theme.fontSmall }
+                    }
+                    AppSwitch {
+                        checked: !!(Studio.composition && Studio.composition.camera && Studio.composition.camera.dof)
+                        onToggled: Studio.setCameraDof(checked, Studio.composition.camera.iris_sides || 0)
+                        Accessible.name: qsTr("Profundidad de campo")
+                    }
+                }
+                PropertyRow {
+                    visible: !!(insp.clip && insp.clip.is3D && Studio.composition && Studio.composition.camera && Studio.composition.camera.enabled && Studio.composition.camera.dof)
+                    label: qsTr("Foco"); clipId: 0; fxIndex: -2; prop: "dof_focus"
+                    pdata: insp.camPropData("dof_focus")
+                    min: 1; max: 5000; factor: 1; unit: " px"
+                }
+                PropertyRow {
+                    visible: !!(insp.clip && insp.clip.is3D && Studio.composition && Studio.composition.camera && Studio.composition.camera.enabled && Studio.composition.camera.dof)
+                    label: qsTr("Apertura"); clipId: 0; fxIndex: -2; prop: "dof_aperture"
+                    pdata: insp.camPropData("dof_aperture")
+                    min: 0; max: 500; factor: 1; unit: " px"
+                }
+                PropertyRow {
+                    visible: !!(insp.clip && insp.clip.is3D && Studio.composition && Studio.composition.camera && Studio.composition.camera.enabled && Studio.composition.camera.dof)
+                    label: qsTr("Desenfoque"); clipId: 0; fxIndex: -2; prop: "dof_blur"
+                    pdata: insp.camPropData("dof_blur")
+                    min: 0; max: 400; factor: 1; unit: " %"
+                }
+                RowLayout {
+                    visible: !!(insp.clip && insp.clip.is3D && Studio.composition && Studio.composition.camera && Studio.composition.camera.enabled && Studio.composition.camera.dof)
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Text {
+                        Layout.preferredWidth: 70
+                        text: qsTr("Iris")
+                        color: Theme.text2
+                        font { family: Theme.sans; pixelSize: Theme.fontSmall }
+                    }
+                    ComboBox {
+                        id: irisCombo
+                        Layout.fillWidth: true
+                        readonly property var sides: [0, 3, 4, 5, 6, 7, 8, 9, 10]
+                        model: [qsTr("Disco"), qsTr("Triángulo"), qsTr("Cuadrado"), qsTr("Pentágono"), qsTr("Hexágono"),
+                                qsTr("Heptágono"), qsTr("Octágono"), qsTr("Nonágono"), qsTr("Decágono")]
+                        currentIndex: Math.max(0, sides.indexOf(Studio.composition && Studio.composition.camera
+                                                                ? (Studio.composition.camera.iris_sides || 0) : 0))
+                        onActivated: (i) => Studio.setCameraDof(true, sides[i])
+                        Accessible.name: qsTr("Forma del iris")
+                    }
+                }
+                PropertyRow {
+                    visible: !!(insp.clip && insp.clip.is3D && Studio.composition && Studio.composition.camera && Studio.composition.camera.enabled && Studio.composition.camera.dof)
+                    label: qsTr("Giro iris"); clipId: 0; fxIndex: -2; prop: "iris_rotation"
+                    pdata: insp.camPropData("iris_rotation")
+                    min: -180; max: 180; factor: 1; unit: " °"
+                }
                 // La luz 3D de la composición (visible cuando la capa es 3D)
                 RowLayout {
                     visible: !!(insp.clip && insp.clip.is3D)

@@ -695,6 +695,20 @@ Property<float>* resolveCameraProp(Camera3DData& cam, const std::string& prop, f
         if (clampVal) *clampVal = std::clamp(*clampVal, 5.f, 160.f);
         return &cam.fov;
     }
+    // La profundidad de campo (ver Camera3DData).
+    if (prop == "dof_focus") {
+        if (clampVal) *clampVal = std::clamp(*clampVal, 1.f, 100000.f);
+        return &cam.dofFocus;
+    }
+    if (prop == "dof_aperture") {
+        if (clampVal) *clampVal = std::clamp(*clampVal, 0.f, 2000.f);
+        return &cam.dofAperture;
+    }
+    if (prop == "dof_blur") {
+        if (clampVal) *clampVal = std::clamp(*clampVal, 0.f, 1000.f);
+        return &cam.dofBlur;
+    }
+    if (prop == "iris_rotation") return &cam.irisRotation;
     return nullptr;
 }
 
@@ -721,6 +735,17 @@ Property<float>* resolveLightProp(Light3DData& lt, const std::string& prop, floa
     return nullptr;
 }
 } // namespace
+
+bool EditSession::setCameraDof(bool enabled, int irisSides) {
+    const int sides = irisSides >= 3 ? std::min(irisSides, 10) : 0;
+    return store_.editTrackedIf([&](Timeline& tl) -> bool {
+        if (tl.camera.dofEnabled == enabled && tl.camera.irisSides == sides) return false;
+        tl.camera.dofEnabled = enabled;
+        tl.camera.irisSides = sides;
+        if (enabled) tl.camera.enabled = true;   // sin cámara no hay enfoque
+        return true;
+    });
+}
 
 void EditSession::setCameraEnabled(bool enabled) {
     store_.editTrackedIf([&](Timeline& tl) -> bool {

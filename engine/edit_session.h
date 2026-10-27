@@ -88,6 +88,9 @@ public:
     // La CÁMARA 3D de la composición: encender/apagar y editar sus propiedades
     // ("pos_x", "pos_y", "pos_z", "poi_x", "poi_y", "poi_z", "rot_x", "rot_y",
     // "rot_z", "fov"), con soporte de keyframes y reinicio a fábrica ✓.
+    // La profundidad de campo de la cámara: encenderla y la forma del iris
+    // (0 = disco, 3..10 lados). Un paso de deshacer.
+    bool setCameraDof(bool enabled, int irisSides);
     void setCameraEnabled(bool enabled);
     bool setCameraProperty(const std::string& prop, float value, TimeUs at = 0);
     bool toggleCameraKeyframe(const std::string& prop, TimeUs at);

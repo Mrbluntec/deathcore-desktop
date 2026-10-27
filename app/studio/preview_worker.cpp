@@ -36,7 +36,7 @@ static constexpr TimeUs kStillDuration = 8'000'000;   // duración de una imagen
 static void logAt(AppLog::Level lv, const char* cat, const QString& text) { AppLog::post(lv, QString::fromUtf8(cat), text); }
 // Piezas internas del dibujo (máscaras, mates): no son efectos para el usuario.
 static bool internalEffect(const std::string& n) {
-    return n == "mask_composite" || n == "matte_composite" || n == "mask_refine";
+    return n == "mask_composite" || n == "matte_composite" || n == "mask_refine" || n == "dof_bokeh";
 }
 static QString secs(qint64 us) { return QString::number(double(us) / 1e6, 'f', 2) + QStringLiteral(" s"); }
 static QString mb(size_t b) {
@@ -1066,6 +1066,14 @@ void PreviewWorker::setCameraEnabled(bool enabled) {
     session_->setCameraEnabled(enabled);
     logEdit(enabled ? tr("Cámara 3D activada") : tr("Cámara 3D desactivada"));
     publish();
+}
+
+void PreviewWorker::setCameraDof(bool enabled, int irisSides) {
+    if (!session_) return;
+    if (session_->setCameraDof(enabled, irisSides)) {
+        logEdit(enabled ? tr("Profundidad de campo activada") : tr("Profundidad de campo desactivada"));
+        publish();
+    }
 }
 
 void PreviewWorker::setCameraProperty(const QString& prop, double value) {

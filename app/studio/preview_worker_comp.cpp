@@ -44,6 +44,12 @@ QVariantMap PreviewWorker::compositionInfo() const {
             {"rot_y", double(c.rotY.evaluate(position_))},
             {"rot_z", double(c.rotZ.evaluate(position_))},
             {"fov",   double(c.fov.evaluate(position_))},
+            {"dof", c.dofEnabled},
+            {"iris_sides", c.irisSides},
+            {"dof_focus", double(c.dofFocus.evaluate(position_))},
+            {"dof_aperture", double(c.dofAperture.evaluate(position_))},
+            {"dof_blur", double(c.dofBlur.evaluate(position_))},
+            {"iris_rotation", double(c.irisRotation.evaluate(position_))},
             {"props", QVariantMap{
                 {"pos_x", describeCompProp(c.posX)},
                 {"pos_y", describeCompProp(c.posY)},
@@ -54,7 +60,11 @@ QVariantMap PreviewWorker::compositionInfo() const {
                 {"rot_x", describeCompProp(c.rotX)},
                 {"rot_y", describeCompProp(c.rotY)},
                 {"rot_z", describeCompProp(c.rotZ)},
-                {"fov",   describeCompProp(c.fov)}
+                {"fov",   describeCompProp(c.fov)},
+                {"dof_focus", describeCompProp(c.dofFocus)},
+                {"dof_aperture", describeCompProp(c.dofAperture)},
+                {"dof_blur", describeCompProp(c.dofBlur)},
+                {"iris_rotation", describeCompProp(c.irisRotation)}
             }}
         };
         const Light3DData& l = snap->light;

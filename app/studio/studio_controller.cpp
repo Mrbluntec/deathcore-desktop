@@ -73,6 +73,7 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
     connect(this, &StudioController::reqSetLayer3D, W, &PreviewWorker::setLayer3D);
     connect(this, &StudioController::reqSetLayerAcceptLights, W, &PreviewWorker::setLayerAcceptLights);
     connect(this, &StudioController::reqSetCameraEnabled, W, &PreviewWorker::setCameraEnabled);
+    connect(this, &StudioController::reqSetCameraDof, W, &PreviewWorker::setCameraDof);
     connect(this, &StudioController::reqSetCameraProperty, W, &PreviewWorker::setCameraProperty);
     connect(this, &StudioController::reqSetLightEnabled, W, &PreviewWorker::setLightEnabled);
     connect(this, &StudioController::reqSetLightProperty, W, &PreviewWorker::setLightProperty);
@@ -366,6 +367,7 @@ void StudioController::setPosterizeFps(int clipId, double fps) { if (clipId > 0)
 void StudioController::setLayer3D(int clipId, bool is3D) { if (clipId > 0) emit reqSetLayer3D(quint32(clipId), is3D); }
 void StudioController::setLayerAcceptLights(int clipId, bool accept) { if (clipId > 0) emit reqSetLayerAcceptLights(quint32(clipId), accept); }
 void StudioController::setCameraEnabled(bool enabled) { emit reqSetCameraEnabled(enabled); }
+void StudioController::setCameraDof(bool enabled, int irisSides) { emit reqSetCameraDof(enabled, irisSides); }
 void StudioController::setCameraProperty(const QString& prop, double value) { emit reqSetCameraProperty(prop, value); }
 void StudioController::setLightEnabled(bool enabled) { emit reqSetLightEnabled(enabled); }
 void StudioController::setLightProperty(const QString& prop, double value) { emit reqSetLightProperty(prop, value); }

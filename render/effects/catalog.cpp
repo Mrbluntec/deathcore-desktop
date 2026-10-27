@@ -1,5 +1,6 @@
 #include "catalog.h"
 #include "mask_refine.h"
+#include "dof_bokeh.h"
 #include "../../core/timeline/effect_factory.h"
 #include "../../core/timeline/curves.h"
 #include <android/log.h>
@@ -2207,6 +2208,7 @@ void registerCatalog([[maybe_unused]] VulkanContext& ctx) {
     EffectRegistry::reg("mask_composite", [](VulkanContext& c){ return std::make_unique<MaskCompositeEffect>(c); });
     // El refinado de la máscara en la GPU: lo instancia el dibujante ✓.
     EffectRegistry::reg("mask_refine", [](VulkanContext& c){ return std::make_unique<MaskRefineEffect>(c); });
+    EffectRegistry::reg("dof_bokeh", [](VulkanContext& c){ return std::make_unique<DofBokehEffect>(c); });
     EffectRegistry::reg("matte_composite", [](VulkanContext& c){ return std::make_unique<MatteCompositeEffect>(c); });
     EffectRegistry::reg("blend_composite", [](VulkanContext& c){
         return std::make_unique<BlendCompositeEffect>(c); });
