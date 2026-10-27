@@ -12,6 +12,7 @@
 // Foundation, NVENC, QSV o AMF en Windows) y libx264/libx265 si no.
 #pragma once
 #include "../../core/timeline/timeline.h"
+#include "../../core/time/frame_rate.h"
 #include <atomic>
 #include <condition_variable>
 #include <deque>
@@ -115,6 +116,7 @@ private:
     void close(bool removeFile);
 
     ExportSettings s_;
+    FrameRate rate_;                       // s_.fps como racional (29.97 → 30000/1001)
     // El archivo se escribe aparte (archivo.tmp) y se renombra al final: si
     // la aplicación se cae o se cancela a mitad, no queda un archivo
     // truncado CON EL NOMBRE DEL PRODUCTO TERMINADO (que es lo que pasaba:

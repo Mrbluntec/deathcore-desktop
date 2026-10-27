@@ -296,7 +296,7 @@ void AudioMixer::renderInto(const Timeline& tl, std::vector<float>& out, size_t 
             for (const auto& c : t->clips_) {
                 if (isClipDucked(*t, isAudio, *c, anyAudioMarked)) continue;
                 if (!renderClipBlock(*c, clipScratch_, numFrames, atUs, outSampleRate)) continue;
-                clipRms_[c->id] = blockRms(clipScratch_);
+                clipRms_.emplace_back(c->id, blockRms(clipScratch_));
                 for (size_t i = 0; i < clipScratch_.size(); ++i) voiceBuf[i] += clipScratch_[i];
             }
         }
@@ -316,8 +316,9 @@ void AudioMixer::renderInto(const Timeline& tl, std::vector<float>& out, size_t 
                 const bool hasSignal = renderClipBlock(*c, clipScratch_, numFrames, atUs, outSampleRate);
                 float triggerRms = voiceRms;
                 if (c->sidechainSourceId != 0) {
-                    auto it = clipRms_.find(c->sidechainSourceId);
-                    triggerRms = (it != clipRms_.end()) ? it->second : 0.f;
+                    triggerRms = 0.f;
+                    for (const auto& [id, rms] : clipRms_)
+                        if (id == c->sidechainSourceId) { triggerRms = rms; break; }
                 }
                 const float voiceActivity = std::clamp(triggerRms * 6.f, 0.f, 1.f);
                 const float duckGainTarget = 1.f - duckingAmount() * voiceActivity;

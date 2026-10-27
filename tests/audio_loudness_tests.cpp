@@ -9,6 +9,7 @@
 //     energía, no por número de bloques (puerta relativa a −10 LU);
 //   · el plan de normalización da la ganancia que falta y respeta el techo.
 #include "core/audio/loudness.h"
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <iostream>
@@ -185,6 +186,42 @@ int main() {
         LoudnessPlan planPodcast = planLoudnessForPlatform(m, "ebu_r128");
         check(planSocial.valid && planPodcast.valid, "planes de plataforma válidos");
         near(planSocial.gainDb - planPodcast.gainDb, 9.0, 0.05, "9 dB de diferencia entre YouTube (-14) y EBU R128 (-23)");
+    }
+
+    // ── modo en vivo (histograma) frente al exacto ───────────────────
+    {
+        // Una señal variada: tonos a varias amplitudes, silencios y un
+        // tramo flojo que la puerta relativa debe descartar.
+        auto program = [&](LoudnessMeter& m) {
+            tone(m, 1000.0, 0.5, 6.0, kRate);
+            silence(m, 2.0, kRate);
+            tone(m, 440.0, 0.03, 5.0, kRate);    // ~ -31 LUFS: cae bajo la puerta relativa
+            tone(m, 2500.0, 0.2, 7.0, kRate);
+            tone(m, 120.0, 0.7, 4.0, kRate);
+            silence(m, 1.0, kRate);
+            tone(m, 1000.0, 0.08, 6.0, kRate);
+        };
+        LoudnessMeter exact(kRate, LoudnessMeter::History::Keep);
+        LoudnessMeter live(kRate, LoudnessMeter::History::Live);
+        program(exact);
+        program(live);
+        near(live.integratedLufs(), exact.integratedLufs(), 0.02,
+             "la integrada en vivo (histograma) coincide con la exacta");
+        near(live.momentaryLufs(), exact.momentaryLufs(), 1e-9, "la momentaria es la misma en los dos modos");
+        near(live.shortTermLufs(), exact.shortTermLufs(), 1e-9, "el corto plazo es el mismo en los dos modos");
+
+        // El coste de preguntar no crece con lo reproducido: 10 minutos de
+        // historial y 1000 consultas (antes cada una rehacía todo el historial
+        // y reservaba dos vectores de su tamaño).
+        LoudnessMeter longLive(kRate, LoudnessMeter::History::Live);
+        tone(longLive, 1000.0, 0.25, 600.0, kRate);
+        const auto t0 = std::chrono::steady_clock::now();
+        double acc = 0;
+        for (int i = 0; i < 1000; ++i) acc += longLive.integratedLufs() + longLive.momentaryLufs();
+        const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count() / 1000.0;
+        std::cout << "  integrada + momentaria en vivo con 10 min de historial: " << us << " µs por consulta\n";
+        check(std::isfinite(acc), "las consultas dan números");
+        check(us < 200.0, "consultar en vivo cuesta menos de 200 µs (no depende de lo reproducido)");
     }
 
     std::cout << (g_fail == 0 ? "OK" : "FALLOS") << ": " << g_checks << " comprobaciones, "

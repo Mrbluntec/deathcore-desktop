@@ -45,7 +45,13 @@ private:
 
 class LoudnessMeter {
 public:
-    explicit LoudnessMeter(int32_t sampleRate = 48000);
+    // Keep: guarda el historial entero y la integrada es EXACTA (exportación,
+    // análisis fuera de línea). Live: sin historial; la integrada sale de un
+    // histograma fijo (bins de 0,01 LU con la energía exacta de cada bin, el
+    // método de libebur128): coste y memoria constantes, sin reservar nada
+    // tras construir. Es lo que pide el hilo de audio en tiempo real.
+    enum class History { Keep, Live };
+    explicit LoudnessMeter(int32_t sampleRate = 48000, History history = History::Keep);
 
     // Bloque de muestras estéreo intercaladas (float −1..1). Se puede pasar
     // cualquier cantidad; el medidor agrupa en sub-bloques de 100 ms.
@@ -78,6 +84,8 @@ private:
     void accumulate(const float* interleaved, size_t frames);
     double lufsFromEnergy(double energy) const;   // −0,691 + 10·log10(E)
     double gatedEnergy(const std::vector<double>& blockEnergies, double* usedBlocks) const;
+    void endSubBlock(double meanSquare);          // cierra un sub-bloque de 100 ms
+    double histogramIntegrated() const;
 
     int32_t sampleRate_;
     // Un par de filtros por canal: los biquads tienen memoria, así que un
@@ -88,9 +96,23 @@ private:
     double sumSqL_ = 0, sumSqR_ = 0;
     int64_t samplesInBlock_ = 0;
     int64_t blockSamples_ = 0;     // muestras por sub-bloque
-    // Historial de energías por bloque de 100 ms (una entrada = un bloque de
-    // la norma con solape, se reconstruye al final).
+    History history_;
+    // Historial de energías por sub-bloque de 100 ms (solo en modo Keep: los
+    // bloques de 400 ms con solape se reconstruyen al pedir la integrada).
     std::vector<double> energies_;
+    // Los últimos 30 sub-bloques (3 s): momentaria y corto plazo en O(1).
+    static constexpr int kRing = 30;
+    double ring_[kRing] = {};
+    int64_t subBlocks_ = 0;                        // sub-bloques cerrados
+    double lastBlock400_ = 0;                      // energía del último bloque de 400 ms
+    // Histograma de los bloques de 400 ms que pasan la puerta absoluta.
+    static constexpr double kBinLu = 0.01;
+    static constexpr double kHistTopLufs = 10.0;
+    static constexpr int kBins = int((kHistTopLufs - kAbsoluteGateLufs) / kBinLu);
+    struct Bin { double energy = 0; uint32_t count = 0; };
+    std::vector<Bin> hist_;                        // kBins, reservado al construir
+    double gatedSum_ = 0;                          // suma de energías sobre −70 LUFS
+    int64_t gatedCount_ = 0;
     double peak_ = 0;
     double totalSamples_ = 0;
 };

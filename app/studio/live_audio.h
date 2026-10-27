@@ -4,7 +4,15 @@
 // mismo que usa la exportación, sobre la última instantánea del proyecto.
 //
 // El hilo del motor solo le dice qué proyecto hay (setTimeline) y cuándo
-// suena y desde dónde (play/pause). Nunca se bloquean entre sí.
+// suena y desde dónde (play/pause). Nunca se bloquean entre sí: el hilo de
+// audio (tiempo real) no toma NINGÚN cerrojo ni libera memoria en readData.
+//   · Proyecto y rutas: dos buzones atómicos (entrada y salida). El hilo de
+//     audio adopta la instantánea nueva y devuelve la vieja para que la
+//     libere quien publica (una línea de tiempo entera no se destruye en el
+//     hilo de audio).
+//   · Medidor de sonoridad y estadísticas: solo los toca el hilo de audio; se
+//     reinician cuando él ve un play nuevo.
+//   · Reloj maestro: un seqlock (lectura sin bloquear desde el visor).
 #pragma once
 #include "../../core/timeline/timeline.h"
 #include "../../core/audio/loudness.h"
@@ -69,9 +77,22 @@ private:
     QThread* thread_ = nullptr;
     QAudioSink* sink_ = nullptr;
     std::unique_ptr<AudioMixer> mixer_;
-    std::mutex mtx_;                                     // tl_, paths_
-    std::shared_ptr<const Timeline> tl_;
-    std::map<SourceId, std::string> paths_;
+
+    // ── proyecto y rutas: instantánea inmutable que viaja por buzones ──
+    struct Snapshot {
+        std::shared_ptr<const Timeline> tl;
+        std::map<SourceId, std::string> paths;
+    };
+    void publish();                                      // quien llama a setTimeline/setPaths
+    void adoptSnapshot();                                // hilo de audio
+    std::mutex pubMtx_;                                  // SOLO entre publicadores (nunca el hilo de audio)
+    std::shared_ptr<const Timeline> pubTl_;
+    std::map<SourceId, std::string> pubPaths_;
+    std::atomic<Snapshot*> incoming_{nullptr};           // publicador → audio
+    std::atomic<Snapshot*> outgoing_{nullptr};           // audio → publicador (para liberarla allí)
+    Snapshot* current_ = nullptr;                        // solo el hilo de audio
+    Snapshot* deferred_ = nullptr;                       // solo el hilo de audio (ver adoptSnapshot)
+
     std::atomic<bool> playing_{false}, available_{false};
     std::atomic<uint64_t> playSeq_{0};
     std::atomic<TimeUs> playFrom_{0}, latency_{60'000};
@@ -79,22 +100,25 @@ private:
     TimeUs cursor_ = 0;                                  // solo el hilo de audio
     TimeUs base_ = 0;                                    // inicio del play actual
     int64_t framesSince_ = 0;                            // muestras desde base_ (sin redondeos acumulados)
-    mutable std::mutex clockMtx_;
-    uint64_t clockSeq_ = 0;
-    TimeUs clockPos_ = 0;
-    int64_t clockStampNs_ = 0;
+
+    // ── reloj maestro: seqlock (escribe el audio, lee el visor) ──
+    std::atomic<uint32_t> clockVer_{0};                  // impar = escribiendo
+    std::atomic<uint64_t> clockSeq_{0};
+    std::atomic<TimeUs> clockPos_{0};
+    std::atomic<int64_t> clockStampNs_{0};
+
     int rate_ = 48000, channels_ = 2;
     bool floatOut_ = true;
     QString device_;
     std::vector<float> block_;
-    // medición de lo que sonó desde el último play (para el log)
-    std::mutex statMtx_;
-    double sumSq_ = 0, peak_ = 0;
-    // Medidor de sonoridad (EBU R128) del sonido que está sonando.
-    std::mutex loudMtx_;
+    // Lo que sonó desde el último play (para el registro). Escribe solo el
+    // hilo de audio; pause() lo lee.
+    std::atomic<double> sumSq_{0}, peak_{0};
+    std::atomic<int64_t> statFrames_{0};
+    // Medidor de sonoridad (EBU R128) del sonido que está sonando: solo el
+    // hilo de audio (se crea en openSink con la frecuencia real del sistema).
     std::unique_ptr<dcore::LoudnessMeter> meter_;
-    TimeUs lastLoudReport_ = 0;
-    int64_t statFrames_ = 0;
+    int64_t lastLoudReportNs_ = 0;
 };
 
 } // namespace dcore::studio

@@ -13,6 +13,9 @@
 #include <chrono>
 #include <iostream>
 #include <stdexcept>
+#include <string>
+#include <thread>
+#include <vector>
 
 namespace {
 int g_fail = 0;
@@ -125,6 +128,46 @@ int main() {
         for (int i = 0; i < 50; ++i) fs.push_back(pool.submit([&n] { n.fetch_add(1); }));
         for (auto& f : fs) f.get();
         check(n.load() == 50, "start(3) ejecuta todas las tareas");
+    }
+
+    // ── parallelFor: cada índice una vez, también con más tareas que hilos ──
+    {
+        dcore::ThreadPool pool(3);
+        for (size_t n : {size_t(0), size_t(1), size_t(2), size_t(7), size_t(64), size_t(1000)}) {
+            std::vector<std::atomic<int>> hits(n);
+            pool.parallelFor(n, [&](size_t i) { hits[i].fetch_add(1, std::memory_order_relaxed); });
+            bool once = true;
+            for (auto& h : hits) once = once && h.load() == 1;
+            check(once, "parallelFor(" + std::to_string(n) + ") ejecuta cada índice exactamente una vez");
+        }
+        // Reparte de verdad: con trabajos lentos tarda menos que en serie.
+        const auto t0 = std::chrono::steady_clock::now();
+        pool.parallelFor(4, [](size_t) { std::this_thread::sleep_for(50ms); });
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
+        check(ms < 150, "parallelFor reparte entre el pool y el llamador (4 × 50 ms en < 150 ms)");
+        // La primera excepción llega al llamador, y el pool sigue sirviendo.
+        bool threw = false;
+        try {
+            pool.parallelFor(16, [](size_t i) { if (i == 5) throw std::runtime_error("x"); });
+        } catch (const std::runtime_error&) {
+            threw = true;
+        }
+        check(threw, "parallelFor relanza la excepción de una tarea");
+        std::atomic<int> after{0};
+        pool.parallelFor(8, [&](size_t) { after.fetch_add(1); });
+        check(after.load() == 8, "tras una excepción, el pool sigue funcionando");
+        // Muchas rondas seguidas (como fotogramas): sin cuelgues ni carreras.
+        std::atomic<int64_t> total{0};
+        for (int frame = 0; frame < 2000; ++frame)
+            pool.parallelFor(3, [&](size_t i) { total.fetch_add(int64_t(i) + 1); });
+        check(total.load() == 2000 * 6, "2000 rondas de parallelFor dan el total exacto");
+    }
+    // Sin pool arrancado: se ejecuta en el sitio.
+    {
+        dcore::ThreadPool pool;
+        int n = 0;
+        pool.parallelFor(5, [&](size_t) { ++n; });
+        check(n == 5, "parallelFor sin pool arrancado trabaja en el hilo que llama");
     }
 
     if (g_fail) {

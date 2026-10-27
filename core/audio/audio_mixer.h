@@ -22,6 +22,7 @@
 #include "../timeline/timeline.h"
 #include "audio_decoder_iface.h"
 #include "audio_fx.h"
+#include <utility>
 #include <unordered_map>
 #include <memory>
 #include <string>
@@ -145,7 +146,11 @@ private:
     std::vector<float> musicScratch_;     // ducking: música
     std::unordered_map<ClipId, float> clipDuckGain_;   // envolvente attack/release por clip (se poda en updateActiveClips)
     std::vector<ClipId> aliveScratch_;                   // ids vivos (updateActiveClips), reutilizado
-    std::unordered_map<ClipId, float> clipRms_;        // RMS de cada clip activo en el bloque actual
+    // RMS de cada clip activo en el bloque actual. Vector plano (no un mapa):
+    // clear() conserva la capacidad, así que tras el primer bloque no se
+    // reserva nada en el hilo de audio; con ≤ kMaxAudioDecoders entradas, la
+    // búsqueda lineal es más rápida que un hash.
+    std::vector<std::pair<ClipId, float>> clipRms_;
 };
 
 } // namespace dcore

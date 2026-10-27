@@ -160,7 +160,7 @@ void Compositor::convert(VkCommandBuffer cmd, VkImageView inView, VkSampler inSa
     vkCmdEndRendering(cmd);
 }
 
-void Compositor::composite(VkCommandBuffer cmd, const std::vector<LayerInput>& layers,
+void Compositor::composite(VkCommandBuffer cmd, std::span<const LayerInput> layers,
                            GpuImage& target, DescriptorPool& pool, bool clearTarget) {
     if (layers.empty()) {
         if (clearTarget) {

@@ -40,8 +40,8 @@ void Biquad::setHighPass(double fs, double f0, double q) {
     reset();
 }
 
-LoudnessMeter::LoudnessMeter(int32_t sampleRate)
-    : sampleRate_(sampleRate > 0 ? sampleRate : 48000) {
+LoudnessMeter::LoudnessMeter(int32_t sampleRate, History history)
+    : sampleRate_(sampleRate > 0 ? sampleRate : 48000), history_(history), hist_(size_t(kBins)) {
     // Ponderación K de BS.1770-4: realce de agudos (pre-filtro) + paso alto
     // (RLB). Las frecuencias y Q son los de la norma, calculados para
     // cualquier frecuencia de muestreo. Un par por canal (ver la nota del
@@ -60,8 +60,51 @@ void LoudnessMeter::reset() {
     sumSqL_ = sumSqR_ = 0;
     samplesInBlock_ = 0;
     energies_.clear();
+    std::fill(std::begin(ring_), std::end(ring_), 0.0);
+    subBlocks_ = 0;
+    lastBlock400_ = 0;
+    std::fill(hist_.begin(), hist_.end(), Bin{});
+    gatedSum_ = 0;
+    gatedCount_ = 0;
     peak_ = 0;
     totalSamples_ = 0;
+}
+
+void LoudnessMeter::endSubBlock(double meanSquare) {
+    if (history_ == History::Keep) energies_.push_back(meanSquare);
+    ring_[subBlocks_ % kRing] = meanSquare;
+    ++subBlocks_;
+    if (subBlocks_ < 4) return;
+    // Bloque de 400 ms = media de los cuatro últimos sub-bloques (paso de
+    // 100 ms, solape del 75 %): igual que make400msBlocks, pero de uno en uno.
+    double e = 0;
+    for (int64_t k = subBlocks_ - 4; k < subBlocks_; ++k) e += ring_[k % kRing];
+    e /= 4.0;
+    lastBlock400_ = e;
+    const double l = lufsFromEnergy(e);
+    if (!(l > kAbsoluteGateLufs)) return;          // puerta absoluta
+    gatedSum_ += e;
+    ++gatedCount_;
+    const int bin = std::clamp(int((l - kAbsoluteGateLufs) / kBinLu), 0, kBins - 1);
+    hist_[size_t(bin)].energy += e;
+    ++hist_[size_t(bin)].count;
+}
+
+// La puerta relativa sobre el histograma: los bins enteros por encima del
+// umbral cuentan con su energía EXACTA; solo el bin que contiene el umbral se
+// clasifica en bloque (error acotado por 0,01 LU en esos pocos bloques).
+double LoudnessMeter::histogramIntegrated() const {
+    if (gatedCount_ == 0) return -std::numeric_limits<double>::infinity();
+    const double threshold = (gatedSum_ / double(gatedCount_)) / 10.0;   // −10 LU
+    double sum = 0;
+    int64_t n = 0;
+    for (const Bin& b : hist_) {
+        if (b.count == 0 || b.energy / double(b.count) < threshold) continue;
+        sum += b.energy;
+        n += b.count;
+    }
+    if (n == 0) return -std::numeric_limits<double>::infinity();
+    return lufsFromEnergy(sum / double(n));
 }
 
 void LoudnessMeter::accumulate(const float* interleaved, size_t frames) {
@@ -82,7 +125,7 @@ void LoudnessMeter::accumulate(const float* interleaved, size_t frames) {
             // (no la suma) de los dos canales (pesos 1,0 cada uno), que es lo
             // que usa la fórmula de la norma.
             const double n = double(blockSamples_);
-            energies_.push_back((sumSqL_ + sumSqR_) / n);
+            endSubBlock((sumSqL_ + sumSqR_) / n);
             sumSqL_ = sumSqR_ = 0;
             samplesInBlock_ = 0;
         }
@@ -139,20 +182,20 @@ static std::vector<double> make400msBlocks(const std::vector<double>& subBlockMe
 }
 
 double LoudnessMeter::momentaryLufs() const {
-    const auto blocks = make400msBlocks(energies_);
-    if (blocks.empty()) return -std::numeric_limits<double>::infinity();
-    return lufsFromEnergy(blocks.back());
+    if (subBlocks_ < 4) return -std::numeric_limits<double>::infinity();
+    return lufsFromEnergy(lastBlock400_);
 }
 
 double LoudnessMeter::shortTermLufs() const {
-    // 3 s = 30 sub-bloques de 100 ms.
-    if (energies_.size() < 30) return -std::numeric_limits<double>::infinity();
+    // 3 s = 30 sub-bloques de 100 ms (el anillo entero).
+    if (subBlocks_ < kRing) return -std::numeric_limits<double>::infinity();
     double sum = 0;
-    for (size_t i = energies_.size() - 30; i < energies_.size(); ++i) sum += energies_[i];
-    return lufsFromEnergy(sum / 30.0);
+    for (double e : ring_) sum += e;
+    return lufsFromEnergy(sum / double(kRing));
 }
 
 double LoudnessMeter::integratedLufs() const {
+    if (history_ == History::Live) return histogramIntegrated();
     const auto blocks = make400msBlocks(energies_);
     double used = 0;
     const double e = gatedEnergy(blocks, &used);

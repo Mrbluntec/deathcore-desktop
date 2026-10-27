@@ -239,6 +239,25 @@ private:
     GpuImage adjA_, adjB_;
     uint32_t w_ = 0, h_ = 0;
 
+    struct RenderItem {
+        Clip* clip = nullptr;
+        TimeUs evalT = 0;
+        float opacityMul = 1.0f;
+        int filterType = 0;
+        float intensity = 0.0f;
+        int isIncoming = 0;
+        int scratchIdx = 0;
+        bool isText = false;
+        // El 3D: si la capa es 3D, su profundidad en el espacio de la
+        // cámara (para ordenarla ✓).
+        bool is3D = false;
+        float depth = 0.f;
+        FrameRequest req;
+        SourceFrame src;
+    };
+    std::vector<RenderItem> items_;               // capas activas del fotograma (reutilizado)
+    std::vector<LayerInput> mbLayers_;            // muestras del desenfoque de movimiento (reutilizado)
+    std::vector<LayerInput> runScratch_;          // tramo de capas entre modos por shader (reutilizado)
     std::vector<LayerInput> layers_; // capas de video
     std::vector<LayerInput> textLayers_; // capas de texto / subtítulos
     bool hasValidFrame_ = false;

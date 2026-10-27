@@ -2,6 +2,7 @@
 #include "gpu_image.h"
 #include "descriptor_pool.h"
 #include "../../core/timeline/clip.h" // BlendMode, Mat3
+#include <span>
 #include <unordered_map>
 #include <vector>
 
@@ -44,7 +45,9 @@ public:
               const uint32_t* fsSpv, size_t fsSize);
     void destroy();
 
-    void composite(VkCommandBuffer cmd, const std::vector<LayerInput>& layers,
+    // Un span: acepta un vector o una sola capa (std::span(&capa, 1)) sin
+    // construir un std::vector temporal en cada llamada del bucle de dibujo.
+    void composite(VkCommandBuffer cmd, std::span<const LayerInput> layers,
                    GpuImage& target, DescriptorPool& pool, bool clearTarget = true);
 
     // Materializa la fuente (view+sampler, posiblemente ycbcr) → RGBA8 en out.

@@ -1,6 +1,9 @@
 #pragma once
+#include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <exception>
 #include <functional>
 #include <future>
 #include <memory>
@@ -8,6 +11,7 @@
 #include <queue>
 #include <stdexcept>
 #include <thread>
+#include <type_traits>
 #include <vector>
 
 namespace dcore {
@@ -127,6 +131,70 @@ public:
         }
         st->cv.notify_one();
         return fut;
+    }
+
+    // Ejecuta fn(0) … fn(n-1) repartido entre el pool y el hilo que llama, y
+    // vuelve cuando terminaron todas. Para el bucle de dibujo: a diferencia de
+    // submit(), no reserva memoria por tarea (sin packaged_task ni future):
+    // cada ayudante encolado captura un solo puntero, que cabe en el búfer
+    // interno de std::function. Si alguna llamada lanza, se relanza aquí la
+    // primera excepción (como future::get()).
+    //
+    // No se puede llamar desde dentro de una tarea de este mismo pool (el
+    // llamador espera a sus ayudantes, que necesitan hilos libres del pool).
+    template <class Fn>
+    void parallelFor(size_t n, Fn&& fn) {
+        if (n == 0) return;
+        std::shared_ptr<State> st;
+        {
+            std::lock_guard<std::mutex> lk(mtx_);
+            st = st_;
+        }
+        if (n == 1 || !st) {                       // sin pool o una sola tarea: en el sitio
+            for (size_t i = 0; i < n; ++i) fn(i);
+            return;
+        }
+        struct Batch {
+            std::remove_reference_t<Fn>* fn;
+            size_t n;
+            std::atomic<size_t> next{0};
+            std::mutex m;
+            std::condition_variable cv;
+            size_t helpersLeft = 0;                // ayudantes que aún pueden tocar el Batch
+            std::exception_ptr error;
+            void work() {
+                for (size_t i; (i = next.fetch_add(1, std::memory_order_relaxed)) < n;) {
+                    try { (*fn)(i); }
+                    catch (...) {
+                        std::lock_guard<std::mutex> lk(m);
+                        if (!error) error = std::current_exception();
+                    }
+                }
+            }
+        } batch;
+        batch.fn = &fn;
+        batch.n = n;
+        size_t helpers = 0;
+        {
+            std::lock_guard<std::mutex> lk(st->mtx);
+            if (!st->stopping) {
+                helpers = std::min(n - 1, workers_.size());
+                batch.helpersLeft = helpers;
+                for (size_t h = 0; h < helpers; ++h)
+                    st->tasks.emplace([b = &batch] {
+                        b->work();
+                        std::lock_guard<std::mutex> lk(b->m);
+                        if (--b->helpersLeft == 0) b->cv.notify_one();
+                    });
+            }
+        }
+        if (helpers) st->cv.notify_all();
+        batch.work();                              // el llamador también trabaja
+        // El Batch vive en esta pila: no se vuelve hasta que ningún ayudante
+        // pueda tocarlo (incluidos los que se encolaron y aún no empezaron).
+        std::unique_lock<std::mutex> lk(batch.m);
+        batch.cv.wait(lk, [&batch] { return batch.helpersLeft == 0; });
+        if (batch.error) std::rethrow_exception(batch.error);
     }
 
 private:

@@ -3,6 +3,7 @@
 // Ejecutar:  ./dcore_core_tests   (código de salida 0 = todo correcto)
 #include "../core/timeline/timeline.h"
 #include "../core/timeline/anim_props.h"
+#include "../core/time/frame_rate.h"
 #include "../core/resilience/timeline_store.h"
 #include "../core/resilience/project_io.h"
 #include "../render/effects/effect_registry.h"
@@ -524,10 +525,49 @@ static void test_anim_props_contract() {
     CHECK(scale && scale->isAlias() && scale->first(c) == &c.sx && scale->second(c) == &c.sy);
 }
 
+// La cadencia como racional: las NTSC exactas y el instante de cada fotograma
+// sin deriva (antes av_d2q(29.97) = 2997/100 y el tiempo iba en double).
+static void test_frame_rate() {
+    using dcore::FrameRate;
+    using dcore::frameRateFromFps;
+    CHECK(frameRateFromFps(23.976) == (FrameRate{24000, 1001}));
+    CHECK(frameRateFromFps(29.97) == (FrameRate{30000, 1001}));
+    CHECK(frameRateFromFps(30000.0 / 1001.0) == (FrameRate{30000, 1001}));   // lo que da av_q2d
+    CHECK(frameRateFromFps(59.94) == (FrameRate{60000, 1001}));
+    CHECK(frameRateFromFps(119.88) == (FrameRate{120000, 1001}));
+    CHECK(frameRateFromFps(24) == (FrameRate{24, 1}));
+    CHECK(frameRateFromFps(25) == (FrameRate{25, 1}));
+    CHECK(frameRateFromFps(60) == (FrameRate{60, 1}));
+    CHECK(frameRateFromFps(12.5) == (FrameRate{25, 2}));
+    CHECK(!frameRateFromFps(0).valid());
+    CHECK(!frameRateFromFps(-5).valid());
+
+    const FrameRate ntsc{30000, 1001};
+    CHECK_EQ(dcore::frameTimeUs(0, ntsc), TimeUs(0));
+    CHECK_EQ(dcore::frameTimeUs(1, ntsc), TimeUs(33367));            // 33 366,67 µs
+    CHECK_EQ(dcore::frameTimeUs(30000, ntsc), TimeUs(1'001'000'000)); // exacto: 1001 s
+    // Una hora de 29,97: 107 892 fotogramas; con double y 29.97 el último
+    // instante se iba 3,6 ms respecto a 30000/1001.
+    CHECK_EQ(dcore::frameTimeUs(107'892, ntsc), TimeUs(3'599'996'400));
+    CHECK_EQ(dcore::frameCountForDuration(1'001'000'000, ntsc), int64_t(30000));
+    CHECK_EQ(dcore::frameCountForDuration(10'000'000, FrameRate{25, 1}), int64_t(250));
+    // Monótono y sin saltos dobles en una exportación larga (24 h a 59,94).
+    const FrameRate r5994{60000, 1001};
+    TimeUs prev = -1;
+    bool monotonic = true;
+    for (int64_t f = 0; f < 5'178'816; f += 997) {
+        const TimeUs t = dcore::frameTimeUs(f, r5994);
+        monotonic = monotonic && t > prev;
+        prev = t;
+    }
+    CHECK(monotonic);
+}
+
 int main() {
     const std::vector<std::pair<const char*, std::function<void()>>> tests = {
         {"comportamientos", test_behaviors},
         {"propiedades animables: la tabla compartida", test_anim_props_contract},
+        {"cadencia racional (NTSC exacta)", test_frame_rate},
         {"insertar y cortar", test_insert_and_split},
         {"cerrar espacio sincroniza todas las pistas", test_ripple_delete_synced},
         {"cerrar espacio: la capa entera dentro del tramo se va con él", test_ripple_delete_blocked_track_never_overlaps},

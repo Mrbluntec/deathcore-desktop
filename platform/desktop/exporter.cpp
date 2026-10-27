@@ -115,8 +115,18 @@ struct Exporter::Impl {
 Exporter::~Exporter() { cancel(); }
 
 TimeUs Exporter::frameTime(int64_t i) const {
-    return s_.startUs + TimeUs(std::llround(double(i) * 1e6 / s_.fps));
+    return s_.startUs + frameTimeUs(i, rate_);       // entero: sin deriva en exportaciones largas
 }
+
+namespace {
+// Fotogramas del tramo, redondeando al más cercano (el criterio de siempre:
+// el último fotograma parcial entra si pasa de la mitad). Entero, sin double.
+int64_t exportFrameCount(TimeUs duration, FrameRate r) {
+    const int64_t perCycle = int64_t(r.den) * kSecondUs;
+    const int64_t q = duration / perCycle, rem = duration % perCycle;
+    return std::max<int64_t>(1, q * r.num + (rem * r.num + perCycle / 2) / perCycle);
+}
+} // namespace
 
 
 // Secuencia de PNG: un archivo por fotograma en una carpeta. No hay video
@@ -130,7 +140,8 @@ bool Exporter::beginPngSequence(const ExportSettings& s, std::shared_ptr<const T
     auto bad = [&](const std::string& why) { if (error) *error = why; return false; };
     if (!tl_ || s_.endUs <= s_.startUs || s_.fps <= 0 || s_.width < 16 || s_.height < 16)
         return bad("ajustes de exportación inválidos");
-    total_ = std::max<int64_t>(1, int64_t(std::llround(double(s_.endUs - s_.startUs) * s_.fps / 1e6)));
+    rate_ = frameRateFromFps(s_.fps);
+    total_ = exportFrameCount(s_.endUs - s_.startUs, rate_);
 
     // La "ruta" es una carpeta: se crea (o se vacía) y dentro van los PNG.
     folder_ = s_.path;
@@ -201,7 +212,8 @@ bool Exporter::begin(const ExportSettings& s, std::shared_ptr<const Timeline> tl
     paths_ = std::move(paths);
     auto bad = [&](const std::string& why) { if (error) *error = why; close(true); return false; };
     if (!tl_ || s_.endUs <= s_.startUs || s_.fps <= 0 || s_.width < 16 || s_.height < 16) return bad("ajustes de exportación inválidos");
-    total_ = std::max<int64_t>(1, int64_t(std::llround(double(s_.endUs - s_.startUs) * s_.fps / 1e6)));
+    rate_ = frameRateFromFps(s_.fps);
+    total_ = exportFrameCount(s_.endUs - s_.startUs, rate_);
 
     d_ = new Impl;
     // Se escribe a un archivo temporal y se renombra al terminar. El CONTEXTO
@@ -245,7 +257,9 @@ bool Exporter::begin(const ExportSettings& s, std::shared_ptr<const Timeline> tl
         "libx265",          // solo en compilaciones de desarrollo (FFmpeg GPL)
 #endif
         nullptr};
-    const AVRational fr = av_d2q(s_.fps, 100000);
+    // La cadencia del contenedor es el racional exacto: 29.97 → 30000/1001
+    // (antes av_d2q daba 2997/100, que no es NTSC).
+    const AVRational fr{rate_.num, rate_.den};
     const int64_t bitrate = exportBitrate(s_);
     // ProRes: el estándar de entrega en motion graphics (con alfa).
     // El codificador de Apple (VideoToolbox) es el de hardware: va primero ✓

@@ -142,26 +142,12 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
     size_t matteCount = 0;
     size_t mbCount = 0;
 
-    struct RenderItem {
-        Clip* clip = nullptr;
-        TimeUs evalT = 0;
-        float opacityMul = 1.0f;
-        int filterType = 0;
-        float intensity = 0.0f;
-        int isIncoming = 0;
-        int scratchIdx = 0;
-        bool isText = false;
-        // El 3D: si la capa es 3D, su profundidad en el espacio de la
-        // cámara (para ordenarla ✓).
-        bool is3D = false;
-        float depth = 0.f;
-        FrameRequest req;
-        SourceFrame src;
-    };
 
     // ── FASE 1: Recolección y preparación de capas activas (timeline scan) ──
-    std::vector<RenderItem> items;
-    items.reserve(16);
+    // Miembro reutilizado: clear() conserva la capacidad (sin reservar memoria
+    // por fotograma tras los primeros).
+    std::vector<RenderItem>& items = items_;
+    items.clear();
     int scratchCount = 0;
 
     for (auto& track : tl.videoTracks()) {            // painter: fondo → frente
@@ -264,10 +250,13 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
         size_t j = i + 1;
         while (j < items.size() && items[j].is3D) ++j;
         if (j - i > 1) {
-            std::stable_sort(items.begin() + ptrdiff_t(i), items.begin() + ptrdiff_t(j),
-                             [](const RenderItem& a, const RenderItem& b) {
-                                 return a.depth > b.depth;  // la más lejos, primero (detrás)
-                             });
+            // Inserción: estable y sin memoria auxiliar (std::stable_sort pide
+            // un búfer temporal en cada fotograma). Con las pocas capas de un
+            // bloque 3D, O(n²) es más rápido que cualquier alternativa.
+            for (size_t a = i + 1; a < j; ++a) {
+                for (size_t b = a; b > i && items[b - 1].depth < items[b].depth; --b)   // la más lejos, primero (detrás)
+                    std::swap(items[b - 1], items[b]);
+            }
         }
         i = j;
     }
@@ -278,20 +267,11 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
         items[0].src = provider(items[0].req);
     } else if (items.size() > 1) {
         // Múltiples clips activos (PiP, multicam, transiciones): decodificación paralela en CPU/HW
-        std::vector<std::future<SourceFrame>> futures;
-        futures.reserve(items.size());
-        for (auto& item : items) {
-            // Antes: std::async(std::launch::async, ...) creaba/destruía un hilo del
-            // OS por capa y por frame. Ahora se encola en el pool persistente
-            // (decodePool_, iniciado una vez en init()) — cero syscalls de hilo en
-            // el hot path de render.
-            futures.push_back(decodePool_.submit([&provider, req = item.req]() {
-                return provider(req);
-            }));
-        }
-        for (size_t i = 0; i < items.size(); ++i) {
-            items[i].src = futures[i].get();
-        }
+        // Pool persistente (decodePool_, iniciado una vez en init()) y
+        // parallelFor bloqueante: sin hilos nuevos (antes std::async creaba
+        // uno por capa y fotograma) y sin packaged_task/future por capa (tres
+        // reservas de memoria cada uno). El hilo que dibuja también decodifica.
+        decodePool_.parallelFor(items.size(), [&](size_t i) { items[i].src = provider(items[i].req); });
     }
 
     // ── FASE 3: Grabación Vulkan Secuencial y Aplicación de Efectos por Capa ──
@@ -590,12 +570,12 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
                     LayerInput ml{msrc.view, msrc.sampler ? msrc.sampler : compositor_.regularSampler(), mreq.opacity,
                                   BlendMode::Normal, mreq.transform, msrc.srcW, msrc.srcH, msrc.rotationDeg, 0, 0.f, 0, tSec};
                     maskScratch_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
-                    compositor_.composite(cmd, {ml}, maskScratch_, pool, true);
+                    compositor_.composite(cmd, std::span(&ml, 1), maskScratch_, pool, true);
                     maskScratch_.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
                     LayerInput ll{layerView, layerSampler, item.req.opacity * item.opacityMul, BlendMode::Normal,
                                   item.req.transform, layerSrcW, layerSrcH, layerRotationDeg, 0, 0.f, 0, tSec};
                     layerNorm_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
-                    compositor_.composite(cmd, {ll}, layerNorm_, pool, true);
+                    compositor_.composite(cmd, std::span(&ll, 1), layerNorm_, pool, true);
                     layerNorm_.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
                     if (auto it = matteFx_->params().find("mode"); it != matteFx_->params().end())
                         it->second->setKeys({{0, float(item.clip->matteMode), Interp::Linear}});
@@ -671,8 +651,8 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
         bool mbApplied = false;
         if (item.clip->motionBlur && !matteApplied && item.filterType == 0 && mbShutter_ > 0 && mbSamples_ > 1) {
             const int n = mbSamples_;
-            std::vector<LayerInput> samples;
-            samples.reserve(size_t(n));
+            std::vector<LayerInput>& samples = mbLayers_;   // miembro: sin reservar por capa
+            samples.clear();
             float spread = 0.f;
             const Mat3 base = item.req.transform;
             const float op = item.req.opacity * item.opacityMul;
@@ -834,7 +814,8 @@ void FrameRenderer::compositeVideoLayers(VkCommandBuffer cmd, DescriptorPool& po
     bool any = false;
     for (auto& L : layers_) if (byShader(L.mode)) { any = true; break; }
     if (!any) { compositor_.composite(cmd, layers_, finalTarget_, pool, true); return; }
-    std::vector<LayerInput> run;
+    std::vector<LayerInput>& run = runScratch_;   // miembro: sin reservar por fotograma
+    run.clear();
     bool clear = true;
     auto flush = [&] {
         if (run.empty() && !clear) return;
@@ -846,7 +827,7 @@ void FrameRenderer::compositeVideoLayers(VkCommandBuffer cmd, DescriptorPool& po
         flush();
         LayerInput n = L; n.mode = BlendMode::Normal;
         blendLayer_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
-        compositor_.composite(cmd, {n}, blendLayer_, pool, true);
+        compositor_.composite(cmd, std::span(&n, 1), blendLayer_, pool, true);
         blendLayer_.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         finalTarget_.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         if (auto it = blendFx_->params().find("mode"); it != blendFx_->params().end())
