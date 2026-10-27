@@ -15,6 +15,7 @@
 //   3. Las comprobaciones usan una función de fallo explícita (no `assert`,
 //      que desaparece con NDEBUG) y el código de salida es el que decide.
 #include "render/vk/vulkan_context.h"
+#include "gpu_skip.h"
 #include "render/vk/gpu_image.h"
 #include "render/vk/descriptor_pool.h"
 #include "render/effects/effect_registry.h"
@@ -379,7 +380,6 @@ int main() {
             std::cout << "  · Sin Vulkan: la paridad con el shader no se pudo comprobar en esta máquina.\n";
         }
     }
-    (void)gpuAvailable;
 
     // 4) ColorGrade: identidad neutra y respuesta no neutra.
     {
@@ -498,6 +498,9 @@ int main() {
         std::cerr << "dcore_blend_tests: FALLOS (" << g_failures << ")\n";
         return g_failures;
     }
+    // Las comprobaciones de CPU pasaron, pero sin GPU la paridad con el
+    // shader (lo que da sentido a esta prueba) no se comprobó: OMITIDA.
+    if (!gpuAvailable) return dcore::test::skipWithoutGpu("dcore_blend_tests");
     std::cout << "dcore_blend_tests: todas las comprobaciones pasaron con éxito (0 fallos).\n";
     return 0;
 }

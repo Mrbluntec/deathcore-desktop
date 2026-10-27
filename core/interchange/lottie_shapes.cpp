@@ -2,6 +2,7 @@
 #include "../util/pi.h"
 #include "path_trim.h"
 #include "../serialize/json.h"
+#include <algorithm>
 #include <cmath>
 #include <functional>
 

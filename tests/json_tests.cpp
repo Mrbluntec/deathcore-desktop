@@ -13,6 +13,7 @@
 //      segundo valor se perdía sin avisar.
 #include "core/serialize/json.h"
 #include <iostream>
+#include <limits>
 #include <string>
 #include <vector>
 

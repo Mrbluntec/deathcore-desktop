@@ -9,6 +9,7 @@
 #include "core/interchange/lottie_import.h"
 #include "core/interchange/path_trim.h"
 #include "core/serialize/json.h"
+#include "core/util/pi.h"
 #include <iostream>
 #include <string>
 #include <cmath>

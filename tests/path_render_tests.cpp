@@ -16,6 +16,7 @@
 // Sin Vulkan (o sin assets) la prueba se salta: no es un fallo, es que esta
 // máquina no tiene con qué dibujar.
 #include "../render/vk/path_renderer.h"
+#include "gpu_skip.h"
 #include "../render/vk/gpu_image.h"
 #include "../render/vk/vulkan_context.h"
 #include "../render/effects/catalog.h"
@@ -71,8 +72,7 @@ dcore::Path triangle() {
 int main() {
     VulkanContext ctx;
     if (!ctx.init(true)) {
-        std::printf("dcore_path_render_tests: sin Vulkan en esta máquina: la prueba se salta.\n");
-        return 0;
+        return dcore::test::skipWithoutGpu("dcore_path_render_tests");
     }
     AAssetManager am;
     am.root = DCORE_ASSETS_DIR;

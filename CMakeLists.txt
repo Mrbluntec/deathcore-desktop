@@ -254,7 +254,9 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
         add_test(NAME dcore_golden
                  COMMAND ${CMAKE_COMMAND} -E env BUILD=${CMAKE_CURRENT_BINARY_DIR}
                          ${CMAKE_SOURCE_DIR}/tools/golden.sh)
-        set_tests_properties(dcore_golden PROPERTIES TIMEOUT 600)
+        set_tests_properties(dcore_golden PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+        # Sin GPU (p. ej. un runner de CI): OMITIDAS, nunca aprobadas (ver tests/gpu_skip.h).
+        set_tests_properties(dcore_render_smoke PROPERTIES SKIP_RETURN_CODE 77)
 
         if(TARGET dcore_studio)
             add_executable(dcore_studio_ui_tests tests/studio_ui_tests.cpp)
@@ -393,6 +395,7 @@ if(DCORE_BUILD_TESTS)
         target_compile_definitions(dcore_path_render_tests PRIVATE DCORE_ASSETS_DIR="${DCORE_ASSETS_DIR}")
         dcore_warnings(dcore_path_render_tests)
         add_test(NAME dcore_path_render_tests COMMAND dcore_path_render_tests)
+        set_tests_properties(dcore_path_render_tests PROPERTIES SKIP_RETURN_CODE 77)
         if(APPLE)
             get_filename_component(DCORE_VULKAN_LIBDIR "${Vulkan_LIBRARY}" DIRECTORY)
             set_tests_properties(dcore_path_render_tests PROPERTIES
@@ -411,6 +414,7 @@ if(DCORE_BUILD_TESTS)
         target_compile_definitions(dcore_blend_tests PRIVATE DCORE_ASSETS_DIR="${DCORE_ASSETS_DIR}")
         dcore_warnings(dcore_blend_tests)
         add_test(NAME dcore_blend_tests COMMAND dcore_blend_tests)
+        set_tests_properties(dcore_blend_tests PROPERTIES SKIP_RETURN_CODE 77)
         if(APPLE)
             get_filename_component(DCORE_VULKAN_LIBDIR "${Vulkan_LIBRARY}" DIRECTORY)
             set_tests_properties(dcore_blend_tests PROPERTIES

@@ -166,7 +166,13 @@ int main(int argc, char** argv) {
     const TimeUs t = TimeUs(seconds * 1'000'000.0);
 
     VulkanContext ctx;
-    if (!ctx.init(validation)) { std::printf("No se pudo iniciar Vulkan.\n"); return 1; }
+    if (!ctx.init(validation)) {
+        // 77 = "no hay GPU" (no un fallo de dibujo): las pruebas de CTest lo
+        // marcan como OMITIDA. Con DCORE_REQUIRE_GPU=1 es un fallo normal.
+        std::printf("No se pudo iniciar Vulkan.\n");
+        const char* req = std::getenv("DCORE_REQUIRE_GPU");
+        return (req && *req && *req != '0') ? 1 : 77;
+    }
     const bool validationWasActive = ctx.validationActive();
     int rc = 0;
     std::string error;

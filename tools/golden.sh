@@ -78,6 +78,16 @@ run_case() {
     printf '%s\n' "$out"
 }
 
+# Sin GPU no hay nada que comparar: se sale con 77 (OMITIDA en CTest), no
+# con un error de dibujo ni, peor, con un verde sin haber dibujado nada.
+DYLD_FALLBACK_LIBRARY_PATH="${DYLD_FALLBACK_LIBRARY_PATH:-/opt/homebrew/lib}" \
+    "$RENDER" --hash --time 0.500 >/dev/null 2>&1
+probe=$?
+if [[ $probe -eq 77 ]]; then
+    echo "golden: sin Vulkan en esta máquina: OMITIDA (no aprobada)."
+    exit 77
+fi
+
 tmp="$(mktemp)"
 trap 'rm -f "$tmp"' EXIT
 
