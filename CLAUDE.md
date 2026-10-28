@@ -18,7 +18,7 @@ cmake --build build --target update_translations   # regenera los .ts
 cmake --build build --target release_translations  # compila los .qm
 ```
 
-Regresión (hash exacto de píxeles, 84 casos; sale con error si algo cambia):
+Regresión (hash exacto de píxeles, 86 casos; sale con error si algo cambia):
 
 ```
 bash tools/golden.sh            # comparar con tests/golden/hashes.txt
@@ -98,10 +98,10 @@ Jerarquía estricta de dependencias: `core` → `engine` → `render`/`platform`
 
 ## Estado verificado (2026-10-27) — Resumen para agentes
 
-- **Suites CTest**: **23/23 en verde** con `DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure` (sin esa variable, una máquina sin Vulkan marca las pruebas de GPU como OMITIDAS —código 77—, nunca como aprobadas; ver `tests/gpu_skip.h`).
+- **Suites CTest**: **24/24 en verde** con `DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure` (sin esa variable, una máquina sin Vulkan marca las pruebas de GPU como OMITIDAS —código 77—, nunca como aprobadas; ver `tests/gpu_skip.h`).
 - **Repositorio**: remoto privado `origin` = github.com/Mrbluntec/deathcore-desktop; el CI corre en cada push (núcleo en Linux y Windows, app en macOS, sanitizers ASan/UBSan/TSan del núcleo).
 - **Sanitizers**: `-DDCORE_SANITIZE=address` (ASan+UBSan) o `=thread` (TSan), aplicados a todo el árbol.
-- **Regresión Golden**: **84 casos** (`tests/golden/hashes.txt`, 42 bloques a `0.500 s` y `1.500 s`). Nunca regenerar ni alterar hashes existentes sin justificación explícita.
+- **Regresión Golden**: **86 casos** (`tests/golden/hashes.txt`, 43 bloques a `0.500 s` y `1.500 s`). Nunca regenerar ni alterar hashes existentes sin justificación explícita.
 - **Capas**: `python3 tools/check_layers.py` (`capas: ok`). `core/` no incluye nada de Vulkan, Qt ni FFmpeg.
 - **Hitos recién completados (no volver a implementar)**:
   1. **3D completo (Fase 3)**:
@@ -109,6 +109,7 @@ Jerarquía estricta de dependencias: `core` → `engine` → `render`/`platform`
      - Proyección perspectiva exacta por homografía 3×3 (`projectModelMatrix3D`) hacia el `mat3` del compositor y división perspectiva en hardware (`gl_Position = vec4(t.xy, 0.0, max(t.z, 1e-4))` en `shaders/compositor.vert`); para capas 2D `t.z = 1.0`, idéntico bit a bit.
      - Ordenación por profundidad en bloques contiguos de capas 3D en `FrameRenderer::render` (`render/frame_renderer.cpp`), usando las capas 2D como separadores al estilo After Effects.
      - Cámara 3D de 1/2 nodos (`Camera3D` en `core/timeline/layer3d.h`) y Luz puntual 3D (`Light3DData`: sombreado Lambertiano + especular Blinn-Phong de doble cara evaluado en `layer3DLighting` y aplicado en `shaders/copy.frag` via `Push::lightMult` / `Push::lightAdd`), animables con keyframes en `InspectorPanel.qml` (`fxIndex: -2` cámara, `fxIndex: -3` luz) y órdenes `set_layer_3d`, `set_camera`, `set_light`.
+     - Profundidad de campo de la cámara 3D (foco, apertura, iris y su giro; el radio sale por texel del plano de profundidad, `shaders/dof_bokeh.frag`, golden `scene_3d_dof`) y luz puntual 3D con sombreado Lambertiano + Blinn-Phong (`Light3DData`, `layer3DLighting`, aplicado en `shaders/copy.frag`).
      - Caso golden `scene_3d` y suite `dcore_transform3d_tests`.
   2. **Las máscaras vectoriales, todas en la GPU**: el camino se rasteriza en
      la GPU (`render/vk/path_renderer.*`, con MSAA 4× y stencil ✓) y el
@@ -136,10 +137,14 @@ Jerarquía estricta de dependencias: `core` → `engine` → `render`/`platform`
 - **Expresiones**: un vigilante persistente por motor (no un hilo por evaluación); `dcore_expressions_tests`.
 - Los `.spv` de `assets/shaders/` están todos versionados y al día; el CI falla si alguno no coincide.
 
-## Qué queda pendiente (ver `PLAN.md` y la auditoría del proyecto para el detalle)
+## Qué queda pendiente
 
-1. **Fase 2.2**: **rasterizar las formas en el path renderer de GPU** (hoy son un generador de CPU con QPainter que se sube cada fotograma; las formas viven en la capa de la app, no en el núcleo).
-2. **Fase 2.1**: Grupos de formas avanzados en el editor (edición de `Trim Paths`, `Merge Paths` y degradados por sub-grupo en el inspector, y edición con el plumín de sub-partes de un grupo en `TransformOverlay.qml`).
-3. **Fase 3 (extras)**: Profundidad de campo (post-proceso de cámara 3D) y z-buffer para intersección píxel a píxel entre planos 3D.
-4. **Fase 4**: Tracker de un punto / planar y rotoscopia asistida.
-5. **Fase 8**: Captura desde la UI con atajo de teclado, selector de adaptador GPU en Preferencias, Onboarding interactivo con proyecto de ejemplo, Manual integrado y verificación del build completo en una máquina Windows real.
+**El inventario completo, fase por fase y comprobado en el código, está en
+[`ESTADO.md`](ESTADO.md)** ✓. En corto:
+
+1. **Fase 2.2**: **rasterizar las formas en el path renderer de GPU** (hoy son un generador de CPU con QPainter que se sube cada fotograma; las formas viven en la capa de la app, no en el núcleo). Las **máscaras** ya van por la GPU ✓.
+2. **Fase 2.1**: Grupos de formas avanzados en el editor (degradados, recortes y fusiones por sub-grupo en el inspector, y edición del camino de una parte de un grupo en `TransformOverlay.qml`).
+3. **Fase 3 (extras)**: el **z-buffer** para la intersección píxel a píxel entre planos 3D y la **fusión 3D** (la profundidad de campo ✓ y las luces ✓ ya están).
+4. **Fase 4**: Tracker de un punto / planar y rotoscopia asistida (no hay nada de esto todavía).
+5. **Fase 8**: la **app completa en Windows** (el núcleo ya compila y se prueba en el CI ✓; el job de la app está en `continue-on-error`) y el **onboarding interactivo** con proyecto de ejemplo (la bienvenida ✓ y la escena de ejemplo ✓ ya existen; el recorrido guiado no). El panel de preferencias ✓, el manual integrado ✓, la captura de la ventana ✓ y el selector de GPU ✓ ya están.
+6. **Transversales**: la copia cero del decodificador a la GPU, el preview que copia cada fotograma a la CPU y el pipeline de render síncrono.
