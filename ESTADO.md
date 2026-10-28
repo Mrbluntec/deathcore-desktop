@@ -146,9 +146,9 @@ profundidad ordena las capas, no las oculta ✗; no hay nada de depth en
 `render/` ✗).
 ✗ La **fusión 3D**: los modos que en AE se rompen con la cámara (los que
 usan el espacio de la cámara ✗) no se calculan en ese espacio ✗.
-✗ *(detalle menor)* Al pasar un clip a 2D, sus valores 3D **no se guardan**
-(`core/resilience/project_io.cpp` ✓ los escribe solo `if (c.layer3d.is3D)` ✓):
-al volver a 3D aparecen a cero ✗.
+✓ Al pasar un clip a 2D, sus valores 3D (profundidad, orientación y ancla)
+**se siguen guardando** ✓ (`project_io` ✓ los escribe siempre ✓), así que el
+3D→2D→3D no los pierde ✗.
 
 ## Fase 4 · Rotoscopia y trackers — **sin empezar**
 
@@ -290,4 +290,4 @@ y `download_voice_model` ✓.
    de verdad ✗.
 10. **Los efectos que faltan**: *animate* ✗, las partículas ✗ y el relleno
     consciente del contenido ✗.
-11. *(detalle)* Guardar los valores 3D aunque el clip esté en 2D ✗.
+11. *(detalle, ya hecho ✓)* Guardar los valores 3D aunque el clip esté en 2D ✓.
