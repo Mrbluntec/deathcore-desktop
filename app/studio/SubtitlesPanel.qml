@@ -24,6 +24,11 @@ ColumnLayout {
     // escribir, así que el editor recibe el foco sin esperar un clic.
     function focusEditor() { subtitleArea.forceActiveFocus() }
 
+    // El estilo que comparten los subtítulos ✓ (la fuente, el ancho de línea,
+    // la velocidad de lectura y la animación).
+    readonly property var style: Studio.subtitleStyle
+    function setStyle(changes) { Studio.setSubtitleStyle(changes) }
+
     // todos los clips de texto, por orden de inicio; la lista se rehace
     // sola porque Studio.tracks avisa en cada cambio del proyecto
     readonly property var items: {
@@ -36,6 +41,20 @@ ColumnLayout {
     }
 
     spacing: 8
+
+    // Los controles del estilo de los subtítulos (los mismos del diálogo de
+    // composición ✓).
+    component Num: TextField {
+        implicitWidth: 84; implicitHeight: 26
+        color: Theme.text1
+        font { family: Theme.mono; pixelSize: 12 }
+        selectByMouse: true
+        background: Rectangle { radius: 5; color: Theme.ink; border.color: parent.activeFocus ? Theme.interactive : Theme.line }
+    }
+    component Combo: ComboBox {
+        implicitHeight: 26
+        font { family: Theme.sans; pixelSize: Theme.fontMeta }
+    }
 
     RowLayout {
         Layout.fillWidth: true
@@ -64,6 +83,94 @@ ColumnLayout {
         }
         Item { Layout.fillWidth: true }
     }
+
+    // ── El estilo de los subtítulos ─────────────────────────────────────
+    // El que comparten: el tamaño, la alineación, el ancho de línea, la
+    // velocidad de lectura y la animación ✓. «Aplicar a todos» lo lleva a
+    // cada subtítulo en un solo paso de deshacer ✓.
+    Rectangle {
+        Layout.fillWidth: true
+        implicitHeight: styleCol.implicitHeight + 16
+        radius: Theme.radiusControl
+        color: Theme.surface1
+        border.color: Theme.line
+        ColumnLayout {
+            id: styleCol
+            anchors { fill: parent; margins: 8 }
+            spacing: 6
+            Text {
+                text: qsTr("ESTILO DE LOS SUBTÍTULOS")
+                color: Theme.text2
+                font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.DemiBold }
+            }
+            GridLayout {
+                columns: 2
+                columnSpacing: 8
+                rowSpacing: 4
+                Text { text: qsTr("Tamaño"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
+                Num {
+                    text: String(Math.round(panel.style.size))
+                    validator: DoubleValidator { bottom: 8; top: 600 }
+                    onEditingFinished: panel.setStyle({ size: Number(text) })
+                }
+                Text { text: qsTr("Alineación"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
+                Combo {
+                    model: [qsTr("Izquierda"), qsTr("Centro"), qsTr("Derecha")]
+                    currentIndex: Math.max(0, Math.min(2, panel.style.align === undefined ? 1 : panel.style.align))
+                    onActivated: panel.setStyle({ align: currentIndex })
+                }
+                Text { text: qsTr("Caracteres por línea"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
+                Num {
+                    text: String(panel.style.maxCharsPerLine || 0)
+                    validator: IntValidator { bottom: 0; top: 200 }
+                    onEditingFinished: panel.setStyle({ maxCharsPerLine: Math.round(Number(text)) })
+                }
+                Text { text: qsTr("Líneas como máximo"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
+                Num {
+                    text: String(panel.style.maxLines || 0)
+                    validator: IntValidator { bottom: 0; top: 10 }
+                    onEditingFinished: panel.setStyle({ maxLines: Math.round(Number(text)) })
+                }
+                Text { text: qsTr("Velocidad de lectura"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
+                Num {
+                    text: String(panel.style.readingSpeed || 0)
+                    validator: DoubleValidator { bottom: 0; top: 60 }
+                    onEditingFinished: panel.setStyle({ readingSpeed: Number(text) })
+                }
+                Text { text: qsTr("Animación"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
+                Combo {
+                    model: [
+                        { t: qsTr("Sin animación"), v: "none" },
+                        { t: qsTr("Fundido"), v: "fade" },
+                        { t: qsTr("Subir"), v: "rise" },
+                        { t: qsTr("Bajar"), v: "sink" },
+                        { t: qsTr("Crecer"), v: "grow" },
+                        { t: qsTr("Encoger"), v: "shrink" },
+                        { t: qsTr("Rebote"), v: "bounce" },
+                        { t: qsTr("Pop"), v: "pop" },
+                        { t: qsTr("Escribir"), v: "typewriter" },
+                        { t: qsTr("Palabra a palabra"), v: "words" },
+                        { t: qsTr("Barrido"), v: "wipe" },
+                        { t: qsTr("Lateral"), v: "slide" },
+                        { t: qsTr("Vibración"), v: "shake" } ]
+                    textRole: "t"; valueRole: "v"
+                    currentIndex: Math.max(0, model.findIndex(m => m.v === (panel.style.subAnim || "none")))
+                    onActivated: panel.setStyle({ subAnim: model[currentIndex].v })
+                }
+                Text { text: qsTr("Duración de la animación"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
+                Num {
+                    text: String(panel.style.subAnimDur || 0.2)
+                    validator: DoubleValidator { bottom: 0.05; top: 3 }
+                    onEditingFinished: panel.setStyle({ subAnimDur: Number(text) })
+                }
+            }
+            TextButton {
+                text: qsTr("Aplicar a todos los subtítulos")
+                onClicked: Studio.applySubtitleStyleToAll()
+            }
+        }
+    }
+
     Text {
         visible: panel.items.length === 0
         Layout.fillWidth: true

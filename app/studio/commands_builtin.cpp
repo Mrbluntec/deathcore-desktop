@@ -1130,6 +1130,36 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                s->setDucking(a.value("on").toBool(), amount);
                return Commands::ok({{"ducking", s->ducking()}, {"duckingAmount", s->duckingAmount()}});
            }});
+    R.add({"set_subtitle_style", "Estilo de los subtítulos", "Títulos",
+           "Cambia el estilo que comparten los subtítulos: el tamaño, la alineación, el ancho de línea (caracteres por "
+           "línea), el número máximo de líneas, la velocidad de lectura (caracteres por segundo, para avisar de un "
+           "subtítulo demasiado rápido) y la animación de entrada y salida. Los doce preajustes de animación: none, "
+           "fade, rise, sink, grow, shrink, bounce, pop, typewriter, words, wipe, slide y shake. Con apply=true se "
+           "aplica además a todos los subtítulos que ya hay (un paso de deshacer).",
+           {P("apply", "boolean", "aplicarlo además a todos los subtítulos", false),
+            P("size", "number", "tamaño en px"),
+            P("align", "integer", "alineación: 0 izquierda, 1 centro, 2 derecha"),
+            P("max_chars", "integer", "caracteres por línea (0 = sin límite)"),
+            P("max_lines", "integer", "líneas como máximo (0 = sin límite)"),
+            P("reading_speed", "number", "caracteres por segundo (0 = no avisar)"),
+            P("anim", "string", "la animación de entrada y salida",
+              false, {"none", "fade", "rise", "sink", "grow", "shrink", "bounce", "pop",
+                      "typewriter", "words", "wipe", "slide", "shake"}),
+            P("anim_duration", "number", "duración de la animación (s)")},
+           Ai,
+           [s](const QVariantMap& a) {
+               QVariantMap ch;
+               if (a.contains("size")) ch["size"] = a.value("size").toDouble();
+               if (a.contains("align")) ch["align"] = a.value("align").toInt();
+               if (a.contains("max_chars")) ch["maxCharsPerLine"] = a.value("max_chars").toInt();
+               if (a.contains("max_lines")) ch["maxLines"] = a.value("max_lines").toInt();
+               if (a.contains("reading_speed")) ch["readingSpeed"] = a.value("reading_speed").toDouble();
+               if (a.contains("anim")) ch["subAnim"] = a.value("anim").toString();
+               if (a.contains("anim_duration")) ch["subAnimDur"] = a.value("anim_duration").toDouble();
+               s->setSubtitleStyle(ch);
+               if (a.value("apply").toBool()) s->applySubtitleStyleToAll();
+               return Commands::ok({{"subtitleStyle", s->subtitleStyle()}});
+           }});
     R.add({"set_float_workspace", "Espacio de trabajo flotante", "Proyecto",
            "Activa o desactiva el espacio de trabajo flotante (RGBA16F): el lienzo de trabajo guarda valores por encima de 1.0, así el video HDR conserva sus altas luces en vez de recortarlas.",
            {P("on", "boolean", "activado")},

@@ -24,20 +24,6 @@ int visibleLetters(const QString& t) {
     return n;
 }
 
-// Estilo de subtítulo: legible y discreto, abajo y centrado. Se puede cambiar
-// después como cualquier título (inspector, pestaña Editar).
-TextStyle subtitleStyle(const std::string& text) {
-    TextStyle s;
-    s.text = QString::fromStdString(text);
-    s.size = 54;
-    s.weight = 600;
-    s.align = 1;
-    s.shadow = true;
-    s.anim = AnimSpec{QStringLiteral("fade"), QStringLiteral("fade"), 0.15, 0.15,
-                      QStringLiteral("none"), 1.0};
-    return s;
-}
-
 } // namespace
 
 void PreviewWorker::importSubtitles(const QString& path) {
@@ -67,9 +53,11 @@ void PreviewWorker::importSubtitles(const QString& path) {
     std::vector<Prepared> prepared;
     prepared.reserve(cues.size());
     for (const dcore::SubtitleCue& cue : cues) {
-        TextStyle s = subtitleStyle(cue.text);
+        TextStyle s = subtitleStyle_;      // el estilo del proyecto ✓
+        s.text = QString::fromStdString(cue.text);
         const TimeUs dur = std::max<TimeUs>(cue.endUs - cue.startUs, 100'000);
         s.letters.clipDur = double(dur) / 1e6;
+        s.clipDur = s.letters.clipDur;
         QRectF uv;
         const SourceId src = textSource(s, &uv, 0);
         if (src) prepared.push_back({cue, src, uv, s});
@@ -110,6 +98,7 @@ void PreviewWorker::importSubtitles(const QString& path) {
             c->text.text = p.style.text.toStdString();
             c->text.fontFamily = p.style.family.toStdString();
             c->text.bitmapPath = p.style.toClipString();
+            c->text.isCaption = true;      // es un subtítulo, no un título ✓
             applyAnimation(*c, p.style.anim, ctx_.get(), p.uv, visibleLetters(p.style.text));
             if (tl.addClip(track, std::move(c))) ++added;
         }
@@ -122,6 +111,69 @@ void PreviewWorker::importSubtitles(const QString& path) {
     logSubs(AppLog::Info, QStringLiteral("%1: %2 subtítulos en %3").arg(QFileInfo(path).fileName()).arg(added)
                                 .arg(session_ == mainSession_.get() ? tr("el proyecto") : tr("la precomposición")));
     emit notice(tr("%1 subtítulos importados de %2.").arg(added).arg(QFileInfo(path).fileName()), false);
+    publish();
+}
+
+// El estilo de los subtítulos: el que comparten. Se guarda en el proyecto
+// (app.subtitleStyle ✓) y se puede aplicar a todos los subtítulos de golpe ✓.
+void PreviewWorker::setSubtitleStyle(const QVariantMap& changes) {
+    subtitleStyle_ = TextStyle::fromMap(changes, subtitleStyle_);
+    logSubs(AppLog::Info, QStringLiteral("Estilo de los subtítulos: %1").arg(changes.keys().join(", ")));
+    emit subtitleStyleChanged();
+    dirty_ = true;
+    publish();
+}
+
+QVariantMap PreviewWorker::subtitleStyleMap() const { return subtitleStyle_.toMap(); }
+
+// Aplicar el estilo a todos los subtítulos (los clips marcados como tal ✓):
+// se redibujan con el estilo nuevo, en UN paso de deshacer ✓.
+void PreviewWorker::applySubtitleStyleToAll() {
+    if (!session_) return;
+    auto snap = session_->snapshot();
+    if (!snap) return;
+    // Se dibujan ANTES del paso (la GPU no se toca dentro de edit() ✓).
+    struct Prepared { quint32 id; SourceId src; QRectF uv; TextStyle style; };
+    std::vector<Prepared> prepared;
+    for (auto* tracks : {&snap->videoTracks()})
+        for (auto& t : *tracks)
+            for (auto& c : t->clips_) {
+                if (!c->text.isCaption) continue;
+                TextStyle s;
+                if (!TextStyle::fromClip(*c, &s)) continue;
+                s = TextStyle::fromMap(subtitleStyle_.toMap(), s);
+                s.text = QString::fromStdString(c->text.text);
+                s.letters.clipDur = double(c->duration) / 1e6;
+                s.clipDur = s.letters.clipDur;
+                QRectF uv;
+                const SourceId src = textSource(s, &uv, 0);
+                if (src) prepared.push_back({c->id, src, uv, s});
+            }
+    if (prepared.empty()) {
+        emit notice(tr("No hay subtítulos a los que aplicar el estilo."), true);
+        return;
+    }
+    int applied = 0;
+    const bool ok = session_->edit([&](Timeline& tl) {
+        for (const Prepared& p : prepared) {
+            Clip* m = EditSession::findClipMut(tl, p.id);
+            if (!m) continue;
+            m->sourceId = p.src;
+            setTextKind(*m, p.style);
+            m->text.bitmapPath = p.style.toClipString();
+            m->text.fontFamily = p.style.family.toStdString();
+            applyAnimation(*m, p.style.anim, ctx_.get(), p.uv, visibleLetters(p.style.text));
+            ++applied;
+        }
+        return applied > 0;
+    });
+    if (!ok || applied == 0) {
+        emit notice(tr("No se pudo aplicar el estilo a los subtítulos."), true);
+        return;
+    }
+    logSubs(AppLog::Info, QStringLiteral("Estilo aplicado a %1 subtítulos").arg(applied));
+    emit notice(tr("Estilo aplicado a %1 subtítulos.").arg(applied), false);
+    dirty_ = true;
     publish();
 }
 

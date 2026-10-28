@@ -162,8 +162,9 @@ void PreviewWorker::setFitMode(quint32 clipId, int mode) {
 // escribe (dentro de un gesto) se reutiliza la misma imagen para no llenar
 // la GPU de borradores.
 SourceId PreviewWorker::textSource(const TextStyle& s, QRectF* uv, SourceId reuse) {
-    // Animado por letra: fuente generada, se pinta en cada fotograma.
-    if (!s.letters.isNone()) {
+    // Animado por letra o con animación de subtítulo: fuente generada, se
+    // pinta en cada fotograma ✓.
+    if (!s.letters.isNone() || s.subAnim != QLatin1String("none")) {
         const QRectF box = renderText(s, int(w_), int(h_), 512).uv;
         if (uv) *uv = box;
         const SourceId id = reuse && renderer_->isGenerator(reuse) ? reuse : renderer_->allocateId();
@@ -188,8 +189,10 @@ SourceId PreviewWorker::textSource(const TextStyle& s, QRectF* uv, SourceId reus
 static int letterCount(const QString& t) { int n = 0; for (QChar ch : t) if (!ch.isSpace()) ++n; return n; }
 
 // Un título por letra avanza en el tiempo (como un video); uno fijo es una imagen.
-static void setTextKind(Clip& c, const TextStyle& s) {
-    if (!s.letters.isNone()) { if (c.sourceType != SourceType::Video) { c.sourceType = SourceType::Video; c.in = 0; } }
+void PreviewWorker::setTextKind(Clip& c, const TextStyle& s) {
+    if (!s.letters.isNone() || s.subAnim != QLatin1String("none")) {
+        if (c.sourceType != SourceType::Video) { c.sourceType = SourceType::Video; c.in = 0; }
+    }
     else c.sourceType = SourceType::Image;
 }
 
@@ -207,6 +210,7 @@ void PreviewWorker::addTitle(const QVariantMap& opts) {
     const TimeUs dur = std::clamp<TimeUs>(opts.value(QStringLiteral("durationUs"), qlonglong(kTextDuration)).toLongLong(), 200'000, 600'000'000);
     if (opts.contains(QStringLiteral("letters"))) s.letters = LetterAnim::fromMap(opts.value(QStringLiteral("letters")).toMap(), s.letters);
     s.letters.clipDur = double(dur) / 1e6;
+    s.clipDur = s.letters.clipDur;
     QRectF uv;
     const SourceId src = textSource(s, &uv, 0);
     if (!src) { emit notice(tr("No se pudo dibujar el título."), true); return; }
@@ -246,6 +250,7 @@ void PreviewWorker::setTextStyle(quint32 clipId, const QVariantMap& changes) {
     if (!c || !TextStyle::fromClip(*c, &s)) return;
     s = TextStyle::fromMap(changes, s);
     s.letters.clipDur = double(c->duration) / 1e6;
+    s.clipDur = s.letters.clipDur;
     // Dentro de un gesto (escribiendo, arrastrando un deslizador) la imagen del
     // gesto se rehace en su sitio; fuera, cada estilo tiene la suya.
     const SourceId reuse = inGesture_ && gestureTextSource_ && c->sourceId == gestureTextSource_ ? gestureTextSource_ : 0;
@@ -279,6 +284,7 @@ void PreviewWorker::editTextPath(quint32 clipId, const std::function<void(dcore:
     if (!c || !TextStyle::fromClip(*c, &s) || !s.onPath) return;
     fn(s.path);
     s.letters.clipDur = double(c->duration) / 1e6;
+    s.clipDur = s.letters.clipDur;
     const SourceId reuse = inGesture_ && gestureTextSource_ && c->sourceId == gestureTextSource_ ? gestureTextSource_ : 0;
     QRectF uv;
     const SourceId src = textSource(s, &uv, reuse);
@@ -349,6 +355,7 @@ void PreviewWorker::reapplyAnimIn(Clip& c) {
         if (!ts.letters.isNone() && std::fabs(ts.letters.clipDur - double(c.duration) / 1e6) > 1e-3) {
             // la salida por letra se cuenta desde el final: otra duración, otro dibujo
             ts.letters.clipDur = double(c.duration) / 1e6;
+            ts.clipDur = ts.letters.clipDur;
             if (const SourceId src = textSource(ts, nullptr, 0)) c.sourceId = src;
             c.text.bitmapPath = ts.toClipString();
         }
@@ -729,6 +736,7 @@ void PreviewWorker::regenTexts(Timeline& tl) {
                 TextStyle s;
                 if (!TextStyle::fromClip(*c, &s)) continue;
                 s.letters.clipDur = double(c->duration) / 1e6;
+                s.clipDur = s.letters.clipDur;
                 if (const SourceId src = textSource(s, nullptr, 0)) c->sourceId = src;
                 setTextKind(*c, s);
             }

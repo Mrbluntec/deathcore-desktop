@@ -129,6 +129,12 @@ public slots:
     void importSubtitles(const QString& path);
     void exportSubtitles(const QString& path);
     void setTextStyle(quint32 clipId, const QVariantMap& changes);
+    // El ESTILO DE LOS SUBTÍTULOS: el que comparten (la fuente, el ancho de
+    // línea, la velocidad de lectura y la animación ✓). Vive en el proyecto
+    // y se puede aplicar a todos los subtítulos de golpe ✓.
+    void setSubtitleStyle(const QVariantMap& changes);
+    void applySubtitleStyleToAll();
+    QVariantMap subtitleStyleMap() const;
     void setFitMode(quint32 clipId, int mode);                       // 0 ajustar · 1 rellenar
     void setClipAnimation(quint32 clipId, const QVariantMap& changes);
     void setKeyInterp(quint32 clipId, int fxIndex, const QString& prop, int mode, qint64 at);
@@ -242,6 +248,7 @@ signals:
     void canvasChanged(int compW, int compH, int previewW, int previewH);
     void compositionChanged(const QVariantMap& info);
     void duckingChanged(bool on, double amount);
+    void subtitleStyleChanged();        // el estilo de los subtítulos cambió
     // Sonoridad del sonido que está sonando (EBU R128): momentaria e
     // integrada. NaN cuando no hay señal medible.
     void loudnessMeasured(double momentaryLufs, double integratedLufs);
@@ -321,6 +328,9 @@ private:
     ClipId addSpecialClip(SourceId src, TimeUs dur);
     double fillRatio(const Clip& c) const;
     SourceId textSource(const TextStyle& s, QRectF* uv, SourceId reuse);
+    // Un texto con animación es una FUENTE GENERADA (se pinta en cada
+    // fotograma ✓); uno fijo, una imagen ✓.
+    static void setTextKind(Clip& c, const TextStyle& s);
     void reapplyAnimIn(Clip& c);
     void reapplyAnim(quint32 clipId);
     void regenTexts(Timeline& tl);
@@ -380,6 +390,8 @@ private:
     // AudioMixer del núcleo; aquí solo se guarda para el proyecto y el visor.
     bool ducking_ = false;
     double duckingAmount_ = 0.6;
+    // El estilo de los subtítulos (el que comparten ✓).
+    TextStyle subtitleStyle_ = defaultSubtitleStyle();
     QVariantMap compositionInfo() const;
     void applyBackground();
     void applyPreviewSize();

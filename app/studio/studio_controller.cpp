@@ -76,6 +76,9 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
     connect(this, &StudioController::reqSetCameraEnabled, W, &PreviewWorker::setCameraEnabled);
     connect(this, &StudioController::reqSetCameraDof, W, &PreviewWorker::setCameraDof);
     connect(this, &StudioController::reqSetCameraProperty, W, &PreviewWorker::setCameraProperty);
+    connect(this, &StudioController::reqSetSubtitleStyle, W, &PreviewWorker::setSubtitleStyle);
+    connect(W, &PreviewWorker::subtitleStyleChanged, this, &StudioController::subtitleStyleChanged);
+    connect(this, &StudioController::reqApplySubtitleStyleToAll, W, &PreviewWorker::applySubtitleStyleToAll);
     connect(this, &StudioController::reqSetLightEnabled, W, &PreviewWorker::setLightEnabled);
     connect(this, &StudioController::reqSetLightProperty, W, &PreviewWorker::setLightProperty);
     connect(this, &StudioController::reqSetLayerProperty, W, &PreviewWorker::setLayerProperty);
@@ -371,6 +374,9 @@ void StudioController::setLayerAcceptLights(int clipId, bool accept) { if (clipI
 void StudioController::setCameraEnabled(bool enabled) { emit reqSetCameraEnabled(enabled); }
 void StudioController::setCameraDof(bool enabled, int irisSides) { emit reqSetCameraDof(enabled, irisSides); }
 void StudioController::setCameraProperty(const QString& prop, double value) { emit reqSetCameraProperty(prop, value); }
+QVariantMap StudioController::subtitleStyle() const { auto* W = worker_; return W ? W->subtitleStyleMap() : QVariantMap{}; }
+void StudioController::setSubtitleStyle(const QVariantMap& changes) { emit reqSetSubtitleStyle(changes); }
+void StudioController::applySubtitleStyleToAll() { emit reqApplySubtitleStyleToAll(); }
 void StudioController::setLightEnabled(bool enabled) { emit reqSetLightEnabled(enabled); }
 void StudioController::setLightProperty(const QString& prop, double value) { emit reqSetLightProperty(prop, value); }
 void StudioController::setLayerProperty(int clipId, const QString& prop, double value) {

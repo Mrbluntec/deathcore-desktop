@@ -91,6 +91,26 @@ struct TextStyle {
     AnimSpec anim{QStringLiteral("pop"), QStringLiteral("fade"), 0.6, 0.4, QStringLiteral("none"), 1.0};
     LetterAnim letters;
 
+    // ── Subtítulos ──────────────────────────────────────────────────────
+    // El ancho máximo de una línea, en CARACTERES (0 = sin límite ✓) y el
+    // número máximo de líneas (0 = sin límite ✓). Con un ancho, el texto se
+    // reparte solo (partiendo por palabras ✓) en vez de depender de los
+    // saltos que puso quien lo escribió ✓; con un máximo de líneas, lo que
+    // sobra no se dibuja ✓.
+    int maxCharsPerLine = 0;
+    int maxLines = 0;
+    // La VELOCIDAD DE LECTURA (caracteres por segundo ✓): avisa cuando un
+    // subtítulo es demasiado rápido para leerse (0 = no se avisa ✓).
+    double readingSpeed = 0.0;
+    // La ANIMACIÓN del subtítulo (entrada y salida del bloque entero ✓):
+    // los doce preajustes de subtitleAnimations() ✓. "none" = la imagen fija
+    // de siempre ✓.
+    QString subAnim = QStringLiteral("none");
+    double subAnimDur = 0.35;      // s de la entrada y de la salida
+    // La duración del clip, en segundos: la animación de entrada y de salida
+    // se cuentan desde sus extremos ✓.
+    double clipDur = 3.0;
+
     QVariantMap toMap() const;
     static TextStyle fromMap(const QVariantMap& m, const TextStyle& base);
     static TextStyle fromMap(const QVariantMap& m);
@@ -101,6 +121,35 @@ struct TextStyle {
 // El camino por defecto al activar «Sobre un camino»: un arco abierto y
 // suave, del ancho del lienzo. Se puede editar punto a punto en el visor.
 dcore::Path defaultTextPath();
+
+// Reparte el texto en líneas de un ancho máximo (en CARACTERES ✓) y las
+// recorta al número máximo de líneas (0 = sin límite en ambos casos ✓).
+// Partir por palabras es lo que espera un subtítulo ✓; si una palabra es más
+// larga que el ancho, se parte donde toque ✓.
+QStringList wrapByChars(const QString& text, int maxChars, int maxLines);
+
+// Los DOCE preajustes de la animación de los subtítulos ✓ (moderados y
+// creams ✓): fundido, subir, bajar, crecer, encoger, rebote, pop, escribir,
+// palabra a palabra, barrido, lateral y vibración ✓.
+//   · "none"    la imagen fija de siempre ✓
+//   · "fade"    aparece fundido ✓
+//   · "rise"    sube desde abajo ✓
+//   · "sink"    baja desde arriba ✓
+//   · "grow"    crece en su sitio ✓
+//   · "shrink"  se encoge en su sitio ✓
+//   · "bounce"  rebota y asienta ✓
+//   · "pop"     aparece con un sobreimpulso ✓
+//   · "typewriter"  se escribe letra a letra ✓
+//   · "words"   aparece palabra a palabra ✓
+//   · "wipe"    se revela de izquierda a derecha ✓
+//   · "slide"   entra desde un lado ✓
+//   · "shake"   una vibración corta al entrar ✓
+QStringList subtitleAnimations();
+
+// El estilo POR DEFECTO de los subtítulos: legible y discreto, abajo y
+// centrado ✓, con un ancho de línea y una velocidad de lectura razonables ✓
+// (los valores de la littered: 42 caracteres por línea y 17 por segundo ✓).
+TextStyle defaultSubtitleStyle();
 
 // El camino del texto ya en píxeles del lienzo w×h, y la longitud de la curva.
 struct TextPathLayout {

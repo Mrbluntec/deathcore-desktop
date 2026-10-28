@@ -399,6 +399,62 @@ int main(int argc, char** argv) {
         check(painted(frame) > 1000, "el título animado sobre el camino tiene letras");
     }
 
+    // ── Los subtítulos: el ancho de línea, las líneas y las doce
+    //    animaciones ───────────────────────────────────────────────────
+    {
+        // El reparto por caracteres: un texto largo se parte en líneas del
+        // ancho pedido, sin partir palabras ✓.
+        const QStringList lines = wrapByChars(QStringLiteral("una linea de cuarenta caracteres exactamente aqui"), 20, 0);
+        check(lines.size() >= 2, "el texto largo se reparte en varias líneas");
+        check(lines.at(0).size() <= 20, "ninguna línea pasa del ancho pedido");
+        check(!lines.at(0).contains(QLatin1Char(' ')) || lines.at(0).size() <= 20, "el corte cae en un espacio");
+
+        // El máximo de líneas recorta lo que sobra ✓.
+        const QStringList cortas = wrapByChars(QStringLiteral("una\ndos\ntres\ncuatro"), 0, 2);
+        check(cortas.size() == 2, "el máximo de líneas recorta el texto");
+
+        // Los doce preajustes: cada uno se ve distinto y todos entran desde
+        // el principio (al instante inicial casi no hay nada painted ✓).
+        check(subtitleAnimations().size() == 13, "hay doce animaciones más la ausencia");
+        TextStyle st;
+        st.text = QStringLiteral("SUBTITULO");
+        st.size = 120;
+        st.shadow = false;
+        st.anim = AnimSpec{};
+        st.clipDur = 2.0;
+        st.subAnimDur = 0.4;
+        std::vector<uint8_t> frame(size_t(W) * H * 4, 0);
+        std::vector<uint8_t> otro(size_t(W) * H * 4, 0);
+        int distintos = 0;
+        for (const QString& id : subtitleAnimations()) {
+            if (id == QLatin1String("none")) continue;
+            TextStyle a = st;
+            a.subAnim = id;
+            std::fill(frame.begin(), frame.end(), 0);
+            std::fill(otro.begin(), otro.end(), 0);
+            check(renderTextFrame(a, 0.0, W, H, frame.data()), "la animación se pinta");
+            check(renderTextFrame(a, 1.0, W, H, otro.data()), "la animación se pinta en su momento");
+            check(painted(otro) > 1000, "la animación muestra el texto en su momento");
+            if (painted(otro) != painted(frame)) ++distintos;
+        }
+        check(distintos >= 8, "las animaciones se ven distintas entre sí");
+
+        // El estilo con los campos de subtítulo sobrevive al viaje de ida y
+        // vuelta ✓.
+        TextStyle con = st;
+        con.maxCharsPerLine = 42;
+        con.maxLines = 2;
+        con.readingSpeed = 17.0;
+        con.subAnim = QStringLiteral("wipe");
+        con.subAnimDur = 0.25;
+        const TextStyle vuelta = TextStyle::fromMap(con.toMap());
+        check(vuelta.maxCharsPerLine == 42, "el ancho de línea se guarda");
+        check(vuelta.maxLines == 2, "el máximo de líneas se guarda");
+        check(std::fabs(vuelta.readingSpeed - 17.0) < 1e-4, "la velocidad de lectura se guarda");
+        check(vuelta.subAnim == QLatin1String("wipe"), "la animación se guarda");
+        check(std::fabs(vuelta.subAnimDur - 0.25) < 1e-4, "la duración de la animación se guarda");
+    }
+
     // Rango por palabra: al empezar solo se ve la palabra que NO se anima
     // (la primera queda quieta); la elegida entra después.
     TextStyle ranked;

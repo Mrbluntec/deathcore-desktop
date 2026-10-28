@@ -1,4 +1,6 @@
 #include "preview_worker.h"
+#include <QJsonDocument>
+#include <QJsonObject>
 #include "../../platform/desktop/gpu_transfer.h"
 #include "app_log.h"
 #include <QBuffer>
@@ -1920,6 +1922,9 @@ bool PreviewWorker::writeProject(const QString& path, QString* error) {
         app.set("ducking", json::Value::makeNum(1));
         app.set("duckingAmount", json::Value::makeNum(duckingAmount_));
     }
+    // El estilo de los subtítulos (el que comparten ✓).
+    app.set("subtitleStyle", json::Value::makeStr(
+        QJsonDocument(QJsonObject::fromVariantMap(subtitleStyle_.toMap())).toJson(QJsonDocument::Compact).toStdString()));
     if (workEnd_ > 0) { json::Value wa = json::Value::makeArr(); wa.push(json::Value::makeNum(double(workStart_))); wa.push(json::Value::makeNum(double(workEnd_))); app.set("workArea", std::move(wa)); }
     if (!markers_.isEmpty()) {
         json::Value mk = json::Value::makeArr();
@@ -2059,6 +2064,12 @@ void PreviewWorker::openProject(const QString& path, bool recovered) {
         // Ducking del proyecto (los proyectos antiguos no lo traen: apagado).
         setDucking(app->find("ducking") && app->find("ducking")->asNum() != 0,
                    app->find("duckingAmount") ? app->find("duckingAmount")->asNum() : 0.6);
+        // El estilo de los subtítulos (los proyectos antiguos no lo traen: el
+        // de fábrica ✓).
+        if (auto* v = app->find("subtitleStyle")) {
+            const QJsonDocument d = QJsonDocument::fromJson(QByteArray::fromStdString(v->asStr()));
+            if (d.isObject()) subtitleStyle_ = TextStyle::fromMap(d.object().toVariantMap(), subtitleStyle_);
+        }
         workStart_ = workEnd_ = 0; markers_.clear();
         if (auto* wa = app->find("workArea"); wa && wa->type == json::Value::Type::Arr && wa->arr.size() >= 2) { workStart_ = qint64(wa->arr[0].asNum()); workEnd_ = qint64(wa->arr[1].asNum()); }
         if (auto* mk = app->find("markers"); mk && mk->type == json::Value::Type::Arr)
