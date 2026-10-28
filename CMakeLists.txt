@@ -262,6 +262,9 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
 
         if(TARGET dcore_studio)
             add_executable(dcore_studio_ui_tests tests/studio_ui_tests.cpp)
+            # El motor de dibujo: la prueba necesita saber si hay GPU (para
+            # OMITIRSE sin ella ✓, igual que las demás pruebas de dibujo).
+            target_link_libraries(dcore_studio_ui_tests PRIVATE dcore_render)
             dcore_warnings(dcore_studio_ui_tests)
             if(APPLE)
                 set(DCORE_STUDIO_BIN "$<TARGET_FILE_DIR:dcore_studio>/../MacOS/Deathcore Studio")

@@ -1,6 +1,8 @@
 // Deathcore Studio · Pruebas de integración de la interfaz (Etapa 6).
 // Ejecuta acciones sin ratón (--action) sobre el motor Qt Quick y comprueba
 // que las operaciones de edición, historial y guardado funcionan en el entorno real.
+#include "gpu_skip.h"
+#include "../render/vk/vulkan_context.h"
 #include <cstdlib>
 #include <iostream>
 #include <string>
@@ -12,6 +14,10 @@ int main(int argc, char* argv[]) {
         std::cerr << "Uso: dcore_studio_ui_tests <ruta_al_bundle_o_binario_dcore_studio>\n";
         return 1;
     }
+    // La prueba mueve la aplicación de verdad: sin Vulkan (un runner sin GPU
+    // ✓) no puede hacer nada, así que se OMITE (nunca se da por buena ✓).
+    dcore::VulkanContext gpu;
+    if (!gpu.init(true)) return dcore::test::skipWithoutGpu("dcore_studio_ui_tests");
     const std::string appPath = argv[1];
     std::string clipPath = argc > 2 ? argv[2] : (std::filesystem::current_path() / "build" / "test_clip.mp4").string();
     const std::string projOut = "/tmp/dcore_ui_test_project.dcproj";
