@@ -10,6 +10,7 @@
 //      cierre de la aplicación.
 #include "core/util/thread_pool.h"
 #include <atomic>
+#include <functional>
 #include <chrono>
 #include <iostream>
 #include <stdexcept>
@@ -140,11 +141,21 @@ int main() {
             for (auto& h : hits) once = once && h.load() == 1;
             check(once, "parallelFor(" + std::to_string(n) + ") ejecuta cada índice exactamente una vez");
         }
-        // Reparte de verdad: con trabajos lentos tarda menos que en serie.
-        const auto t0 = std::chrono::steady_clock::now();
-        pool.parallelFor(4, [](size_t) { std::this_thread::sleep_for(50ms); });
-        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
-        check(ms < 150, "parallelFor reparte entre el pool y el llamador (4 × 50 ms en < 150 ms)");
+        // Reparte de verdad: con trabajos lentos tarda menos que en serie. La
+        // comparación es RELATIVA (la serie de aquí al lado ✓): un runner
+        // cargado no puede hacer fallar la prueba por el reloj ✗ (un tope
+        // absoluto depended de la carga de la máquina ✗).
+        const auto medir = [](const std::function<void()>& f) {
+            const auto t0 = std::chrono::steady_clock::now();
+            f();
+            return std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - t0).count();
+        };
+        const auto enSerie = medir([&] { for (int i = 0; i < 4; ++i) std::this_thread::sleep_for(50ms); });
+        const auto enParalelo = medir([&] { pool.parallelFor(4, [](size_t) { std::this_thread::sleep_for(50ms); }); });
+        check(enParalelo * 10 < enSerie * 8,
+              "parallelFor reparte entre el pool y el llamador (" + std::to_string(enParalelo) +
+              " ms en paralelo frente a " + std::to_string(enSerie) + " ms en serie)");
         // La primera excepción llega al llamador, y el pool sigue sirviendo.
         bool threw = false;
         try {
