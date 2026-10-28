@@ -96,7 +96,7 @@ Jerarquía estricta de dependencias: `core` → `engine` → `render`/`platform`
    hace falta editar nada (se obtiene con GLOB). Al añadir o modificar shaders,
    copia los `.spv` generados de `build/assets/shaders/` a `assets/shaders/`.
 
-## Estado verificado (2026-10-27) — Resumen para agentes
+## Estado verificado (2026-10-28) — Resumen para agentes
 
 - **Suites CTest**: **24/24 en verde** con `DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure` (sin esa variable, una máquina sin Vulkan marca las pruebas de GPU como OMITIDAS —código 77—, nunca como aprobadas; ver `tests/gpu_skip.h`).
 - **Repositorio**: remoto privado `origin` = github.com/Mrbluntec/deathcore-desktop; el CI corre en cada push (núcleo en Linux y Windows, app en macOS, sanitizers ASan/UBSan/TSan del núcleo).
@@ -131,6 +131,7 @@ Jerarquía estricta de dependencias: `core` → `engine` → `render`/`platform`
 
 - **Varias máscaras por capa** en la GPU, combinadas (sumar/restar/intersecar/diferencia) con un acumulador de dos imágenes; el inspector elige qué máscara se edita en el visor. `PathRenderer` guarda **una malla por clave** con retiro diferido (`kRetireFrames`); `MaskRefineEffect::levelsFor` es la única fórmula de radio/borde (arregla el engorde sin difuminado).
 - **Tabla de propiedades animables** compartida con Android: `core/timeline/anim_props.h` (añadir una fila = propiedad animable en los dos motores).
+- **Semántica de ripple del núcleo** (verificada con `dcore_core_tests` 111/0 y `dcore_edit_tests` 82/0): *cerrar espacio* elimina la **capa que vivía entera dentro del tramo borrado** (se va con su metraje; el resto de su pista corre la fila completa) y *recortar el borde izquierdo* desplaza los clips **posteriores** para cerrar el hueco (antes los anteriores). Cambios de comportamiento: actualizar la expectativa en `tests/` y no reintroducir el barrido de huérfanos sobre la pista origen (un bug propio que las pruebas destaparon).
 - **Cadencia racional**: `core/time/frame_rate.h` (`FrameRate`, NTSC exacta); el exportador la usa.
 - **Tiempo real**: `LiveAudio` sin cerrojos (buzones atómicos + seqlock), `LoudnessMeter::History::Live` (histograma O(1)), `ThreadPool::parallelFor` sin reservas, `Compositor::composite` con `std::span`.
 - **Órdenes**: `CmdTraits` con nombre (`Mutating | Ai | Palette | NeedsClip | FileAccess`).
@@ -163,4 +164,4 @@ Jerarquía estricta de dependencias: `core` → `engine` → `render`/`platform`
 3. **Fase 3 (extras)**: el **z-buffer** para la intersección píxel a píxel entre planos 3D y la **fusión 3D** (la profundidad de campo ✓ y las luces ✓ ya están).
 4. **Fase 4**: Tracker de un punto / planar y rotoscopia asistida (no hay nada de esto todavía).
 5. **Fase 8**: la **app completa en Windows** (el núcleo ya compila y se prueba en el CI ✓; el job de la app está en `continue-on-error`) y el **onboarding interactivo** con proyecto de ejemplo (la bienvenida ✓ y la escena de ejemplo ✓ ya existen; el recorrido guiado no). El panel de preferencias ✓, el manual integrado ✓, la captura de la ventana ✓ y el selector de GPU ✓ ya están.
-6. **Transversales**: la copia cero del decodificador a la GPU, el preview que copia cada fotograma a la CPU y el pipeline de render síncrono.
+6. **Transversales**: la copia cero del decodificador a la GPU, el preview que copia cada fotograma a la CPU, el pipeline de render síncrono y el **sistema de proxies** (edición ligera con material 4K: la edición y la vista previa leerían un proxy de 1/4 de línea y la exportación, siempre el original; hoy todo se decodifica a 4K nativo — un arrastre a zona fría llega a 964 ms).
