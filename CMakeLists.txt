@@ -272,7 +272,9 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
                 set(DCORE_STUDIO_BIN "$<TARGET_FILE:dcore_studio>")
             endif()
             add_test(NAME dcore_studio_ui_tests COMMAND dcore_studio_ui_tests "${DCORE_STUDIO_BIN}" "${DCORE_TEST_CLIP}")
-            set_tests_properties(dcore_studio_ui_tests PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+            # Sin GPU: OMITIDA, nunca aprobada (como las de dibujo ✓).
+            set_tests_properties(dcore_studio_ui_tests PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+                                 SKIP_RETURN_CODE 77)
 
             # Servidor MCP: el protocolo se prueba de verdad, mandando
             # peticiones JSON-RPC por la entrada estándar de la aplicación.
