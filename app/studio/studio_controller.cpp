@@ -67,6 +67,7 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
     connect(this, &StudioController::reqFxThumbs, W, &PreviewWorker::requestFxThumbs);
     connect(this, &StudioController::reqSetTransition, W, &PreviewWorker::setTransition);
     connect(this, &StudioController::reqSetTrackLocked, W, &PreviewWorker::setTrackLocked);
+    connect(this, &StudioController::reqSetTrackMuted, W, &PreviewWorker::setTrackMuted);
     connect(this, &StudioController::reqSetTrackDucked, W, &PreviewWorker::setTrackDucked);
     connect(this, &StudioController::reqSetLayerTransition, W, &PreviewWorker::setLayerTransition);
     connect(this, &StudioController::reqSetPosterizeFps, W, &PreviewWorker::setPosterizeFps);
@@ -361,6 +362,7 @@ void StudioController::toggleKeyframes(int id, const QStringList& props, bool ad
 void StudioController::resetProperty(int id, int fx, const QString& prop) { if (id > 0 || fx <= -2) emit reqResetProperty(quint32(std::max(0, id)), fx, prop); }
 void StudioController::setTransition(int a, int b, int type, double dur, int align) { if (a > 0 && b > 0) emit reqSetTransition(quint32(a), quint32(b), type, qint64(dur), align); }
 void StudioController::setTrackLocked(int index, bool isAudio, bool locked) { emit reqSetTrackLocked(index, isAudio, locked); }
+void StudioController::setTrackMuted(int index, bool isAudio, bool muted) { emit reqSetTrackMuted(index, isAudio, muted); }
 void StudioController::setTrackDucked(int index, bool isAudio, bool ducked) { emit reqSetTrackDucked(index, isAudio, ducked); }
 void StudioController::setLayerTransition(int index, bool in, int type, double seconds) { emit reqSetLayerTransition(index, in, type, seconds); }
 void StudioController::setPosterizeFps(int clipId, double fps) { if (clipId > 0) emit reqSetPosterizeFps(quint32(clipId), fps); }

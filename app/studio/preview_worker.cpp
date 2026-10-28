@@ -1240,6 +1240,13 @@ void PreviewWorker::setTrackLocked(int index, bool isAudio, bool locked) {
     publish();
 }
 
+void PreviewWorker::setTrackMuted(int index, bool isAudio, bool muted) {
+    if (!session_ || index < 0) return;
+    session_->setTrackMuted(TrackId(index), muted, isAudio);
+    logEdit(QStringLiteral("Pista %1%2 %3").arg(isAudio ? "A" : "V").arg(index + 1).arg(muted ? QStringLiteral("silenciada") : QStringLiteral("con sonido")));
+    publish();
+}
+
 void PreviewWorker::setLayerTransition(int index, bool in, int type, double seconds) {
     if (!session_ || index < 0 || type < 0 || type >= kLayerTransitionCount || !std::isfinite(seconds)) return;
     if (!session_->setLayerTransition(TrackId(index), in, LayerTransition(type), TimeUs(seconds * 1e6))) return;

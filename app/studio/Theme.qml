@@ -150,7 +150,7 @@ QtObject {
     // tamaños de la disposición
     readonly property int topBarHeight: 48
     readonly property int libraryWidth: 300
-    readonly property int inspectorWidth: 320
+    readonly property int inspectorWidth: 368
     readonly property int timelineHeight: 360
     readonly property int statusHeight: 24
     readonly property int trackHeaderWidth: 168

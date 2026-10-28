@@ -15,6 +15,8 @@ ColumnLayout {
     readonly property var clip: found ? found.clip : null
     // el audio vive en clips de video, de audio y dentro de precomposiciones
     readonly property bool hasAudio: !!clip && (clip.kind === "video" || clip.kind === "audio" || clip.kind === "comp")
+    // Dentro del inspector el nombre del clip ya está en su cabecera.
+    property bool showHeader: true
 
     spacing: 10
 
@@ -22,10 +24,10 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         spacing: 8
-        Rectangle { Layout.preferredWidth: 8; Layout.preferredHeight: 8; radius: 2; color: panel.found ? Theme.trackColor(panel.found.track.kind) : Theme.text3 }
+        Rectangle { visible: panel.showHeader; Layout.preferredWidth: 8; Layout.preferredHeight: 8; radius: 2; color: panel.found ? Theme.trackColor(panel.found.track.kind) : Theme.text3 }
         Text {
             Layout.fillWidth: true
-            text: panel.clip ? panel.clip.name : qsTr("Sin clip seleccionado")
+            text: !panel.showHeader ? qsTr("Sonido del clip") : panel.clip ? panel.clip.name : qsTr("Sin clip seleccionado")
             elide: Text.ElideMiddle
             color: panel.clip ? Theme.text1 : Theme.text3
             font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: Font.Bold }
@@ -126,15 +128,16 @@ ColumnLayout {
     // Lo que está sonando ahora y el conjunto de esta reproducción. La
     // referencia sigue al objetivo elegido (−14 LUFS redes, −16 música,
     // −20 cine, −23 podcast/TV).
+    // El título encima y los objetivos debajo, repartidos: en una sola fila
+    // no cabían en el ancho del inspector y tapaban el título.
+    Text {
+        text: qsTr("SONORIDAD")
+        color: Theme.text2
+        font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.DemiBold }
+    }
     RowLayout {
         Layout.fillWidth: true
-        spacing: 6
-        Text {
-            Layout.fillWidth: true
-            text: qsTr("SONORIDAD")
-            color: Theme.text2
-            font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.DemiBold }
-        }
+        spacing: 4
         Repeater {
             model: [
                 { label: qsTr("Redes −14"), lufs: -14 },
@@ -145,8 +148,9 @@ ColumnLayout {
             delegate: AbstractButton {
                 required property var modelData
                 readonly property bool active: Math.abs(Studio.loudnessTarget - modelData.lufs) < 0.1
-                implicitHeight: 20
-                leftPadding: 6; rightPadding: 6
+                Layout.fillWidth: true
+                implicitHeight: 22
+                leftPadding: 4; rightPadding: 4
                 onClicked: Studio.loudnessTarget = modelData.lufs
                 Accessible.name: modelData.label + " LUFS"
                 background: Rectangle {
@@ -155,6 +159,8 @@ ColumnLayout {
                     border { width: 1; color: parent.active ? Theme.interactive : Theme.line }
                 }
                 contentItem: Text {
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
                     text: parent.modelData.label
                     color: parent.active ? Theme.text1 : Theme.text3
                     font { family: Theme.mono; pixelSize: 9; weight: parent.active ? Font.DemiBold : Font.Normal }

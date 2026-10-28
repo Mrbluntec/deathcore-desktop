@@ -20,6 +20,9 @@ RowLayout {
     property real factor: 1                  // valor mostrado = valor del motor × factor
     property int decimals: 0
     property string unit: ""
+    // true: la propiedad es la del transform de la CAPA (la pista del clip),
+    // aunque no se esté en la vista de capas (el inspector de pista).
+    property bool asLayer: false
 
     readonly property real engineValue: Project.evaluate(pdata, Studio.position)
     readonly property bool animated: Project.animated(pdata)
@@ -40,10 +43,10 @@ RowLayout {
 
     // La pista de la capa a la que pertenece este clip (-1 = el clip solo).
     readonly property int layerTrack: {
-        if (!Studio.layerMode || fxIndex !== -1 || clipId <= 0) return -1
+        if (fxIndex !== -1 || clipId <= 0 || (!Studio.layerMode && !asLayer)) return -1
         const f = Project.find(clipId)
         if (!f || f.track.isAudio) return -1
-        return (f.track.clips || []).length > 1 ? f.track.index : -1
+        return asLayer || (f.track.clips || []).length > 1 ? f.track.index : -1
     }
 
     Layout.fillWidth: true

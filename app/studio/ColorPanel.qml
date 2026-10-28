@@ -15,6 +15,8 @@ ColumnLayout {
     property var found: clipId > 0 ? Project.find(clipId) : null
     readonly property var clip: found ? found.clip : null
     property int lastEnsured: 0          // id cuyo aprovisionamiento ya se pidió
+    // Dentro del inspector el nombre del clip ya está en su cabecera.
+    property bool showHeader: true
 
     function fxIndexOf(name) {
         if (!clip) return -1
@@ -47,10 +49,10 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         spacing: 8
-        Rectangle { Layout.preferredWidth: 8; Layout.preferredHeight: 8; radius: 2; color: panel.found ? Theme.trackColor(panel.found.track.kind) : Theme.text3 }
+        Rectangle { visible: panel.showHeader; Layout.preferredWidth: 8; Layout.preferredHeight: 8; radius: 2; color: panel.found ? Theme.trackColor(panel.found.track.kind) : Theme.text3 }
         Text {
             Layout.fillWidth: true
-            text: panel.clip ? panel.clip.name : qsTr("Sin clip seleccionado")
+            text: !panel.showHeader ? qsTr("Pila de etalonaje") : panel.clip ? panel.clip.name : qsTr("Sin clip seleccionado")
             elide: Text.ElideMiddle
             color: panel.clip ? Theme.text1 : Theme.text3
             font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: Font.Bold }

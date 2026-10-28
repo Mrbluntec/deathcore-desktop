@@ -19,10 +19,20 @@ ApplicationWindow {
     font.pixelSize: Theme.fontBase
 
     property int selectedClipId: 0
+    // La pista elegida por su cabecera (-1 = ninguna). Elegir un clip la suelta
+    // y elegir una pista suelta el clip: el inspector muestra una cosa u otra.
+    property int selectedTrack: -1
+    property bool selectedTrackAudio: false
+    function selectTrack(index, isAudio) {
+        selectedClipId = 0
+        timeline.selection = []
+        selectedTrackAudio = isAudio
+        selectedTrack = index
+    }
     // La máscara de la capa elegida cuyo camino se edita en el visor (la
     // elige el inspector; vuelve a la primera al cambiar de capa).
     property int activeMask: 0
-    onSelectedClipIdChanged: activeMask = 0
+    onSelectedClipIdChanged: { activeMask = 0; if (selectedClipId > 0) selectedTrack = -1 }
     property bool assistantOpen: false
     // espacio de trabajo de la barra superior: 0 Editar · 1 Color · 2 Audio ·
     // 3 Subtítulos (TopBar es el dueño del estado; Main lo refleja)
@@ -66,11 +76,10 @@ ApplicationWindow {
         }
         win.nudge(dx, dy)
     }
-    // Editar un texto desde cualquier espacio de trabajo: si no estamos en
-    // Editar, se vuelve primero (el editor vive en el inspector).
+    // Editar un texto desde cualquier sitio: el inspector abre su pestaña
+    // Texto y le da el foco al cuadro.
     function editTextOf(id) {
         win.select(id)
-        if (win.workspace !== 0) topBar.workspace = 0
         Qt.callLater(() => inspector.editText())
     }
     // F9 (Easy Ease): en modo capas, sobre las claves seleccionadas; si no hay, todas las del clip
@@ -187,6 +196,11 @@ ApplicationWindow {
             onAssistantRequested: win.assistantOpen = !win.assistantOpen
             onWorkspaceChanged: {
                 win.workspace = topBar.workspace
+                // Cada espacio abre su pestaña del inspector (Editar: la de
+                // trabajo general, si se estaba en Color/Audio/Subtítulos).
+                const want = ["", "color", "audio", "subs"][win.workspace]
+                if (want && inspector.current !== want) inspector.showTab(want)
+                else if (!want && ["color", "audio", "subs"].indexOf(inspector.current) >= 0) inspector.showTab("transform")
                 // la página Color abre con los scopes a la vista (convención de
                 // Resolve); el visor recuerda el resto
                 if (win.workspace === 1) viewer.scopesOpen = true
@@ -213,46 +227,23 @@ ApplicationWindow {
                 onSelectClip: (id) => win.select(id)
                 onEditTextRequested: (id) => win.editTextOf(id)
             }
-            // ── muelle derecho según el espacio de trabajo ─────────────
-            // El inspector vive siempre (los flujos de «editar texto» lo
-            // usan aunque esté oculto); los demás paneles se crean al entrar
-            // en su página y se sueltan al salir.
+            // ── inspector: todo lo de la selección, en pestañas ─────────
+            // Color, Audio y Subtítulos son pestañas suyas; la barra de
+            // arriba solo las abre (ver workspaceTab).
             InspectorPanel {
                 id: inspector
-                visible: win.workspace === 0
                 Layout.preferredWidth: Theme.inspectorWidth
                 Layout.fillHeight: true
                 clipId: win.selectedClipId
+                trackIndex: win.selectedTrack
+                trackIsAudio: win.selectedTrackAudio
                 activeMask: win.activeMask
                 onMaskActivated: (index) => win.activeMask = index
-            }
-            Loader {
-                active: win.workspace === 1
-                visible: active      // los layouts solo omiten lo invisible: sin esto reservaría ancho
-                Layout.preferredWidth: Theme.inspectorWidth
-                Layout.fillHeight: true
-                sourceComponent: DockFrame {
-                    panel: Component { ColorPanel { clipId: win.selectedClipId } }
-                }
-            }
-            Loader {
-                active: win.workspace === 2
-                visible: active
-                Layout.preferredWidth: Theme.inspectorWidth
-                Layout.fillHeight: true
-                sourceComponent: DockFrame {
-                    panel: Component { AudioPanel { clipId: win.selectedClipId } }
-                }
-            }
-            Loader {
-                id: subsDock
-                active: win.workspace === 3
-                visible: active
-                Layout.preferredWidth: Theme.inspectorWidth
-                Layout.fillHeight: true
-                sourceComponent: DockFrame {
-                    scrollable: false              // la lista lleva su propio desplazamiento
-                    panel: Component { SubtitlesPanel { clipId: win.selectedClipId; onSelectClip: (id) => win.select(id) } }
+                onSelectClip: (id) => win.select(id)
+                // La pestaña abierta enciende su espacio en la barra de arriba.
+                onCurrentChanged: {
+                    const ws = current === "color" ? 1 : current === "audio" ? 2 : current === "subs" ? 3 : 0
+                    if (topBar.workspace !== ws) topBar.workspace = ws
                 }
             }
         }
@@ -262,7 +253,10 @@ ApplicationWindow {
             Layout.fillWidth: true
             Layout.preferredHeight: Theme.timelineHeight
             selectedClipId: win.selectedClipId
+            selectedTrack: win.selectedTrack
+            selectedTrackAudio: win.selectedTrackAudio
             onSelectClip: (id) => win.select(id)
+            onSelectTrack: (index, isAudio) => win.selectTrack(index, isAudio)
             onTransitionRequested: (aId, bId) => transitions.openFor(aId, bId)
             onEditTextRequested: (id) => win.editTextOf(id)
             onAssistantRequested: (text) => win.openAssistantDraft(text)
@@ -327,20 +321,23 @@ ApplicationWindow {
             win.afterSave = null
             if (then) win.perform(then)
         }
-        function onProjectOpened(ok, path, message) { if (ok) win.select(0) }
+        function onProjectOpened(ok, path, message) { if (ok) { win.select(0); win.selectedTrack = -1 } }
         function onRecoveryAvailable(path, ms) { recovery.path = path; recovery.when = ms; recovery.open() }
         function onClipCreated(id) {
             win.select(id)
             // subtítulo recién creado desde su propia página: el editor
             // espera el texto; el foco va directo a él
-            if (win.workspace === 3 && subsDock.item && subsDock.item.item) subsDock.item.item.focusEditor()
+            if (inspector.current === "subs") inspector.focusSubtitles()
         }
         function onNotice(text, isError) { win.notify(text, isError) }
         // otra pestaña de composición: los ids de clip son de otra línea de tiempo
-        function onCompChanged() { win.select(0); timeline.selection = [] }
+        function onCompChanged() { win.select(0); win.selectedTrack = -1; timeline.selection = [] }
         function onProjectChanged() {
             // Tras deshacer o borrar, la selección puede apuntar a un clip que ya no existe.
             if (win.selectedClipId > 0 && !Project.find(win.selectedClipId)) win.selectedClipId = 0
+            // …o a una pista que ya no existe.
+            if (win.selectedTrack >= 0 && !Studio.tracks.some(t => t.index === win.selectedTrack && !!t.isAudio === win.selectedTrackAudio))
+                win.selectedTrack = -1
         }
     }
 

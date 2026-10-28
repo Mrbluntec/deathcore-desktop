@@ -26,7 +26,7 @@ Popup {
 "<b>Deathcore Studio</b> es un editor de vídeo y motion graphics: una línea de tiempo con pistas, capas animables al estilo After Effects, efectos que se dibujan en la GPU y un asistente de IA que trabaja sobre el mismo proyecto que usted.<br><br>" +
 "<b>1. Traiga material.</b> Arrastre vídeo, audio o imágenes a la ventana, o use Archivo › Importar medios (⌘I). Lo importado aparece en <i>Medios</i>, a la izquierda; arrástrelo a la línea de tiempo.<br>" +
 "<b>2. Monte.</b> Corte en el cabezal con ⌘K (o ⌘B), recorte hasta el cabezal con Q y W, y borre con ⌫ (con ⇧⌫ se cierra el hueco).<br>" +
-"<b>3. Ajuste.</b> Elija un clip: el <i>Inspector</i> (derecha) muestra su posición, escala, giro, opacidad, efectos y animación.<br>" +
+"<b>3. Ajuste.</b> Elija un clip: el <i>Inspector</i> (derecha) lo ajusta en pestañas, con un riel de iconos: <i>Transformar</i>, <i>Texto</i>/<i>Forma</i>, <i>Color</i>, <i>Efectos</i>, <i>Animación</i>, <i>Máscaras</i>, <i>3D</i>, <i>Audio</i>, <i>Clip</i> y <i>Subtítulos</i>. Solo aparecen las que aplican al clip; los grupos se pliegan y lo recuerdan. Clic en la cabecera de una pista: el Inspector muestra la pista entera.<br>" +
 "<b>4. Exporte.</b> Archivo › Exportar (⌘E).<br><br>" +
 "Un proyecto nuevo trae una escena de ejemplo (una carta de ajuste y una insignia animada) para probar sin material propio.") },
         { title: qsTr("La línea de tiempo"), body: qsTr(
@@ -51,26 +51,26 @@ Popup {
 "<b>Grupos:</b> una forma puede tener partes, cada una con su estilo y su orden.") },
         { title: qsTr("Máscaras"), body: qsTr(
 "Una máscara recorta una capa con un camino, como en After Effects.<br><br>" +
-"<b>Añadir:</b> en el Inspector, sección <i>Máscaras</i>, botón +. La nueva queda elegida: sus puntos se editan en el visor.<br>" +
+"<b>Añadir:</b> en el Inspector, pestaña <i>Máscaras</i>, botón <i>Añadir</i>. La nueva queda elegida: sus puntos se editan en el visor.<br>" +
 "<b>Varias máscaras:</b> una capa puede tener varias. Cada una se combina con las anteriores según su modo: <i>Sumar</i>, <i>Restar</i>, <i>Intersecar</i> o <i>Diferencia</i>. Pulse una tarjeta (o su botón de selección) para editar su camino en el visor.<br>" +
 "<b>Ajustes:</b> difuminado del borde, engorde (positivo agranda, negativo encoge), opacidad e invertir.<br><br>" +
 "Todo se dibuja en la GPU a la resolución de salida: la máscara sale nítida también al exportar en alta resolución.") },
         { title: qsTr("Efectos y color"), body: qsTr(
 "<b>Efectos:</b> la pestaña <i>Efectos</i> (a la izquierda) tiene el catálogo: desenfoques, resplandor, viñeta, grano, glitch, distorsiones, efectos de tiempo (Timewarp, Echo, diferencia temporal)… Arrastre uno sobre un clip o añádalo desde el Inspector. Sus parámetros se animan igual que el resto.<br>" +
 "<b>Modos de fusión:</b> los 32 de After Effects, por capa.<br>" +
-"<b>Color:</b> el espacio de trabajo <i>Color</i> (arriba) reúne el etalonaje del clip elegido: ruedas de color, curvas y LUT (.cube); los <i>Scopes</i> del visor muestran el fotograma del cabezal. HSL, mezclador de canales y looks están en el catálogo de efectos.<br>" +
+"<b>Color:</b> la pestaña <i>Color</i> del Inspector (o <i>Color</i> arriba, que además abre los scopes) reúne el etalonaje del clip elegido: ruedas de color, curvas y LUT (.cube); los <i>Scopes</i> del visor muestran el fotograma del cabezal. HSL, mezclador de canales y looks están en el catálogo de efectos.<br>" +
 "<b>Copiar y pegar atributos:</b> copie un clip y pegue sus atributos en otro con ⌥⌘V.") },
         { title: qsTr("3D: capas, cámara y luz"), body: qsTr(
-"Active <i>Capa 3D</i> en el Inspector: la capa gana profundidad (Z) y giro en los tres ejes, todos animables.<br><br>" +
+"Active <i>Capa 3D</i> en la pestaña <i>3D</i> del Inspector (allí están también la cámara, la profundidad de campo y la luz): la capa gana profundidad (Z) y giro en los tres ejes, todos animables.<br><br>" +
 "Las capas 3D se ordenan por su profundidad respecto a la cámara; una capa 2D entre ellas hace de separador, como en After Effects.<br>" +
 "<b>Cámara:</b> de uno o dos nodos (con punto de interés), con su posición, giro y campo de visión, animables con claves.<br>" +
 "<b>Luz:</b> una luz puntual con posición, intensidad, luz ambiente, especular y brillo, animables; las capas 3D que aceptan luces se iluminan con sombreado difuso y reflejo especular.") },
         { title: qsTr("Audio"), body: qsTr(
-"El espacio de trabajo <i>Audio</i> reúne volumen, ecualizador, tono, reverberación y puerta de ruido por clip, todo animable.<br><br>" +
+"La pestaña <i>Audio</i> del Inspector (o <i>Audio</i> arriba) reúne volumen, ecualizador, tono, reverberación y puerta de ruido por clip, todo animable.<br><br>" +
 "<b>Ducking:</b> la música baja sola cuando hay voz. Cada pista puede marcarse como la que cede (botón ⇣ en su cabecera), y cada clip puede elegir su papel (voz o música), ante qué clip de voz cede y su ataque y relajación.<br>" +
 "<b>Sonoridad:</b> el medidor muestra la sonoridad momentánea e integrada (EBU R128). Al exportar, el audio se puede normalizar al objetivo de cada plataforma: redes −14 LUFS, música −16, cine −20, podcast −23.") },
         { title: qsTr("Subtítulos"), body: qsTr(
-"El espacio de trabajo <i>Subtítulos</i> crea y edita subtítulos sobre la línea de tiempo. Se importan y exportan en SRT y WebVTT.<br><br>" +
+"La pestaña <i>Subtítulos</i> del Inspector (o <i>Subtítulos</i> arriba) crea y edita subtítulos sobre la línea de tiempo. Se importan y exportan en SRT y WebVTT.<br><br>" +
 "El asistente puede transcribir un clip (palabra a palabra si hace falta) y montar los subtítulos con sus tiempos.") },
         { title: qsTr("Exportar"), body: qsTr(
 "Archivo › Exportar (⌘E). Formatos:<br>" +

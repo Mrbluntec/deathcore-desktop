@@ -81,6 +81,7 @@ public slots:
     // transiciones entre dos clips pegados de la misma pista (a → b)
     void setTransition(quint32 aId, quint32 bId, int type, qint64 durUs, int align);
     void setTrackLocked(int index, bool isAudio, bool locked);
+    void setTrackMuted(int index, bool isAudio, bool muted);
     // Pista que cede (sidechain): su audio baja cuando hay voz.
     void setTrackDucked(int index, bool isAudio, bool ducked);
     void setLayerTransition(int index, bool in, int type, double seconds);

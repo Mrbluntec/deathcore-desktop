@@ -185,6 +185,7 @@ public:
     Q_INVOKABLE void requestFxThumbs(int clipId);
     Q_INVOKABLE void setTransition(int aId, int bId, int type, double durUs, int align = -1);   // align: 1 centrada, 0 al final de A
     Q_INVOKABLE void setTrackLocked(int index, bool isAudio, bool locked);
+    Q_INVOKABLE void setTrackMuted(int index, bool isAudio, bool muted);
     // La pista que cede cuando hay voz (sidechain).
     Q_INVOKABLE void setTrackDucked(int index, bool isAudio, bool ducked);
     // La entrada (in) o la salida de la capa V(index+1): type 0 ninguna,
@@ -444,6 +445,7 @@ signals:
     void reqSelectClip(int clipId);
     void reqFxThumbs(quint32 clipId);
     void reqSetTransition(quint32 aId, quint32 bId, int type, qint64 durUs, int align);
+    void reqSetTrackMuted(int index, bool isAudio, bool muted);
     void reqSetTrackLocked(int index, bool isAudio, bool locked);
     void reqSetTrackDucked(int index, bool isAudio, bool ducked);
     void reqSetLayerTransition(int index, bool in, int type, double seconds);

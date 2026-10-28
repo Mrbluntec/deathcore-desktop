@@ -11,7 +11,7 @@ qt_add_executable(dcore_studio MACOSX_BUNDLE WIN32
 )
 
 # Theme.qml es un singleton: debe marcarse ANTES de crear el módulo.
-set_source_files_properties(Theme.qml Project.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(Theme.qml Project.qml InspectorState.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_qml_module(dcore_studio
     URI DeathcoreStudio
@@ -81,13 +81,23 @@ qt_add_qml_module(dcore_studio
         ColorPanel.qml
         AudioPanel.qml
         SubtitlesPanel.qml
-        DockFrame.qml
         GraphEditor.qml
         LayerTimeline.qml
         CompositionDialog.qml
         AppSwitch.qml
         CommandPalette.qml
         AssistantPanel.qml
+        InspSection.qml
+        InspectorState.qml
+        LayerInOut.qml
+        InspTransformTab.qml
+        InspTextTab.qml
+        InspEffectsTab.qml
+        InspAnimationTab.qml
+        InspMasksTab.qml
+        Insp3DTab.qml
+        InspClipTab.qml
+        TrackInspector.qml
     RESOURCES
         fonts/Manrope-Variable.ttf
         fonts/IBMPlexMono-Regular.ttf
@@ -101,6 +111,8 @@ qt_add_qml_module(dcore_studio
         icons/skip-start.svg icons/sparkle.svg icons/split.svg icons/sync.svg icons/text.svg
         icons/trash.svg icons/undo.svg icons/unlock.svg icons/volume.svg icons/zoom-in.svg
         icons/zoom-out.svg
+        icons/move.svg icons/color.svg icons/anim.svg icons/mask.svg icons/cube.svg
+        icons/clock.svg icons/captions.svg icons/shape.svg icons/track.svg icons/chevron-right.svg
 )
 
 target_link_libraries(dcore_studio PRIVATE

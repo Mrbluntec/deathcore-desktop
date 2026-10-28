@@ -137,6 +137,22 @@ Jerarquía estricta de dependencias: `core` → `engine` → `render`/`platform`
 - **Expresiones**: un vigilante persistente por motor (no un hilo por evaluación); `dcore_expressions_tests`.
 - Los `.spv` de `assets/shaders/` están todos versionados y al día; el CI falla si alguno no coincide.
 
+## Interfaz: el inspector en pestañas (2026-10-28)
+
+- `app/studio/InspectorPanel.qml` es solo el armazón: cabecera de la selección,
+  riel de pestañas a la derecha (`tabs`, contextual al tipo de clip) y un
+  `Loader` por pestaña (lo que no se ve no existe). Pestañas:
+  `InspTransformTab`, `InspTextTab` (texto o forma), `ColorPanel`,
+  `InspEffectsTab`, `InspAnimationTab`, `InspMasksTab`, `Insp3DTab`,
+  `AudioPanel`, `InspClipTab`, `SubtitlesPanel`, y `TrackInspector` al elegir
+  la cabecera de una pista (`win.selectTrack`).
+- Los grupos son `InspSection` (plegables; el estado se guarda en el singleton
+  `InspectorState`, categoría de ajustes `inspector`).
+- La propiedad del clip elegido se llama `clipData` (no `clip`: taparía
+  `Item.clip` y las pestañas, tipadas como `InspectorPanel`, leerían un bool).
+- La barra superior (Editar/Color/Audio/Subtítulos) solo abre pestañas.
+- Acciones de prueba: `insptab:<id>` y `seltrack:<índice>[:a]`.
+
 ## Qué queda pendiente
 
 **El inventario completo, fase por fase y comprobado en el código, está en

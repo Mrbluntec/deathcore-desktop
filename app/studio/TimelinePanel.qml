@@ -38,6 +38,10 @@ Rectangle {
         : Studio.tracks.concat([{ index: -1, label: "A1", name: qsTr("Música y voz"), kind: "audio", isAudio: true, clips: [], placeholder: true }])
 
     signal selectClip(int clipId)
+    signal selectTrack(int index, bool isAudio)
+    // La pista elegida por su cabecera (la marca el inspector de pista).
+    property int selectedTrack: -1
+    property bool selectedTrackAudio: false
     signal transitionRequested(int aId, int bId)
     signal editTextRequested(int clipId)
     signal assistantRequested(string text)
@@ -545,7 +549,25 @@ Rectangle {
                             required property int index
                             width: parent.width
                             height: tl.rowHeight
-                            color: tl.drag && tl.drag.row === index && tl.drag.row !== tl.drag.fromRow ? Theme.surface2 : "transparent"
+                            readonly property bool chosen: !head.modelData.placeholder && tl.selectedTrack === head.modelData.index
+                                                           && tl.selectedTrackAudio === !!head.modelData.isAudio
+                            color: tl.drag && tl.drag.row === index && tl.drag.row !== tl.drag.fromRow ? Theme.surface2
+                                 : chosen ? Theme.surface3 : (headMa.containsMouse && !head.modelData.placeholder ? Theme.surface1 : "transparent")
+                            // Clic en la cabecera: el inspector muestra la PISTA
+                            // (va debajo de los botones: estos ganan el clic).
+                            MouseArea {
+                                id: headMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                enabled: !head.modelData.placeholder
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: tl.selectTrack(head.modelData.index, !!head.modelData.isAudio)
+                            }
+                            Rectangle {
+                                visible: head.chosen
+                                anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+                                width: 2; color: Theme.interactive
+                            }
                             Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: Qt.rgba(1, 1, 1, 0.04) }
                             Rectangle { width: 3; height: parent.height; color: Theme.trackColor(head.modelData.kind); opacity: head.modelData.placeholder ? 0.35 : 1 }
                             Column {

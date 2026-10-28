@@ -307,6 +307,16 @@ int main(int argc, char* argv[]) {
             else if (op == "ducking") studio.setDucking(a.value(1) != "0", a.size() > 2 ? num(2) : studio.duckingAmount());
             else if (op == "import_subtitles") studio.importSubtitles(QFileInfo(a.mid(1).join(':')).absoluteFilePath());
             else if (op == "export_subtitles") studio.exportSubtitles(QFileInfo(a.mid(1).join(':')).absoluteFilePath());
+            else if (op == "insptab") {      // insptab:transform|text|color|effects|animation|masks|3d|audio|clip|subs|track
+                if (!engine.rootObjects().isEmpty())
+                    if (auto* i = engine.rootObjects().first()->findChild<QObject*>("inspector"))
+                        QMetaObject::invokeMethod(i, "showTab", Q_ARG(QVariant, a.value(1)));
+            }
+            else if (op == "seltrack") {     // seltrack:índice[:a]  elegir la cabecera de una pista
+                if (!engine.rootObjects().isEmpty())
+                    QMetaObject::invokeMethod(engine.rootObjects().first(), "selectTrack",
+                                              Q_ARG(QVariant, a.value(1).toInt()), Q_ARG(QVariant, a.value(2) == QLatin1String("a")));
+            }
             else if (op == "select") {
                 // Elegir un clip (como si se hubiera hecho clic): lo que
                 // depende de la selección (el inspector, los atajos) lo ve.

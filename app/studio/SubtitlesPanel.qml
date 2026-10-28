@@ -11,7 +11,7 @@ import DeathcoreStudio
 // dentro de un delegado moriría con cada tecla (el de TextPanel, que es el
 // patrón copiado, tampoco está en un delegado). Escribir = un paso de
 // deshacer y redibujo a los 120 ms de la última tecla. Estilos y animación
-// por letra siguen en el inspector del clip (pestaña Editar).
+// por letra siguen en el inspector del clip (pestañas Texto y Animación).
 ColumnLayout {
     id: panel
     property int clipId: 0
@@ -68,7 +68,7 @@ ColumnLayout {
         visible: panel.items.length === 0
         Layout.fillWidth: true
         wrapMode: Text.WordWrap
-        text: qsTr("Aún no hay textos. «Añadir en el cabezal» crea uno en el instante actual; luego escríbalo aquí o en la pestaña Editar.")
+        text: qsTr("Aún no hay textos. «Añadir en el cabezal» crea uno en el instante actual; luego escríbalo aquí o en la pestaña Texto del inspector.")
         color: Theme.text3
         font { family: Theme.sans; pixelSize: Theme.fontMeta }
     }
