@@ -79,6 +79,10 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
     connect(this, &StudioController::reqSetSubtitleStyle, W, &PreviewWorker::setSubtitleStyle);
     connect(W, &PreviewWorker::subtitleStyleChanged, this, &StudioController::subtitleStyleChanged);
     connect(this, &StudioController::reqApplySubtitleStyleToAll, W, &PreviewWorker::applySubtitleStyleToAll);
+    connect(this, &StudioController::reqTranscribeMedia, W, &PreviewWorker::transcribeMedia);
+    connect(this, &StudioController::reqDownloadVoiceModel, W, &PreviewWorker::downloadVoiceModel);
+    connect(W, &PreviewWorker::transcribeStarted, this, &StudioController::transcribeStarted);
+    connect(W, &PreviewWorker::transcribeFinished, this, &StudioController::transcribeFinished);
     connect(this, &StudioController::reqSetLightEnabled, W, &PreviewWorker::setLightEnabled);
     connect(this, &StudioController::reqSetLightProperty, W, &PreviewWorker::setLightProperty);
     connect(this, &StudioController::reqSetLayerProperty, W, &PreviewWorker::setLayerProperty);
@@ -377,6 +381,18 @@ void StudioController::setCameraProperty(const QString& prop, double value) { em
 QVariantMap StudioController::subtitleStyle() const { auto* W = worker_; return W ? W->subtitleStyleMap() : QVariantMap{}; }
 void StudioController::setSubtitleStyle(const QVariantMap& changes) { emit reqSetSubtitleStyle(changes); }
 void StudioController::applySubtitleStyleToAll() { emit reqApplySubtitleStyleToAll(); }
+QVariantList StudioController::voiceModels() const {
+    QVariantList out;
+    auto* W = worker_;
+    if (!W) return out;
+    for (const VoskModelInfo& m : voskModels())
+        out.append(QVariantMap{{"id", m.id}, {"name", m.name}, {"ready", voskModelReady(m.id)}});
+    return out;
+}
+void StudioController::transcribeMedia(int clipId, const QString& lang) {
+    if (clipId > 0) emit reqTranscribeMedia(quint32(clipId), lang);
+}
+void StudioController::downloadVoiceModel(const QString& lang) { emit reqDownloadVoiceModel(lang); }
 void StudioController::setLightEnabled(bool enabled) { emit reqSetLightEnabled(enabled); }
 void StudioController::setLightProperty(const QString& prop, double value) { emit reqSetLightProperty(prop, value); }
 void StudioController::setLayerProperty(int clipId, const QString& prop, double value) {

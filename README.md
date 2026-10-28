@@ -334,6 +334,25 @@ solas) y los demás paneles se crean al entrar en su página y se sueltan al sal
   **Lo que falta**: el **z-buffer** (que dos planos 3D que se crucen se
   recorten píxel a píxel) y la **fusión 3D**. El estado completo, fase por
   fase, está en **[ESTADO.md](ESTADO.md)** ✓.
+- **La transcripción de los subtítulos con Vosk** (2026-10-27): los subtítulos
+  ya no hay que escribirlos a mano. El **motor de voz (Vosk ✓, Apache-2.0 ✓)
+  funciona SIN conexión**: la app baja la biblioteca y el **modelo del idioma
+  que elija el usuario** ✓ (los pequeños, de 40-50 MB ✓, en 28 idiomas ✓) y
+  transcribe el audio del clip en subtítulos con su tiempo ✓. El modelo se
+  descomprime con el lector de archivos comprimidos de Qt ✓ y la biblioteca se
+  carga en caliente (`dlopen` ✓, para que no sea una dependencia del
+  binario ✓). La transcripción va en un **proceso aparte** ✓: el motor de voz
+  es una biblioteca de terceros y, si peta, no puede tumbar la app ✓. El
+  resultado son clips de texto como los importados ✓ (con el estilo
+  compartido ✓). Órdenes: `transcribe_subtitles` y `download_voice_model` ✓.
+- **El estilo de los subtítulos y sus doce animaciones** (2026-10-27): los
+  subtítulos eran títulos con un estilo fijo puesto a mano al importar. Ahora
+  hay un **estilo compartido** (el tamaño, la alineación, el ancho de línea,
+  el máximo de líneas, la velocidad de lectura y la animación ✓) que vive en
+  el proyecto y se aplica a todos con un botón ✓; el texto **se reparte solo**
+  por palabras al ancho pedido ✓; y hay **doce animaciones** de entrada y
+  salida (fundido, subir, bajar, crecer, encoger, rebote, pop, escribir,
+  palabra a palabra, barrido, lateral y vibración ✓).
 - **El renderizador de caminos en la GPU** (2026-10-26): lo que faltaba
   para que las máscaras vectoriales se dibujen en la GPU. Antes se
   rasterizaban en CPU a la resolución de la vista previa y se escalaban: al

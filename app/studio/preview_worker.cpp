@@ -98,6 +98,19 @@ PreviewWorker::PreviewWorker(QString assetsDir, uint32_t w, uint32_t h)
     const double a = double(w) / double(std::max<uint32_t>(1, h));   // composición: misma proporción, lado corto 1080
     if (a >= 1) { compH_ = 1080; compW_ = std::max(16, int(std::lround(1080 * a / 2)) * 2); }
     else { compW_ = 1080; compH_ = std::max(16, int(std::lround(1080 / a / 2)) * 2); }
+    // La descarga de los modelos de voz ✓ (con su progreso ✓).
+    voskDownload_ = new VoskDownloader(this);
+    connect(voskDownload_, &VoskDownloader::progress, this, [](const QString& what, qint64 done, qint64 total) {
+        if (total > 0)
+            AppLog::post(AppLog::Info, QStringLiteral("Voz"), QStringLiteral("%1: %2%").arg(what)
+                            .arg(double(done) / double(total) * 100.0, 0, 'f', 0));
+        else
+            AppLog::post(AppLog::Info, QStringLiteral("Voz"), what);
+    });
+    connect(voskDownload_, &VoskDownloader::finished, this, [this](bool ok, const QString& message) {
+        AppLog::post(ok ? AppLog::Info : AppLog::Warning, QStringLiteral("Voz"), message);
+        emit notice(message, !ok);
+    });
 }
 
 PreviewWorker::~PreviewWorker() { stop(); }

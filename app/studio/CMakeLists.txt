@@ -3,7 +3,9 @@
 
 # Widgets: los menús contextuales nativos (Qt.labs.platform) caen a QMenu donde no hay
 # implementación nativa (Windows); exige QApplication.
-find_package(Qt6 REQUIRED COMPONENTS Multimedia Network Widgets)
+# CorePrivate: el lector de archivos comprimidos de Qt (una API privada del
+# módulo ✓) lo usa la transcripción para descomprimir el modelo de voz ✓.
+find_package(Qt6 REQUIRED COMPONENTS Multimedia Network Widgets CorePrivate)
 qt_standard_project_setup(REQUIRES 6.5)
 
 qt_add_executable(dcore_studio MACOSX_BUNDLE WIN32
@@ -25,6 +27,7 @@ qt_add_qml_module(dcore_studio
         live_audio.h live_audio.cpp
         media_strips.h media_strips.cpp
         text_render.h text_render.cpp text_letters.cpp
+        vosk_transcriber.h vosk_transcriber.cpp
         shape_render.h shape_render.cpp
         mask_render.h mask_render.cpp
         preview_worker_masks.cpp
@@ -118,6 +121,9 @@ qt_add_qml_module(dcore_studio
 target_link_libraries(dcore_studio PRIVATE
     dcore_render
     Qt6::Gui Qt6::Widgets Qt6::Quick Qt6::QuickControls2 Qt6::Svg Qt6::Multimedia Qt6::Network
+    # El lector de archivos comprimidos de Qt (una API privada del módulo ✓):
+    # lo usa la transcripción para descomprimir el modelo de voz ✓.
+    Qt6::CorePrivate
 )
 # Llaves de la IA en el almacén del sistema (ai/secret_store.cpp).
 if(APPLE)

@@ -142,6 +142,7 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
         platform/desktop/video_source.cpp
         platform/desktop/decode_pipeline.cpp
         platform/desktop/audio_decoder.cpp
+        platform/desktop/audio_pcm.cpp
         platform/desktop/exporter.cpp
         platform/desktop/desktop_renderer.cpp
     )

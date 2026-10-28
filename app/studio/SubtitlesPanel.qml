@@ -29,6 +29,20 @@ ColumnLayout {
     readonly property var style: Studio.subtitleStyle
     function setStyle(changes) { Studio.setSubtitleStyle(changes) }
 
+    // Los modelos de voz que se ofrecen ✓ (con los que ya están en la
+    // máquina ✓).
+    readonly property var voiceModels: Studio.voiceModels
+    function modelReady(id) {
+        for (const m of voiceModels) if (m.id === id) return m.ready
+        return false
+    }
+    // Transcribe el clip elegido (el que está seleccionado en la línea de
+    // tiempo ✓): su audio se vuelve subtítulos ✓.
+    function transcribe() {
+        if (!langBox.currentValue) return
+        Studio.transcribeMedia(panel.clipId, langBox.currentValue)
+    }
+
     // todos los clips de texto, por orden de inicio; la lista se rehace
     // sola porque Studio.tracks avisa en cada cambio del proyecto
     readonly property var items: {
@@ -265,6 +279,60 @@ ColumnLayout {
                     Studio.seek(row.modelData.start)
                     panel.selectClip(row.modelData.id)
                 }
+            }
+        }
+    }
+
+    // ── la transcripción (Vosk ✓, sin conexión ✓) ──────────────────────
+    // El modelo de voz del idioma que se elija (se descarga la primera vez ✓)
+    // y la transcripción del clip seleccionado: su audio se convierte en
+    // subtítulos ✓.
+    Rectangle {
+        Layout.fillWidth: true
+        implicitHeight: vozCol.implicitHeight + 16
+        radius: Theme.radiusControl
+        color: Theme.surface1
+        border.color: Theme.line
+        ColumnLayout {
+            id: vozCol
+            anchors { fill: parent; margins: 8 }
+            spacing: 6
+            Text {
+                text: qsTr("TRANSCRIPCIÓN")
+                color: Theme.text2
+                font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.DemiBold }
+            }
+            Text {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: qsTr("El motor de voz (Vosk) funciona sin conexión: se baja una vez el modelo del idioma y después transcribe el clip elegido.")
+                color: Theme.text3
+                font { family: Theme.sans; pixelSize: Theme.fontMeta }
+            }
+            Combo {
+                id: langBox
+                Layout.fillWidth: true
+                model: panel.voiceModels
+                textRole: "name"
+                valueRole: "id"
+            }
+            RowLayout {
+                spacing: 6
+                TextButton {
+                    text: qsTr("Descargar el modelo")
+                    onClicked: Studio.downloadVoiceModel(langBox.currentValue)
+                }
+                Text {
+                    Layout.fillWidth: true
+                    visible: langBox.currentValue !== "" && panel.modelReady(langBox.currentValue)
+                    text: qsTr("El modelo ya está en la máquina.")
+                    color: Theme.text3
+                    font { family: Theme.sans; pixelSize: Theme.fontMeta }
+                }
+            }
+            TextButton {
+                text: qsTr("Transcribir el clip seleccionado")
+                onClicked: panel.transcribe()
             }
         }
     }

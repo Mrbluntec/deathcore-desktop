@@ -13,6 +13,7 @@
 #include "../../platform/desktop/gpu_transfer.h"
 #include <QVariantMap>
 #include "text_render.h"
+#include "vosk_transcriber.h"
 #include "shape_render.h"
 #include <QElapsedTimer>
 #include <QColor>
@@ -22,6 +23,8 @@
 #include <QTimer>
 #include <QVariantList>
 #include <functional>
+#include <mutex>
+#include <thread>
 #include <map>
 #include <memory>
 
@@ -128,6 +131,11 @@ public slots:
     // y exportar los textos del proyecto a SRT.
     void importSubtitles(const QString& path);
     void exportSubtitles(const QString& path);
+    // La TRANSCRIPCIÓN: el audio del clip elegido se pasa por el reconocedor
+    // de voz (Vosk ✓, sin conexión ✓) y sale en subtítulos ✓.
+    void transcribeMedia(quint32 clipId, const QString& lang);
+    // Descarga el modelo de voz del idioma (o el motor, si no está) ✓.
+    void downloadVoiceModel(const QString& lang);
     void setTextStyle(quint32 clipId, const QVariantMap& changes);
     // El ESTILO DE LOS SUBTÍTULOS: el que comparten (la fuente, el ancho de
     // línea, la velocidad de lectura y la animación ✓). Vive en el proyecto
@@ -249,6 +257,8 @@ signals:
     void compositionChanged(const QVariantMap& info);
     void duckingChanged(bool on, double amount);
     void subtitleStyleChanged();        // el estilo de los subtítulos cambió
+    void transcribeStarted(const QString& lang);       // la transcripción empezó ✓
+    void transcribeFinished(bool ok, const QString& message);
     // Sonoridad del sonido que está sonando (EBU R128): momentaria e
     // integrada. NaN cuando no hay señal medible.
     void loudnessMeasured(double momentaryLufs, double integratedLufs);
@@ -392,6 +402,13 @@ private:
     double duckingAmount_ = 0.6;
     // El estilo de los subtítulos (el que comparten ✓).
     TextStyle subtitleStyle_ = defaultSubtitleStyle();
+    // La transcripción en curso (el hilo y su resultado ✓).
+    std::thread transcribeThread_;
+    std::mutex transcribeMutex_;
+    QVector<TranscribedCue> transcribeResult_;
+    bool transcribing_ = false;
+    class VoskDownloader* voskDownload_ = nullptr;
+    void onTranscribeFinished(bool ok, const QString& message);
     QVariantMap compositionInfo() const;
     void applyBackground();
     void applyPreviewSize();

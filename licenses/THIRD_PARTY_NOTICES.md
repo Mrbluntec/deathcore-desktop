@@ -17,6 +17,7 @@ Fecha: 20 de octubre de 2026.
 | IBM Plex Mono | — | SIL OFL 1.1 | `Contents/Resources/fonts/` |
 | EffectCraft (algoritmos portados) | ver `EFFECTCRAFT_FILMCRAFT.md` | MIT o Apache-2.0 | compilado dentro del binario |
 | FilmCraft (algoritmos portados) | ver `EFFECTCRAFT_FILMCRAFT.md` | MIT o Apache-2.0 | compilado dentro del binario |
+| Vosk (motor de voz de la transcripción) | 0.3.42/0.3.45 | Apache-2.0 | NO se distribuye: la app la baja al usarla (ver `VOSK.md`) |
 
 ## FFmpeg
 

@@ -1160,6 +1160,30 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                if (a.value("apply").toBool()) s->applySubtitleStyleToAll();
                return Commands::ok({{"subtitleStyle", s->subtitleStyle()}});
            }});
+    R.add({"transcribe_subtitles", "Transcribir con el motor de voz", "Títulos",
+           "Transcribe el audio del clip con el motor de voz (Vosk ✓, sin conexión ✓) y convierte lo que reconozca "
+           "en subtítulos (unos clips de texto con su tiempo ✓). El modelo del idioma tiene que estar descargado "
+           "antes: se baja con download_voice_model ✓.",
+           {clipP(), P("language", "string", "el idioma del modelo", true,
+                       {"ar", "ca", "zh", "cs", "de", "en", "es", "fa", "fr", "gu", "hi", "it", "ja", "ka", "ko",
+                        "ky", "kz", "nl", "pl", "pt", "ru", "sv", "te", "tg", "tr", "uk", "uz", "vi"})},
+           Ai,
+           [s](const QVariantMap& a) {
+               s->transcribeMedia(a.value("clip").toInt(), a.value("language").toString());
+               return Commands::ok();
+           }});
+    R.add({"download_voice_model", "Bajar el modelo de voz", "Títulos",
+           "Descarga el modelo de voz del idioma (el que se usará para transcribir ✓) o, sin idioma, el motor "
+           "completo. Es una descarga de unos 40-50 MB (el modelo) ✓; después, la transcripción funciona sin "
+           "conexión ✓.",
+           {P("language", "string", "el idioma (o vacío para el motor completo)", false,
+               {"ar", "ca", "zh", "cs", "de", "en", "es", "fa", "fr", "gu", "hi", "it", "ja", "ka", "ko",
+                "ky", "kz", "nl", "pl", "pt", "ru", "sv", "te", "tg", "tr", "uk", "uz", "vi"})},
+           Ai,
+           [s](const QVariantMap& a) {
+               s->downloadVoiceModel(a.value("language").toString());
+               return Commands::ok();
+           }});
     R.add({"set_float_workspace", "Espacio de trabajo flotante", "Proyecto",
            "Activa o desactiva el espacio de trabajo flotante (RGBA16F): el lienzo de trabajo guarda valores por encima de 1.0, así el video HDR conserva sus altas luces en vez de recortarlas.",
            {P("on", "boolean", "activado")},
