@@ -35,6 +35,20 @@ struct Path {
 // Un rectángulo con las esquinas redondeadas (la máscara por defecto ✓).
 Path rectanglePath(float cx, float cy, float w, float h, float radius = 0.f);
 
+// Una elipse (cuatro tramos de Bézier ✓, como la de Qt ✓).
+Path ellipsePath(float cx, float cy, float w, float h);
+
+// Una estrella (los vértices alternan entre el radio exterior y el interior
+// ✓) o un polígono (con `inner` >= 1, todos al mismo radio ✓).
+Path starPath(float cx, float cy, float w, float h, int points, float inner);
+
+// Una línea horizontal (un camino abierto de dos puntos ✓).
+Path linePath(float cx, float cy, float w);
+
+// La flecha: el CUERPO (una línea) y la PUNTA (dos líneas) ✓. Son dos
+// subtrazados: la flecha no tiene relleno (se dibuja solo con su trazo ✓).
+void arrowPaths(float cx, float cy, float w, float h, Path* body, Path* head);
+
 // La longitud del camino (la de la curva ✓, no la de la polilínea de
 // control): hace falta para el recorte de trazados ✓.
 float pathLength(const Path& p);
@@ -89,5 +103,13 @@ struct PathMesh {
     std::vector<PathMeshVertex> stroke;
 };
 PathMesh buildPathMesh(const Path& p, float strokeWidth, float tolerance = 0.5f);
+
+// La malla de UNA FORMA: el relleno de un camino (si lo hay: `fill` puede ser
+// nulo) y el trazo de uno o varios (la flecha tiene dos subtrazados ✓).
+//
+// El relleno va antes que el trazo en la lista de vértices ✓ (el trazo se
+// dibuja con el stencil, y necesita su sitio después del relleno ✓).
+PathMesh buildShapeMesh(const Path* fill, const std::vector<Path>& strokes,
+                         float strokeWidth, float tolerance = 0.5f);
 
 } // namespace dcore

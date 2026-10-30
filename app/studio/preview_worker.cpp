@@ -1675,11 +1675,15 @@ void PreviewWorker::startLottieExport(const QString& path) {
         }
         if (path.vertices.size() < 2) return false;
         // El cierre: el ultimo punto del trazado es el primero (QPainterPath
-        // no lo marca como elemento aparte).
+        // no lo marca como elemento aparte). Su tangente de ENTRADA es la del
+        // tramo de cierre ✓ (si no, la ultima curva del trazado se
+        // straight-linea al exportarlo ✗).
         if (path.vertices.size() > 2) {
             const auto& a = path.vertices.front();
             const auto& b = path.vertices.back();
             if (std::abs(a.x - b.x) < 0.5f && std::abs(a.y - b.y) < 0.5f) {
+                path.vertices[0].inX = b.inX;
+                path.vertices[0].inY = b.inY;
                 path.vertices.pop_back();
                 path.vertices[0].closed = true;
             }

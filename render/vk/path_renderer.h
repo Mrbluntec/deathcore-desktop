@@ -70,8 +70,18 @@ public:
     //
     // El destino se SOBREESCRIBE (no se mezcla con lo que hubiera): el
     // camino se dibuja sobre un lienzo limpio.
+    //
+    // `blendOver`: en vez de borrar el lienzo, el camino se MEZCLA encima de
+    // lo que ya había ✓ (lo necesitan las partes de un grupo de formas ✓,
+    // que se dibujan unas encima de otras ✓).
+    //
+    // `keepContent`: el lienzo con MSAA se CONSERVA para el siguiente dibujo
+    // ✓ (sin esto, el contenido se descarta y el siguiente dibujo MIXTO se
+    // carga un lienzo indefinido ✗). El que dibuja encima es el que decide
+    // si el de abajo se conserva ✓.
     bool draw(VkCommandBuffer cmd, uint64_t key, GpuImage& target,
-              const float fill[4], const float stroke[4], float strokeWidth);
+              const float fill[4], const float stroke[4], float strokeWidth,
+              bool blendOver = false, bool keepContent = false);
 
     // Atajos de una sola malla (clave 0), para quien dibuja un camino suelto.
     bool uploadMesh(const PathMesh& mesh) { return setMesh(0, ++singleSig_, mesh); }

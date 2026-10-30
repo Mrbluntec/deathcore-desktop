@@ -4,8 +4,14 @@
 // se borra al salir. Se pintan en cada fotograma como fuente generada.
 // El estilo va dentro del clip (Clip::text.bitmapPath = "shape:{json}"),
 // igual que los títulos: deshacer, duplicar y guardar lo llevan solos.
+//
+// La GEOMETRÍA de las formas vive en el núcleo (core/graphics/path.h ✓, los
+// mismos caminos que usan las máscaras ✓): aquí solo se decide el estilo y
+// se translate al lienzo ✓. Así el dibujo en la GPU (el motor ✓) y el de la
+// CPU (el plan B ✓) salen de la MISMA geometría ✓ (una sola verdad ✓).
 #pragma once
 #include "../../core/graphics/path.h"
+#include "../../core/graphics/shape.h"
 #include "text_render.h"
 #include <QColor>
 #include <QString>
@@ -77,7 +83,16 @@ struct ShapeStyle {
 // capa.
 QPainterPath shapeOutline(const ShapeStyle& s, int w, int h, double cx = -1.0, double cy = -1.0);
 
+// Las formas de un grupo, con su geometría y su estilo, en el espacio del
+// LIENZO (píxeles, con el origen arriba a la izquierda ✓): las dibuja el
+// motor en la GPU ✓ (con el mismo rasterizador de caminos que las máscaras ✓)
+// y, si no hay rasterizador, en la CPU ✓ (el plan B ✓).
+//
+// `t` es el instante dentro del clip (s): lo usa «Dibujar trazo» ✓.
+std::vector<dcore::ShapeDraw> shapeDraws(const ShapeStyle& s, double t, int w, int h);
+
 // Fotograma de la forma en t (s desde el inicio del clip), w×h, RGBA8 premultiplicado. Reentrante.
+// (El plan B: sin rasterizador de caminos en la GPU, la forma se pinta aquí.)
 bool renderShapeFrame(const ShapeStyle& s, double t, int w, int h, uint8_t* rgba);
 // ¿La imagen de la forma cambia con el instante? Solo con «Dibujar trazo»
 // (el contorno avanza y se recoge): el resto de la animación de una forma es

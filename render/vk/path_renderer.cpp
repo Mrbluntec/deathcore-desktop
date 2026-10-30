@@ -418,7 +418,8 @@ bool PathRenderer::setMesh(uint64_t key, uint64_t sig, const PathMesh& mesh) {
 }
 
 bool PathRenderer::draw(VkCommandBuffer cmd, uint64_t key, GpuImage& target,
-                        const float fill[4], const float stroke[4], float strokeWidth) {
+                        const float fill[4], const float stroke[4], float strokeWidth,
+                        bool blendOver, bool keepContent) {
     if (!ready() || !target.image) return false;
     auto it = meshes_.find(key);
     if (it == meshes_.end()) return false;
@@ -434,8 +435,14 @@ bool PathRenderer::draw(VkCommandBuffer cmd, uint64_t key, GpuImage& target,
     VkRenderingAttachmentInfo colorAtt{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
     colorAtt.imageView = msaaColorView_;
     colorAtt.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-    colorAtt.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-    colorAtt.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;   // el resolve ya lo copió
+    // Con CLEAR el lienzo se borra (un camino suelto ✓); con LOAD el camino
+    // se mezcla encima de lo que ya había (las partes de un grupo ✓).
+    colorAtt.loadOp = blendOver ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_CLEAR;
+    // Con DONT_CARE el contenido del lienzo con MSAA se descarta al terminar
+    // el pase: el siguiente dibujo que lo mezcle se encontraría un lienzo
+    // indefinido ✗. Con STORE se conserva ✓ (lo necesita el grupo de formas ✓).
+    colorAtt.storeOp = keepContent ? VK_ATTACHMENT_STORE_OP_STORE
+                                    : VK_ATTACHMENT_STORE_OP_DONT_CARE;
     colorAtt.clearValue.color = {{0.f, 0.f, 0.f, 0.f}};
     // El resolve: el color con MSAA se promedia al destino (por eso el
     // borde sale con la cobertura justo).

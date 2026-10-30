@@ -9,6 +9,7 @@
 #include "vk/path_renderer.h"
 #include "../core/timeline/timeline.h"
 #include "../core/timeline/transform_world.h"
+#include "../core/graphics/shape.h"
 #include "../core/util/thread_pool.h"
 #include <functional>
 #include <memory>
@@ -34,6 +35,11 @@ struct SourceFrame {
     // La necesita el historial de fotogramas para saber dónde caen los
     // fotogramas y qué vecino hay que pedir (el Timewarp).
     double fps = 0;
+    // Las FORMAS de la capa (si la fuente es una forma): su geometría y su
+    // estilo, ya calculados para este instante ✓. La imagen las dibuja el
+    // propio renderizador en la GPU (con el rasterizador de caminos ✓, el
+    // mismo que las máscaras ✓): la app no pinta píxeles, solo caminos ✓.
+    std::shared_ptr<const std::vector<ShapeDraw>> shapes;
 };
 using SourceProvider = std::function<SourceFrame(const FrameRequest&)>;
 
@@ -138,6 +144,11 @@ public:
     uint32_t width() const { return w_; }
     uint32_t height() const { return h_; }
     Compositor& compositor() { return compositor_; }
+    // Dibuja las formas de una capa en la GPU (con el rasterizador de caminos
+    // ✓ y el mismo de las máscaras ✓): el relleno y el trazo de cada parte del
+    // grupo. `clip` es para las claves de las mallas (una por capa y parte ✓).
+    bool drawShapes(VkCommandBuffer cmd, const std::vector<ShapeDraw>& shapes,
+                    GpuImage& target, ClipId clip);
     // Efecto del pasado de display (nulo si no hace falta).
     std::unique_ptr<GpuEffectNode> displayFx_;
     GpuImage displayTarget_;
@@ -192,6 +203,11 @@ private:
     //   maskAccum_[2]: el acumulador de las máscaras de la capa (se alternan:
     //   la máscara k lee el resultado de las anteriores y escribe en el otro).
     GpuImage maskBlurTmp_, maskRefined_, maskAccum2_;
+    // La imagen de una FORMA (la dibuja el rasterizador de caminos ✓). La
+    // primera forma del fotograma usa esta; las siguientes, las de
+    // shapeOuts_ (una por capa, para que no se pisen ✓).
+    GpuImage shapeScratch_;
+    std::vector<GpuImage> shapeOuts_;
     // El efecto de refinado (lo instancia el dibujante ✓).
     std::unique_ptr<GpuEffectNode> maskRefineFx_;
     std::unique_ptr<GpuEffectNode> matteFx_;   // ESCRITORIO: mate de seguimiento (matte_composite)

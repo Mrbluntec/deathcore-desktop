@@ -35,7 +35,7 @@ Convención: ✓ está, ✗ falta.
 |---|---|---|---|
 | 0 | Cimientos: 10 bits y espacio flotante | **Hecha** | la copia cero del decodificador a la GPU |
 | 1 | Máscara vectorial por capa | **Hecha** | — |
-| 2 | Sistema de formas completo | **A medias** | 2.1 los degradados/recortes/fusiones por grupo y editar el camino de una parte; 2.2 rasterizar las **formas** en la GPU |
+| 2 | Sistema de formas completo | **A medias** | 2.1 los degradados/recortes/fusiones por grupo y editar el camino de una parte (2.2, las **formas** en la GPU ✓, está hecho) |
 | 3 | 3D (capas, cámaras, luces, fusión) | **Casi hecha** | el z-buffer (intersección entre planos 3D) y la fusión 3D |
 | 4 | Rotoscopia y trackers | **A medias** | el tracker planar, la estabilización de cámara y la rotoscopia |
 | 5 | Texto fino | **Hecha** | — |
@@ -162,11 +162,22 @@ al importar Lottie ✓.
 **por sub-grupo** solo existen al importar Lottie (el modelo las tiene ✓, el
 editor no ✗), y el camino de una **parte** del grupo no se puede editar en el
 lienzo (solo el de la principal ✗).
-✗ **2.2 — Las formas en la GPU**: las máscaras ya van por la GPU ✓, pero las
-**formas** siguen siendo un generador de **CPU** (`app/studio/shape_render.cpp`
-✓, con QPainter ✓) que se sube en cada fotograma ✗. La caché ya no se
-invalida en cada instante ✓ (`setGenerator(..., timeVarying)` ✓), pero el
-renderizado en GPU no existe ✗.
+✓ **2.2 — Las formas en la GPU** (2026-10-30): las formas ya se rasterizan en
+la **GPU** ✓, con el **mismo renderizador de caminos que las máscaras** ✓
+(`render/vk/path_renderer.*` ✓: MSAA 4× ✓ y stencil ✓), a la resolución de
+cada lienzo ✓ (la del visor o la de la exportación ✓). La app ya no pinta
+píxeles: pasa la **geometría** (los caminos y el estilo ✓) y el motor la
+dibuja ✓ (`ShapeDraw` en `core/graphics/shape.h` ✓, la forma en la
+`SourceFrame` ✓ y `FrameRenderer::drawShapes` ✓). La geometría de las formas
+paramétricas vive en el **núcleo** ✓ (`core/graphics/path.h` ✓: elipse,
+estrella, polígono, línea y flecha ✓), como la de las máscaras ✓ (una sola
+verdad ✓). El **relleno, el trazo y el recorte de trazados** van por la GPU ✓
+(el recorte, por la longitud real del trazado ✓, `core/interchange/path_trim.cpp`
+✓); el «Dibujar trazo» también ✓ (el trazo avanza con el recorte ✓). Sin
+rasterizador de caminos en la GPU, la forma se sigue pintando en CPU ✓ (el
+plan B ✓, el mismo código de geometría ✓). Prueba:
+`dcore_shape_gpu_tests` (61 comprobaciones ✓: la imagen de la GPU contra la
+de CPU ✓, con la tolerancia declarada ✓).
 
 ## Fase 3 · 3D — **casi hecha**
 
@@ -356,9 +367,7 @@ y `download_voice_model` ✓.
 
 ## La lista corta de "lo que queda", por dependencia
 
-1. **Las formas en la GPU** (2.2): las máscaras ya van ✓; las formas siguen
-   en CPU ✗. Es el bloque que más rendimiento da.
-2. **Los grupos de formas en el editor** (2.1): degradados, recortes y fusiones
+1. **Los grupos de formas en el editor** (2.1): degradados, recortes y fusiones
    por sub-grupo ✗ y editar el camino de una parte ✗.
 3. **El z-buffer del 3D** ✗: que dos planos 3D que se crucen se recorten
    píxel a píxel.

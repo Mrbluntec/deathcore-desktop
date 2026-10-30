@@ -167,8 +167,7 @@ Jerarquía estricta de dependencias: `core` → `engine` → `render`/`platform`
 **El inventario completo, fase por fase y comprobado en el código, está en
 [`ESTADO.md`](ESTADO.md)** ✓. En corto:
 
-1. **Fase 2.2**: **rasterizar las formas en el path renderer de GPU** (hoy son un generador de CPU con QPainter que se sube cada fotograma; las formas viven en la capa de la app, no en el núcleo). Las **máscaras** ya van por la GPU ✓.
-2. **Fase 2.1**: Grupos de formas avanzados en el editor (degradados, recortes y fusiones por sub-grupo en el inspector, y edición del camino de una parte de un grupo en `TransformOverlay.qml`).
+1. **Fase 2.1**: Grupos de formas avanzados en el editor (degradados, recortes y fusiones por sub-grupo en el inspector, y edición del camino de una parte de un grupo en `TransformOverlay.qml`). (La **fase 2.2** —las formas en el path renderer de GPU— se cerró el 30 de octubre ✓: la geometría de las formas vive ya en el núcleo ✓ y el motor las rasteriza en la GPU ✓, con el mismo renderizador de caminos que las máscaras ✓.)
 3. **Fase 3 (extras)**: el **z-buffer** para la intersección píxel a píxel entre planos 3D y la **fusión 3D** (la profundidad de campo ✓ y las luces ✓ ya están).
 4. **Fase 4**: el tracker **de un punto** ya está ✓ (`core/tracking/` ✓, núcleo puro ✓, con `dcore_tracking_tests` ✓); faltan el tracker **planar**, la estabilización de cámara y la rotoscopia asistida.
 5. **Fase 8**: la **app completa en Windows** (el núcleo ya compila y se prueba en el CI ✓; el job de la app está en `continue-on-error`) y el **onboarding interactivo** con proyecto de ejemplo (la bienvenida ✓ y la escena de ejemplo ✓ ya existen; el recorrido guiado no). El panel de preferencias ✓, el manual integrado ✓, la captura de la ventana ✓ y el selector de GPU ✓ ya están.
