@@ -134,8 +134,11 @@ bool FrameRenderer::init(VulkanContext& ctx, uint32_t w, uint32_t h,
            pingA5_.image && pingB5_.image && fxFinal5_.image &&
            maskScratch_.image && layerNorm_.image && maskBlendOut_.image &&
            adjA_.image && adjB_.image && maskFx_ &&
+           // El compositor recibe el tamaño del lienzo: con él crea su
+           // Z-BUFFER (la imagen de profundidad donde se recortan los planos
+           // 3D que se cruzan).
            compositor_.init(ctx, ws,
-                            compVs, compVsSize, compFs, compFsSize);
+                            compVs, compVsSize, compFs, compFsSize, w, h);
 }
 
 VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
@@ -152,6 +155,11 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
 
     layers_.clear();
     textLayers_.clear();
+    // El z-buffer del compositor tiene que estar en su layout ANTES de la
+    // primera validación que lo lleve como attachment (las composiciones
+    // intermedias de las máscaras y los mates). El vaciado a "lejos" se
+    // hace más abajo, solo si el fotograma tiene capas 3D ✓.
+    compositor_.clearDepth(cmd, false);
     pathRenderer_.beginFrame();   // libera las mallas retiradas hace kRetireFrames fotogramas
     size_t mbCount = 0;
     // Las salidas por capa (máscara, mate, profundidad de campo): la lista de
@@ -761,13 +769,32 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
             }
         }
         std::vector<LayerInput>& targetLayers = item.isText ? textLayers_ : layers_;
-        targetLayers.push_back({layerView, layerSampler,
-                               matteApplied || mbApplied ? 1.f : item.req.opacity * item.opacityMul, item.req.blend,
-                               matteApplied || mbApplied ? Mat3::identity() : item.req.transform,
-                               layerSrcW, layerSrcH, layerRotationDeg,
-                               item.filterType, item.intensity, item.isIncoming, float(t) / 1'000'000.f,
-                               mbApplied ? 0.f : lightShade, mbApplied ? 0.f : lightSpec});
+        LayerInput li{layerView, layerSampler,
+                      matteApplied || mbApplied ? 1.f : item.req.opacity * item.opacityMul, item.req.blend,
+                      matteApplied || mbApplied ? Mat3::identity() : item.req.transform,
+                      layerSrcW, layerSrcH, layerRotationDeg,
+                      item.filterType, item.intensity, item.isIncoming, float(t) / 1'000'000.f,
+                      mbApplied ? 0.f : lightShade, mbApplied ? 0.f : lightSpec};
+        li.is3D = item.is3D;
+        // La capa 3D participa del z-buffer SOLO si su transformación sigue
+        // siendo la homografía de la proyección: con un mate o un desenfoque
+        // de movimiento la capa ya viene compuesta en el lienzo (y su
+        // transform es la identidad, sin información de profundidad), y con
+        // la profundidad de campo el encogimiento con margen altera la fila
+        // de la homografía. En esos casos se dibuja como antes (orden de
+        // pintor).
+        li.depthTest = item.is3D && !item.isText && !matteApplied && !mbApplied && dofPad == 1.f;
+        if (li.depthTest) {
+            // 1/D: la distancia focal de la cámara en píxeles del mundo (la
+            // misma D de projectModelMatrix3D: halfH/tan(fov/2), halfH=540).
+            const float fovY = std::clamp(tl.camera.fov.evaluate(item.evalT), 5.f, 160.f);
+            li.depthInvD = std::tan(fovY * 0.5f * 3.14159265358979f / 180.f) / 540.f;
+        }
+        targetLayers.push_back(li);
     }
+
+    // El Z-BUFFER del 3D: el mapa de profundidad de cada bloque de capas 3D.
+    setupDepth3D(cmd);
 
     bool anyVideoClips = false;
     for (auto& track : tl.videoTracks()) {
@@ -877,6 +904,65 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
     }
 
     return cmd;
+}
+
+// El Z-BUFFER del 3D: reparte el rango de profundidad entre los bloques de
+// capas 3D y le da a cada capa su mapeo (z = alpha + beta·1/Z_cam).
+//
+// Las capas 3D van en BLOQUES separados por las capas 2D: dentro de un
+// bloque se ordenan por su profundidad (ya lo hacen, más arriba) y se
+// recortan píxel a píxel (el cruce de dos planos); entre bloques no se
+// estorban, porque los separa una capa 2D en la pila (el bloque de más
+// arriba va siempre por delante del de abajo).
+//
+// Por eso cada bloque recibe un TRAMO propio del rango del z-buffer: el
+// bloque de más arriba (el último de la pila) recibe el tramo más cercano,
+// con lo que su prueba de profundidad pasa siempre y sus capas no pueden
+// quedar ocultas por el bloque anterior.
+void FrameRenderer::setupDepth3D(VkCommandBuffer cmd) {
+    size_t blocks = 0;
+    for (size_t i = 0; i < layers_.size(); ++i)
+        if (layers_[i].is3D && (i == 0 || !layers_[i - 1].is3D)) ++blocks;
+    // El Z-BUFFER del 3D empieza "lejos": lo que se dibuje después escribe
+    // su profundidad encima. Sin capas 3D no hay nada que limpiar (solo se
+    // deja la imagen en su layout ✓).
+    compositor_.clearDepth(cmd, blocks > 0);
+    if (!blocks) return;
+
+    const float delta = 1.f / float(blocks);
+    size_t block = 0;
+    size_t i = 0;
+    while (i < layers_.size()) {
+        if (!layers_[i].is3D) { ++i; continue; }
+        size_t j = i;
+        while (j < layers_.size() && layers_[j].is3D) ++j;
+        // El rango del bloque: el 1/Z_cam de sus capas utilizables.
+        float uMin = 1e30f, uMax = -1e30f;
+        bool any = false;
+        for (size_t k = i; k < j; ++k) {
+            if (!layers_[k].depthTest) continue;
+            const LayerDepth3D r = layerDepth3DRange(layers_[k].transform, layers_[k].depthInvD);
+            if (!r.usable) continue;
+            uMin = std::min(uMin, r.uMin);
+            uMax = std::max(uMax, r.uMax);
+            any = true;
+        }
+        if (any) {
+            const float base = float(blocks - 1 - block) * delta;
+            const Depth3DMap map = depth3DMap(uMin, uMax, base, delta * 0.9f);
+            for (size_t k = i; k < j; ++k) {
+                if (!layers_[k].depthTest) continue;
+                layers_[k].depthAlpha = map.alpha;
+                layers_[k].depthBeta = map.beta;
+            }
+        } else {
+            // Ninguna capa del bloque sirve (plano detrás de la cámara, o
+            // compuesta antes): se dibujan como antes, sin z-buffer.
+            for (size_t k = i; k < j; ++k) layers_[k].depthTest = false;
+        }
+        ++block;
+        i = j;
+    }
 }
 
 // Capas de video sobre finalTarget_. Los modos avanzados sin soporte nativo

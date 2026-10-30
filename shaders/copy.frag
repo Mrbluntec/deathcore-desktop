@@ -21,6 +21,8 @@ layout(push_constant) uniform Push {
     layout(offset = 84) float intensity;
     layout(offset = 88) float isIncoming;
     layout(offset = 92) float uTime;
+    // Z-BUFFER del 3D: 1 = esta capa participates del z-buffer (es 3D).
+    layout(offset = 96) float depthEnable;
 } pc;
 layout(location = 0) in vec2 vUv;
 layout(location = 0) out vec4 outColor;
@@ -28,6 +30,15 @@ layout(location = 0) out vec4 outColor;
 void main() {
     vec2 uv = vUv;
     vec4 color = texture(inputTex, uv) * pc.opacity;
+    if (pc.depthEnable > 0.5 && color.a <= 0.0 &&
+        color.r <= 0.0 && color.g <= 0.0 && color.b <= 0.0) {
+        // Un fragment totalmente transparente no escribe NADA: ni color ni
+        // profundidad. Si escribiera profundidad, el hueco transparente de
+        // una capa taparía en el z-buffer a la capa que va detrás. La
+        // condición de color también es 0 (el lienzo es premultiplicado) para
+        // no descartar un fragment que sí aportaría color.
+        discard;
+    }
     if (pc.lightShade > 0.0) {
         // Sombreado 3D (Lambert + Blinn-Phong con caída suave radial para el brillo especular).
         float radial = clamp(1.0 - dot(uv - 0.5, uv - 0.5) * 1.6, 0.25, 1.0);

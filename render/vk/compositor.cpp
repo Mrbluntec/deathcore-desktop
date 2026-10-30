@@ -9,12 +9,22 @@ namespace dcore {
 
 bool Compositor::init(VulkanContext& ctx, VkFormat outFormat,
                       const uint32_t* vsSpv, size_t vsSize,
-                      const uint32_t* fsSpv, size_t fsSize) {
+                      const uint32_t* fsSpv, size_t fsSize,
+                      uint32_t width, uint32_t height) {
     ctx_ = &ctx;
     outFormat_ = outFormat;
     if (vsSpv && fsSpv) {
         vs_.assign(vsSpv, vsSpv + vsSize / 4);
         fs_.assign(fsSpv, fsSpv + fsSize / 4);
+    }
+
+    // El Z-BUFFER del 3D: la imagen de profundidad del compositor. Sin
+    // tamaño (el motor de Android) no hay z-buffer y todo sigue igual.
+    if (width > 0 && height > 0) {
+        depth_ = GpuImage::create(ctx, width, height, VK_FORMAT_D32_SFLOAT,
+                                   VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
+                                   VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+        if (depth_.image) depthFormat_ = VK_FORMAT_D32_SFLOAT;
     }
 
     VkSamplerCreateInfo sci{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
@@ -77,32 +87,38 @@ Compositor::Program& Compositor::programFor(VkSampler sampler) {
     // el trabajo de arranque sin uso.
     const bool advanced = ctx_->advancedBlendSupported();
     for (uint32_t m = 0; m < uint32_t(BlendMode::COUNT); ++m) {
+        bool isAdvanced = false;
+        VkPipelineColorBlendAttachmentState att{};
         if (!blendModeIsNative(m)) {
             if (!advanced) continue;    // lo resuelve el shader
-            bool isAdvanced = false;
-            VkPipelineColorBlendAttachmentState att = blendAttachment(m, &isAdvanced);
+            att = blendAttachment(m, &isAdvanced);
             if (!isAdvanced) continue;  // la extensión no cubre este modo
-            p.pipes[m] = buildFullscreenPipeline(*ctx_, vs_.data(), vs_.size() * 4,
-                                                 fs_.data(), fs_.size() * 4,
-                                                 p.layout, outFormat_, &att, true);
-            if (!p.pipes[m]) {
-                LOGW("Compositor: pipeline %u falló — capa omitida", m);
-                vkDestroyPipelineLayout(ctx_->device(), p.layout, nullptr);
-                vkDestroyDescriptorSetLayout(ctx_->device(), p.dsl, nullptr);
-                return nullProgram_;
-            }
-            continue;
+        } else {
+            att = blendAttachment(m, &isAdvanced);
         }
-        bool isAdvanced = false;
-        VkPipelineColorBlendAttachmentState att = blendAttachment(m, &isAdvanced);
         p.pipes[m] = buildFullscreenPipeline(*ctx_, vs_.data(), vs_.size() * 4,
                                              fs_.data(), fs_.size() * 4,
-                                             p.layout, outFormat_, &att, isAdvanced);
+                                             p.layout, outFormat_, &att, isAdvanced,
+                                             depthFormat_, false);
         if (!p.pipes[m]) {
             LOGW("Compositor: pipeline %u falló — capa omitida", m);
             vkDestroyPipelineLayout(ctx_->device(), p.layout, nullptr);
             vkDestroyDescriptorSetLayout(ctx_->device(), p.dsl, nullptr);
             return nullProgram_;
+        }
+        // El mismo pipeline con la PRUEBA DE PROFUNDIDAD: lo usan las capas
+        // 3D, que se descartan donde haya algo más cerca ya dibujado.
+        if (depthFormat_ != VK_FORMAT_UNDEFINED) {
+            p.depthPipes[m] = buildFullscreenPipeline(*ctx_, vs_.data(), vs_.size() * 4,
+                                                       fs_.data(), fs_.size() * 4,
+                                                       p.layout, outFormat_, &att, isAdvanced,
+                                                       depthFormat_, true);
+            if (!p.depthPipes[m]) {
+                LOGW("Compositor: pipeline con profundidad %u falló — capa omitida", m);
+                vkDestroyPipelineLayout(ctx_->device(), p.layout, nullptr);
+                vkDestroyDescriptorSetLayout(ctx_->device(), p.dsl, nullptr);
+                return nullProgram_;
+            }
         }
     }
     auto [ins, ok] = programs_.emplace(sampler, std::move(p));
@@ -136,6 +152,17 @@ void Compositor::convert(VkCommandBuffer cmd, VkImageView inView, VkSampler inSa
     ri.layerCount = 1;
     ri.colorAttachmentCount = 1;
     ri.pColorAttachments = &att;
+    // El z-buffer viaja con la validación (aunque aquí no se pruebe nada:
+    // los pipelines declaran el formato de profundidad).
+    VkRenderingAttachmentInfo depthAtt{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+    if (depth_.image && out.width == depth_.width && out.height == depth_.height) {
+        depthAtt.imageView = depth_.view;
+        depthAtt.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+        depthAtt.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        depthAtt.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        depthAtt.clearValue = {{{1.f, 1.f, 1.f, 1.f}}};
+        ri.pDepthAttachment = &depthAtt;
+    }
 
     Push push{}; // identidad + opacity 1 + contain src→out
     push.m[0] = 1.f; push.m[5] = 1.f; push.m[10] = 1.f; push.opacity = 1.f;
@@ -196,6 +223,20 @@ void Compositor::composite(VkCommandBuffer cmd, std::span<const LayerInput> laye
     ri.layerCount = 1;
     ri.colorAttachmentCount = 1;
     ri.pColorAttachments = &att;
+    // El Z-BUFFER del 3D: el attachment de profundidad de la validación. Se
+    // conserva (LOAD): su contenido es el acumulado del fotograma, que el
+    // dibujante pone a 1.0 una vez por fotograma.
+    const bool withDepth = depth_.image && target.width == depth_.width &&
+                           target.height == depth_.height;
+    VkRenderingAttachmentInfo depthAtt{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+    if (withDepth) {
+        depthAtt.imageView = depth_.view;
+        depthAtt.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+        depthAtt.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        depthAtt.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        depthAtt.clearValue = {{{1.f, 1.f, 1.f, 1.f}}};
+        ri.pDepthAttachment = &depthAtt;
+    }
 
     vkCmdBeginRendering(cmd, &ri);
     VkViewport vp{0, 0, float(target.width), float(target.height), 0.f, 1.f};
@@ -205,7 +246,11 @@ void Compositor::composite(VkCommandBuffer cmd, std::span<const LayerInput> laye
 
     for (const auto& l : layers) {
         Program& p = programFor(l.sampler);
-        if (!p.pipeFor(uint32_t(l.mode))) continue; // programa inválido: omitir capa
+        // La capa 3D se dibuja con el pipeline que PRUEBA la profundidad: su
+        // fragmento se descarta si ya hay algo más cerca (el cruce de dos
+        // planos 3D). Las 2D van con el pipeline de siempre.
+        const bool useDepth = withDepth && l.depthTest;
+        if (!p.pipeFor(uint32_t(l.mode), useDepth)) continue; // programa inválido: omitir capa
         VkDescriptorSet set = pool.alloc(p.dsl);
         if (set == VK_NULL_HANDLE) continue; // pool agotado: omitir esta capa
         VkDescriptorImageInfo ii{l.sampler, l.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
@@ -237,8 +282,12 @@ void Compositor::composite(VkCommandBuffer cmd, std::span<const LayerInput> laye
         push.intensity = l.intensity;
         push.isIncoming = float(l.isIncoming);
         push.time = l.time;
+        push.depthEnable = useDepth ? 1.f : 0.f;
+        push.depthInvD = l.depthInvD;
+        push.depthAlpha = l.depthAlpha;
+        push.depthBeta = l.depthBeta;
 
-        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p.pipeFor(uint32_t(l.mode)));
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p.pipeFor(uint32_t(l.mode), useDepth));
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p.layout,
                                 0, 1, &set, 0, nullptr);
         vkCmdPushConstants(cmd, p.layout,
@@ -247,6 +296,22 @@ void Compositor::composite(VkCommandBuffer cmd, std::span<const LayerInput> laye
         vkCmdDraw(cmd, 6, 1, 0, 0); // quad: PiP exige geometría real, no triángulo infinito
     }
     vkCmdEndRendering(cmd);
+}
+
+// Pone el z-buffer a 1.0 (lejos): lo llama el dibujante una vez por
+// fotograma, antes de componer.
+void Compositor::clearDepth(VkCommandBuffer cmd, bool clear) {
+    if (!depth_.image) return;
+    if (clear) {
+        // vkCmdClearDepthStencilImage solo admite TRANSFER_DST_OPTIMAL o GENERAL.
+        depth_.transition(cmd, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+        VkClearDepthStencilValue v{};
+        v.depth = 1.f;
+        v.stencil = 0;
+        VkImageSubresourceRange range{VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, 1};
+        vkCmdClearDepthStencilImage(cmd, depth_.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &v, 1, &range);
+    }
+    depth_.transition(cmd, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
 }
 
 void Compositor::releaseProgram(VkSampler sampler) {
@@ -261,6 +326,8 @@ void Compositor::destroyProgram(Program& p) {
     if (!ctx_) return;
     for (auto pipe : p.pipes)
         if (pipe) vkDestroyPipeline(ctx_->device(), pipe, nullptr);
+    for (auto pipe : p.depthPipes)
+        if (pipe) vkDestroyPipeline(ctx_->device(), pipe, nullptr);
     if (p.layout) vkDestroyPipelineLayout(ctx_->device(), p.layout, nullptr);
     if (p.dsl) vkDestroyDescriptorSetLayout(ctx_->device(), p.dsl, nullptr);
 }
@@ -269,6 +336,8 @@ void Compositor::destroy() {
     if (!ctx_) return;
     for (auto& [sampler, p] : programs_) destroyProgram(p);
     programs_.clear();
+    depth_.destroy();
+    depthFormat_ = VK_FORMAT_UNDEFINED;
     if (regularSampler_) vkDestroySampler(ctx_->device(), regularSampler_, nullptr);
     regularSampler_ = VK_NULL_HANDLE;
     ctx_ = nullptr;

@@ -11,7 +11,9 @@ VkPipeline buildFullscreenPipeline(
         VkPipelineLayout layout,
         VkFormat colorFormat,
         const VkPipelineColorBlendAttachmentState* blend,
-        bool useAdvancedBlend) {
+        bool useAdvancedBlend,
+        VkFormat depthFormat,
+        bool depthTest) {
 
     VkShaderModuleCreateInfo mci{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
     VkShaderModule vsMod = VK_NULL_HANDLE, fsMod = VK_NULL_HANDLE;
@@ -96,6 +98,17 @@ VkPipeline buildFullscreenPipeline(
     VkPipelineRenderingCreateInfo rendering{VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
     rendering.colorAttachmentCount = 1;
     rendering.pColorAttachmentFormats = &colorFormat;
+    rendering.depthAttachmentFormat = depthFormat;
+
+    // El estado de profundidad: sin attachment (los efectos) no se declara
+    // nada; con attachment, la prueba se enciende solo en los pipelines del
+    // z-buffer del 3D (en el resto la prueba y la escritura están apagadas:
+    // el camino 2D no se toca).
+    VkPipelineDepthStencilStateCreateInfo ds{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
+    ds.depthTestEnable = depthTest ? VK_TRUE : VK_FALSE;
+    ds.depthWriteEnable = depthTest ? VK_TRUE : VK_FALSE;
+    ds.depthCompareOp = VK_COMPARE_OP_LESS;   // gana el más cercano
+    ds.stencilTestEnable = VK_FALSE;
 
     VkGraphicsPipelineCreateInfo pci{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
     pci.pNext = &rendering;
@@ -109,6 +122,7 @@ VkPipeline buildFullscreenPipeline(
     pci.pColorBlendState = &cb;
     pci.pDynamicState = &dyn;
     pci.layout = layout;
+    if (depthFormat != VK_FORMAT_UNDEFINED) pci.pDepthStencilState = &ds;
 
     VkPipeline pipe = VK_NULL_HANDLE;
     // El valor de retorno se descartaba: un shader que no compilaba, un

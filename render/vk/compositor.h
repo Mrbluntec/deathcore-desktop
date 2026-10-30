@@ -30,6 +30,19 @@ struct LayerInput {
     // Sombreado 3D (0 = apagado, sin luz; > 0 = factor difuso+ambiente y brillo especular)
     float lightShade = 0.f;
     float lightSpec = 0.f;
+
+    // ── El Z-BUFFER del 3D ────────────────────────────────────────────────
+    // `is3D`: la capa es 3D (los bloques de capas 3D se separan con las 2D,
+    // que hacen de frontera en la pila).
+    // `depthTest`: la capa participa del z-buffer: su fragmento se descarta
+    // si hay algo MÁS CERCA ya dibujado (el cruce de dos planos 3D).
+    // La profundidad del plano se lleva como z = alpha + beta·(1/Z_cam),
+    // con Z_cam la distancia al observador a lo largo del eje de la cámara.
+    bool is3D = false;
+    bool depthTest = false;
+    float depthInvD = 0.f;    // 1/D (D = distancia focal de la cámara, px del mundo)
+    float depthAlpha = 0.f;
+    float depthBeta = 0.f;
 };
 
 // Mezcla final de N capas con blend modes. Push: mat3 std430 (48B) + opacity (52B).
@@ -40,10 +53,20 @@ struct LayerInput {
 // (ycbcr del decoder, regular para RGBA8) obtiene su propio DSL + pipeline layout.
 class Compositor {
 public:
+    // `width`/`height`: el tamaño del lienzo. Si son > 0, el compositor crea
+    // su Z-BUFFER (la imagen de profundidad del 3D) y todas sus validaciones
+    // llevan el attachment de profundidad. Si son 0, el compositor funciona
+    // como antes (sin z-buffer) — es lo que hace el motor de Android.
     bool init(VulkanContext& ctx, VkFormat outFormat,
               const uint32_t* vsSpv, size_t vsSize,
-              const uint32_t* fsSpv, size_t fsSize);
+              const uint32_t* fsSpv, size_t fsSize,
+              uint32_t width = 0, uint32_t height = 0);
     void destroy();
+
+    // Pone el z-buffer a 1.0 (lejos): lo llama el dibujante UNA vez por
+    // fotograma, antes de componer las capas. Con `clear` a false solo deja
+    // la imagen en su layout (un fotograma sin capas 3D no limpia nada ✓).
+    void clearDepth(VkCommandBuffer cmd, bool clear);
 
     // Un span: acepta un vector o una sola capa (std::span(&capa, 1)) sin
     // construir un std::vector temporal en cada llamada del bucle de dibujo.
@@ -91,19 +114,29 @@ private:
         float intensity;   // 88B
         float isIncoming;  // 92B (0/1, idem)
         float time;        // 96B
+        // El Z-BUFFER del 3D (96B..111B). Los offsets tienen que coincidir
+        // con los de shaders/compositor.vert y shaders/copy.frag ✓.
+        float depthEnable; // 96B (0 = apagado: el camino 2D no se toca)
+        float depthInvD;   // 100B (1/D)
+        float depthAlpha;  // 104B (z = alpha + beta·(1/Z_cam))
+        float depthBeta;   // 108B
     };
 
     struct Program {
         VkDescriptorSetLayout dsl = VK_NULL_HANDLE;
         VkPipelineLayout layout = VK_NULL_HANDLE;
         VkPipeline pipes[uint32_t(BlendMode::COUNT)] = {};
+        // Los mismos pipelines con la PRUEBA DE PROFUNDIDAD encendida: son los
+        // que dibujan las capas 3D en el z-buffer. Sin z-buffer quedan vacíos.
+        VkPipeline depthPipes[uint32_t(BlendMode::COUNT)] = {};
 
         // El pipeline que corresponde a un modo. Los modos que la mezcla
         // nativa de Vulkan no cubre (y los no separables) se resuelven por
         // shader en otro sitio (FrameRenderer::compositeVideoLayers): aquí
         // caen al pipeline Normal en vez de omitir la capa.
-        VkPipeline pipeFor(uint32_t mode) const {
-            if (mode < uint32_t(BlendMode::COUNT) && pipes[mode]) return pipes[mode];
+        VkPipeline pipeFor(uint32_t mode, bool depth) const {
+            const VkPipeline* p = depth ? depthPipes : pipes;
+            if (mode < uint32_t(BlendMode::COUNT) && p[mode]) return p[mode];
             return pipes[uint32_t(BlendMode::Normal)];
         }
     };
@@ -122,6 +155,12 @@ private:
     VkSampler regularSampler_ = VK_NULL_HANDLE;
     std::vector<uint32_t> vs_, fs_; // SPIR-V retenidos para programas diferidos
     std::unordered_map<VkSampler, Program> programs_;
+
+    // El Z-BUFFER del 3D: la imagen de profundidad del compositor (el tamaño
+    // del lienzo). La crea init() si le dan el tamaño; sin ella no hay
+    // z-buffer y todo funciona como antes.
+    GpuImage depth_;
+    VkFormat depthFormat_ = VK_FORMAT_UNDEFINED;
 };
 
 } // namespace dcore

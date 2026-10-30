@@ -10,6 +10,12 @@ namespace dcore {
 // VkPipelineColorBlendAdvancedStateCreateInfoEXT al color blend state.
 // Solo debe pasarse true si VulkanContext::advancedBlendSupported() ya dio
 // true (la extensión/feature se habilitó al crear el device).
+//
+// `depthFormat`: el formato del attachment de PROFUNDIDAD de la validación
+// dinámica. UNDEFINED = la validación no tiene attachment de profundidad
+// (los efectos). D32_SFLOAT = el compositor, que siempre lleva el z-buffer
+// del 3D. `depthTest` activa la prueba de profundidad (y la escritura):
+// con ella, un fragmento más lejos que lo ya dibujado se descarta.
 VkPipeline buildFullscreenPipeline(
     VulkanContext& ctx,
     const uint32_t* vsSpv, size_t vsSize,
@@ -17,7 +23,9 @@ VkPipeline buildFullscreenPipeline(
     VkPipelineLayout layout,
     VkFormat colorFormat,
     const VkPipelineColorBlendAttachmentState* blend,
-    bool useAdvancedBlend = false);
+    bool useAdvancedBlend = false,
+    VkFormat depthFormat = VK_FORMAT_UNDEFINED,
+    bool depthTest = false);
 
 // Attachments de blending premultiplicado por modo. Para los 7 modos nuevos
 // de Fase T (Overlay..Exclusion, ver BlendMode en clip.h) devuelve un
