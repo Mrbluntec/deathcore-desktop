@@ -1,4 +1,4 @@
-# Deathcore Studio · Estado verificado (2026-10-27)
+# Deathcore Studio · Estado verificado (2026-10-30)
 
 Qué **está** y qué **falta**, comprobado **en el código** y no en la memoria de
 nadie: cada punto lleva el archivo, la función o la prueba donde se ve. Este
@@ -11,14 +11,15 @@ transiciones de la capa).
 ## Cómo se comprobó
 
 ```
-DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure   → 24/24 suites
+DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure   → 25/25 suites
 bash tools/golden.sh                                              → 86 casos idénticos
 python3 tools/check_layers.py                                    → capas: ok
 ./build/dcore_render_still --list-effects                        → 96 efectos
 ```
 
-Las 24 suites: núcleo, JSON, pool de hilos, edición, transformación 3D,
-historial temporal, audio (DSP, sonoridad, sidechain, multicanal), color, alfa,
+Las 25 suites: núcleo, JSON, pool de hilos, edición, transformación 3D,
+tracker de un punto, historial temporal, audio (DSP, sonoridad, sidechain,
+multicanal), color, alfa,
 Lottie, subtítulos, formas, expresiones, video, rasterizado de caminos en la
 GPU, paridad de los 32 modos de fusión, un fotograma real dibujado con las
 capas de validación, el smoke de render, el golden, la interfaz por `--action`,
@@ -36,11 +37,68 @@ Convención: ✓ está, ✗ falta.
 | 1 | Máscara vectorial por capa | **Hecha** | — |
 | 2 | Sistema de formas completo | **A medias** | 2.1 los degradados/recortes/fusiones por grupo y editar el camino de una parte; 2.2 rasterizar las **formas** en la GPU |
 | 3 | 3D (capas, cámaras, luces, fusión) | **Casi hecha** | el z-buffer (intersección entre planos 3D) y la fusión 3D |
-| 4 | Rotoscopia y trackers | **Sin empezar** | todo |
+| 4 | Rotoscopia y trackers | **A medias** | el tracker planar, la estabilización de cámara y la rotoscopia |
 | 5 | Texto fino | **Hecha** | — |
 | 6 | Familias de efectos | **Continua** | *animate*, las partículas, el relleno consciente del contenido, los CC de pago |
 | 7 | Audio fino | **Hecha** | el audio anidado en las precomposiciones sin aplanar |
 | 8 | El programa como programa | **Casi hecha** | la app en Windows y el onboarding con proyecto de ejemplo |
+
+---
+
+## Lo que se movió el 30 de octubre (verificado en el código)
+
+✓ **El tracker de un punto** (`core/tracking/` ✓): el bloque de correlación
+con la pirámide ✓, la estimación del movimiento ✓ y el seguimiento con la
+máscara ✓, que es exactamente el punto 1 del plan de la fase 4 ✓.
+
+La prueba `dcore_tracking_tests` ✓ (39 comprobaciones ✓) sigue un rasgo
+sintético que se mueve **3,4 px en x y −2,6 px en y** (números no enteros ✓)
+con un error de **0,004 px** ✓; el plan pedía menos de 1 px ✓.
+
+Lo que **no** trae: la interfaz ✗ (el recuadro, el punto y la curva están en
+la app ✗), el tracker planar ✗, la estabilización ✗ y la rotoscopia ✗.
+
+## Lo que se movió el 28 de octubre (verificado en el código)
+
+✓ **El inspector es un armazón de pestañas** (`app/studio/InspectorPanel.qml` ✓):
+solo la cabecera, el **riel de pestañas** y un `Loader` por pestaña — lo que no se
+ve no existe ✓. Las pestañas son **contextuales al tipo de clip** ✓:
+Transformar ✓, Texto o Forma ✓, **Color** ✓ (ruedas, curvas y LUT), Efectos ✓,
+Animación ✓, **Máscaras** ✓, **3D** ✓, **Audio** ✓, Clip ✓ y Subtítulos ✓; al
+elegir una pista, un inspector de pista propio (estado, capa y clips ✓) con sus
+pestañas Pista y Subtítulos ✓.
+
+✓ **Una sola tabla de propiedades animables** (`core/timeline/anim_props.h` ✓,
+26 filas ✓) leída **por los dos motores** (escritorio y Android ✓): antes había
+dos listas a mano que se separaron en silencio — el escritorio animaba el 3D, la
+escala uniforme, los fundidos y el sidechain, y Android no conocía esos
+nombres ✗ — así que un proyecto, una orden MCP o una expresión funcionaba en
+una plataforma y no en la otra ✓. Ahora `dcore_core_tests` recorre la tabla
+entera y lo verifica ✓ (`test_anim_props_contract` ✓).
+
+✓ **Semántica de ripple corregida y verificada** (`core/timeline/timeline.cpp` ✓):
+· *Recortar el borde izquierdo* desplaza ahora los clips **posteriores** para
+  cerrar el hueco (antes movía los anteriores ✗) y sincroniza el resto de
+  pistas ✓.
+· *Cerrar espacio* elimina la **capa que vivía entera dentro del tramo
+  borrado** (antes se quedaba, bloqueaba a las de su pista y quedaba
+  desfasada ✗); el resto de su pista corre la fila completa ✓.
+· El cambio tuvo un **bug propio** que las pruebas destaparon: el barrido de
+  huérfanos incluía la pista origen y era capaz de borrar el clip que acababa
+  de correr al hueco ✗ → corregido excluyendo el origen ✓. Verificado:
+  `dcore_core_tests` **111/0** ✓ y `dcore_edit_tests` **82/0** ✓.
+
+✗ **El sistema de proxies** (nuevo, pedido el 28 de octubre ✗): hoy la
+edición, la vista previa y hasta las miniaturas decodifican el **4K a
+resolución nativa** ✗. Medido en una sesión real con dos clips 4K (29.97 fps,
+77 s y 29 s): reproducción en tiempo real ✓ (134 fotogramas, 0 saltados, dibujo
+medio 5.2 ms ✓), pero **arrastrar el cabezal a una zona fría** cuesta hasta
+**964 ms** (202 fotogramas decodificados y 7 saltos de golpe ✓) y el análisis de
+miniaturas tarda **20 s** por archivo 4K ✓ (120 miniaturas ✓). Con un proxy
+(1/4 de línea) la edición y la vista previa se aligeran; la exportación debe
+seguir usando el original ✗ (el exportador **comparte** la tubería de
+decodificación con el visor ✓, así que el cambio de fuente tiene que ocurrir
+en los límites de la exportación ✗).
 
 ---
 
@@ -150,12 +208,36 @@ usan el espacio de la cámara ✗) no se calculan en ese espacio ✗.
 **se siguen guardando** ✓ (`project_io` ✓ los escribe siempre ✓), así que el
 3D→2D→3D no los pierde ✗.
 
-## Fase 4 · Rotoscopia y trackers — **sin empezar**
+## Fase 4 · Rotoscopia y trackers — **a medias**
 
-✗ No hay ni un rastro: el tracker de un punto ✗, el tracker planar ✗, la
-estabilización ✗ y la máscara siguiendo un tracker ✗ (lo único que hay es el
-«shake» como comportamiento ✓). Es la fase más cara y la que más se puede
-recortar si falta tiempo ✓.
+✓ **El tracker de un punto** está, y es núcleo puro (`core/tracking/` ✓: sin
+GPU ni plataforma ✓, solo la biblioteca estándar ✓):
+
+- `core/tracking/image_pyramid.h` ✓: la imagen de un solo canal (`GrayImage` ✓)
+  y su pirámide (`ImagePyramid` ✓), con un desenfoque binomial de cinco taps
+  antes de reducir a la mitad (sin él, el rasgo aparece con aliasing ✓).
+- `core/tracking/correlation.h` ✓: la **correlación normalizada** ✓ con sus
+  momentos en tablas acumuladas (`ImageMoments` ✓, la media y la varianza de
+  una ventana salen en O(1) ✓) y el bloque de plantilla con **máscara**
+  (`CorrelationBlock` ✓: los píxeles marcados como «no me importa» no cuentan
+  ✓). La NCC es la que hace que el tracker aguante un cambio de luz ✓.
+- `core/tracking/point_tracker.h` ✓: `PointTracker::follow(previousFrame,
+  currentFrame)` ✓ devuelve el desplazamiento ✓. La búsqueda es una
+  **cascada en pirámide** ✓ (de la escala más gruesa a la más fina ✓) y el
+  subpíxel sale de un **ajuste por mínimos cuadrados** (Gauss-Newton ✓) con
+  modelo de luz afín (ganancia y nivel ✓: si no, un cambio de luz llevaría el
+  tracker hacia la parte plana del fondo ✗). La plantilla se corta con
+  precisión de subpíxel ✓, para que el desplazamiento no arrastre medio píxel
+  de redondeo ✓.
+- La prueba `dcore_tracking_tests` ✓ (39 comprobaciones ✓) sigue un rasgo
+  sintético que se mueve un número **no entero** de píxeles con un error de
+  **0,004 px** ✓ (el plan pedía < 1 px ✓), y comprueba la secuencia de
+  fotogramas ✓, el cambio de luz ✓, la máscara ✓ y el caso sin rasgo ✓.
+
+✗ Falta lo demás de la fase: el **tracker planar** ✗ (la homografía ✓, el
+RANSAC propio ✗), la **estabilización de cámara** ✗, la **máscara que sigue
+un tracker** ✗ (la máscara sigue al vector, no a la imagen ✓) y la
+**rotoscopia** ✗ (lo único que hay es el «shake» como comportamiento ✓).
 
 ## Fase 5 · Texto fino — **hecha**
 
@@ -281,8 +363,10 @@ y `download_voice_model` ✓.
 3. **El z-buffer del 3D** ✗: que dos planos 3D que se crucen se recorten
    píxel a píxel.
 4. **La fusión 3D** ✗: los modos que se rompen con la cámara.
-5. **El tracker de un punto** ✗ (el más barato de la fase 4 ✓).
-6. **El tracker planar** ✗ y la estabilización de cámara ✗.
+5. ~~El tracker de un punto~~ ✓ (hecho el 30 de octubre ✓: `core/tracking/` ✓
+   y `dcore_tracking_tests` ✓).
+6. **El tracker planar** ✗ y la estabilización de cámara ✗ (y la rotoscopia
+   ✗).
 7. **La copia cero del decodificador a la GPU** ✗ y el preview sin copia a la
    CPU ✗.
 8. **El fotograma en vuelo** ✗ (el pipeline síncrono ✗).
