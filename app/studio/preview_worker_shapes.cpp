@@ -22,9 +22,23 @@ static QString shapeName(const QString& type) {
 SourceId PreviewWorker::shapeSource(const ShapeStyle& s, SourceId reuse) {
     const SourceId id = reuse && renderer_->isGenerator(reuse) ? reuse : renderer_->allocateId();
     const ShapeStyle copy = s;
-    renderer_->setGenerator(id, [copy](TimeUs local, uint32_t W, uint32_t H, std::vector<uint8_t>& out) {
-        return renderShapeFrame(copy, double(local) / 1e6, int(W), int(H), out.data());
-    }, shapeDependsOnTime(s));
+    if (renderer_->hasPathRenderer()) {
+        // La FORMA se dibuja en la GPU ✓: el motor recibe su geometría (los
+        // caminos y el estilo ✓, los mismos del núcleo que usan las máscaras ✓)
+        // y la rasteriza con el renderizador de caminos ✓, a la resolución de
+        // SU lienzo ✓ (la del visor o la de la exportación ✓).
+        renderer_->setShapeGenerator(id, [copy](TimeUs local, uint32_t W, uint32_t H,
+                                                std::vector<dcore::ShapeDraw>& out) {
+            out = shapeDraws(copy, double(local) / 1e6, int(W), int(H));
+            return true;
+        });
+    } else {
+        // Plan B (esta GPU no tiene rasterizador de caminos): la forma se
+        // rasteriza en CPU, como antes ✓.
+        renderer_->setGenerator(id, [copy](TimeUs local, uint32_t W, uint32_t H, std::vector<uint8_t>& out) {
+            return renderShapeFrame(copy, double(local) / 1e6, int(W), int(H), out.data());
+        }, shapeDependsOnTime(s));
+    }
     sources_[id] = {shapeName(s.type), "shape", 0, tr("Forma"), QString()};
     return id;
 }

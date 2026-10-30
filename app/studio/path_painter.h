@@ -44,6 +44,10 @@ inline dcore::Path pathFromVariant(const QVariant& value) {
 
 // El camino del núcleo, desplazado al origen (ox, oy) y escalado. Las
 // tangentes se escalan con los puntos (son relativas al punto).
+//
+// Un camino CERRADO se cierra con su propio tramo (con sus tangentes ✓): el
+// cierre es una curva, no una recta (si no, la elipse salía con un lado
+// recto ✗).
 inline QPainterPath painterPath(const dcore::Path& p, double ox = 0.0, double oy = 0.0, double scale = 1.0) {
     QPainterPath qp;
     if (p.vertices.size() < 2) return qp;
@@ -56,7 +60,14 @@ inline QPainterPath painterPath(const dcore::Path& p, double ox = 0.0, double oy
                    ox + (b.x + b.inX) * scale, oy + (b.y + b.inY) * scale,
                    ox + b.x * scale, oy + b.y * scale);
     }
-    if (v[0].closed) qp.closeSubpath();
+    if (v[0].closed) {
+        const auto& a = v.back();
+        const auto& b = v.front();
+        qp.cubicTo(ox + (a.x + a.outX) * scale, oy + (a.y + a.outY) * scale,
+                   ox + (b.x + b.inX) * scale, oy + (b.y + b.inY) * scale,
+                   ox + b.x * scale, oy + b.y * scale);
+        qp.closeSubpath();
+    }
     return qp;
 }
 

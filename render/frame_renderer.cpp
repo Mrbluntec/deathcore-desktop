@@ -17,6 +17,51 @@ void warnOnce(const char* msg) {
 }
 } // namespace
 
+// El camino del LIENZO (origen arriba a la izquierda, Y hacia abajo) al
+// espacio del renderizador (origen en el CENTRO, Y hacia arriba) ✓: es el
+// mismo cambio que hacen las máscaras ✓.
+static Path toRenderSpace(const Path& p, uint32_t w, uint32_t h) {
+    Path out = p;
+    for (PathVertex& v : out.vertices) {
+        v.x = float(v.x - w * 0.5);
+        v.y = float(h * 0.5 - v.y);
+        v.inY = float(-v.inY);
+        v.outY = float(-v.outY);
+    }
+    return out;
+}
+
+// La clave de la malla de una forma: el clip, el bit que separa las formas
+// de las máscaras (0x8000 ✓) y el índice de la parte del grupo ✓.
+static inline uint64_t shapeKey(ClipId clip, size_t index) {
+    return (uint64_t(clip) << 16) | 0x8000ull | uint64_t(index & 0x7fff);
+}
+
+// La firma de una forma: si cambia, hay que volver a subir su malla ✓ (la
+// geometría, los colores y el grosor del trazo ✓).
+static uint64_t shapeSignature(const ShapeDraw& d) {
+    uint64_t h = 1469598103934665603ull;
+    auto mix = [&h](uint64_t v) { h ^= v; h *= 1099511628211ull; };
+    auto mixPath = [&](const Path& p) {
+        mix(p.vertices.size());
+        for (const PathVertex& v : p.vertices) {
+            mix(std::bit_cast<uint32_t>(v.x)); mix(std::bit_cast<uint32_t>(v.y));
+            mix(std::bit_cast<uint32_t>(v.inX)); mix(std::bit_cast<uint32_t>(v.inY));
+            mix(std::bit_cast<uint32_t>(v.outX)); mix(std::bit_cast<uint32_t>(v.outY));
+            mix(v.closed ? 1 : 0);
+        }
+    };
+    mixPath(d.fill);
+    mix(d.strokes.size());
+    for (const Path& p : d.strokes) mixPath(p);
+    for (int i = 0; i < 4; ++i) {
+        mix(std::bit_cast<uint32_t>(d.fillColor[i]));
+        mix(std::bit_cast<uint32_t>(d.strokeColor[i]));
+    }
+    mix(std::bit_cast<uint32_t>(d.strokeWidth));
+    return h;
+}
+
 // Vecino directo pegado (o con micro-gap < 100ms) DESPUÉS de c en el mismo track, o nullptr.
 static Clip* nextTouchingClip(Track& track, Clip* c) {
     for (size_t i = 0; i < track.clips_.size(); ++i) {
@@ -117,6 +162,8 @@ bool FrameRenderer::init(VulkanContext& ctx, uint32_t w, uint32_t h,
     maskBlurTmp_ = GpuImage::create(ctx, w, h, ws, usage);
     maskRefined_ = GpuImage::create(ctx, w, h, ws, usage);
     maskAccum2_ = GpuImage::create(ctx, w, h, ws, usage);
+    // La imagen de las FORMAS (las dibuja el rasterizador de caminos ✓).
+    shapeScratch_ = GpuImage::create(ctx, w, h, ws, usage);
     matteFx_ = EffectRegistry::create("matte_composite", ctx);
     dofFx_ = EffectRegistry::create("dof_bokeh", ctx);   // opcional: sin él, sin desenfoque
     // El pasado de display (HDR → pantalla). Solo se usa si el proyecto es
@@ -132,7 +179,7 @@ bool FrameRenderer::init(VulkanContext& ctx, uint32_t w, uint32_t h,
            pingA3_.image && pingB3_.image && fxFinal3_.image &&
            pingA4_.image && pingB4_.image && fxFinal4_.image &&
            pingA5_.image && pingB5_.image && fxFinal5_.image &&
-           maskScratch_.image && layerNorm_.image && maskBlendOut_.image &&
+           maskScratch_.image && layerNorm_.image && maskBlendOut_.image && shapeScratch_.image &&
            adjA_.image && adjB_.image && maskFx_ &&
            compositor_.init(ctx, ws,
                             compVs, compVsSize, compFs, compFsSize);
@@ -166,6 +213,19 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
         GpuImage* g = &layerOuts_[layerOutCount - 1];
         if (!g->image) return &maskBlendOut_;   // sin memoria: como antes
         ++layerOutCount;
+        return g;
+    };
+
+    // La imagen de cada capa de FORMAS (una por capa: dos formas en el mismo
+    // fotograma no pueden compartir la misma imagen ✓).
+    size_t shapeOutCount = 0;
+    auto nextShapeOut = [&]() -> GpuImage* {
+        if (shapeOutCount == 0) { ++shapeOutCount; return &shapeScratch_; }
+        while (shapeOuts_.size() < shapeOutCount)
+            shapeOuts_.push_back(GpuImage::create(*ctx_, w_, h_, workspaceFormat(), usage_));
+        GpuImage* g = &shapeOuts_[shapeOutCount - 1];
+        if (!g->image) return &shapeScratch_;   // sin memoria: como antes
+        ++shapeOutCount;
         return g;
     };
 
@@ -303,6 +363,19 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
 
     // ── FASE 3: Grabación Vulkan Secuencial y Aplicación de Efectos por Capa ──
     for (auto& item : items) {
+        // Una FORMA: su imagen la dibuja aquí, en la GPU, con el rasterizador
+        // de caminos ✓ (el mismo que las máscaras ✓). La app solo pasa la
+        // geometría y el estilo ✓ (no hay imagen que subir ✗).
+        if (item.src.shapes && !item.src.shapes->empty() && pathRenderer_.ready()) {
+            GpuImage* shapeImg = nextShapeOut();
+            shapeImg->layout = VK_IMAGE_LAYOUT_UNDEFINED;
+            if (drawShapes(cmd, *item.src.shapes, *shapeImg, item.clip->id)) {
+                item.src.view = shapeImg->view;
+                item.src.sampler = compositor_.regularSampler();
+                item.src.srcW = w_; item.src.srcH = h_;
+                item.src.rotationDeg = 0;
+            }
+        }
         if (!item.src.view) continue; // stall de codec: saltar capa
         item.req.transform = worldTransform(tl, *item.clip, item.evalT, aspect());   // «Seguir a» y giro en píxeles reales
 
@@ -616,6 +689,17 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
                 FrameRequest mreq = maskClip->frameAt(item.evalT);
                 mreq.transform = worldTransform(tl, *maskClip, item.evalT, aspect());
                 SourceFrame msrc = provider(mreq);
+                // Si el MATE es una FORMA, su imagen la dibuja aquí ✓ (el
+                // proveedor solo pasa la geometría ✓).
+                if (!msrc.view && msrc.shapes && !msrc.shapes->empty() && pathRenderer_.ready()) {
+                    GpuImage* img = nextShapeOut();
+                    img->layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                    if (drawShapes(cmd, *msrc.shapes, *img, maskClip->id)) {
+                        msrc.view = img->view;
+                        msrc.sampler = compositor_.regularSampler();
+                        msrc.srcW = w_; msrc.srcH = h_; msrc.rotationDeg = 0;
+                    }
+                }
                 if (msrc.view) {
                     if (msrc.image != VK_NULL_HANDLE) barrierImported(cmd, msrc.image);
                     const float tSec = float(t) / 1'000'000.f;
@@ -644,6 +728,16 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
             } else if (maskClip) {
                 FrameRequest maskReq = maskClip->frameAt(item.evalT);
                 SourceFrame maskSrc = provider(maskReq);
+                // Si la MÁSCARA es una FORMA, su imagen la dibuja aquí ✓.
+                if (!maskSrc.view && maskSrc.shapes && !maskSrc.shapes->empty() && pathRenderer_.ready()) {
+                    GpuImage* img = nextShapeOut();
+                    img->layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                    if (drawShapes(cmd, *maskSrc.shapes, *img, maskClip->id)) {
+                        maskSrc.view = img->view;
+                        maskSrc.sampler = compositor_.regularSampler();
+                        maskSrc.srcW = w_; maskSrc.srcH = h_; maskSrc.rotationDeg = 0;
+                    }
+                }
                 if (maskSrc.view) {
                     if (maskSrc.image != VK_NULL_HANDLE) {
                         VkImageMemoryBarrier2 b{};
@@ -933,6 +1027,48 @@ GpuFrameHistory& FrameRenderer::historyFor(ClipId clip) {
     return h;
 }
 
+// Las FORMAS de una capa, dibujadas en la GPU ✓: el relleno y el trazo de
+// cada parte del grupo, con el rasterizador de caminos (MSAA ✓ y stencil ✓).
+// La primera parte se dibuja de cero; las siguientes se mezclan encima (el
+// grupo de formas ✓).
+bool FrameRenderer::drawShapes(VkCommandBuffer cmd, const std::vector<ShapeDraw>& shapes,
+                               GpuImage& target, ClipId clip) {
+    bool drew = false;
+    for (size_t i = 0; i < shapes.size(); ++i) {
+        const ShapeDraw& d = shapes[i];
+        const uint64_t key = shapeKey(clip, i);
+        const uint64_t sig = shapeSignature(d);
+        if (!pathRenderer_.hasMesh(key, sig)) {
+            // La geometría viene en el espacio del LIENZO (origen arriba a la
+            // izquierda, Y hacia abajo) y el shader trabaja con el origen en
+            // el CENTRO y la Y hacia arriba ✓.
+            const Path fill = toRenderSpace(d.fill, w_, h_);
+            std::vector<Path> strokes;
+            strokes.reserve(d.strokes.size());
+            for (const Path& p : d.strokes) strokes.push_back(toRenderSpace(p, w_, h_));
+            // La teselación va fina (0,2 px ✓): la forma se parece a la que
+            // dibuja Qt en la CPU ✓ (el borde es lo único que se distingue ✓).
+            pathRenderer_.setMesh(key, sig, buildShapeMesh(
+                d.fill.vertices.empty() ? nullptr : &fill, strokes, d.strokeWidth, 0.2f));
+        }
+        // Los colores van PREMULTIPLICADOS (como todo el compositor ✓).
+        const float fill[4] = {d.fillColor[0] * d.fillColor[3], d.fillColor[1] * d.fillColor[3],
+                               d.fillColor[2] * d.fillColor[3], d.fillColor[3]};
+        const float stroke[4] = {d.strokeColor[0] * d.strokeColor[3], d.strokeColor[1] * d.strokeColor[3],
+                                 d.strokeColor[2] * d.strokeColor[3], d.strokeColor[3]};
+        const bool hasFill = !d.fill.vertices.empty() && d.fillColor[3] > 0.f;
+        const bool hasStroke = !d.strokes.empty() && d.strokeColor[3] > 0.f && d.strokeWidth > 0.f;
+        if (!hasFill && !hasStroke) continue;
+        // La última parte no necesita que se conserve el lienzo ✓.
+        const bool keep = (i + 1 < shapes.size());
+        if (pathRenderer_.draw(cmd, key, target,
+                               hasFill ? fill : nullptr, hasStroke ? stroke : nullptr,
+                               d.strokeWidth, i > 0, keep))
+            drew = true;
+    }
+    return drew;
+}
+
 void FrameRenderer::destroy() {
     decodePool_.stop();
     compositor_.destroy();
@@ -970,6 +1106,9 @@ void FrameRenderer::destroy() {
     blendLayer_.destroy(); blendOut_.destroy();
     for (auto& m : layerOuts_) m.destroy();
     layerOuts_.clear();
+    shapeScratch_.destroy();
+    for (auto& m : shapeOuts_) m.destroy();
+    shapeOuts_.clear();
     dofFx_.reset();
     for (auto& m : mbOuts_) m.destroy();
     mbOuts_.clear();

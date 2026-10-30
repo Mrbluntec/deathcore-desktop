@@ -79,6 +79,19 @@ public:
     void setGenerator(SourceId id, Generator g, bool timeVarying = true);   // g vacío = quitar
     bool isGenerator(SourceId id) const;
 
+    // Fuentes de FORMAS: en vez de una imagen, la fuente lleva la FORMA (su
+    // geometría y su estilo ✓). La rasteriza el dibujante en la GPU, con el
+    // mismo renderizador de caminos que las máscaras ✓, a la resolución de SU
+    // lienzo ✓ (la del visor o la de la exportación ✓). Así la forma sale
+    // nítida al exportar ✓ y no hay que subir una imagen por fotograma ✓.
+    //
+    // La función recibe el instante DENTRO del clip (en µs) y el tamaño del
+    // lienzo del dibujante que pregunta (px) ✓.
+    using ShapeGenerator = std::function<bool(TimeUs local, uint32_t w, uint32_t h,
+                                              std::vector<ShapeDraw>& out)>;
+    void setShapeGenerator(SourceId id, ShapeGenerator g);   // g vacío = quitar
+    bool isShapeGenerator(SourceId id) const;
+
     // Abre un archivo de video como fuente. 0 = error (motivo en *error).
     // hardware=false fuerza el decodificado por software (pruebas).
     // gpuColor=false convierte el color en CPU (más lento; para comparar y pruebas).
@@ -142,6 +155,9 @@ private:
         mutable std::mutex mtx;
         struct Entry { std::shared_ptr<const Generator> fn; uint64_t version; bool timeVarying; };
         std::unordered_map<SourceId, Entry> map;
+        // Las fuentes de FORMA (la geometría, no una imagen ✓).
+        struct ShapeEntry { std::shared_ptr<const ShapeGenerator> fn; };
+        std::unordered_map<SourceId, ShapeEntry> shapes;
         uint64_t nextVersion = 1;
     };
     std::shared_ptr<Generators> generators_ = std::make_shared<Generators>();

@@ -1,4 +1,5 @@
 #include "path.h"
+#include "../util/pi.h"
 #include "../interchange/lottie_shapes.h"
 #include "../interchange/path_trim.h"
 #include <algorithm>
@@ -28,25 +29,91 @@ Path rectanglePath(float cx, float cy, float w, float h, float radius) {
         p.vertices.push_back({x0, y1, 0, 0, 0, 0, true});
         return p;
     }
-    // Con esquinas redondeadas: cada esquina se sustituye por dos puntos con
-    // tangentes (un arco de Bézier ✓).
-    const float k = r * 0.5523f;   // la constante del arco de circulo ✓
-    struct Corner { float x, y, dx, dy; };
-    const Corner corners[4] = {
-        {x1 - r, y0 + r, -1, 0},   // arriba a la derecha
-        {x1 - r, y1 - r, 0, -1},   // abajo a la derecha
-        {x0 + r, y1 - r, 1, 0},    // abajo a la izquierda
-        {x0 + r, y0 + r, 0, 1},    // arriba a la izquierda
+    // Con esquinas redondeadas: el camino va por los PUNTOS DE TANGENCIA de
+    // los arcos (ocho vértices ✓): los lados rectos unen dos de ellos con
+    // las tangentes a CERO ✓ (para que el tramo sea recto ✓) y cada arco
+    // lleva sus dos tangentes ✓ (la constante del arco de círculo ✓).
+    const float k = r * 0.5523f;
+    struct V { float x, y, inX, inY, outX, outY; };
+    // La "entrada" mira HACIA ATRÁS (el punto de control va antes del
+    // vértice ✓) y la "salida" hacia delante ✓.
+    const V vs[8] = {
+        {x0 + r, y0,      -k,    0.f,   0.f,   0.f},   // el lado de arriba
+        {x1 - r, y0,       0.f,   0.f,   k,     0.f},   // el arco de arriba a la derecha
+        {x1,     y0 + r,   0.f,  -k,     0.f,   0.f},   // el lado de la derecha
+        {x1,     y1 - r,   0.f,   0.f,   0.f,   k},     // el arco de abajo a la derecha
+        {x1 - r, y1,       k,     0.f,   0.f,   0.f},   // el lado de abajo
+        {x0 + r, y1,       0.f,   0.f,  -k,     0.f},   // el arco de abajo a la izquierda
+        {x0,     y1 - r,   0.f,   k,     0.f,   0.f},   // el lado de la izquierda
+        {x0,     y0 + r,   0.f,   0.f,   0.f,  -k},     // el arco de arriba a la izquierda
     };
-    for (const Corner& c : corners) {
-        PathVertex v;
-        v.x = c.x; v.y = c.y;
-        v.inX = -c.dx * k; v.inY = -c.dy * k;
-        v.outX = c.dx * k; v.outY = c.dy * k;
-        p.vertices.push_back(v);
+    for (const V& v : vs) {
+        PathVertex w;
+        w.x = v.x; w.y = v.y;
+        w.inX = v.inX; w.inY = v.inY;
+        w.outX = v.outX; w.outY = v.outY;
+        p.vertices.push_back(w);
     }
     p.vertices[0].closed = true;
     return p;
+}
+
+Path ellipsePath(float cx, float cy, float w, float h) {
+    Path p;
+    const float rx = w * 0.5f, ry = h * 0.5f;
+    // La constante del arco de círculo (el cuadrado de 2/3 de la altura del
+    // cubo ✓), la misma que usa Qt para su elipse ✓.
+    const float kx = rx * 0.5522847498f, ky = ry * 0.5522847498f;
+    // Los cuatro puntos cardinales, con sus tangentes (relativas al punto ✓).
+    PathVertex top;    top.x = cx;        top.y = cy - ry;    top.inX = -kx; top.inY = 0.f; top.outX = kx; top.outY = 0.f;
+    PathVertex right;  right.x = cx + rx;  right.y = cy;        right.inX = 0.f; right.inY = -ky; right.outX = 0.f; right.outY = ky;
+    PathVertex bottom; bottom.x = cx;     bottom.y = cy + ry;  bottom.inX = kx; bottom.inY = 0.f; bottom.outX = -kx; bottom.outY = 0.f;
+    PathVertex left;   left.x = cx - rx;  left.y = cy;        left.inX = 0.f; left.inY = ky; left.outX = 0.f; left.outY = -ky;
+    top.closed = true;
+    p.vertices = {top, right, bottom, left};
+    return p;
+}
+
+Path starPath(float cx, float cy, float w, float h, int points, float inner) {
+    Path p;
+    const int n = std::max(3, points);
+    // Con el radio interior a 1 (o más) es un POLÍGONO: todos los vértices
+    // al mismo radio. Con menos, es una ESTRELLA: los vértices alternan entre
+    // el radio exterior y el interior ✓.
+    const bool star = inner < 0.999f;
+    const int total = star ? n * 2 : n;
+    const float rx = w * 0.5f, ry = h * 0.5f;
+    for (int i = 0; i < total; ++i) {
+        const double a = -M_PI / 2.0 + 2.0 * M_PI * double(i) / double(total);
+        const float r = (star && (i % 2)) ? float(inner) : 1.f;
+        PathVertex v;
+        v.x = float(cx + std::cos(a) * rx * r);
+        v.y = float(cy + std::sin(a) * ry * r);
+        p.vertices.push_back(v);
+    }
+    p.vertices.front().closed = true;   // el camino se cierra ✓
+    return p;
+}
+
+Path linePath(float cx, float cy, float w) {
+    Path p;
+    PathVertex a; a.x = cx - w * 0.5f; a.y = cy;
+    PathVertex b; b.x = cx + w * 0.5f; b.y = cy;
+    p.vertices = {a, b};   // abierta: una línea no se cierra ✓
+    return p;
+}
+
+void arrowPaths(float cx, float cy, float w, float h, Path* body, Path* head) {
+    if (!body || !head) return;
+    const float headLen = std::min(h, w * 0.35f);
+    const float headHalf = headLen * 0.6f;
+    *body = linePath(cx, cy, w);
+    Path p;
+    PathVertex a; a.x = cx + w * 0.5f - headLen; a.y = cy - headHalf;
+    PathVertex b; b.x = cx + w * 0.5f;           b.y = cy;
+    PathVertex c; c.x = cx + w * 0.5f - headLen; c.y = cy + headHalf;
+    p.vertices = {a, b, c};   // abierta ✓
+    *head = p;
 }
 
 namespace {
@@ -257,9 +324,17 @@ void appendTriangles(std::vector<PathMeshVertex>& out, const std::vector<PathTri
 } // namespace
 
 PathMesh buildPathMesh(const Path& p, float strokeWidth, float tolerance) {
+    return buildShapeMesh(&p, {p}, strokeWidth, tolerance);
+}
+
+PathMesh buildShapeMesh(const Path* fill, const std::vector<Path>& strokes,
+                         float strokeWidth, float tolerance) {
     PathMesh m;
-    appendTriangles(m.fill, fillTriangles(p, tolerance));
-    if (strokeWidth > 0) appendTriangles(m.stroke, strokeTriangles(p, strokeWidth, tolerance));
+    if (fill && fill->vertices.size() >= 3)
+        appendTriangles(m.fill, fillTriangles(*fill, tolerance));
+    if (strokeWidth > 0)
+        for (const Path& p : strokes)
+            appendTriangles(m.stroke, strokeTriangles(p, strokeWidth, tolerance));
     return m;
 }
 

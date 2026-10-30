@@ -215,6 +215,22 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
             target_link_libraries(dcore_shape_tests PRIVATE Qt6::Gui dcore_core)
             dcore_warnings(dcore_shape_tests)
             add_test(NAME dcore_shape_tests COMMAND dcore_shape_tests)
+            # Las formas EN LA GPU: la imagen nueva (el rasterizador de
+            # caminos) contra la vieja (QPainter en CPU) ✓, con una
+            # tolerancia declarada ✓. Necesita la GPU (Vulkan) ✓.
+            add_executable(dcore_shape_gpu_tests tests/shape_gpu_tests.cpp app/studio/shape_render.cpp
+                                                   app/studio/text_render.cpp app/studio/text_letters.cpp)
+            target_include_directories(dcore_shape_gpu_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/app/studio)
+            target_link_libraries(dcore_shape_gpu_tests PRIVATE Qt6::Gui dcore_render)
+            target_compile_definitions(dcore_shape_gpu_tests PRIVATE DCORE_ASSETS_DIR="${DCORE_ASSETS_DIR}")
+            dcore_warnings(dcore_shape_gpu_tests)
+            add_test(NAME dcore_shape_gpu_tests COMMAND dcore_shape_gpu_tests)
+            set_tests_properties(dcore_shape_gpu_tests PROPERTIES SKIP_RETURN_CODE 77)
+            if(APPLE)
+                get_filename_component(DCORE_VULKAN_LIBDIR "${Vulkan_LIBRARY}" DIRECTORY)
+                set_tests_properties(dcore_shape_gpu_tests PROPERTIES
+                    ENVIRONMENT "DYLD_FALLBACK_LIBRARY_PATH=${DCORE_VULKAN_LIBDIR}")
+            endif()
             # Expresiones: código no confiable (también lo escribe la IA). Se
             # prueban los plazos, el reciclado del motor y el coste por evaluación.
             # (AppLog lo sustituye la propia prueba: el real arrastra FFmpeg.)
