@@ -4,24 +4,25 @@ Versión de escritorio de Deathcore Studio para **macOS (Apple Silicon, M1 a M5)
 **Windows**. Parte de una copia del núcleo C++ de `DeathcoreAndroid/native`, tomada el
 5 de octubre de 2026. La aplicación de Android no se toca desde aquí.
 
-## Estado verificado (28 oct 2026)
+## Estado verificado (30 oct 2026)
 
 El inventario completo, fase por fase y **comprobado en el código** (no en la
 memoria de nadie), está en [`ESTADO.md`](ESTADO.md) ✓. En corto:
 
 | Qué | Estado |
 |---|---|
-| Suites de prueba | **24/24 en verde** (`DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure`) |
+| Suites de prueba | **25/25 en verde** (`DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure`) |
 | Regresión visual | **86 casos** con hash exacto de píxeles (`bash tools/golden.sh`) |
 | Catálogo | **96 efectos** (55 del catálogo + 24 *looks* + 16 del pack + las ruedas de color) |
 | 3D | capas, cámara 3D, luz puntual, profundidad de campo y proyección perspectiva exacta ✓ |
 | Máscaras | vectoriales, **en la GPU**, y varias por capa ✓ |
+| Trackers | el de un punto ✓ (núcleo puro: pirámide, correlación y seguimiento) |
 | Audio | mezcla, EQ, sidechain, sonoridad EBU R128 y multicanal BS.775 ✓ |
 | Interfaz | Qt Quick 6 con el inspector **por pestañas** ✓; servidor MCP ✓; exportación a Lottie ✓ |
 | CI | macOS, núcleo en Linux y Windows, sanitizers ASan/UBSan/TSan ✓ |
 
 Lo que falta, por dependencia: las formas rasterizadas en la GPU, el z-buffer
-del 3D, los trackers, la **copia cero** del decodificador a la GPU, el preview
+del 3D, el tracker planar y la rotoscopia, la **copia cero** del decodificador a la GPU, el preview
 sin copia a la CPU, el **sistema de proxies** (edición ligera con material 4K,
 pendiente desde la sesión del 28 de octubre ✓) y la app completa en Windows.
 
@@ -42,8 +43,9 @@ cmake --build build -j 8
 ctest --test-dir build --output-on-failure
 ```
 
-Resultado esperado: `100% tests passed, 0 tests failed out of 24` (núcleo 122, JSON 43,
-pool de hilos 8, edición 198, transformación 3D, historial temporal de fotogramas,
+Resultado esperado: `100% tests passed, 0 tests failed out of 25` (núcleo 122, JSON 43,
+pool de hilos 8, edición 198, transformación 3D, tracker de un punto (39 comprobaciones),
+historial temporal de fotogramas,
 rasterizado de caminos en GPU, lector de video 1777, un fotograma real dibujado en la
 GPU con las capas de validación, la paridad de 32 modos de fusión con el shader real,
 el DSP de audio, sonoridad EBU R128 (28 comprobaciones), sidechain por pista y por clip
@@ -103,6 +105,7 @@ comparten arquitectura con el M3 probado, pero no es lo mismo que haberlo ejecut
 | Carpeta | Contenido | ¿Se compila ya? |
 |---|---|---|
 | `core/timeline`, `core/serialize`, `core/resilience`, `core/presets`, `core/time` | Línea de tiempo, JSON, proyecto, deshacer | Sí |
+| `core/tracking` | El tracker de un punto: la imagen en gris, su pirámide, la correlación normalizada y el seguimiento | Sí: es núcleo puro (sin GPU ni plataforma) ✓ |
 | `core/audio` | Mezclador de audio | Sí: el decodificador de escritorio (platform/desktop) |
 | `engine/edit_session` | Motor de edición (deshacer, gestos) | Sí |
 | `engine/engine.*` | Motor de Android, copiado | No: excluido del build (ver más abajo) |
@@ -706,10 +709,16 @@ esto, en **[PLAN.md](PLAN.md)** ✓.
   usaba `M_PI`, que MSVC no define salvo que se pida `_USE_MATH_DEFINES`
   (`core/util/pi.h` ✓). Lo que **no** está es la app completa (Qt, FFmpeg y
   el Vulkan de Windows): falta el build y las pruebas.
-- **Rotoscopia y trackers**: no están (las **capas 3D**, la **cámara 3D** y la
-  **luz 3D** con proyección perspectiva real, ordenación por profundidad,
-  sombreado Lambertiano + Blinn-Phong y **profundidad de campo** ya están ✓;
-  faltan el z-buffer por píxel entre capas que se intersectan y los trackers).
+- **Rotoscopia y trackers**: el **tracker de un punto** ya está en el núcleo ✓
+  (`core/tracking/` ✓: la imagen en gris y su pirámide ✓, la correlación
+  normalizada ✓, la cascada de la búsqueda ✓, el ajuste por mínimos cuadrados
+  que da el subpíxel ✓ y la máscara que decide qué parte cuenta ✓; la prueba
+  `dcore_tracking_tests` ✓ lo sigue con un error de 0,004 px ✓). Faltan el
+  **tracker planar**, la estabilización de cámara y la **rotoscopia** (las
+  **capas 3D**, la **cámara 3D** y la **luz 3D** con proyección perspectiva
+  real, ordenación por profundidad, sombreado Lambertiano + Blinn-Phong y
+  **profundidad de campo** ya están ✓; falta el z-buffer por píxel entre capas
+  que se intersectan).
   (Las **máscaras vectoriales** sí están ✓ — con el recorte del alfa ✓, los
   modos de After Effects ✓, el panel ✓ y el **editor de caminos** en el
   lienzo ✓ — y las **formas de camino libre** también ✓: se convierten en

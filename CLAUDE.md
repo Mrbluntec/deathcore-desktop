@@ -96,9 +96,9 @@ Jerarquía estricta de dependencias: `core` → `engine` → `render`/`platform`
    hace falta editar nada (se obtiene con GLOB). Al añadir o modificar shaders,
    copia los `.spv` generados de `build/assets/shaders/` a `assets/shaders/`.
 
-## Estado verificado (2026-10-28) — Resumen para agentes
+## Estado verificado (2026-10-30) — Resumen para agentes
 
-- **Suites CTest**: **24/24 en verde** con `DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure` (sin esa variable, una máquina sin Vulkan marca las pruebas de GPU como OMITIDAS —código 77—, nunca como aprobadas; ver `tests/gpu_skip.h`).
+- **Suites CTest**: **25/25 en verde** con `DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure` (sin esa variable, una máquina sin Vulkan marca las pruebas de GPU como OMITIDAS —código 77—, nunca como aprobadas; ver `tests/gpu_skip.h`).
 - **Repositorio**: remoto privado `origin` = github.com/Mrbluntec/deathcore-desktop; el CI corre en cada push (núcleo en Linux y Windows, app en macOS, sanitizers ASan/UBSan/TSan del núcleo).
 - **Sanitizers**: `-DDCORE_SANITIZE=address` (ASan+UBSan) o `=thread` (TSan), aplicados a todo el árbol.
 - **Regresión Golden**: **86 casos** (`tests/golden/hashes.txt`, 43 bloques a `0.500 s` y `1.500 s`). Nunca regenerar ni alterar hashes existentes sin justificación explícita.
@@ -121,7 +121,15 @@ Jerarquía estricta de dependencias: `core` → `engine` → `render`/`platform`
   3. **Efectos de tiempo e imagen (Fase 6)**:
      - Cola circular de fotogramas en GPU por clip (`GpuFrameHistory` en `render/frame_history.h`) y matemática pura en `core/timeline/frame_history.h` (`dcore::time_warp`, `dcore::echo`, `dcore::time_diff`), probada en `dcore_frame_history_tests`.
      - Efectos `time_warp`, `echo` (7 operadores AE + decaimiento), `time_difference` (diferencia temporal con umbral/contraste) y `channel_grain` (grano fotoquímico independiente por canal R/G/B), registrados en `render/effects/catalog.cpp`, con shaders en `shaders/*.frag`, etiquetas en `app/studio/Theme.qml` y casos golden en `tools/golden.sh`.
-  4. **Audio fino: Sidechain por clip y presets de sonoridad (Fase 7)**:
+  4. **El tracker de un punto (Fase 4)**: en `core/tracking/` ✓ (núcleo puro:
+     sin GPU ni plataforma ✓, solo la biblioteca estándar ✓).
+     - `core/tracking/image_pyramid.h`: la imagen de un solo canal (`GrayImage`) y su pirámide (`ImagePyramid`), con desenfoque binomial de cinco taps antes de reducir a la mitad.
+     - `core/tracking/correlation.h`: la correlación normalizada (`CorrelationBlock`) con sus momentos en tablas acumuladas (`ImageMoments`) y la máscara que decide qué parte de la plantilla cuenta.
+     - `core/tracking/point_tracker.h`: `PointTracker::follow(previousFrame, currentFrame)` devuelve el desplazamiento; la búsqueda es una cascada en pirámide y el subpíxel sale de un ajuste por mínimos cuadrados (Gauss-Newton) con modelo de luz afín (ganancia y nivel), que es lo que hace que el tracker aguante un cambio de luz.
+     - La plantilla se corta del fotograma ANTERIOR con precisión de subpíxel: si se cortara en entero, el desplazamiento arrastraría medio píxel de redondeo.
+     - Prueba: `dcore_tracking_tests` (39 comprobaciones); sigue un rasgo sintético que se mueve 3,4 px y −2,6 px con un error de 0,004 px (el plan pedía < 1 px).
+     - NO hay interfaz de tracker (el recuadro, el punto y la curva), ni tracker planar, ni estabilización, ni rotoscopia.
+  5. **Audio fino: Sidechain por clip y presets de sonoridad (Fase 7)**:
      - En `Clip` (`core/timeline/clip.h`): `duckRole` (`0`=según pista, `1`=voz/manda, `2`=música/cede), `sidechainSourceId` (`0`=cualquier voz, `>0`=ID de clip específico) y propiedades animables `duckAttackMs` (`"duck_attack"`) y `duckReleaseMs` (`"duck_release"`).
      - En `AudioMixer::renderInto` (`core/audio/audio_mixer.cpp`): mezcla en dos pasadas con RMS individual por clip activo (`clipRms_`) y envolvente attack/release independiente por instancia de clip (`clipDuckGain_`).
      - Presets de sonoridad por plataforma en `core/audio/loudness.h` (`loudnessPresetForPlatform`, `planLoudnessForPlatform`: `social` −14 LUFS, `music` −16 LUFS, `cinema` −20 LUFS / −2 dBFS, `podcast`/`ebu_r128` −23 LUFS) y selector en vivo en `app/studio/AudioPanel.qml` junto con la sección `SIDECHAIN DEL CLIP`.
@@ -162,6 +170,6 @@ Jerarquía estricta de dependencias: `core` → `engine` → `render`/`platform`
 1. **Fase 2.2**: **rasterizar las formas en el path renderer de GPU** (hoy son un generador de CPU con QPainter que se sube cada fotograma; las formas viven en la capa de la app, no en el núcleo). Las **máscaras** ya van por la GPU ✓.
 2. **Fase 2.1**: Grupos de formas avanzados en el editor (degradados, recortes y fusiones por sub-grupo en el inspector, y edición del camino de una parte de un grupo en `TransformOverlay.qml`).
 3. **Fase 3 (extras)**: el **z-buffer** para la intersección píxel a píxel entre planos 3D y la **fusión 3D** (la profundidad de campo ✓ y las luces ✓ ya están).
-4. **Fase 4**: Tracker de un punto / planar y rotoscopia asistida (no hay nada de esto todavía).
+4. **Fase 4**: el tracker **de un punto** ya está ✓ (`core/tracking/` ✓, núcleo puro ✓, con `dcore_tracking_tests` ✓); faltan el tracker **planar**, la estabilización de cámara y la rotoscopia asistida.
 5. **Fase 8**: la **app completa en Windows** (el núcleo ya compila y se prueba en el CI ✓; el job de la app está en `continue-on-error`) y el **onboarding interactivo** con proyecto de ejemplo (la bienvenida ✓ y la escena de ejemplo ✓ ya existen; el recorrido guiado no). El panel de preferencias ✓, el manual integrado ✓, la captura de la ventana ✓ y el selector de GPU ✓ ya están.
 6. **Transversales**: la copia cero del decodificador a la GPU, el preview que copia cada fotograma a la CPU y el pipeline de render síncrono. El **sistema de proxies** ya está ✓ (edición y vista previa con una copia ligera a 1/4 de línea; la exportación, siempre el original ✓).
