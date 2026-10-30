@@ -23,6 +23,165 @@ Este documento es el **plan**: qué falta por funciones, en qué orden, con
 cuánto cuesta y cómo se comprueba. La lista corta de "lo que queda" está en
 el README; aquí está el camino.
 
+## Plan de lo que queda (2026-10-30)
+
+El inventario de lo que hay está en [ESTADO.md](ESTADO.md) ✓. Esto es el
+**orden** en que conviene hacer lo que falta y por qué, con lo que hay que
+tocar y cómo se comprueba ✓. Las fases van por dependencia: cada una deja
+usable la anterior ✓.
+
+### Fase A · La entrega (lo que impide que el trabajo salga de aquí)
+
+**A1 · El intercambio de proyecto con un NLE** (3-4 días) — lo más importante
+que falta ✓. Hoy solo se exporta **Lottie** ✓; un montador no puede abrir el
+proyecto ✗.
+
+- **FCPXML** (`core/interchange/fcpxml.cpp`, nuevo ✓): la línea de tiempo
+  (los clips, sus tiempos, el *in/out*, la pista, la velocidad, el encuadre
+  ✓), con los medios por su ruta relativa ✓ y las precomposiciones aplanadas
+  ✓ (como el Lottie ✓). Es XML ✓, está documentado ✓ y lo leen Final Cut,
+  Premiere y Resolve ✓.
+- La geometría (transformación, efectos) **no** viaja en FCPXML ✗: lo que
+  viaja es el montaje ✓. Para la composición está el Lottie ✓ (y en el
+  Lottie de After Effects se puede abrir ✓).
+- **Se comprueba**: un test del núcleo que escribe un FCPXML de una línea de
+  tiempo conocida y lo vuelve a leer ✓ (ida y vuelta, como el Lottie ✓), más
+  abrirlo a mano en un NLE ✓.
+- Después: el **XML de Premiere** ✗ (el mismo modelo ✓, otro esquema ✓) y
+  **EDL** ✗ (solo si hace falta para montaje ✓).
+
+**A2 · La cola de render y la exportación en segundo plano** (3-4 días) —
+hoy, al exportar, el motor **deja de dibujar** ✓
+(`if (exporter_) { exportStep(); return; }` ✓): la app se queda exportando y
+no se puede seguir editando ✗.
+
+- El exportador ya **tiene su propio dibujante** ✓ (`exportRenderer_` ✓) y su
+  propio `EditSession` de exportación ✓ → lo que falta es moverlo a un
+  **hilo propio** ✓ y dejar que el worker siga con el visor ✓
+  (`platform/desktop/export_job.*`, nuevo ✓, con su cola ✓, el progreso ✓ y
+  la cancelación ✓).
+- El cambio de fuente de los proxies ya está en los **límites de la
+  exportación** ✓ (al empezar y al terminar ✓) → con dos hilos, el visor
+  sigue leyendo el proxy ✓ y el export el original ✓ **a la vez** ✓ (hoy no
+  puede pasar ✓ porque es el mismo hilo ✓).
+- **Se comprueba**: `dcore_export_tests` ✗ (nuevo ✓) con una cola de dos
+  trabajos ✓ que se cancelan ✓; y a mano: exportar mientras se mueve el
+  cabezal ✓.
+
+**A3 · La CI con GPU** (1 día, depende del usuario) — el golden, el *smoke*
+de render y las pruebas de caminos y de fusión salen **OMITIDAS** en el CI
+✓ (el runner no tiene GPU ✗): **no se comprueba ni un píxel** ✗.
+
+- El límite de gasto de la cuenta ✗ (lo tiene que resolver el usuario ✓).
+- Después: un **runner propio de macOS** ✓ (el Mac del usuario ✓, con GPU ✓)
+  para el job que necesita Vulkan ✓; el resto sigue en los runners de GitHub
+  ✓. Los otros trabajos (núcleo, formato, traducciones, MCP) ya corren ✓.
+
+### Fase B · La paridad con After Effects que más se nota
+
+**B1 · La cámara como capa 3D** (4-5 días) — hoy la cámara es una propiedad
+de la línea de tiempo (`Timeline::camera` ✓); en AE es **una capa** ✓: se
+anima, se emparenta y se mete en otra precomp ✗.
+
+- Un `Clip` con papel de cámara ✓ (o una pista de tipo cámara ✓) cuyo estilo
+  sea el `Camera3DData` ✓; el compositor ya sabe leer una cámara ✓
+  (`effectiveCamera` ✗ → cambiar a «la capa de cámara de la precomp» ✓).
+- **Se comprueba**: el golden `scene_3d` sigue idéntico ✓ con la cámara
+  actual ✓; uno nuevo con la cámara animada ✓.
+
+**B2 · Las máscaras 3D y la fusión 3D** (3-4 días) — las máscaras son planas
+✗ (no flotan en el espacio ✗) y los modos de fusión que en AE se rompen con
+la cámara no se calculan en el espacio de la cámara ✗.
+
+- Las máscaras 3D: darles un plano propio ✓ (el modelo de `Mask` ✓ + su
+  posición Z ✓ y orientación ✗) y pasarlas por el mismo camino que las capas
+  3D ✓ (`PathRenderer` ✓).
+- La fusión 3D: los modos no separables ✓ ya se calculan aparte ✓ → llevarlos
+  al espacio de la cámara ✓ (un pase con el `1/Z_cam` ✓ que ya existe ✓).
+
+**B3 · Los grupos de formas en el editor (2.1)** (4-5 días) — el modelo ya
+está ✓ y el panel también ✓; falta lo que el modelo de Lottie tiene y el
+editor no ✗: **degradados, recortes y fusiones por sub-grupo** ✗ y **editar el
+camino de una parte** del grupo ✗ (hoy solo el de la principal ✗).
+
+- Los degradados de las formas paramétricas ✗ (el `ShapeStyle` ✓ solo tiene
+  color sólido ✓ → añadirlo ✓ y llevarlo al shader ✓, como el degradado de
+  Lottie ✓).
+
+**B4 · El tracker, de punta a punta** (5-6 días) — el núcleo está ✓ (0,004 px
+✓); falta todo lo demás ✗.
+
+- La **interfaz**: el recuadro y el punto en el visor ✓, el panel de ajustes ✓
+  y la **curva de movimiento** ✓ (las claves que salen del seguimiento ✓).
+- Quién extrae la **imagen en gris** del fotograma ✓ (la GPU entrega RGBA ✓;
+  el tracker es de CPU ✓) y quién corta la plantilla ✓.
+- Después: el **tracker planar** ✗ (la homografía ✓ + RANSAC ✓) y la
+  **estabilización de cámara** ✗ (con él ✓).
+
+### Fase C · El rendimiento
+
+**C1 · El fotograma en vuelo** (3-4 días) — el pipeline es síncrono ✓ (cada
+fotograma espera a la GPU ✓; medido: 232 → 66 fps si solo se quita la espera
+✗). Hay que poner **varios fotogramas en vuelo** ✓ (los *fences* ✓ y los
+búferes por fotograma ✓), no quitar la espera ✗.
+
+**C2 · El preview sin copia a la CPU** (1-2 semanas ✗) — cada fotograma se
+lee a la CPU ✓ (33 MB a 4K ✓) para pintarlo en Qt ✓. El arreglo es un
+**swapchain sobre el handle nativo de la ventana** ✗; choca con que Qt Quick
+tenga su propio dispositivo Vulkan ✗ → compartir el dispositivo ✓ o leer en
+uniones ✓.
+
+**C3 · La copia cero del decodificador** (1 semana) — el decoder pasa por la
+CPU ✓; lo ideal es **CVPixelBuffer → IOSurface → Vulkan** ✓
+(`VK_EXT_metal_objects` ✓, solo macOS ✗) y D3D11VA en Windows ✗.
+
+**C4 · El color y el alfa en la GPU al exportar** (3-4 días) — la conversión
+RGBA→YUV va en CPU ✓ (swscale ✓) y el ProRes 4444 con alfa va por software ✓.
+
+### Fase D · La plataforma y el producto
+
+**D1 · Windows** (1-2 semanas, necesita una máquina ✗) — el núcleo compila y
+se prueba ✓; la app completa no ✗ (Qt + FFmpeg + Vulkan ✓) y el camino
+D3D11VA está escrito pero sin probar ✗.
+
+**D2 · El onboarding** (2-3 días) — la bienvenida ✓ y la escena de ejemplo ✓
+ya están; falta el recorrido guiado ✗.
+
+**D3 · Los efectos que faltan** — *animate* ✗, las partículas ✗ (necesitan un
+motor de física propio ✓) y el relleno consciente del contenido ✗ (necesita
+IA ✗).
+
+### El orden, y por qué
+
+1. **A** (la entrega): sin el intercambio y sin exportar en segundo plano, el
+   trabajo no se puede entregar ni usar en un proyecto de verdad ✓.
+2. **B** (la paridad): es lo que más separa de After Effects ✓ y lo que más se
+   nota al editar ✓.
+3. **C** (el rendimiento): duele ✓ pero se puede vivir con ello ✓ (los proxies
+   ✓ y la vista previa adaptativa ✓ lo mitigan ✓).
+4. **D** (la plataforma): al final ✓, porque no cambia lo que el programa
+   hace ✓.
+
+### Los riesgos
+
+- **El intercambio** ✗: FCPXML no lleva la composición ✗ (solo el montaje ✓);
+  quien lo espere completo se llevará una sorpresa ✗ → decirlo en la
+  interfaz ✓ y ofrecer el Lottie al lado ✓.
+- **La cola de render** ✓: la línea de tiempo **ya es una copia** ✓
+  (`exportTl_ = snapshot()` ✓) y el codificador y el audio ya van en sus
+  hilos ✓; el riesgo está en el **contexto de Vulkan compartido** ✗
+  (`initShared` ✓): el dibujante de exportación usa los mismos pipelines y
+  *pools* ✗ → o se le da su propio contexto ✓ (más memoria ✓) o se serializa
+  el grabado ✓. Decidirlo antes de mover nada ✓.
+- **La cámara como capa** ✗: cambia el proyecto (`.dcproj` ✓) → hay que
+  escribir la compatibilidad con los proyectos viejos ✓ (la cámara de la
+  línea de tiempo ✓ sigue valiendo ✓).
+- **La CI con GPU** ✗: un runner propio hay que mantenerlo ✓ (encendido ✓,
+  actualizado ✓).
+- **La copia cero y el preview sin copia** ✗: son los dos cambios más
+  profundos del render ✓ y los que más se pueden atascar ✗ (Qt y Vulkan
+  compartiendo dispositivo ✓).
+
 ## Resumen
 
 | Fase | Bloque | Tamaño | Por qué en este orden |
