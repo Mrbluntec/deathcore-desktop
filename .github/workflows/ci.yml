@@ -36,7 +36,7 @@ jobs:
           # build se cae ✗. Además, así la versión no depende de lo que
           # Homebrew tenga ese día ✓.
           python3 -m pip install --upgrade pip aqtinstall
-          python3 -m aqt install-qt mac desktop 6.11.2 macos
+          python3 -m aqt install-qt mac desktop 6.11.2 clang_64
           echo "CMAKE_PREFIX_PATH=$HOME/Qt/6.11.2/macos/lib" >> $GITHUB_ENV
           echo "CMAKE_BUILD_PARALLEL_LEVEL=8" >> $GITHUB_ENV
 
