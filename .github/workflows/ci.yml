@@ -16,7 +16,7 @@ concurrency:
 jobs:
   macos:
     name: macOS (Apple Silicon)
-    runs-on: macos-14
+    runs-on: macos-15
     env:
       # Las capas de validación de Vulkan de Homebrew se cargan por nombre.
       DYLD_FALLBACK_LIBRARY_PATH: /opt/homebrew/lib
