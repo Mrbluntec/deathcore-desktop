@@ -62,6 +62,9 @@ add_library(dcore_core STATIC
     core/audio/audio_mixer.cpp           # el mezclador (no depende de la plataforma: solo del contrato)
     core/audio/loudness.cpp              # sonoridad EBU R128 (medidor + normalización)
     core/graphics/path.cpp               # caminos vectoriales (Bézier) del núcleo
+    core/tracking/image_pyramid.cpp      # la imagen en gris y su pirámide (Fase 4)
+    core/tracking/correlation.cpp         # la correlación normalizada (Fase 4)
+    core/tracking/point_tracker.cpp       # el tracker de un punto (Fase 4)
     core/presets/preset_loader.cpp
     core/timeline/effect_node.cpp     # datos de los efectos (sin Vulkan: el núcleo no lo conoce)
     engine/edit_session.cpp          # mitad de edición del Engine (escritorio)
@@ -347,6 +350,13 @@ if(DCORE_BUILD_TESTS)
     target_link_libraries(dcore_audio_channels_tests PRIVATE dcore_core)
     dcore_warnings(dcore_audio_channels_tests)
     add_test(NAME dcore_audio_channels_tests COMMAND dcore_audio_channels_tests)
+
+    # El tracker de un punto (fase 4): la pirámide, la correlación
+    # normalizada y el seguimiento. Es lógica pura: se prueba sin GPU ✓.
+    add_executable(dcore_tracking_tests tests/tracking_tests.cpp)
+    target_link_libraries(dcore_tracking_tests PRIVATE dcore_core)
+    dcore_warnings(dcore_tracking_tests)
+    add_test(NAME dcore_tracking_tests COMMAND dcore_tracking_tests)
 
     # El historial de fotogramas y la matemática del Timewarp (fase 6): la
     # pieza de datos que faltaba para los efectos de tiempo. Es lógica pura:

@@ -1,6 +1,6 @@
 # Deathcore Studio · Plan de implementación (lo que falta)
 
-Estado real a 2026-10-27: 24 suites en verde, 86 casos golden idénticos, el
+Estado real a 2026-10-30: 25 suites en verde, 86 casos golden idénticos, el
 núcleo sin GPU ni plataforma, Lottie exporting/importing (vectores, recorte
 de trazados, degradados, fusión de caminos), export a H.264/HEVC/ProRes 4444
 (con alfa, también en PQ)/PNG, servidor MCP y asistente de IA, espacio de
@@ -282,12 +282,16 @@ capa gira en el sitio) y luego la cámara.
 
 ## Fase 4 · Rotoscopia y trackers (4-8 semanas)
 
-**Qué falta**: nada (cero rastros de roto o tracker ✓).
+**Qué falta**: el tracker planar, la estabilización y la rotoscopia (el
+tracker de un punto ya está ✓, con su bloque de correlación con la pirámide ✓,
+la estimación del movimiento ✓ y el seguimiento con la máscara ✓).
 
 **Trabajo**
-1. **Tracker de un punto**: el bloque de correlación con la pirámide ✓
-   (OpenCV ✗ o propio ✓), la estimación del movimiento ✓, el seguimiento con
-   la máscara ✓.
+1. ✓ **Tracker de un punto** (hecho el 30 de octubre ✓): el bloque de
+   correlación con la pirámide ✓ (propio ✓, sin OpenCV ✓), la estimación del
+   movimiento ✓ (mínimos cuadrados sobre la imagen ✓, con modelo de luz afín
+   ✓) y el seguimiento con la máscara ✓. Está en `core/tracking/` ✓ (núcleo
+   puro ✓) y lo prueba `dcore_tracking_tests` ✓.
 2. **Tracker planar**: la homografía ✓ (RANSAC ✗/propio ✓), la stabilisation ✓,
    el recorte de la deriva ✓.
 3. **Máscara desde el tracker**: el contorno se sigue ✓ y se corrige a mano ✓
@@ -297,8 +301,10 @@ capa gira en el sitio) y luego la cámara.
    "estabilizar" de AE ✓).
 
 **Cómo se comprueba**
-- Un clip de prueba con un patrón conocido: el tracker lo sigue con un error
-  < 1 px ✓ (un test con la imagen sintética ✓ y la posición conocida ✓).
+- ✓ Un clip de prueba con un patrón conocido: el tracker lo sigue con un error
+  < 1 px ✓ (un test con la imagen sintética ✓ y la posición conocida ✓). Hecho:
+  la imagen sintética se mueve 3,4 px y −2,6 px (números no enteros ✓) y el
+  tracker la encuentra con un error de 0,004 px ✓ (`dcore_tracking_tests` ✓).
 
 **Riesgo**: alto ✓ y es la fase que más se puede recortar si el tiempo
 falta ✓ (el tracker de un punto solo ✓ ya aporta mucho ✓).
@@ -459,11 +465,10 @@ selector de GPU, el manual y la captura desde la interfaz — ya están ✓.)
    a píxel (hoy la profundidad ORDENA las capas, no las oculta ✗).
 4. **La fusión 3D** ✗: los modos que en AE se rompen con la cámara, calculados
    en el espacio de la cámara ✗.
-5. **El tracker de un punto** ✗ (el más barato de la fase 4 ✓): el bloque de
-   correlación con la pirámide, la estimación del movimiento y el seguimiento
-   con la máscara ✗.
+5. ~~El tracker de un punto~~ ✓ (hecho el 30 de octubre ✓: `core/tracking/` ✓
+   y `dcore_tracking_tests` ✓).
 6. **El tracker planar** ✗ y la estabilización de cámara ✗ (con él, el
-   «estabilizar» de AE ✗).
+   «estabilizar» de AE ✗) y la rotoscopia ✗.
 7. **La copia cero del decodificador a la GPU** ✗ (el decoder sigue pasando por
    la CPU ✗) y el **preview sin copia a la CPU** ✗ (cada fotograma se lee a la
    CPU para pintarlo ✗: 33 MB por fotograma a 4K ✗).
