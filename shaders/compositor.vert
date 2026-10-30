@@ -4,11 +4,20 @@
 // (como object-fit: contain). El transform del clip se aplica DESPUÉS del fit,
 // así PiP/escala/rotación operan sobre el contenido ya encajado.
 layout(push_constant) uniform Push {
-    mat3 transform;  // std430: stride de columna 16
-    float opacity;
-    vec2 srcSize;    // dims del frame YA rotadas (swap w/h si rotationDeg 90/270)
-    vec2 dstSize;    // dims del destino/render target (px)
-    float rotationDeg; // metadata de contenedor: 0/90/180/270
+    // Los offsets son explícitos porque el bloque del fragment shader
+    // (copy.frag) tiene campos que el vertex no usa (lightShade, lightSpec y
+    // los de transición): sin offsets, GLSL los colocaría pegados y el
+    // bloque dejaría de coincidir con el Push de C++ (render/vk/compositor.h).
+    layout(offset = 0)  mat3 transform;  // std430: stride de columna 16
+    layout(offset = 48) float opacity;
+    layout(offset = 56) vec2 srcSize;    // dims del frame YA rotadas (swap w/h si rotationDeg 90/270)
+    layout(offset = 64) vec2 dstSize;    // dims del destino/render target (px)
+    layout(offset = 72) float rotationDeg; // metadata de contenedor: 0/90/180/270
+    // Z-BUFFER del 3D (0 = apagado: el camino 2D queda idéntico bit a bit).
+    layout(offset = 96)  float depthEnable;
+    layout(offset = 100) float depthInvD;  // 1/D, con D la distancia focal de la cámara
+    layout(offset = 104) float depthAlpha; // z = alpha + beta·(1/Z_cam)
+    layout(offset = 108) float depthBeta;
 } pc;
 layout(location = 0) out vec2 vUv;
 
@@ -45,5 +54,15 @@ void main() {
     // Para capas 3D esa fila lleva w_clip = Z_c / D: la GPU divide por w y
     // proyecta el plano en perspectiva real (con interpolación UV correcta).
     float w = max(t.z, 1e-4);
-    gl_Position = vec4(t.xy, 0.0, w);
+    // El Z-BUFFER del 3D: la profundidad del plano en este punto. El hardware
+    // interpola gl_Position.z LINEALMENTE en la pantalla, así que el valor
+    // tiene que ser afín en ella: por eso el z-buffer lleva 1/Z_cam (que lo
+    // es para un plano) y no Z_cam (que no lo es). Con depthEnable = 0 (el
+    // camino 2D) esto no hace nada: z = 0, como antes.
+    float zNdc = 0.0;
+    if (pc.depthEnable > 0.5) {
+        float u = pc.depthInvD / max(t.z, 1e-6);   // 1/Z_cam, en px⁻¹ del mundo
+        zNdc = pc.depthAlpha + pc.depthBeta * u;
+    }
+    gl_Position = vec4(t.xy, zNdc * w, w);
 }

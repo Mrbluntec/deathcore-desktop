@@ -147,6 +147,68 @@ inline bool layerDofPass(const Timeline& tl, const Clip& c, TimeUs t, float aspe
     return true;
 }
 
+// ── El Z-BUFFER del 3D: la profundidad de una capa, píxel a píxel ──────────
+//
+// La homografía que dibuja la capa (projectModelMatrix3D) lleva en su
+// TERCERA FILA el w_clip = Z_cam/D (el cociente de la proyección en
+// perspectiva). Para un PLANO, 1/Z_cam es AFÍN en las coordenadas de
+// pantalla (la profundidad de un plano en perspectiva es lineal en la
+// pantalla): por eso el z-buffer lleva 1/Z_cam y no Z_cam — con Z_cam el
+// valor no sería afín en la pantalla y la interpolación lineal que hace el
+// hardware con gl_Position.z lo deformaría.
+//
+// `invD` es 1/D, donde D es la distancia focal de la cámara en píxeles del
+// mundo: la MISMA D de projectModelMatrix3D (halfH/tan(fov/2), con halfH =
+// 540, el valor fijo de worldTransform).
+struct LayerDepth3D {
+    bool usable = false;   // el plano entero está delante de la cámara
+    float uMin = 0.f;      // 1/Z_cam MAYOR (la capa más cerca)
+    float uMax = 0.f;      // 1/Z_cam menor (la capa más lejos)
+};
+
+// El rango de 1/Z_cam de una capa 3D proyectada (`proj`: la homografía que
+// consume compositor.vert). El rango se toma sobre el dominio COMPLETO de
+// ajuste ([-1,1]²), que contiene al rectángulo que se dibuja (el
+// contain-fit) → es conservador: una capa nunca queda fuera del rango de
+// su bloque.
+inline LayerDepth3D layerDepth3DRange(const Mat3& proj, float invD) {
+    LayerDepth3D r;
+    // La tercera fila de la homografía: w = m2·fx + m5·fy + m8.
+    const float a = proj.m[2], b = proj.m[5], c = proj.m[8];
+    const float wMin = c - std::fabs(a) - std::fabs(b);
+    const float wMax = c + std::fabs(a) + std::fabs(b);
+    if (wMin <= 1e-6f) return r;   // el plano toca o pasa la cámara: sin z-buffer
+    r.usable = true;
+    r.uMin = invD / wMax;   // 1/Z: la capa más lejos → el 1/Z más pequeño
+    r.uMax = invD / wMin;
+    return r;
+}
+
+// El mapeo de la profundidad de un BLOQUE de capas 3D al z-buffer.
+// `base` y `width` dan el tramo que ocupa el bloque en el rango global:
+// los bloques de más arriba (los últimos de la pila) reciben el tramo MÁS
+// CERCANO, para que su prueba de profundidad pase siempre. Un bloque de
+// capas 3D está siempre por delante del anterior: los separa una capa 2D
+// (que se dibuja entre ellos en la pila).
+//
+// El valor es z = alpha + beta·u, con u = 1/Z_cam: z crece con la
+// distancia, que es lo que espera el test de profundidad (gana el menor).
+struct Depth3DMap {
+    float alpha = 0.f;
+    float beta = 0.f;
+};
+inline Depth3DMap depth3DMap(float uMin, float uMax, float base, float width) {
+    const float span = uMax - uMin;
+    if (!(span > 1e-12f)) return {base, 0.f};
+    // El rango del bloque se deja con un margen respecto a los planos de
+    // recorte (0 y 1): un vértice exactamente en el plano cercano hace que el
+    // recortador introduzca vértices nuevos, y con ellos cambia (en un
+    // Unified) la interpolación de la UV y el borde de la capa se mueve una
+    // unidad de color.
+    const float lo = 0.02f, hi = 0.98f;
+    return {base + width * (lo + (hi - lo) * (uMax / span)), -width * (hi - lo) / span};
+}
+
 // Cadena de padres con tope (8) contra ciclos. Si la capa es 3D, proyecta su
 // modelo 3D con la cámara de la composición en una homografía 3×3 (`Mat3`).
 inline Mat3 worldTransform(const Timeline& tl, const Clip& c, TimeUs t, float aspect = 1.f, int depth = 0) {

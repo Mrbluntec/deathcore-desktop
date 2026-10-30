@@ -48,7 +48,7 @@ GpuImage GpuImage::create(VulkanContext& ctx, uint32_t w, uint32_t h,
     vci.image = img.image;
     vci.viewType = VK_IMAGE_VIEW_TYPE_2D;
     vci.format = fmt;
-    vci.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    vci.subresourceRange = {img.aspect(), 0, 1, 0, 1};
     if (vkCreateImageView(ctx.device(), &vci, nullptr, &img.view) != VK_SUCCESS) {
         img.destroy();
         return {};
@@ -66,7 +66,7 @@ void GpuImage::transition(VkCommandBuffer cmd, VkImageLayout to) {
     b.oldLayout = layout;
     b.newLayout = to;
     b.image = image;
-    b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    b.subresourceRange = {aspect(), 0, 1, 0, 1};
     VkDependencyInfo dep{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
     dep.imageMemoryBarrierCount = 1;
     dep.pImageMemoryBarriers = &b;

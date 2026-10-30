@@ -402,6 +402,61 @@ int main() {
         check(!layerDofPass(tl, *clip, 0, aspect, &d2), "una capa 2D no tiene profundidad de campo");
     }
 
+    // ── El Z-BUFFER del 3D: la profundidad de una capa, píxel a píxel ──────
+    //
+    // La homografía que dibuja la capa lleva en su tercera fila el w_clip
+    // (Z_cam/D). De ahí sale el 1/Z_cam de la capa, que es lo que va al
+    // z-buffer: es AFÍN en la pantalla (para un plano), y eso es lo que
+    // necesita el hardware, que interpola la profundidad linealmente.
+    {
+        const float fovY = 50.f;
+        const float D = 540.f / std::tan(fovY * 0.5f * float(kPi) / 180.f);
+        const float invD = 1.f / D;
+
+        // Una capa de frente, sin giro: la profundidad es la misma en todas
+        // las esquinas → el rango es un punto.
+        Mat3 proj = Mat3::identity();
+        LayerDepth3D r = layerDepth3DRange(proj, invD);
+        check(r.usable, "capa de frente: el z-buffer sirve");
+        near(r.uMin, invD, 1e-9, "capa de frente: 1/Z = 1/D");
+        near(r.uMax, invD, 1e-9, "capa de frente: el rango es un punto");
+
+        // Una capa inclinada 45° en Y: la profundidad varía a lo ancho. El
+        // rango tiene que contener los cuatro valores de las esquinas.
+        const float s = std::sin(45.f * float(kPi) / 180.f);
+        // La columna 0 es el eje "u" del plano: con componente en Z, la
+        // fila del w_clip varía con fx (la tercera fila es (m2, m5, m8)).
+        proj = Mat3{{1.f, 0.f, s, 0.f, 1.f, 0.f, 0.f, 0.f, 1.f}};
+        r = layerDepth3DRange(proj, invD);
+        check(r.usable, "capa inclinada: el z-buffer sirve");
+        check(r.uMin < r.uMax, "capa inclinada: el rango no es un punto");
+        // w = m2·fx + m5·fy + m8 → con m2 = s: w ∈ [1−s, 1+s].
+        near(r.uMin, invD / (1.f + s), 1e-6, "capa inclinada: 1/Z mínimo = el de la esquina más lejana");
+        near(r.uMax, invD / (1.f - s), 1e-6, "capa inclinada: 1/Z máximo = el de la esquina más cerca");
+
+        // Un plano que toca la cámara (w = 0 en una esquina) NO sirve: el
+        // z-buffer se desactiva y la capa se dibuja como antes.
+        proj = Mat3{{1.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f}};
+        r = layerDepth3DRange(proj, invD);
+        check(!r.usable, "un plano que toca la cámara no entra en el z-buffer");
+
+        // El mapeo: z crece con la distancia (el test de profundidad gana el
+        // menor) y el bloque de más arriba recibe el tramo más cercano.
+        const Depth3DMap m = depth3DMap(1.f / 1000.f, 1.f / 500.f, 0.f, 0.9f);
+        const float zNear = m.alpha + m.beta * (1.f / 500.f);   // la capa más cerca
+        const float zFar = m.alpha + m.beta * (1.f / 1000.f);  // la más lejos
+        check(zNear < zFar, "en el z-buffer, la capa más cerca tiene la profundidad menor");
+        check(zNear > 0.f && zFar < 1.f, "la profundidad del bloque queda dentro de [0,1]");
+        // Con dos bloques, el de más arriba va SIEMPRE por delante: su
+        // profundidad es menor que la del bloque de abajo, la suya.
+        const Depth3DMap abajo = depth3DMap(1.f / 1000.f, 1.f / 500.f, 0.5f, 0.45f);
+        const Depth3DMap arriba = depth3DMap(1.f / 1000.f, 1.f / 500.f, 0.f, 0.45f);
+        check(arriba.alpha + arriba.beta * (1.f / 500.f) <
+              abajo.alpha + abajo.beta * (1.f / 500.f),
+              "el bloque de más arriba tiene la profundidad menor: no lo tapa el de abajo");
+        check(abajo.alpha + abajo.beta * (1.f / 500.f) < 1.f, "el bloque de abajo no se sale del rango");
+    }
+
     std::printf("%s: %d comprobaciones, %d fallos\n", g_fail == 0 ? "OK" : "FALLOS", g_checks, g_fail);
     return g_fail == 0 ? 0 : 1;
 }

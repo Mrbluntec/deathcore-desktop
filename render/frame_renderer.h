@@ -226,6 +226,9 @@ private:
     float bg_[4] = {0.f, 0.f, 0.f, 0.f};
     std::vector<GpuImage> mbOuts_;                 // una por capa desenfocada en el mismo instante
     void compositeVideoLayers(VkCommandBuffer cmd, DescriptorPool& pool);
+    // El Z-BUFFER del 3D: reparte el rango de profundidad entre los bloques
+    // de capas 3D y le da a cada capa su mapeo (z = alpha + beta·1/Z_cam).
+    void setupDepth3D(VkCommandBuffer cmd);
     std::unique_ptr<GpuEffectNode> maskFx_; // MaskCompositeEffect, un solo dueño para todo el renderer
     // FIX B4: scratch EXCLUSIVO para el canal de ajuste (Effects/ColorAdjust).
     // Antes se reutilizaban pingA_/pingB_ del ping-pong de FX de capa — si

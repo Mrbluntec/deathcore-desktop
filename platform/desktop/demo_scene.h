@@ -25,6 +25,7 @@ struct DemoOptions {
     double clipSpeed = 1.0;
     bool scene3D = false;                                // escena 3D con perspectiva, cámara, ordenación Z y luz 3D
     bool sceneDof = false;                               // la escena 3D con profundidad de campo (iris hexagonal)
+    bool sceneCross = false;                             // dos planos 3D que SE CRUZAN (el z-buffer los recorta)
 };
 
 inline constexpr TimeUs kDemoDuration = 8'000'000; // duración sin video: 8 s, en bucle
@@ -97,6 +98,19 @@ inline std::string buildDemoScene(DesktopRenderer& r, VulkanContext& ctx, Timeli
             ov->layer3d.rotY.setKey(0, -28.0f, Interp::EaseInOut);
             ov->layer3d.rotY.setKey(dur / 2, 28.0f, Interp::EaseInOut);
             ov->layer3d.rotY.setKey(dur, -28.0f);
+            if (opt.sceneCross) {
+                // La capa de delante del cruce (ver la de atrás más abajo).
+                ov->px.setKey(0, 0.f); ov->py.setKey(0, 0.f);
+                ov->px.setKey(dur / 2, 0.f, Interp::EaseInOut);
+                ov->px.setKey(dur, 0.f);
+                ov->sx.setKey(0, 0.78f); ov->sy.setKey(0, 0.78f);
+                ov->rot.setKey(0, 0.f);
+                ov->rot.setKey(dur / 2, 0.f, Interp::EaseInOut);
+                ov->rot.setKey(dur, 0.f);
+                ov->layer3d.posZ.setKey(0, -150.0f);
+                ov->layer3d.rotX.setKey(0, 14.0f);
+                ov->layer3d.rotY.setKey(0, 40.0f);
+            }
         }
         if (!tl.addClip(layer, std::move(ov))) return "no se pudo insertar la capa superpuesta";
         if (opt.scene3D) {
@@ -111,6 +125,19 @@ inline std::string buildDemoScene(DesktopRenderer& r, VulkanContext& ctx, Timeli
             ovBack->layer3d.acceptLights = true;
             ovBack->layer3d.posZ.setKey(0, 260.0f); // más lejos que ov (-180) aunque su pista está encima: la ordenación Z la dibuja detrás
             ovBack->layer3d.rotY.setKey(0, 22.0f);
+            if (opt.sceneCross) {
+                // DOS PLANOS QUE SE CRUZAN: los dos centrados y girados en
+                // sentidos contrarios, uno delante y otro detrás. En la zona
+                // de intersección gana el que está más cerca en CADA
+                // píxel — eso solo lo resuelve el z-buffer (con el orden de
+                // pintor, el de la pila taparía al otro entero).
+                ovBack->px.setKey(0, 0.f); ovBack->py.setKey(0, 0.f);
+                ovBack->sx.setKey(0, 0.78f); ovBack->sy.setKey(0, 0.78f);
+                ovBack->opacity.setKey(0, 1.0f);
+                ovBack->layer3d.posZ.setKey(0, 150.0f);
+                ovBack->layer3d.rotX.setKey(0, -14.0f);
+                ovBack->layer3d.rotY.setKey(0, -40.0f);
+            }
             if (!tl.addClip(backLayer, std::move(ovBack))) return "no se pudo insertar la segunda capa 3D";
             tl.camera.enabled = true;
             tl.camera.posX.setKey(0, -160.0f);
