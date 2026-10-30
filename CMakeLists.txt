@@ -145,6 +145,7 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
         platform/desktop/audio_pcm.cpp
         platform/desktop/exporter.cpp
         platform/desktop/desktop_renderer.cpp
+        platform/desktop/proxy_generator.cpp
     )
     target_include_directories(dcore_render PRIVATE ${FFMPEG_INCLUDE_DIR})
     target_link_libraries(dcore_render PUBLIC dcore_core Vulkan::Vulkan

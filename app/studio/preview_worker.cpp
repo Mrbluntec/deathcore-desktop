@@ -11,6 +11,7 @@
 #include "../../core/interchange/lottie_import.h"
 #include "live_audio.h"
 #include "media_strips.h"
+#include "proxy_manager.h"
 #include "text_render.h"
 #include "expressions.h"
 #include <QCoreApplication>
@@ -224,6 +225,22 @@ void PreviewWorker::start(const QString& initialVideo, const QStringList& initia
     audio_->startOutput();
     savedRevision_ = projectRevision();
     setupAutosave();
+    // Sistema de proxies: la caché vive en los datos de la app y el modo se
+    // recuerda de la última sesión. La carpeta se limpia al arrancar (tope de
+    // 20 GB, primero lo más antiguo).
+    ProxyManager::instance()->setCacheDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
+                                          + QStringLiteral("/proxies"));
+    connect(ProxyManager::instance(), &ProxyManager::proxyReady, this, &PreviewWorker::onProxyReady);
+    connect(ProxyManager::instance(), &ProxyManager::proxyFailed, this, [this](int, const QString& orig, const QString& err) {
+        logAt(AppLog::Warning, "Medios", QStringLiteral("No se pudo generar el proxy de %1: %2")
+                 .arg(QFileInfo(orig).fileName(), err));
+    });
+    connect(ProxyManager::instance(), &ProxyManager::statusChanged, this, [this] {
+        emit proxyStatusChanged(ProxyManager::instance()->statusText());
+    });
+    proxyMode_ = QSettings().value(QStringLiteral("proxyMode"), 1).toInt();
+    ProxyManager::instance()->setMode(proxyMode_);
+    ProxyManager::instance()->enforceBudget(20LL * 1024 * 1024 * 1024);
     publish();
 }
 
@@ -265,6 +282,7 @@ SourceId PreviewWorker::registerVideo(const QString& path, QString* why) {
                         .arg(vi->fps, 0, 'f', vi->fps == std::floor(vi->fps) ? 0 : 2),
                     QFileInfo(path).absoluteFilePath()};
     MediaStrips::instance()->analyze(id, QFileInfo(path).absoluteFilePath(), vi->durationUs);   // miniaturas y onda, en segundo plano
+    maybeRequestProxy(id);   // si el material es grande, se pide su copia ligera
     logAt(AppLog::Info, "Medios", QStringLiteral("Video abierto: %1 · %2 · %3 · %4")
         .arg(sources_[id].name, sources_[id].detail, secs(vi->durationUs), path));
     return id;
@@ -1784,6 +1802,10 @@ void PreviewWorker::startExport(const QVariantMap& m) {
     // (no se lee el lienzo RGBA16F: esa copia se cuelga en MoltenVK).
     QDir().mkpath(QFileInfo(path).absolutePath());
 
+    // La EXPORTACIÓN usa siempre el ORIGINAL ✓: el exportador comparte las
+    // fuentes con el visor ✓, así que si se editara con el proxy, el archivo
+    // saldría con el material de la copia ligera ✗.
+    applyProxyPolicy(true);
     // Dibujante de exportación: otro tamaño, mismas fuentes y misma caché que el visor.
     exportRenderer_ = std::make_unique<DesktopRenderer>();
     // El export también necesita la transformación de display si el proyecto
@@ -1879,6 +1901,7 @@ void PreviewWorker::finishExport(bool ok, const QString& why) {
     const double media = double(exportSettings_.endUs - exportSettings_.startUs) / 1e6;
     const int64_t total = exporter_->totalFrames();
     exporter_.reset();
+    applyProxyPolicy(false);   // se vuelve a editar con el proxy ✓
     exportReadback_.destroy();
     if (exportRenderer_) { exportRenderer_->shutdown(); exportRenderer_.reset(); }
     clearCompRenderers(true);   // las de tamaño de exportación ya no hacen falta

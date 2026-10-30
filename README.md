@@ -4,19 +4,27 @@ Versión de escritorio de Deathcore Studio para **macOS (Apple Silicon, M1 a M5)
 **Windows**. Parte de una copia del núcleo C++ de `DeathcoreAndroid/native`, tomada el
 5 de octubre de 2026. La aplicación de Android no se toca desde aquí.
 
-## Estado: las 6 etapas implementadas en macOS (14 oct 2026)
+## Estado verificado (28 oct 2026)
 
-| Etapa | Qué | Estado |
-|---|---|---|
-| 1 | Núcleo (línea de tiempo, proyecto, deshacer) compila y se prueba sin GPU ni teléfono | **Hecho** |
-| 2 | Dibujo Vulkan (compositor y efectos) y ventana de vista previa, en Mac mediante MoltenVK | **Hecho** |
-| 3 | Leer video con FFmpeg (aceleración por hardware, color convertido en la GPU) | **Hecho** |
-| 4 | Sonido en vivo y mezclador | **Hecho** (`app/studio/live_audio.*`, `core/audio`) |
-| 5 | Exportar | **Hecho** (`platform/desktop/exporter.*`) |
-| 6 | Interfaz de escritorio (Qt 6) | **Hecho** (`app/studio/`) |
+El inventario completo, fase por fase y **comprobado en el código** (no en la
+memoria de nadie), está en [`ESTADO.md`](ESTADO.md) ✓. En corto:
 
-Lo que falta (ver «Pendiente» al final): copia cero decodificador → GPU,
-10 bits/HDR a la GPU en el visor, y Windows.
+| Qué | Estado |
+|---|---|
+| Suites de prueba | **24/24 en verde** (`DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure`) |
+| Regresión visual | **86 casos** con hash exacto de píxeles (`bash tools/golden.sh`) |
+| Catálogo | **96 efectos** (55 del catálogo + 24 *looks* + 16 del pack + las ruedas de color) |
+| 3D | capas, cámara 3D, luz puntual, profundidad de campo y proyección perspectiva exacta ✓ |
+| Máscaras | vectoriales, **en la GPU**, y varias por capa ✓ |
+| Audio | mezcla, EQ, sidechain, sonoridad EBU R128 y multicanal BS.775 ✓ |
+| Interfaz | Qt Quick 6 con el inspector **por pestañas** ✓; servidor MCP ✓; exportación a Lottie ✓ |
+| CI | macOS, núcleo en Linux y Windows, sanitizers ASan/UBSan/TSan ✓ |
+
+Lo que falta, por dependencia: las formas rasterizadas en la GPU, el z-buffer
+del 3D, los trackers, la **copia cero** del decodificador a la GPU, el preview
+sin copia a la CPU, el **sistema de proxies** (edición ligera con material 4K,
+pendiente desde la sesión del 28 de octubre ✓) y la app completa en Windows.
+
 
 ## Compilar y probar en el Mac
 

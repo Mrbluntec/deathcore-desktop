@@ -85,6 +85,10 @@ public:
     SourceId addVideo(const std::string& path, std::string* error, bool hardware = true, bool gpuColor = true);
     // Datos del video registrado con ese id, o nullptr si no es un video.
     const VideoInfo* videoInfo(SourceId id) const;
+    // Cambia el archivo de un video ya abierto (proxy ⇄ original): la fuente
+    // se reabre con la ruta nueva y su caché (fotogramas del archivo viejo)
+    // se pierde a propósito. Devuelve false si el archivo nuevo no abre.
+    bool rebindVideoSource(SourceId id, const std::string& path, std::string* error);
     // ¿Hay rasterizador de caminos? (las máscaras vectoriales en la GPU ✓).
     bool hasPathRenderer() const { return renderer_.pathRendererReady(); }
     // Las máscaras vectoriales de una capa, en orden, como caminos con su

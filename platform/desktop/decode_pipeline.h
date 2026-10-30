@@ -76,6 +76,12 @@ public:
 
     // Abre el primer lector de la fuente (los demás se abren al hacer falta).
     bool addSource(SourceKey key, const std::string& path, bool hardware, bool yuv, std::string* error);
+    // Cambia el archivo de una fuente YA abierta (proxy ⇄ original): cierra
+    // sus lectores, tira su caché (los fotogramas eran de otro archivo y
+    // pueden tener otra resolución) y reabre con la ruta nueva. La
+    // información de la fuente (tamaño, fps, duración) se actualiza con la
+    // del archivo nuevo — de ahí que la caché no pueda sobrevivir al cambio.
+    bool rebindSource(SourceKey key, const std::string& path, std::string* error);
     // La fuente se decodifica en 16 bits por canal (RGBA64LE): una fuente de
     // 10 bits no se recorta a 8 por el camino (el espacio de trabajo con
     // margen necesita la precisión).
@@ -132,6 +138,8 @@ private:
     void store(SourceKey key, Source& s, const VideoFrame& f, TimeUs start, TimeUs end, bool prefetch);
     FrameRef decodeWith(SourceKey key, TimeUs pts, bool wait, bool prefetch);
     void evictIfNeeded();                            // con mtx_ tomado
+    // Tira los fotogramas en caché de una fuente y su contabilidad (mtx_ tomado).
+    void purgeSourceLocked(SourceKey key, Source& s);
     void workerLoop();
 
     static constexpr int kMaxReaders = 4;

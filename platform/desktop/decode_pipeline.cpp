@@ -100,10 +100,66 @@ bool DecodePipeline::addSource(SourceKey key, const std::string& path, bool hard
         // La fuente sustituida liberaba sus lectores, pero el contador de
         // estadísticas solo suma: informaba de más para siempre.
         stats_.readers -= int(old->second->readers.size() + (old->second->scrub ? 1 : 0));
+        // Y sus fotogramas seguían contabilizados en la caché: la fuente
+        // sustituida se iba con ellos, pero bytes_ no bajaba y la lista de
+        // uso guardaba entradas de fotogramas que ya no existían.
+        purgeSourceLocked(key, *old->second);
     }
     sources_[key] = std::move(s);
     infos_[key] = sources_[key]->info;
     ++stats_.readers;
+    return true;
+}
+
+// Tira los fotogramas en caché de una fuente y su contabilidad (mtx_ tomado).
+// Sus fotogramas son del archivo viejo: con otro archivo pueden tener otra
+// resolución, así que no sirven ni como dato ni como memoria.
+void DecodePipeline::purgeSourceLocked(SourceKey key, Source& s) {
+    for (auto e = lruList_.begin(); e != lruList_.end();) {
+        auto lit = lru_.find(*e);
+        if (lit != lru_.end() && lit->second.src == key) {
+            bytes_ -= std::min(bytes_, lit->second.bytes);
+            lru_.erase(lit);
+            e = lruList_.erase(e);
+        } else ++e;
+    }
+    s.frames.clear();
+    s.firstStartUs = INT64_MAX;
+}
+
+// Cambia el archivo de una fuente ya abierta (proxy ⇄ original). Es
+// TRANSACCIONAL: el lector nuevo se abre antes de tirar el viejo, así un
+// archivo inválido deja la fuente como estaba.
+bool DecodePipeline::rebindSource(SourceKey key, const std::string& path, std::string* error) {
+    std::lock_guard lk(mtx_);
+    auto it = sources_.find(key);
+    if (it == sources_.end()) { if (error) *error = "la fuente no está abierta"; return false; }
+    const std::shared_ptr<Source>& s = it->second;
+    if (s->path == path) return true;
+
+    // 1. Abrir el lector nuevo antes de tocar nada.
+    auto nr = std::make_unique<Reader>();
+    std::string err;
+    if (!nr->vs.open(path, s->hardware, &err)) { if (error) *error = err; return false; }
+    nr->vs.setYuvOutput(s->yuv);
+    nr->vs.setWideOutput(wide_);
+
+    // 2. Cerrar los lectores viejos.
+    const int open = int(s->readers.size()) + (s->scrub ? 1 : 0);
+    s->readers.clear();
+    s->scrub.reset();
+    if (open > 0) stats_.readers = std::max(0, stats_.readers - open);
+
+    // 3. Tirar la caché de esta fuente (los fotogramas eran del otro archivo).
+    purgeSourceLocked(key, *s);
+
+    // 4. Instalar el lector nuevo y actualizar lo que la fuente declara.
+    s->info = nr->vs.info();
+    if (s->info.fps > 0) s->frameDurUs = TimeUs(1e6 / s->info.fps);
+    s->readers.push_back(std::move(nr));
+    ++stats_.readers;
+    s->path = path;
+    infos_[key] = s->info;
     return true;
 }
 

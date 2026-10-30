@@ -210,6 +210,40 @@ Popup {
             font { family: Theme.sans; pixelSize: Theme.fontMeta }
         }
 
+        // ── proxies ─────────────────────────────────────────────────────
+        // Con material pesado (4K) la edición y la vista previa pueden leer
+        // una copia ligera ✓; la exportación, siempre el original ✓.
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+            Text {
+                Layout.preferredWidth: 150
+                text: qsTr("Proxies")
+                color: Theme.text1
+                font { family: Theme.sans; pixelSize: Theme.fontSmall }
+            }
+            ComboBox {
+                id: proxyBox
+                Layout.fillWidth: true
+                model: [{ label: qsTr("Nunca"), mode: 0 },
+                        { label: qsTr("Automáticos (si el material es grande)"), mode: 1 },
+                        { label: qsTr("Siempre"), mode: 2 }]
+                textRole: "label"
+                valueRole: "mode"
+                currentIndex: Math.max(0, model.findIndex(m => m.mode === Studio.proxyMode))
+                onActivated: (i) => Studio.setProxyMode(model[i].mode)
+                Accessible.name: qsTr("Cuándo se usa la copia ligera del material")
+            }
+        }
+        Text {
+            Layout.fillWidth: true
+            visible: Studio.proxyStatus !== ""
+            text: Studio.proxyStatus
+            wrapMode: Text.WordWrap
+            color: Theme.text3
+            font { family: Theme.sans; pixelSize: Theme.fontMeta }
+        }
+
         Item { Layout.fillWidth: true; Layout.preferredHeight: 8 }
     }
 }

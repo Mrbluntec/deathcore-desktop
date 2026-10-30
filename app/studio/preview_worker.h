@@ -160,6 +160,11 @@ public slots:
     void setScopesEnabled(bool on);
     void requestScopes(int seq);
     void setCurvePoints(quint32 clipId, int fxIndex, int channel, const QVariantList& points);
+    // Sistema de proxies (preview_worker_proxy.cpp): 0 nunca · 1 automático ·
+    // 2 siempre. La edición y la vista previa leen el proxy; la exportación,
+    // siempre el original.
+    void setProxyMode(int mode);
+    int proxyMode() const { return proxyMode_; }
     void editKey(quint32 clipId, const QString& prop, qint64 fromUs, qint64 toUs, double value, bool remove);
     void ensureColorGrade(quint32 clipId);   // ruedas + curvas + LUT, un paso de deshacer
     // modo capas (After Effects) — preview_worker_layers.cpp
@@ -243,6 +248,8 @@ signals:
     void frameGrabbed(int seq, const QImage& image);
     void layerModeChanged(bool on);
     void timelineMetaChanged(const QVariantMap& meta);   // workStart, workEnd, markers
+    void proxyModeChanged(int mode);
+    void proxyStatusChanged(const QString& status);
     void scopesReady(int seq, const QImage& waveform, const QImage& parade, const QImage& vectorscope, const QImage& histogram, const QVariantMap& stats);
     void framesGrabbed(int seq, const QImage& sheet, const QVariantList& info);
     void clipboardChanged(int count);                 // para que la interfaz lo seleccione
@@ -272,6 +279,13 @@ signals:
 
 private:
     struct Source { QString name; QString kind; qint64 durationUs = 0; QString detail; QString path; };
+
+    // Sistema de proxies (preview_worker_proxy.cpp)
+    void applyProxyPolicy(bool originals);          // true = volver al original (exportación)
+    void maybeRequestProxy(SourceId id);            // al abrir una fuente
+    void onProxyReady(int sourceId, const QString& proxyPath, const QString& originalPath);
+    int proxyMode_ = 1;                             // 0 nunca · 1 automático · 2 siempre
+    std::map<SourceId, QString> proxyPath_;         // fuente → proxy en uso ("" = original)
 
     void tick();
     // Curva de transferencia del proyecto (0 = sRGB, 1 = PQ, 2 = HLG).
