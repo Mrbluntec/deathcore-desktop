@@ -212,6 +212,15 @@ SourceId DesktopRenderer::addVideo(const std::string& path, std::string* error, 
     return id;
 }
 
+bool DesktopRenderer::rebindVideoSource(SourceId id, const std::string& path, std::string* error) {
+    if (!pipeline_) { if (error) *error = "el dibujo no está iniciado"; return false; }
+    // Con el espacio de trabajo con margen, la fuente va por el camino de CPU
+    // en 16 bits por canal (como en addVideo).
+    const bool wide = renderer_.floatWorkspace();
+    pipeline_->setWideOutput(wide);
+    return pipeline_->rebindSource(id, path, error);
+}
+
 bool DesktopRenderer::replaceImage(SourceId id, const uint8_t* rgba, uint32_t w, uint32_t h) {
     auto it = sources_->find(id);
     if (it == sources_->end()) return false;

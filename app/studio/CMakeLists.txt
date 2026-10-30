@@ -42,6 +42,8 @@ qt_add_qml_module(dcore_studio
     preview_worker_layers.cpp
     preview_worker_comp.cpp
     preview_worker_subtitles.cpp
+    preview_worker_proxy.cpp
+    proxy_manager.h proxy_manager.cpp
         commands.h commands.cpp commands_builtin.cpp
         mcp_server.h mcp_server.cpp
         ai/secret_store.h ai/secret_store.cpp
