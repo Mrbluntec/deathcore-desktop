@@ -1130,6 +1130,60 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                s->setDucking(a.value("on").toBool(), amount);
                return Commands::ok({{"ducking", s->ducking()}, {"duckingAmount", s->duckingAmount()}});
            }});
+    R.add({"set_subtitle_style", "Estilo de los subtítulos", "Títulos",
+           "Cambia el estilo que comparten los subtítulos: el tamaño, la alineación, el ancho de línea (caracteres por "
+           "línea), el número máximo de líneas, la velocidad de lectura (caracteres por segundo, para avisar de un "
+           "subtítulo demasiado rápido) y la animación de entrada y salida. Los doce preajustes de animación: none, "
+           "fade, rise, sink, grow, shrink, bounce, pop, typewriter, words, wipe, slide y shake. Con apply=true se "
+           "aplica además a todos los subtítulos que ya hay (un paso de deshacer).",
+           {P("apply", "boolean", "aplicarlo además a todos los subtítulos", false),
+            P("size", "number", "tamaño en px"),
+            P("align", "integer", "alineación: 0 izquierda, 1 centro, 2 derecha"),
+            P("max_chars", "integer", "caracteres por línea (0 = sin límite)"),
+            P("max_lines", "integer", "líneas como máximo (0 = sin límite)"),
+            P("reading_speed", "number", "caracteres por segundo (0 = no avisar)"),
+            P("anim", "string", "la animación de entrada y salida",
+              false, {"none", "fade", "rise", "sink", "grow", "shrink", "bounce", "pop",
+                      "typewriter", "words", "wipe", "slide", "shake"}),
+            P("anim_duration", "number", "duración de la animación (s)")},
+           Ai,
+           [s](const QVariantMap& a) {
+               QVariantMap ch;
+               if (a.contains("size")) ch["size"] = a.value("size").toDouble();
+               if (a.contains("align")) ch["align"] = a.value("align").toInt();
+               if (a.contains("max_chars")) ch["maxCharsPerLine"] = a.value("max_chars").toInt();
+               if (a.contains("max_lines")) ch["maxLines"] = a.value("max_lines").toInt();
+               if (a.contains("reading_speed")) ch["readingSpeed"] = a.value("reading_speed").toDouble();
+               if (a.contains("anim")) ch["subAnim"] = a.value("anim").toString();
+               if (a.contains("anim_duration")) ch["subAnimDur"] = a.value("anim_duration").toDouble();
+               s->setSubtitleStyle(ch);
+               if (a.value("apply").toBool()) s->applySubtitleStyleToAll();
+               return Commands::ok({{"subtitleStyle", s->subtitleStyle()}});
+           }});
+    R.add({"transcribe_subtitles", "Transcribir con el motor de voz", "Títulos",
+           "Transcribe el audio del clip con el motor de voz (Vosk ✓, sin conexión ✓) y convierte lo que reconozca "
+           "en subtítulos (unos clips de texto con su tiempo ✓). El modelo del idioma tiene que estar descargado "
+           "antes: se baja con download_voice_model ✓.",
+           {clipP(), P("language", "string", "el idioma del modelo", true,
+                       {"ar", "ca", "zh", "cs", "de", "en", "es", "fa", "fr", "gu", "hi", "it", "ja", "ka", "ko",
+                        "ky", "kz", "nl", "pl", "pt", "ru", "sv", "te", "tg", "tr", "uk", "uz", "vi"})},
+           Ai,
+           [s](const QVariantMap& a) {
+               s->transcribeMedia(a.value("clip").toInt(), a.value("language").toString());
+               return Commands::ok();
+           }});
+    R.add({"download_voice_model", "Bajar el modelo de voz", "Títulos",
+           "Descarga el modelo de voz del idioma (el que se usará para transcribir ✓) o, sin idioma, el motor "
+           "completo. Es una descarga de unos 40-50 MB (el modelo) ✓; después, la transcripción funciona sin "
+           "conexión ✓.",
+           {P("language", "string", "el idioma (o vacío para el motor completo)", false,
+               {"ar", "ca", "zh", "cs", "de", "en", "es", "fa", "fr", "gu", "hi", "it", "ja", "ka", "ko",
+                "ky", "kz", "nl", "pl", "pt", "ru", "sv", "te", "tg", "tr", "uk", "uz", "vi"})},
+           Ai,
+           [s](const QVariantMap& a) {
+               s->downloadVoiceModel(a.value("language").toString());
+               return Commands::ok();
+           }});
     R.add({"set_float_workspace", "Espacio de trabajo flotante", "Proyecto",
            "Activa o desactiva el espacio de trabajo flotante (RGBA16F): el lienzo de trabajo guarda valores por encima de 1.0, así el video HDR conserva sus altas luces en vez de recortarlas.",
            {P("on", "boolean", "activado")},

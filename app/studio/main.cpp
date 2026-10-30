@@ -14,6 +14,8 @@
 #include "fx_thumbs.h"
 #include "app_log.h"
 #include "mcp_server.h"
+#include "vosk_transcriber.h"
+#include <QTextStream>
 #include "media_strips.h"
 #include "../../platform/desktop/audio_decoder.h"
 #include <QSysInfo>
@@ -169,8 +171,22 @@ int main(int argc, char* argv[]) {
         "move:clip:s | trim:clip:left|right:s | track:clip:n | speed:clip:x | undo | redo | log | logfilter:nivel[:texto]", "acción");
     QCommandLineOption profileOpt("profile", "Perfil aislado (ajustes, registros y autoguardado propios).", "nombre");
     QCommandLineOption mcpOpt("mcp", "Habla MCP (Model Context Protocol) por la entrada/salida estandar: la app queda como servidor de herramientas para un agente.");
-    cli.addOptions({profileOpt, videoOpt, sizeOpt, captureOpt, captureLogOpt, afterOpt, assetsOpt, effectOpt, seekOpt, playOpt, actionOpt, mcpOpt});
+    QCommandLineOption voskOpt("vosk-transcribe", "Modo interno: transcribe un audio con el motor de voz (la app lo llama en un proceso aparte, para que una biblioteca ajena no tumbe la app).",
+        "idioma|pcm");
+    cli.addOptions({profileOpt, videoOpt, sizeOpt, captureOpt, captureLogOpt, afterOpt, assetsOpt, effectOpt, seekOpt, playOpt, actionOpt, mcpOpt, voskOpt});
     cli.process(app);
+
+    // El modo de transcripción: sin ventana y sin interfaz (lo llama la propia
+    // app en un proceso aparte ✓).
+    if (cli.isSet(voskOpt)) {
+        const QStringList parts = cli.value(voskOpt).split(QLatin1Char(','));
+        QTextStream out(stdout);
+        if (parts.size() != 2) {
+            out << QStringLiteral("{\"error\":\"Faltan el modelo y el audio.\"}") << Qt::endl;
+            return 1;
+        }
+        return dcore::studio::runVoskTranscribe(parts.at(0), parts.at(1), 42, out);
+    }
 
     int pw = 1280, ph = 720;
     if (const auto parts = cli.value(sizeOpt).split('x'); parts.size() == 2) {

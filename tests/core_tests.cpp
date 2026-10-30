@@ -310,6 +310,17 @@ static void test_project_roundtrip() {
         m.path.vertices.push_back({110.f, 120.f, 0, 0, 0, 0, true});
         a->masks.push_back(std::move(m));
     }
+    // El 3D de la capa: la profundidad, la orientación y el ancla se
+    // guardan SIEMPRE ✓, aunque la capa esté en 2D (si no, al pasar a 2D y
+    // volver a 3D los valores se perdían ✗).
+    {
+        a->layer3d.is3D = true;
+        a->layer3d.posZ.setKey(0, 250.f);
+        a->layer3d.rotX.setKey(0, 15.f);
+        a->layer3d.rotY.setKey(0, -30.f);
+        a->layer3d.rotZ.setKey(0, 45.f);
+        a->layer3d.anchorZ.setKey(0, 12.f);
+    }
     // La copia del clip (la que hacen el COW de los snapshots y el
     // deshacer) tiene que llevarse las mascaras ✓. El constructor de copia
     // es privado ✗, asi que se comprueba con el JSON (que usa la misma
@@ -334,6 +345,45 @@ static void test_project_roundtrip() {
     CHECK(back->videoTracks()[s.main]->muted);       // el silencio de pista se guarda
     CHECK(!back->videoTracks()[s.layer]->muted);
     CHECK(back->audioTracks()[1]->muted && !back->audioTracks()[0]->muted);
+    // El 3D de la capa sobrevive al viaje ✓.
+    {
+        Clip* b = const_cast<Clip*>(byId(*back, s.a));
+        CHECK(b != nullptr);
+        if (b) {
+            CHECK(b->layer3d.is3D);
+            CHECK_EQ(b->layer3d.posZ.evaluate(0), 250.f);
+            CHECK_EQ(b->layer3d.rotX.evaluate(0), 15.f);
+            CHECK_EQ(b->layer3d.rotY.evaluate(0), -30.f);
+            CHECK_EQ(b->layer3d.rotZ.evaluate(0), 45.f);
+            CHECK_EQ(b->layer3d.anchorZ.evaluate(0), 12.f);
+            // Y también cuando la capa vuelve a 2D: los valores se quedan
+            // guardados ✓ (el 3D→2D→3D no los pierde ✗). Se hace sobre una
+            // COPIA, para no tocar el proyecto que se compara después ✓.
+            std::unique_ptr<Timeline> copia;
+            try { copia = fromJson(toJson(*back), nullptr); } catch (...) {}
+            CHECK(copia != nullptr);
+            if (copia) {
+                Clip* c0 = const_cast<Clip*>(byId(*copia, s.a));
+                CHECK(c0 != nullptr);
+                if (c0) {
+                    c0->layer3d.is3D = false;
+                    std::unique_ptr<Timeline> back2;
+                    try { back2 = fromJson(toJson(*copia), nullptr); } catch (...) {}
+                    CHECK(back2 != nullptr);
+                    if (back2) {
+                        const Clip* c2 = byId(*back2, s.a);
+                        CHECK(c2 != nullptr);
+                        if (c2) {
+                            CHECK(!c2->layer3d.is3D);
+                            CHECK_EQ(c2->layer3d.posZ.evaluate(0), 250.f);
+                            CHECK_EQ(c2->layer3d.rotY.evaluate(0), -30.f);
+                            CHECK_EQ(c2->layer3d.anchorZ.evaluate(0), 12.f);
+                        }
+                    }
+                }
+            }
+        }
+    }
     // La pista que "cede" (sidechain) también se guarda ✓.
     tl.audioTracks()[0]->ducked = true;
     tl.videoTracks()[s.layer]->ducked = true;

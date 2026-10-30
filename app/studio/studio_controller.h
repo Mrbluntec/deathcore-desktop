@@ -63,6 +63,8 @@ class StudioController : public QObject {
     Q_PROPERTY(bool floatWorkspace READ floatWorkspace NOTIFY floatWorkspaceChanged)
     // Ducking del proyecto: la música baja sola cuando hay voz.
     Q_PROPERTY(bool ducking READ ducking NOTIFY duckingChanged)
+    // El estilo de los subtítulos (el que comparten) ✓.
+    Q_PROPERTY(QVariantMap subtitleStyle READ subtitleStyle NOTIFY subtitleStyleChanged)
     Q_PROPERTY(double duckingAmount READ duckingAmount NOTIFY duckingChanged)
     // Track target (Premiere): pista destino para operaciones de inserción
     Q_PROPERTY(int activeTrackTarget READ activeTrackTarget NOTIFY activeTrackTargetChanged)
@@ -195,6 +197,15 @@ public:
     Q_INVOKABLE void setPosterizeFps(int clipId, double fps);
     // Convierte la capa en 3D (o la deja en 2D).
     Q_INVOKABLE void setLayer3D(int clipId, bool is3D);
+    // El estilo de los SUBTÍTULOS (el que comparten) ✓.
+    Q_INVOKABLE QVariantMap subtitleStyle() const;
+    Q_INVOKABLE void setSubtitleStyle(const QVariantMap& changes);
+    Q_INVOKABLE void applySubtitleStyleToAll();
+    // La TRANSCRIPCIÓN: los modelos de voz que se ofrecen (con los que ya
+    // están en la máquina ✓) y la transcripción del clip elegido ✓.
+    Q_INVOKABLE QVariantList voiceModels() const;
+    Q_INVOKABLE void transcribeMedia(int clipId, const QString& lang);
+    Q_INVOKABLE void downloadVoiceModel(const QString& lang);
     Q_INVOKABLE void setLayerAcceptLights(int clipId, bool accept);
     // La CÁMARA y la LUZ 3D de la composición.
     Q_INVOKABLE void setCameraEnabled(bool enabled);
@@ -403,6 +414,9 @@ signals:
     void canvasChanged();
     void floatWorkspaceChanged();
     void duckingChanged();
+    void subtitleStyleChanged();
+    void transcribeStarted(const QString& lang);
+    void transcribeFinished(bool ok, const QString& message);
     void activeTrackTargetChanged();
     void loudnessChanged();
     void preferencesChanged();
@@ -452,6 +466,11 @@ signals:
     void reqSetClipSidechain(quint32 clipId, int duckRole, quint32 sourceClipId);
     void reqSetPosterizeFps(quint32 clipId, double fps);
     void reqSetLayer3D(quint32 clipId, bool is3D);
+    // El estilo de los subtítulos (el que comparten) ✓.
+    void reqSetSubtitleStyle(const QVariantMap& changes);
+    void reqApplySubtitleStyleToAll();
+    void reqTranscribeMedia(quint32 clipId, const QString& lang);
+    void reqDownloadVoiceModel(const QString& lang);
     void reqSetLayerAcceptLights(quint32 clipId, bool accept);
     void reqSetCameraEnabled(bool enabled);
     void reqSetCameraDof(bool enabled, int irisSides);

@@ -83,8 +83,46 @@ Pose poseFor(const QString& id, double p, double em, double spreadDx) {
 struct Glyph {
     QString ch;
     double x = 0, baseline = 0, w = 0;   // posición sin animar (px)
-    int group = 0;
+    int group = 0;                       // el grupo de la animación por letra
+    int word = 0;                        // su palabra (para «palabra a palabra» ✓)
 };
+
+// La pose de la animación del SUBTÍTULO: el bloque entero entra y sale con
+// una pose (desplazamiento, escala, giro y opacidad ✓). Los preajustes
+// "typewriter" y "words" son por grupo (cada letra o cada palabra aparece
+// por su cuenta ✓) y el "wipe" va por columna (el texto se revela de
+// izquierda a derecha ✓).
+struct SubPose {
+    double dx = 0, dy = 0, s = 1, rot = 0, o = 1;
+    bool perGroup = false, byWord = false, wipe = false;
+};
+
+// p: 0 = fuera, 1 = en su sitio (la salida usa 1-p ✓). em = el tamaño de
+// letra en px; w = el ancho del lienzo (el "lateral" entra desde un lado ✓).
+SubPose subtitlePose(const QString& id, double p, double em, double w, double t) {
+    SubPose q;
+    if (id == QLatin1String("none")) return q;
+    const double e = easeOut(p);
+    if (id == QLatin1String("fade")) q.o = p;
+    else if (id == QLatin1String("rise")) { q.dy = 0.55 * em * (1 - e); q.o = clamp01(p * 1.8); }
+    else if (id == QLatin1String("sink")) { q.dy = -0.55 * em * (1 - e); q.o = clamp01(p * 1.8); }
+    else if (id == QLatin1String("grow")) { q.s = 0.55 + 0.45 * e; q.o = clamp01(p * 1.8); }
+    else if (id == QLatin1String("shrink")) { q.s = 1.45 - 0.45 * e; q.o = clamp01(p * 1.8); }
+    else if (id == QLatin1String("bounce")) { q.dy = -0.9 * em * (1 - easeBounce(p)); q.o = clamp01(p * 3); }
+    else if (id == QLatin1String("pop")) { q.s = std::max(0.0, easeBack(p)); q.o = clamp01(p * 3); }
+    else if (id == QLatin1String("slide")) { q.dx = 0.30 * w * (1 - e); q.o = clamp01(p * 1.8); }
+    else if (id == QLatin1String("shake")) {
+        const uint32_t step = uint32_t(std::floor(t * 24));
+        q.dx += (hash01(11, step) * 2 - 1) * 0.035 * em;
+        q.dy += (hash01(12, step) * 2 - 1) * 0.035 * em;
+        q.o = clamp01(p * 1.8);
+    }
+    else if (id == QLatin1String("typewriter")) { q.perGroup = true; q.o = p; }
+    else if (id == QLatin1String("words")) { q.perGroup = true; q.byWord = true; q.o = p; }
+    else if (id == QLatin1String("wipe")) { q.wipe = true; q.o = p; }
+    else q.o = p;
+    return q;
+}
 
 } // namespace
 
@@ -98,7 +136,7 @@ bool renderTextFrame(const TextStyle& s, double t, int w, int h, uint8_t* rgba) 
     double k = double(std::min(w, h)) / 1080.0;
     // Sobre un camino se compone UNA línea (los saltos pasan a espacios).
     const QString joined = QString(s.text).replace(QLatin1Char('\n'), QLatin1Char(' '));
-    const QStringList lines = s.onPath ? QStringList{joined} : s.text.split(QLatin1Char('\n'));
+    const QStringList lines = s.onPath ? QStringList{joined} : wrapByChars(s.text, s.maxCharsPerLine, s.maxLines);
     QFont font(s.family);
     font.setWeight(QFont::Weight(s.weight));
     font.setHintingPreference(QFont::PreferNoHinting);
@@ -143,6 +181,7 @@ bool renderTextFrame(const TextStyle& s, double t, int w, int h, uint8_t* rgba) 
             g.w = fm.horizontalAdvance(ch);
             g.baseline = base;
             g.group = a.by == QLatin1String("word") ? wordIdx : a.by == QLatin1String("line") ? li : letterIdx;
+            g.word = wordIdx;
             ++letterIdx;
             glyphs.push_back(g);
         }
@@ -185,6 +224,17 @@ bool renderTextFrame(const TextStyle& s, double t, int w, int h, uint8_t* rgba) 
     const double cx = w / 2.0;
     static const QString kScramble = QStringLiteral("ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#$%&*@");
 
+    // La animación del SUBTÍTULO: la entrada al principio del clip y la salida
+    // al final ✓ (el bloque entero; el texto se dibuja en cada fotograma).
+    const bool hasSub = s.subAnim != QLatin1String("none");
+    double subIn = 1.0, subOut = 0.0;
+    if (hasSub) {
+        const double dur = std::max(0.05, s.subAnimDur);
+        subIn = clamp01(t / dur);
+        const double outStart = std::max(0.0, s.clipDur - dur);
+        subOut = t > outStart ? clamp01((t - outStart) / dur) : 0.0;
+    }
+
     struct Placed { QPainterPath path; QTransform tf; double o; };
     std::vector<Placed> placed;
     placed.reserve(glyphs.size());
@@ -194,6 +244,29 @@ bool renderTextFrame(const TextStyle& s, double t, int w, int h, uint8_t* rgba) 
         Pose p;
         bool baseTyped = false;
         const double gcx = g.x + g.w / 2;
+        if (hasSub) {
+            SubPose sp = subtitlePose(s.subAnim, subIn, em, w, t);
+            if (subOut > 0) {   // la salida es la misma pose al revés ✓
+                const SubPose so = subtitlePose(s.subAnim, 1 - easeIn(subOut), em, w, t);
+                sp.dx += so.dx; sp.dy += so.dy; sp.s *= so.s; sp.rot += so.rot; sp.o *= so.o;
+            }
+            if (sp.perGroup) {
+                // Cada letra (o cada palabra) aparece por su cuenta: el
+                // retardo se reparte entre el principio y el final de la
+                // entrada ✓.
+                const int grp = sp.byWord ? g.word : g.group;
+                const double share = groups > 1 ? double(grp) / double(groups) : 0.0;
+                const double delay = share * 0.55;
+                sp.o *= clamp01((subIn - delay) / std::max(0.05, 1.0 - delay));
+            }
+            if (sp.wipe) {
+                // El texto se revela de izquierda a derecha ✓ (y al salir, se
+                // va por la derecha ✓).
+                const double lo = x0 + blockW * subOut, hi = x0 + blockW * subIn;
+                if (g.x + g.w < lo || g.x > hi) sp.o = 0;
+            }
+            p.dx += sp.dx; p.dy += sp.dy; p.s *= sp.s; p.rot += sp.rot; p.o *= sp.o;
+        }
         for (size_t pk = 0; pk < passes.size(); ++pk) {
             const LetterAnim& pa = passes[pk];
             const PassState& st = pst[pk];

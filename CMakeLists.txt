@@ -142,6 +142,7 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
         platform/desktop/video_source.cpp
         platform/desktop/decode_pipeline.cpp
         platform/desktop/audio_decoder.cpp
+        platform/desktop/audio_pcm.cpp
         platform/desktop/exporter.cpp
         platform/desktop/desktop_renderer.cpp
     )
@@ -261,6 +262,9 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
 
         if(TARGET dcore_studio)
             add_executable(dcore_studio_ui_tests tests/studio_ui_tests.cpp)
+            # El motor de dibujo: la prueba necesita saber si hay GPU (para
+            # OMITIRSE sin ella ✓, igual que las demás pruebas de dibujo).
+            target_link_libraries(dcore_studio_ui_tests PRIVATE dcore_render)
             dcore_warnings(dcore_studio_ui_tests)
             if(APPLE)
                 set(DCORE_STUDIO_BIN "$<TARGET_FILE_DIR:dcore_studio>/../MacOS/Deathcore Studio")
@@ -268,7 +272,9 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
                 set(DCORE_STUDIO_BIN "$<TARGET_FILE:dcore_studio>")
             endif()
             add_test(NAME dcore_studio_ui_tests COMMAND dcore_studio_ui_tests "${DCORE_STUDIO_BIN}" "${DCORE_TEST_CLIP}")
-            set_tests_properties(dcore_studio_ui_tests PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+            # Sin GPU: OMITIDA, nunca aprobada (como las de dibujo ✓).
+            set_tests_properties(dcore_studio_ui_tests PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+                                 SKIP_RETURN_CODE 77)
 
             # Servidor MCP: el protocolo se prueba de verdad, mandando
             # peticiones JSON-RPC por la entrada estándar de la aplicación.

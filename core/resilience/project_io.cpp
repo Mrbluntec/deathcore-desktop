@@ -207,17 +207,18 @@ Value clipToJson(const Clip& c) {
     o.set("blend", Value::makeNum((double)(uint32_t)c.blend));
     // Posterize Time (cuantización temporal): 0 = apagado.
     if (c.posterizeFps > 0.f) o.set("posterizeFps", Value::makeNum(c.posterizeFps));
-    // El 3D de la capa: solo si la capa es 3D (si no, no hace falta guardar
-    // nada ✓).
+    // El 3D de la capa. La PROFUNDIDAD, la ORIENTACIÓN y el ANCLA se guardan
+    // SIEMPRE ✓, aunque la capa esté en 2D: si el usuario la pasa a 2D y
+    // después a 3D, tiene que encontrar sus valores (si no se perdían ✗).
     if (c.layer3d.is3D) {
         o.set("is3D", Value::makeNum(1));
         if (!c.layer3d.acceptLights) o.set("acceptLights", Value::makeNum(0));
-        o.set("posZ", propToJson(c.layer3d.posZ));
-        o.set("rotX", propToJson(c.layer3d.rotX));
-        o.set("rotY", propToJson(c.layer3d.rotY));
-        o.set("rotZ", propToJson(c.layer3d.rotZ));
-        if (!c.layer3d.anchorZ.keys().empty()) o.set("anchorZ", propToJson(c.layer3d.anchorZ));
     }
+    o.set("posZ", propToJson(c.layer3d.posZ));
+    o.set("rotX", propToJson(c.layer3d.rotX));
+    o.set("rotY", propToJson(c.layer3d.rotY));
+    o.set("rotZ", propToJson(c.layer3d.rotZ));
+    if (!c.layer3d.anchorZ.keys().empty()) o.set("anchorZ", propToJson(c.layer3d.anchorZ));
     o.set("timeMap", timeMapToJson(c.timeMap));
     o.set("opacity", propToJson(c.opacity));
     o.set("muted", Value::makeNum(c.muted ? 1 : 0));

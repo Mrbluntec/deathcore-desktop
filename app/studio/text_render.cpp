@@ -53,7 +53,11 @@ QVariantMap TextStyle::toMap() const {
         {"stroke", stroke}, {"strokeColor", colorStr(strokeColor)}, {"strokeWidth", strokeWidth},
         {"shadow", shadow}, {"shadowColor", colorStr(shadowColor)}, {"shadowDist", shadowDist},
         {"box", box}, {"boxColor", colorStr(boxColor)}, {"boxPad", boxPad}, {"boxRadius", boxRadius},
-        {"onPath", onPath}, {"path", pathToVariant(path)}, {"pathStart", pathStart}};
+        {"onPath", onPath}, {"path", pathToVariant(path)}, {"pathStart", pathStart},
+        // Los subtítulos: el ancho de línea, el máximo de líneas, la
+        // velocidad de lectura y la animación ✓.
+        {"maxCharsPerLine", maxCharsPerLine}, {"maxLines", maxLines},
+        {"readingSpeed", readingSpeed}, {"subAnim", subAnim}, {"subAnimDur", subAnimDur}};
     m.insert(anim.toMap());
     if (!letters.isNone()) m["letters"] = letters.toMap();      // solo si hay: estilos viejos no cambian
     return m;
@@ -76,10 +80,61 @@ TextStyle TextStyle::fromMap(const QVariantMap& m, const TextStyle& b) {
     if (m.contains("pathStart")) s.pathStart = std::clamp(m.value("pathStart").toDouble(), 0.0, 1.0);
     // Al activarlo sin trazado, nace el arco de fábrica (editable en el visor).
     if (s.onPath && s.path.vertices.size() < 2) s.path = defaultTextPath();
+    in("maxCharsPerLine", s.maxCharsPerLine); in("maxLines", s.maxLines);
+    num("readingSpeed", s.readingSpeed); str("subAnim", s.subAnim); num("subAnimDur", s.subAnimDur);
     s.anim = AnimSpec::fromMap(m, s.anim);
     if (m.contains("letters")) s.letters = LetterAnim::fromMap(m.value("letters").toMap(), s.letters);
     s.size = std::clamp(s.size, 8.0, 600.0);
     s.weight = std::clamp(s.weight, 100, 900);
+    s.maxCharsPerLine = std::clamp(s.maxCharsPerLine, 0, 200);
+    s.maxLines = std::clamp(s.maxLines, 0, 10);
+    s.readingSpeed = std::clamp(s.readingSpeed, 0.0, 60.0);
+    s.subAnimDur = std::clamp(s.subAnimDur, 0.05, 3.0);
+    return s;
+}
+
+QStringList wrapByChars(const QString& text, int maxChars, int maxLines) {
+    QStringList lines = text.split(QLatin1Char('\n'));
+    if (maxChars <= 0) {
+        if (maxLines > 0 && lines.size() > maxLines) lines = lines.mid(0, maxLines);
+        return lines;
+    }
+    QStringList out;
+    for (const QString& l : lines) {
+        if (l.size() <= maxChars) { out << l; continue; }
+        QString rest = l;
+        while (rest.size() > maxChars) {
+            int cut = rest.lastIndexOf(QLatin1Char(' '), maxChars);   // el último espacio que cabe
+            if (cut <= 0) cut = maxChars;                              // palabra larga: corte seco
+            out << rest.left(cut).trimmed();
+            rest = rest.mid(cut).trimmed();
+        }
+        out << rest;
+    }
+    if (maxLines > 0 && out.size() > maxLines) out = out.mid(0, maxLines);
+    return out;
+}
+
+QStringList subtitleAnimations() {
+    return {QStringLiteral("none"), QStringLiteral("fade"), QStringLiteral("rise"), QStringLiteral("sink"),
+            QStringLiteral("grow"), QStringLiteral("shrink"), QStringLiteral("bounce"), QStringLiteral("pop"),
+            QStringLiteral("typewriter"), QStringLiteral("words"), QStringLiteral("wipe"), QStringLiteral("slide"),
+            QStringLiteral("shake")};
+}
+
+TextStyle defaultSubtitleStyle() {
+    TextStyle s;
+    s.size = 54;
+    s.weight = 600;
+    s.align = 1;
+    s.shadow = true;
+    s.maxCharsPerLine = 42;      // lo que se lee de un vistazo ✓
+    s.maxLines = 2;
+    s.readingSpeed = 17.0;        // caracteres por segundo (la littered ✓)
+    s.subAnim = QStringLiteral("fade");
+    s.subAnimDur = 0.2;
+    s.anim = AnimSpec{QStringLiteral("fade"), QStringLiteral("fade"), 0.15, 0.15,
+                      QStringLiteral("none"), 1.0};
     return s;
 }
 
@@ -142,7 +197,7 @@ RenderedText renderText(const TextStyle& s, int canvasW, int canvasH, int longSi
 
     // Sobre un camino el título es UNA línea (los saltos pasan a espacios).
     const QString joined = QString(s.text).replace(QLatin1Char('\n'), QLatin1Char(' '));
-    const QStringList lines = s.onPath ? QStringList{joined} : s.text.split(QLatin1Char('\n'));
+    const QStringList lines = s.onPath ? QStringList{joined} : wrapByChars(s.text, s.maxCharsPerLine, s.maxLines);
     QFont font(s.family);
     font.setWeight(QFont::Weight(s.weight));
     font.setHintingPreference(QFont::PreferNoHinting);

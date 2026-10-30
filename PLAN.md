@@ -5,8 +5,11 @@ núcleo sin GPU ni plataforma, Lottie exporting/importing (vectores, recorte
 de trazados, degradados, fusión de caminos), export a H.264/HEVC/ProRes 4444
 (con alfa, también en PQ)/PNG, servidor MCP y asistente de IA, espacio de
 trabajo flotante (RGBA16F) con interruptor, subtítulos SRT/WebVTT (importar y
-exportar), sonoridad EBU R128 (medidor en vivo, presets por plataforma y
-normalización al exportar), panel de preferencias, ducking de audio de proyecto
+exportar), transcripción de los subtítulos con el motor de voz Vosk (sin
+conexión, con el modelo del idioma que elija el usuario) y un estilo de
+subtítulos compartido con doce animaciones, sonoridad EBU R128 (medidor en
+vivo, presets por plataforma y normalización al exportar), panel de
+preferencias, ducking de audio de proyecto
 con sidechain por pista y por clip (rol, clip de voz fuente y ataque/relajación
 propios), capas 3D con proyección perspectiva real, emparentado 3D, ordenación
 Z por bloques, cámara 3D con profundidad de campo y luz puntual 3D (Lambert + Blinn-Phong),

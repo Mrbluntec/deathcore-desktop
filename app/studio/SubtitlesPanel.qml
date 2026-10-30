@@ -24,6 +24,25 @@ ColumnLayout {
     // escribir, así que el editor recibe el foco sin esperar un clic.
     function focusEditor() { subtitleArea.forceActiveFocus() }
 
+    // El estilo que comparten los subtítulos ✓ (la fuente, el ancho de línea,
+    // la velocidad de lectura y la animación).
+    readonly property var style: Studio.subtitleStyle
+    function setStyle(changes) { Studio.setSubtitleStyle(changes) }
+
+    // Los modelos de voz que se ofrecen ✓ (con los que ya están en la
+    // máquina ✓).
+    readonly property var voiceModels: Studio.voiceModels
+    function modelReady(id) {
+        for (const m of voiceModels) if (m.id === id) return m.ready
+        return false
+    }
+    // Transcribe el clip elegido (el que está seleccionado en la línea de
+    // tiempo ✓): su audio se vuelve subtítulos ✓.
+    function transcribe() {
+        if (!langBox.currentValue) return
+        Studio.transcribeMedia(panel.clipId, langBox.currentValue)
+    }
+
     // todos los clips de texto, por orden de inicio; la lista se rehace
     // sola porque Studio.tracks avisa en cada cambio del proyecto
     readonly property var items: {
@@ -36,6 +55,20 @@ ColumnLayout {
     }
 
     spacing: 8
+
+    // Los controles del estilo de los subtítulos (los mismos del diálogo de
+    // composición ✓).
+    component Num: TextField {
+        implicitWidth: 84; implicitHeight: 26
+        color: Theme.text1
+        font { family: Theme.mono; pixelSize: 12 }
+        selectByMouse: true
+        background: Rectangle { radius: 5; color: Theme.ink; border.color: parent.activeFocus ? Theme.interactive : Theme.line }
+    }
+    component Combo: ComboBox {
+        implicitHeight: 26
+        font { family: Theme.sans; pixelSize: Theme.fontMeta }
+    }
 
     RowLayout {
         Layout.fillWidth: true
@@ -64,6 +97,94 @@ ColumnLayout {
         }
         Item { Layout.fillWidth: true }
     }
+
+    // ── El estilo de los subtítulos ─────────────────────────────────────
+    // El que comparten: el tamaño, la alineación, el ancho de línea, la
+    // velocidad de lectura y la animación ✓. «Aplicar a todos» lo lleva a
+    // cada subtítulo en un solo paso de deshacer ✓.
+    Rectangle {
+        Layout.fillWidth: true
+        implicitHeight: styleCol.implicitHeight + 16
+        radius: Theme.radiusControl
+        color: Theme.surface1
+        border.color: Theme.line
+        ColumnLayout {
+            id: styleCol
+            anchors { fill: parent; margins: 8 }
+            spacing: 6
+            Text {
+                text: qsTr("ESTILO DE LOS SUBTÍTULOS")
+                color: Theme.text2
+                font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.DemiBold }
+            }
+            GridLayout {
+                columns: 2
+                columnSpacing: 8
+                rowSpacing: 4
+                Text { text: qsTr("Tamaño"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
+                Num {
+                    text: String(Math.round(panel.style.size))
+                    validator: DoubleValidator { bottom: 8; top: 600 }
+                    onEditingFinished: panel.setStyle({ size: Number(text) })
+                }
+                Text { text: qsTr("Alineación"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
+                Combo {
+                    model: [qsTr("Izquierda"), qsTr("Centro"), qsTr("Derecha")]
+                    currentIndex: Math.max(0, Math.min(2, panel.style.align === undefined ? 1 : panel.style.align))
+                    onActivated: panel.setStyle({ align: currentIndex })
+                }
+                Text { text: qsTr("Caracteres por línea"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
+                Num {
+                    text: String(panel.style.maxCharsPerLine || 0)
+                    validator: IntValidator { bottom: 0; top: 200 }
+                    onEditingFinished: panel.setStyle({ maxCharsPerLine: Math.round(Number(text)) })
+                }
+                Text { text: qsTr("Líneas como máximo"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
+                Num {
+                    text: String(panel.style.maxLines || 0)
+                    validator: IntValidator { bottom: 0; top: 10 }
+                    onEditingFinished: panel.setStyle({ maxLines: Math.round(Number(text)) })
+                }
+                Text { text: qsTr("Velocidad de lectura"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
+                Num {
+                    text: String(panel.style.readingSpeed || 0)
+                    validator: DoubleValidator { bottom: 0; top: 60 }
+                    onEditingFinished: panel.setStyle({ readingSpeed: Number(text) })
+                }
+                Text { text: qsTr("Animación"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
+                Combo {
+                    model: [
+                        { t: qsTr("Sin animación"), v: "none" },
+                        { t: qsTr("Fundido"), v: "fade" },
+                        { t: qsTr("Subir"), v: "rise" },
+                        { t: qsTr("Bajar"), v: "sink" },
+                        { t: qsTr("Crecer"), v: "grow" },
+                        { t: qsTr("Encoger"), v: "shrink" },
+                        { t: qsTr("Rebote"), v: "bounce" },
+                        { t: qsTr("Pop"), v: "pop" },
+                        { t: qsTr("Escribir"), v: "typewriter" },
+                        { t: qsTr("Palabra a palabra"), v: "words" },
+                        { t: qsTr("Barrido"), v: "wipe" },
+                        { t: qsTr("Lateral"), v: "slide" },
+                        { t: qsTr("Vibración"), v: "shake" } ]
+                    textRole: "t"; valueRole: "v"
+                    currentIndex: Math.max(0, model.findIndex(m => m.v === (panel.style.subAnim || "none")))
+                    onActivated: panel.setStyle({ subAnim: model[currentIndex].v })
+                }
+                Text { text: qsTr("Duración de la animación"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
+                Num {
+                    text: String(panel.style.subAnimDur || 0.2)
+                    validator: DoubleValidator { bottom: 0.05; top: 3 }
+                    onEditingFinished: panel.setStyle({ subAnimDur: Number(text) })
+                }
+            }
+            TextButton {
+                text: qsTr("Aplicar a todos los subtítulos")
+                onClicked: Studio.applySubtitleStyleToAll()
+            }
+        }
+    }
+
     Text {
         visible: panel.items.length === 0
         Layout.fillWidth: true
@@ -158,6 +279,60 @@ ColumnLayout {
                     Studio.seek(row.modelData.start)
                     panel.selectClip(row.modelData.id)
                 }
+            }
+        }
+    }
+
+    // ── la transcripción (Vosk ✓, sin conexión ✓) ──────────────────────
+    // El modelo de voz del idioma que se elija (se descarga la primera vez ✓)
+    // y la transcripción del clip seleccionado: su audio se convierte en
+    // subtítulos ✓.
+    Rectangle {
+        Layout.fillWidth: true
+        implicitHeight: vozCol.implicitHeight + 16
+        radius: Theme.radiusControl
+        color: Theme.surface1
+        border.color: Theme.line
+        ColumnLayout {
+            id: vozCol
+            anchors { fill: parent; margins: 8 }
+            spacing: 6
+            Text {
+                text: qsTr("TRANSCRIPCIÓN")
+                color: Theme.text2
+                font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.DemiBold }
+            }
+            Text {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: qsTr("El motor de voz (Vosk) funciona sin conexión: se baja una vez el modelo del idioma y después transcribe el clip elegido.")
+                color: Theme.text3
+                font { family: Theme.sans; pixelSize: Theme.fontMeta }
+            }
+            Combo {
+                id: langBox
+                Layout.fillWidth: true
+                model: panel.voiceModels
+                textRole: "name"
+                valueRole: "id"
+            }
+            RowLayout {
+                spacing: 6
+                TextButton {
+                    text: qsTr("Descargar el modelo")
+                    onClicked: Studio.downloadVoiceModel(langBox.currentValue)
+                }
+                Text {
+                    Layout.fillWidth: true
+                    visible: langBox.currentValue !== "" && panel.modelReady(langBox.currentValue)
+                    text: qsTr("El modelo ya está en la máquina.")
+                    color: Theme.text3
+                    font { family: Theme.sans; pixelSize: Theme.fontMeta }
+                }
+            }
+            TextButton {
+                text: qsTr("Transcribir el clip seleccionado")
+                onClicked: panel.transcribe()
             }
         }
     }

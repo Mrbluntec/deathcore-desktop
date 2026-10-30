@@ -11,6 +11,10 @@
 #include <cstdio>
 #include <string>
 #include <vector>
+#include "../platform/desktop/audio_pcm.h"
+#include "../platform/desktop/audio_decoder.h"
+#include <fstream>
+#include <cmath>
 
 using namespace dcore;
 using namespace dcore::desktop;
@@ -167,6 +171,34 @@ int main(int argc, char** argv) {
     runPipeline(path, 512u * 1024 * 1024, 3);
     runPipeline(path, 4u * 1024 * 1024, 2);      // caché diminuta: expulsa todo el tiempo
     runPipeline(path, 512u * 1024 * 1024, 0);    // sin hilos: solo el camino de dibujo
+    {   // El audio como PCM de 16 kHz MONO: lo que espera el motor de voz ✓
+        // (una onda de un segundo, escrita a mano como un WAV ✓).
+        g_ctx = "PCM 16 kHz mono";
+        const int muestras = 16000;
+        std::string wav;
+        auto u32 = [&](std::string& b, uint32_t v) { for (int i = 0; i < 4; ++i) b.push_back(char((v >> (8 * i)) & 0xff)); };
+        auto u16 = [&](std::string& b, uint16_t v) { for (int i = 0; i < 2; ++i) b.push_back(char((v >> (8 * i)) & 0xff)); };
+        wav += "RIFF";
+        u32(wav, 36 + 16 + uint32_t(muestras) * 2);
+        wav += "WAVEfmt ";
+        u32(wav, 16); u16(wav, 1); u16(wav, 1); u32(wav, 16000); u32(wav, 16000 * 2); u16(wav, 2); u16(wav, 16);
+        wav += "data";
+        u32(wav, uint32_t(muestras) * 2);
+        for (int i = 0; i < muestras; ++i) {
+            const double t = double(i) / 16000.0;
+            u16(wav, uint16_t(int16_t(std::sin(2.0 * 3.14159265358979 * 440.0 * t) * 12000.0)));
+        }
+        const std::string ruta = "dcore-pcm-prueba.wav";
+        { std::ofstream f(ruta, std::ios::binary); f.write(wav.data(), std::streamsize(wav.size())); }
+        std::string err;
+        const std::vector<int16_t> pcm = dcore::desktop::decodePcm16kMono(ruta, &err);
+        CHECK(err.empty());
+        if (!err.empty()) std::printf("  (motivo: %s)\n", err.c_str());
+        // Un segundo a 16 kHz ✓ (el remuestreador puede dejar una muestra
+        // de más o de menos ✓).
+        CHECK(pcm.size() >= size_t(muestras) - 2 && pcm.size() <= size_t(muestras) + 2);
+        std::remove(ruta.c_str());
+    }
     std::printf("\n%d comprobaciones, %d fallos\n", g_checks, g_failed);
     return g_failed == 0 ? 0 : 1;
 }

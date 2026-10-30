@@ -146,9 +146,9 @@ profundidad ordena las capas, no las oculta ✗; no hay nada de depth en
 `render/` ✗).
 ✗ La **fusión 3D**: los modos que en AE se rompen con la cámara (los que
 usan el espacio de la cámara ✗) no se calculan en ese espacio ✗.
-✗ *(detalle menor)* Al pasar un clip a 2D, sus valores 3D **no se guardan**
-(`core/resilience/project_io.cpp` ✓ los escribe solo `if (c.layer3d.is3D)` ✓):
-al volver a 3D aparecen a cero ✗.
+✓ Al pasar un clip a 2D, sus valores 3D (profundidad, orientación y ancla)
+**se siguen guardando** ✓ (`project_io` ✓ los escribe siempre ✓), así que el
+3D→2D→3D no los pierde ✗.
 
 ## Fase 4 · Rotoscopia y trackers — **sin empezar**
 
@@ -230,6 +230,26 @@ esto?» por panel ✗.
 
 ---
 
+## Los subtítulos (tienen su propio bloque)
+
+✓ El **estilo compartido** (el tamaño, la alineación, el ancho de línea, el
+máximo de líneas, la velocidad de lectura y la animación ✓), que vive en el
+proyecto (`app.subtitleStyle` ✓) y se aplica a todos los subtítulos con un
+botón ✓ (un paso de deshacer ✓).
+✓ El **ancho de línea**: el texto se reparte solo por palabras (`wrapByChars`
+✓) en vez de depender de los saltos que puso quien lo escribió ✓.
+✓ Las **doce animaciones** de entrada y salida del subtítulo (fundido, subir,
+bajar, crecer, encoger, rebote, pop, escribir, palabra a palabra, barrido,
+lateral y vibración ✓) en `app/studio/text_letters.cpp` ✓.
+✓ La **transcripción con el motor de voz** (Vosk ✓, Apache-2.0 ✓): la app
+baja la biblioteca y el **modelo del idioma que elija el usuario** ✓ (los
+pequeños, de 40-50 MB ✓, en 28 idiomas ✓) y transcribe el audio del clip en
+subtítulos con su tiempo ✓. Funciona **sin conexión** ✓ y va en un
+**proceso aparte** ✓ (una biblioteca de terceros no puede tumbar la app ✓).
+El modelo se descomprime con el lector de archivos comprimidos de Qt ✓ y la
+biblioteca se carga en caliente (`dlopen` ✓). Órdenes: `transcribe_subtitles`
+y `download_voice_model` ✓.
+
 ## Transversales (no son de ninguna fase)
 
 - El **preview copia cada fotograma a la CPU** (33 MB por fotograma a 4K):
@@ -270,4 +290,4 @@ esto?» por panel ✗.
    de verdad ✗.
 10. **Los efectos que faltan**: *animate* ✗, las partículas ✗ y el relleno
     consciente del contenido ✗.
-11. *(detalle)* Guardar los valores 3D aunque el clip esté en 2D ✗.
+11. *(detalle, ya hecho ✓)* Guardar los valores 3D aunque el clip esté en 2D ✓.
