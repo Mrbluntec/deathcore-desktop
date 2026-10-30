@@ -98,10 +98,10 @@ Jerarquía estricta de dependencias: `core` → `engine` → `render`/`platform`
 
 ## Estado verificado (2026-10-30) — Resumen para agentes
 
-- **Suites CTest**: **25/25 en verde** con `DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure` (sin esa variable, una máquina sin Vulkan marca las pruebas de GPU como OMITIDAS —código 77—, nunca como aprobadas; ver `tests/gpu_skip.h`).
+- **Suites CTest**: **26/26 en verde** con `DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure` (sin esa variable, una máquina sin Vulkan marca las pruebas de GPU como OMITIDAS —código 77—, nunca como aprobadas; ver `tests/gpu_skip.h`).
 - **Repositorio**: remoto privado `origin` = github.com/Mrbluntec/deathcore-desktop; el CI corre en cada push (núcleo en Linux y Windows, app en macOS, sanitizers ASan/UBSan/TSan del núcleo).
 - **Sanitizers**: `-DDCORE_SANITIZE=address` (ASan+UBSan) o `=thread` (TSan), aplicados a todo el árbol.
-- **Regresión Golden**: **86 casos** (`tests/golden/hashes.txt`, 43 bloques a `0.500 s` y `1.500 s`). Nunca regenerar ni alterar hashes existentes sin justificación explícita.
+- **Regresión Golden**: **88 casos** (`tests/golden/hashes.txt`, 44 bloques a `0.500 s` y `1.500 s`). Nunca regenerar ni alterar hashes existentes sin justificación explícita.
 - **Capas**: `python3 tools/check_layers.py` (`capas: ok`). `core/` no incluye nada de Vulkan, Qt ni FFmpeg.
 - **Hitos recién completados (no volver a implementar)**:
   1. **3D completo (Fase 3)**:
@@ -168,7 +168,8 @@ Jerarquía estricta de dependencias: `core` → `engine` → `render`/`platform`
 [`ESTADO.md`](ESTADO.md)** ✓. En corto:
 
 1. **Fase 2.1**: Grupos de formas avanzados en el editor (degradados, recortes y fusiones por sub-grupo en el inspector, y edición del camino de una parte de un grupo en `TransformOverlay.qml`). (La **fase 2.2** —las formas en el path renderer de GPU— se cerró el 30 de octubre ✓: la geometría de las formas vive ya en el núcleo ✓ y el motor las rasteriza en la GPU ✓, con el mismo renderizador de caminos que las máscaras ✓.)
-3. **Fase 3 (extras)**: el **z-buffer** para la intersección píxel a píxel entre planos 3D y la **fusión 3D** (la profundidad de campo ✓ y las luces ✓ ya están).
+3. **Fase 3 (extras)**: la **fusión 3D** (el z-buffer ✓, la profundidad de campo ✓ y las luces ✓ ya están).
 4. **Fase 4**: el tracker **de un punto** ya está ✓ (`core/tracking/` ✓, núcleo puro ✓, con `dcore_tracking_tests` ✓); faltan el tracker **planar**, la estabilización de cámara y la rotoscopia asistida.
 5. **Fase 8**: la **app completa en Windows** (el núcleo ya compila y se prueba en el CI ✓; el job de la app está en `continue-on-error`) y el **onboarding interactivo** con proyecto de ejemplo (la bienvenida ✓ y la escena de ejemplo ✓ ya existen; el recorrido guiado no). El panel de preferencias ✓, el manual integrado ✓, la captura de la ventana ✓ y el selector de GPU ✓ ya están.
 6. **Transversales**: la copia cero del decodificador a la GPU, el preview que copia cada fotograma a la CPU y el pipeline de render síncrono. El **sistema de proxies** ya está ✓ (edición y vista previa con una copia ligera a 1/4 de línea; la exportación, siempre el original ✓).
+7. **Las formas en la GPU** ya están ✓ (la forma es geometría del núcleo ✓ y la rasteriza el `PathRenderer` ✓) y el **tracker de un punto** ✓; falta la interfaz de ambos ✗.

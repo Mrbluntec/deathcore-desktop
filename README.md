@@ -21,10 +21,12 @@ memoria de nadie), está en [`ESTADO.md`](ESTADO.md) ✓. En corto:
 | Interfaz | Qt Quick 6 con el inspector **por pestañas** ✓; servidor MCP ✓; exportación a Lottie ✓ |
 | CI | macOS, núcleo en Linux y Windows, sanitizers ASan/UBSan/TSan ✓ |
 
-Lo que falta, por dependencia: las formas rasterizadas en la GPU, el z-buffer
-del 3D, el tracker planar y la rotoscopia, la **copia cero** del decodificador a la GPU, el preview
-sin copia a la CPU, el **sistema de proxies** (edición ligera con material 4K,
-pendiente desde la sesión del 28 de octubre ✓) y la app completa en Windows.
+Lo que falta, por dependencia: los grupos de formas en el editor (2.1), la
+**fusión 3D**, el tracker planar y la rotoscopia, la **copia cero** del
+decodificador a la GPU, el preview sin copia a la CPU, el **fotograma en
+vuelo**, los efectos que faltan (*animate* ✗, las partículas ✗), el onboarding
+interactivo y la app completa en Windows. El inventario completo, fase por
+fase, está en **[ESTADO.md](ESTADO.md)** ✓.
 
 
 ## Compilar y probar en el Mac
@@ -43,7 +45,7 @@ cmake --build build -j 8
 ctest --test-dir build --output-on-failure
 ```
 
-Resultado esperado: `100% tests passed, 0 tests failed out of 25` (núcleo 122, JSON 43,
+Resultado esperado: `100% tests passed, 0 tests failed out of 26` (núcleo 122, JSON 43,
 pool de hilos 8, edición 198, transformación 3D, tracker de un punto (39 comprobaciones),
 historial temporal de fotogramas,
 rasterizado de caminos en GPU, lector de video 1777, un fotograma real dibujado en la
@@ -342,8 +344,8 @@ solas) y los demás paneles se crean al entrar en su página y se sueltan al sal
   Pruebas: `dcore_transform3d_tests` (78 comprobaciones) y `dcore_edit_tests`
   (198 comprobaciones). La IA lo pone con `set_layer_3d`, `set_camera` y
   `set_transform` (`pos_z`, `rot_x`, `rot_y`, `rot_z`, `anchor_z`).
-  **Lo que falta**: el **z-buffer** (que dos planos 3D que se crucen se
-  recorten píxel a píxel) y la **fusión 3D**. El estado completo, fase por
+  **Lo que falta**: la **fusión 3D** (el z-buffer ✓ ya está ✓: dos planos que
+  se cruzan se recortan píxel a píxel ✓). El estado completo, fase por
   fase, está en **[ESTADO.md](ESTADO.md)** ✓.
 - **La transcripción de los subtítulos con Vosk** (2026-10-27): los subtítulos
   ya no hay que escribirlos a mano. El **motor de voz (Vosk ✓, Apache-2.0 ✓)
@@ -715,10 +717,9 @@ esto, en **[PLAN.md](PLAN.md)** ✓.
   que da el subpíxel ✓ y la máscara que decide qué parte cuenta ✓; la prueba
   `dcore_tracking_tests` ✓ lo sigue con un error de 0,004 px ✓). Faltan el
   **tracker planar**, la estabilización de cámara y la **rotoscopia** (las
-  **capas 3D**, la **cámara 3D** y la **luz 3D** con proyección perspectiva
-  real, ordenación por profundidad, sombreado Lambertiano + Blinn-Phong y
-  **profundidad de campo** ya están ✓; falta el z-buffer por píxel entre capas
-  que se intersectan).
+  **capas 3D**, la **cámara 3D**, la **luz 3D** y el **z-buffer** (con
+  proyección perspectiva real, ordenación por profundidad, sombreado Lambertiano
+  + Blinn-Phong y profundidad de campo ✓) ya están ✓).
   (Las **máscaras vectoriales** sí están ✓ — con el recorte del alfa ✓, los
   modos de After Effects ✓, el panel ✓ y el **editor de caminos** en el
   lienzo ✓ — y las **formas de camino libre** también ✓: se convierten en

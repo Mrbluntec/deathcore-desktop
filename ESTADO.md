@@ -11,17 +11,16 @@ transiciones de la capa).
 ## Cómo se comprobó
 
 ```
-DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure   → 25/25 suites
-bash tools/golden.sh                                              → 86 casos idénticos
+DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure   → 26/26 suites
+bash tools/golden.sh                                              → 88 casos idénticos
 python3 tools/check_layers.py                                    → capas: ok
 ./build/dcore_render_still --list-effects                        → 96 efectos
 ```
 
-Las 25 suites: núcleo, JSON, pool de hilos, edición, transformación 3D,
+Las 26 suites: núcleo, JSON, pool de hilos, edición, transformación 3D,
 tracker de un punto, historial temporal, audio (DSP, sonoridad, sidechain,
-multicanal), color, alfa,
-Lottie, subtítulos, formas, expresiones, video, rasterizado de caminos en la
-GPU, paridad de los 32 modos de fusión, un fotograma real dibujado con las
+multicanal), color, alfa, Lottie, subtítulos, formas (CPU y GPU), expresiones,
+video, rasterizado de caminos en la GPU, paridad de los 32 modos de fusión, un fotograma real dibujado con las
 capas de validación, el smoke de render, el golden, la interfaz por `--action`,
 el protocolo MCP y las traducciones.
 
@@ -35,8 +34,8 @@ Convención: ✓ está, ✗ falta.
 |---|---|---|---|
 | 0 | Cimientos: 10 bits y espacio flotante | **Hecha** | la copia cero del decodificador a la GPU |
 | 1 | Máscara vectorial por capa | **Hecha** | — |
-| 2 | Sistema de formas completo | **A medias** | 2.1 los degradados/recortes/fusiones por grupo y editar el camino de una parte (2.2, las **formas** en la GPU ✓, está hecho) |
-| 3 | 3D (capas, cámaras, luces, fusión) | **Casi hecha** | el z-buffer (intersección entre planos 3D) y la fusión 3D |
+| 2 | Sistema de formas completo | **A medias** | 2.1 los degradados/recortes/fusiones por grupo y editar el camino de una parte |
+| 3 | 3D (capas, cámaras, luces, fusión) | **Casi hecha** | la fusión 3D |
 | 4 | Rotoscopia y trackers | **A medias** | el tracker planar, la estabilización de cámara y la rotoscopia |
 | 5 | Texto fino | **Hecha** | — |
 | 6 | Familias de efectos | **Continua** | *animate*, las partículas, el relleno consciente del contenido, los CC de pago |
@@ -57,6 +56,32 @@ con un error de **0,004 px** ✓; el plan pedía menos de 1 px ✓.
 
 Lo que **no** trae: la interfaz ✗ (el recuadro, el punto y la curva están en
 la app ✗), el tracker planar ✗, la estabilización ✗ y la rotoscopia ✗.
+
+✓ **Las formas en la GPU** (fase 2.2 ✓): la forma ya no es una imagen, es
+**geometría** ✓, y la rasteriza la GPU con el mismo `PathRenderer` que las
+máscaras ✓ (MSAA 4× + *stencil* ✓). La geometría paramétrica vive en el
+núcleo ✓ (`core/graphics/path.h` ✓: rectángulo, elipse, estrella, polígono,
+línea, flecha y camino libre ✓) y lo que viaja es `dcore::ShapeDraw` ✓
+(`core/graphics/shape.h` ✓), igual que las máscaras ✓. El recorte de
+trazados y el «Dibujar trazo» van también a la GPU ✓.
+
+La prueba `dcore_shape_gpu_tests` ✓ (61 comprobaciones ✓) compara la imagen
+nueva (GPU) contra la vieja (QPainter ✓) píxel a píxel ✓: error medio del alfa
+≤ 2/255 (medido ≤ 0,11 ✓) y píxeles con alfa > 64 de diferencia ≤ 0,2 %
+(medido ≤ 0,037 %, solo el borde ✓). `dcore_shape_tests` ✓ sigue probando el
+plan B de CPU ✓ (113 comprobaciones ✓, ninguna se aflojó ✓).
+
+✓ **El z-buffer del compositor** (lo último de la fase 3 ✓): dos planos 3D que
+se cruzan ahora se recortan **píxel a píxel** ✓. Para eso el compositor lleva
+una imagen de profundidad propia ✓ (`D32_SFLOAT` ✓) como *attachment* de la
+validación dinámica ✓, y el búfer guarda `1/Z_cam` ✓ y no `Z_cam` ✓ (para un
+plano, `1/Z_cam` es afín en pantalla ✓, así que la interpolación del
+hardware no lo deforma ✓). La matemática está en el núcleo ✓
+(`layerDepth3DRange` ✓, `depth3DMap` ✓) y las capas 3D forman bloques
+separados por las 2D ✓, con el bloque de más arriba siempre por delante ✓.
+
+El golden tiene **88 casos** ✓: los 86 anteriores byte a byte ✓ y dos nuevos ✓
+(`scene_3d_cruce` ✓: dos planos cruzados ✓).
 
 ## Lo que se movió el 28 de octubre (verificado en el código)
 
@@ -369,18 +394,20 @@ y `download_voice_model` ✓.
 
 1. **Los grupos de formas en el editor** (2.1): degradados, recortes y fusiones
    por sub-grupo ✗ y editar el camino de una parte ✗.
-3. **El z-buffer del 3D** ✗: que dos planos 3D que se crucen se recorten
-   píxel a píxel.
-4. **La fusión 3D** ✗: los modos que se rompen con la cámara.
-5. ~~El tracker de un punto~~ ✓ (hecho el 30 de octubre ✓: `core/tracking/` ✓
-   y `dcore_tracking_tests` ✓).
-6. **El tracker planar** ✗ y la estabilización de cámara ✗ (y la rotoscopia
+2. **La fusión 3D** ✗: los modos que en AE se rompen con la cámara.
+3. **El tracker planar** ✗ y la estabilización de cámara ✗ (y la rotoscopia
    ✗).
-7. **La copia cero del decodificador a la GPU** ✗ y el preview sin copia a la
-   CPU ✗.
-8. **El fotograma en vuelo** ✗ (el pipeline síncrono ✗).
-9. **La app en Windows** ✗: dejarla verde en el CI ✗ y probarla en una máquina
-   de verdad ✗.
-10. **Los efectos que faltan**: *animate* ✗, las partículas ✗ y el relleno
-    consciente del contenido ✗.
-11. *(detalle, ya hecho ✓)* Guardar los valores 3D aunque el clip esté en 2D ✓.
+4. **La copia cero del decodificador a la GPU** ✗ y el preview sin copia a la
+   CPU ✗ (33 MB por fotograma a 4K ✗).
+5. **El fotograma en vuelo** ✗ (el pipeline de render es síncrono ✗).
+6. **La app en Windows** ✗: el núcleo ya compila y se prueba en el CI ✓, pero
+   la app completa no está verificada ✗ y su job va en `continue-on-error` ✗.
+7. **Los efectos que faltan**: *animate* ✗, las partículas ✗ y el relleno
+   consciente del contenido ✗.
+8. **El onboarding interactivo** ✗ (la bienvenida ✓ y la escena de ejemplo ✓
+   ya existen ✓; el recorrido guiado no ✗).
+9. **La interfaz del tracker** ✗: el recuadro, el punto y la curva de
+   movimiento están en el núcleo ✓ pero no en la app ✗.
+10. *(detalles, ya hechos ✓)* El z-buffer del 3D ✓, las formas en la GPU ✓, el
+    tracker de un punto ✓, el sistema de proxies ✓ y el guardado de los valores
+    3D en 2D ✓.

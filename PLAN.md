@@ -256,8 +256,10 @@ lista exacta (con nombres y rangos) de lo que nos falta en la fase 6.
    profundidad de la capa (una capa inclinada se desenfoca de forma
    progresiva) y la capa entra con margen para que el bokeh se salga de sus
    bordes (`shaders/dof_bokeh.frag`, golden `scene_3d_dof`). Las capas 2D no
-   se desenfocan (como en AE). Falta: el z-buffer para capas 3D que se
-   intersectan entre sí ✗.
+   se desenfocan (como en AE). El **z-buffer** ✓ (2026-10-30) ya está ✓: dos
+   planos que se cruzan se recortan píxel a píxel ✓ (el compositor lleva su
+   propia imagen de profundidad ✓, con `1/Z_cam` ✓ porque para un plano es
+   afín en pantalla ✓).
 4. **Luces 3D**: luz puntual 3D de la composición (`Light3DData` en `Timeline` ✓:
    posición X/Y/Z, intensidad difusa, luz ambiental, brillo especular y dureza,
    animables con keyframes en el inspector ✓ y orden `set_light` ✓). Sombreado
@@ -452,17 +454,17 @@ selector de GPU, el manual y la captura desde la interfaz — ya están ✓.)
 **El inventario completo, fase por fase y comprobado en el código, está en
 [ESTADO.md](ESTADO.md)** ✓. Estos son los que quedan, por dependencia:
 
-1. **Las formas en la GPU** (fase 2.2): las máscaras ya van por la GPU ✓, pero
-   las **formas** siguen rasterizándose en CPU (QPainter ✓) y subiéndose en
-   cada fotograma ✗. Es el bloque que más rendimiento da.
+1. ~~Las formas en la GPU~~ ✓ (hecho el 30 de octubre ✓: la forma es
+   geometría del núcleo ✓ y la rasteriza la GPU ✓, con el mismo
+   `PathRenderer` que las máscaras ✓).
 2. **Los grupos de formas en el editor** (fase 2.1): el modelo ya está ✓ (una
    forma con una lista de partes, recursivo, con su estilo propio ✓), la IA lo
    edita ✓ y el PANEL ✓ (la lista de partes con añadir, quitar, elegir y mover
    el ORDEN z ✓). Falta: los degradados/recortes/fusiones por grupo (el modelo
    de Lottie los tiene ✓; el editor no ✗) y que el camino de una parte se pueda
    editar en el lienzo (ahora solo el de la principal ✗).
-3. **El z-buffer del 3D** ✗: que dos planos 3D que se crucen se recorten píxel
-   a píxel (hoy la profundidad ORDENA las capas, no las oculta ✗).
+3. ~~El z-buffer del 3D~~ ✓ (hecho el 30 de octubre ✓: dos planos que se
+   cruzan se recortan píxel a píxel ✓).
 4. **La fusión 3D** ✗: los modos que en AE se rompen con la cámara, calculados
    en el espacio de la cámara ✗.
 5. ~~El tracker de un punto~~ ✓ (hecho el 30 de octubre ✓: `core/tracking/` ✓
