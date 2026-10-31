@@ -1,0 +1,52 @@
+name: CI (GPU)
+
+# El trabajo de la CI que necesita una GPU. Los runners de GitHub no la
+# tienen, así que aquí no hay nada que ejecutar: las pruebas de dibujo salen
+# OMITIDAS en el flujo normal (ver tools/gpu_skip.h y el trabajo "macOS" de
+# ci.yml).
+#
+# Este trabajo existe para un RUNNER PROPIO (el Mac del usuario, con su GPU):
+# es el que hace que la regresión golden deje de depender de que alguien se
+# acuerde de ejecutarla a mano.
+#
+# CÓMO ACTIVARLO (una vez, en el Mac):
+#   1. Settings → Actions → Runners → New self-hosted runner (macOS, arm64)
+#   2. Pegar el comando que da la página y dejar que se registre
+#   3. Etiquetar el runner como "gpu" (en la página del runner)
+#
+# Mientras no haya runner con esa etiqueta, este trabajo se queda en cola
+# (no falla: GitHub lo espera). En cuanto lo haya, corre solo.
+on:
+  workflow_dispatch:
+  schedule:
+    # De madrugada: es cuando el Mac está encendida y sin nadie usándolo.
+    - cron: "37 4 * * *"
+
+jobs:
+  gpu:
+    name: Dibujo y golden (GPU propia)
+    runs-on: [self-hosted, gpu]
+    # El runner propio tiene que dar GPU: sin ella, el guion falla (no se
+    # omite en silencio).
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar herramientas
+        run: |
+          brew install cmake ninja ffmpeg shaderc vulkan-loader vulkan-validationlayers
+
+      - name: La CI con GPU
+        run: bash tools/ci_gpu.sh
+
+      # El resultado del guion es un código de salida; además se deja el
+      # registro de los hashes para poder comparar cuando algo cambie.
+      - name: Guardar el resultado del golden
+        if: always()
+        run: bash tools/golden.sh > golden-result.txt 2>&1 || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: golden-result
+          path: golden-result.txt
