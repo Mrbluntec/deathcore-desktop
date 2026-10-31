@@ -120,12 +120,29 @@ desarrollo ✓.
 Las dos formas de cerrarlo:
 
 1. **Un runner propio de macOS** (el Mac del usuario ✓, con GPU ✓) que recoja el
-   trabajo de golden ✓ y de dibujo ✓, y que ejecute
-   `DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure` ✓ + `bash
-   tools/golden.sh` ✓. El resto de los trabajos sigue en los runners de GitHub ✓.
+   trabajo de golden ✓ y de dibujo ✓. Ya está preparado ✓: el trabajo
+   `ci_gpu.yml` ✓ espera un runner etiquetado `gpu` ✓ (y se puede lanzar a
+   mano ✓ o de madrugada ✓), y `tools/ci_gpu.sh` ✓ es lo que ejecuta ✓ — las
+   mismas comprobaciones que la CI normal ✓ pero con `DCORE_REQUIRE_GPU=1` ✓,
+   que es lo que convierte "no hay Vulkan" en un fallo ✓ en lugar de una
+   omisión silenciosa ✓. El resto de los trabajos sigue en los runners de
+   GitHub ✓.
+   Para activarlo: *Settings → Actions → Runners → New self-hosted runner* ✓
+   (macOS ✓, arm64 ✓), registrarlo con el comando que da la página ✓ y
+   etiquetarlo `gpu` ✓.
 2. **Arreglar la cuenta** ✓: si el pago de los minutos falla o el límite de gasto
    está excedido ✓, GitHub no arranca **ningún** trabajo ✓ (ni para confirmar que
    el código compila ✓) — el aviso aparece en la página de la acción ✓.
+
+Mientras tanto, lo mismo se puede correr en local ✓:
+
+```
+bash tools/ci_gpu.sh
+```
+
+Compila ✓, comprueba las capas ✓, pasa las 26 suites con la GPU exigida ✓, la
+regresión golden ✓ y que los shaders compilados estén al día ✓ — y sale con
+código 1 si algo falla ✓.
 
 Mientras tanto, la comprobación real es la de la máquina: `ctest` ✓ + `golden.sh` ✓
 + `check_layers.py` ✓ (ver arriba ✓).
