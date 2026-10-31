@@ -102,6 +102,41 @@ está activa. Para saltarla a propósito: `--no-validation`.
 **No se ha compilado en Windows.** Tampoco en otros Mac (M1, M2, M4, M5); todos
 comparten arquitectura con el M3 probado, pero no es lo mismo que haberlo ejecutado.
 
+### La CI y la GPU
+
+El flujo de GitHub (`.github/workflows/ci.yml`) tiene cuatro trabajos: la **app en
+macOS** ✓, el **núcleo solo en Windows** ✓, la **app completa en Windows** ✓ (aún
+`continue-on-error` ✓) y el **núcleo sin GPU** en Linux ✓ (la garantía de que el
+motor se puede probar en cualquier máquina ✓, sin Vulkan ✓).
+
+**Lo que la CI no comprueba: ni un píxel.** Los runners de GitHub no tienen GPU
+→ las pruebas de dibujo (el golden ✓, el *smoke* de render ✓, los caminos ✓ y la
+fusión ✓) salen **OMITIDAS**, nunca aprobadas: `tests/gpu_skip.h` ✓ devuelve el
+código 77 ✓ y CTest lo marca como omitido ✓. Sin `DCORE_REQUIRE_GPU=1` ✓, un
+resultado verde no significa que se haya dibujado nada ✓. La regresión golden
+(88 casos ✓) solo se ejecuta **en una máquina con Vulkan** ✓ — hoy, la de
+desarrollo ✓.
+
+Las dos formas de cerrarlo:
+
+1. **Un runner propio de macOS** (el Mac del usuario ✓, con GPU ✓) que recoja el
+   trabajo de golden ✓ y de dibujo ✓, y que ejecute
+   `DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure` ✓ + `bash
+   tools/golden.sh` ✓. El resto de los trabajos sigue en los runners de GitHub ✓.
+2. **Arreglar la cuenta** ✓: si el pago de los minutos falla o el límite de gasto
+   está excedido ✓, GitHub no arranca **ningún** trabajo ✓ (ni para confirmar que
+   el código compila ✓) — el aviso aparece en la página de la acción ✓.
+
+Mientras tanto, la comprobación real es la de la máquina: `ctest` ✓ + `golden.sh` ✓
++ `check_layers.py` ✓ (ver arriba ✓).
+
+Dos detalles de la CI que ya están resueltos y conviene no volver a tocar:
+
+- La imagen `macos-14` **ya no se aprovisiona** ✗ → el trabajo corre en `macos-15` ✓.
+- **Qt 6.12 rompe el build** ✗: su `qmlcachegen` se cuelga al generar la caché de
+  QML ✗. Por eso la versión se fija con `aqtinstall` ✓ (`6.11.2` ✓, la misma que
+  usan las máquinas de desarrollo ✓) en lugar de la de Homebrew ✓.
+
 ## Qué hay en cada carpeta
 
 | Carpeta | Contenido | ¿Se compila ya? |
