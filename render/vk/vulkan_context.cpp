@@ -392,6 +392,7 @@ uint32_t VulkanContext::findMemoryType(uint32_t typeBits,
 }
 
 VkCommandBuffer VulkanContext::beginOneShot() {
+    const auto envio = submitLock();
     VkCommandBufferAllocateInfo ai{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
     ai.commandPool = cmdPool_;
     ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
@@ -419,6 +420,9 @@ bool VulkanContext::checkResult(VkResult r, const char* where) {
 }
 
 void VulkanContext::endOneShot(VkCommandBuffer cmd) {
+    // Todo el envío (y su espera, que da tiempo a que el búfer se libere)
+    // bajo el cerrojo del envío: otro hilo de dibujo puede estar en vkQueueSubmit.
+    const auto envio = submitLock();
     vkEndCommandBuffer(cmd);
     VkSubmitInfo si{VK_STRUCTURE_TYPE_SUBMIT_INFO};
     si.commandBufferCount = 1;
@@ -429,10 +433,12 @@ void VulkanContext::endOneShot(VkCommandBuffer cmd) {
 }
 
 void VulkanContext::freeCmd(VkCommandBuffer cmd) {
+    const auto envio = submitLock();
     vkFreeCommandBuffers(device_, cmdPool_, 1, &cmd);
 }
 
 void VulkanContext::resetOneShot(VkCommandBuffer cmd) {
+    const auto envio = submitLock();
     // Válido solo si la GPU terminó el uso anterior del cmd (fence esperado).
     vkResetCommandBuffer(cmd, 0);
     VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};

@@ -1,10 +1,11 @@
 // ESCRITORIO · Sistema de proxies en el motor: qué archivo se lee de cada
 // fuente (el original o su proxy) y cuándo se cambia.
 //
-// La EXPORTACIÓN siempre usa el original: el exportador comparte la tubería
-// de decodificación con el visor, así que el cambio de archivo ocurre en los
-// LÍMITES de la exportación (al empezar y al terminar), nunca a mitad — si no,
-// un proyecto exportado saldría con el material del proxy.
+// La EXPORTACIÓN siempre usa el original: su trabajo lleva SU PROPIA tubería
+// de decodificación (fase A2 ✓), abierta contra los originales. Así el visor
+// puede seguir leyendo su proxy MIENTRAS la exportación lee el original, a la
+// vez ✓ (antes compartían tubería y había que cambiar el archivo de la fuente
+// en los límites de la exportación, con el visor congelado mientras tanto ✗).
 #include "preview_worker.h"
 #include "proxy_manager.h"
 #include "app_log.h"

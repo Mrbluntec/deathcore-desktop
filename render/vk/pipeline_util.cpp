@@ -125,10 +125,18 @@ VkPipeline buildFullscreenPipeline(
     if (depthFormat != VK_FORMAT_UNDEFINED) pci.pDepthStencilState = &ds;
 
     VkPipeline pipe = VK_NULL_HANDLE;
-    // El valor de retorno se descartaba: un shader que no compilaba, un
-    // estado de pipeline incompatible o falta de memoria acababan en el
-    // mismo "este efecto no hace nada", sin decir por qué.
-    r = vkCreateGraphicsPipelines(ctx.device(), ctx.pipelineCache(), 1, &pci, nullptr, &pipe);
+    {
+        // El caché de pipelines es COMPARTIDO por todos los dibujantes (el
+        // visor y la cola de exportación): vkCreateGraphicsPipelines con él
+        // es externo-sincronizada según el spec. Solo se pasa por aquí al
+        // primer uso de un programa (el resto son aciertos del caché de
+        // GpuEffectNode), así que el cerrojo no se retiene dibujando.
+        const auto envio = ctx.submitLock();
+        // El valor de retorno se descartaba: un shader que no compilaba, un
+        // estado de pipeline incompatible o falta de memoria acababan en el
+        // mismo "este efecto no hace nada", sin decir por qué.
+        r = vkCreateGraphicsPipelines(ctx.device(), ctx.pipelineCache(), 1, &pci, nullptr, &pipe);
+    }
     if (r != VK_SUCCESS) {
         ctx.checkResult(r, "buildFullscreenPipeline/vkCreateGraphicsPipelines");
         pipe = VK_NULL_HANDLE;

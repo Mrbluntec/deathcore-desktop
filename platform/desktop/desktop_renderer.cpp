@@ -13,10 +13,43 @@ namespace dcore::desktop {
 static constexpr uint32_t kFramesInFlight = 3;
 
 bool DesktopRenderer::init(VulkanContext& ctx, const std::string& assetsDir, uint32_t w, uint32_t h) {
-    sources_ = std::make_shared<std::unordered_map<SourceId, Source>>();
+    sources_ = std::make_shared<SourceSet>();
     pipeline_ = std::make_shared<DecodePipeline>(DecodePipeline::defaultBudget(), DecodePipeline::defaultThreads());
     return initCommon(ctx, assetsDir, w, h, true);
 }
+
+// La EXPORTACIÓN: comparte con el visor las imágenes ya subidas y los
+// generadores de fuentes (títulos, formas), pero abre SU TUBERÍA DE
+// DECODIFICACIÓN PROPIA. En prepare() el motor le da las rutas originales de
+// las fuentes de video: el visor sigue leyendo su proxy mientras la
+// exportación lee el original a la vez ✓ (con la misma tubería el cambio de
+// archivo ocurrió en los límites de la exportación ✗ y el visor se quedaba
+// congelado, con el último que pedía ganando en la precisión ✗).
+bool DesktopRenderer::initExport(VulkanContext& ctx, const std::string& assetsDir, uint32_t w, uint32_t h,
+                                 DesktopRenderer& from, const std::map<SourceId, std::string>& videosOriginales) {
+    if (!from.ready_) return false;
+    // El espacio de trabajo se hereda (el formato del lienzo vive en el
+    // contexto; la misma regla que initShared).
+    renderer_.setFloatWorkspace(from.renderer_.floatWorkspace());
+    // Las máscaras vectoriales también se heredan del visor (como en
+    // initShared): se rasterizan a la resolución de ESTE dibujante ✓.
+    renderer_.inheritClipMasks(from.renderer_);
+    sources_ = from.sources_;
+    generators_ = from.generators_;
+    nextSource_ = from.nextSource_;
+    pipeline_ = std::make_shared<DecodePipeline>(DecodePipeline::defaultBudget(), DecodePipeline::defaultThreads());
+    if (!initCommon(ctx, assetsDir, w, h, false)) return false;
+    for (const auto& [id, path] : videosOriginales) {
+        std::string error;
+        if (!adoptVideo(id, path, &error)) {
+            error.insert(0, "la fuente " + std::to_string(id) + " (" + path + ") no abrió: ");
+            LOGE("DesktopRenderer::initExport: %s", error.c_str());
+            return false;
+        }
+    }
+    return true;
+}
+
 
 bool DesktopRenderer::initShared(VulkanContext& ctx, const std::string& assetsDir, uint32_t w, uint32_t h,
                                  DesktopRenderer& from) {
@@ -193,18 +226,24 @@ bool DesktopRenderer::initCommon(VulkanContext& ctx, const std::string& assetsDi
             f.fps = vi->fps;   // la rejilla de fotogramas (el historial la necesita)
             return f;
         }
-        auto it = sources_->find(req.src);
-        if (it == sources_->end()) return {};
-        SourceFrame f;
-        f.view = it->second.image.view;
-        f.sampler = renderer_.compositor().regularSampler();
-        f.image = VK_NULL_HANDLE; // ya está en SHADER_READ_ONLY: sin barrera de importación
-        f.srcW = it->second.w;
-        f.srcH = it->second.h;
-        return f;
+        {
+            // El mapa de fuentes lo comparten los dos hilos de dibujo: el
+            // motor puede estar añadiendo o sustituyendo imágenes mientras
+            // este hilo pide la suya. Con su candado.
+            std::lock_guard lk(sources_->mtx);
+            auto it = sources_->map.find(req.src);
+            if (it == sources_->map.end()) return {};
+            SourceFrame f;
+            f.view = it->second.image.view;
+            f.sampler = renderer_.compositor().regularSampler();
+            f.image = VK_NULL_HANDLE; // ya está en SHADER_READ_ONLY: sin barrera de importación
+            f.srcW = it->second.w;
+            f.srcH = it->second.h;
+            return f;
+        }
     };
     ready_ = true;
-    ++liveRenderers_;
+    liveRenderers_.fetch_add(1, std::memory_order_relaxed);
     return true;
 }
 
@@ -214,7 +253,12 @@ SourceId DesktopRenderer::addImage(const uint8_t* rgba, uint32_t w, uint32_t h) 
     if (!img.image) return 0;
     const SourceId id = nextSource_++;
     Source s; s.image = std::move(img); s.w = w; s.h = h;
-    sources_->emplace(id, std::move(s));
+    {
+        // El mapa de fuentes lo comparten los dos hilos de dibujo (el del
+        // visor y el de la exportación): la escritura, con su candado.
+        std::lock_guard lk(sources_->mtx);
+        sources_->map.emplace(id, std::move(s));
+    }
     return id;
 }
 
@@ -222,14 +266,19 @@ SourceId DesktopRenderer::addVideo(const std::string& path, std::string* error, 
     if (!ctx_ || !pipeline_) { if (error) *error = "el dibujo no está iniciado"; return 0; }
     // Las texturas se crean al llegar el primer fotograma, cuando ya se sabe su formato.
     const SourceId id = nextSource_;
-    // Con el espacio de trabajo con margen, la fuente va por el camino de CPU
-    // en 16 bits por canal: el YUV de la GPU es de 8 bits y una fuente de 10
-    // bits se recortaría.
-    const bool wide = renderer_.floatWorkspace();
-    pipeline_->setWideOutput(wide);
-    if (!pipeline_->addSource(id, path, hardware, wide ? false : (gpuColor && YuvTexture::supported(*ctx_)), error)) return 0;
+    if (!adoptVideo(id, path, error, hardware, gpuColor)) return 0;
     ++nextSource_;
     return id;
+}
+
+bool DesktopRenderer::adoptVideo(SourceId id, const std::string& path, std::string* error, bool hardware, bool gpuColor) {
+    if (!ctx_ || !pipeline_) { if (error) *error = "el dibujo no está iniciado"; return false; }
+    // Con el espacio de trabajo con margen, la fuente va por el camino de CPU
+    // en 16 bits por canal: el YUV de la GPU es de 8 bits y una fuente de
+    // 10 bits se recortaría.
+    const bool wide = renderer_.floatWorkspace();
+    pipeline_->setWideOutput(wide);
+    return pipeline_->addSource(id, path, hardware, wide ? false : (gpuColor && YuvTexture::supported(*ctx_)), error);
 }
 
 bool DesktopRenderer::rebindVideoSource(SourceId id, const std::string& path, std::string* error) {
@@ -242,8 +291,11 @@ bool DesktopRenderer::rebindVideoSource(SourceId id, const std::string& path, st
 }
 
 bool DesktopRenderer::replaceImage(SourceId id, const uint8_t* rgba, uint32_t w, uint32_t h) {
-    auto it = sources_->find(id);
-    if (it == sources_->end()) return false;
+    // El mapa lo comparten los dos hilos de dibujo: nadie sigue leyendo la
+    // imagen mientras se sustituye (el deviceWaitIdle de dentro se asegura).
+    std::lock_guard lk(sources_->mtx);
+    auto it = sources_->map.find(id);
+    if (it == sources_->map.end()) return false;
     GpuImage img = uploadRgba(*ctx_, rgba, w, h);
     if (!img.image) return false;
     vkDeviceWaitIdle(ctx_->device());   // ningún fotograma en vuelo sigue leyendo la vieja
@@ -253,8 +305,9 @@ bool DesktopRenderer::replaceImage(SourceId id, const uint8_t* rgba, uint32_t w,
 }
 
 bool DesktopRenderer::imageSize(SourceId id, uint32_t* w, uint32_t* h) const {
-    auto it = sources_->find(id);
-    if (it == sources_->end()) return false;
+    std::lock_guard lk(sources_->mtx);
+    auto it = sources_->map.find(id);
+    if (it == sources_->map.end()) return false;
     if (w) *w = it->second.w;
     if (h) *h = it->second.h;
     return true;
@@ -458,9 +511,15 @@ uint64_t DesktopRenderer::render(const Timeline& tl, TimeUs t) {
     si.pSignalSemaphores = &sem;
     si.commandBufferCount = 1;
     si.pCommandBuffers = &cmd;
-    if (!ctx_->checkResult(vkQueueSubmit(ctx_->gfxQueue(), 1, &si, VK_NULL_HANDLE), "DesktopRenderer::render")) {
-        ctx_->freeCmd(cmd);
-        return 0;
+    {   // El ENVÍO de fotogramas bajo el cerrojo del envío: el visor y la
+        // cola de exportación piden la misma cola (externo-sincronizada según
+        // el spec). El dibujo entero lo reparten con su relevo (GpuGate del
+        // motor), no con esto.
+        const auto envio = ctx_->submitLock();
+        if (!ctx_->checkResult(vkQueueSubmit(ctx_->gfxQueue(), 1, &si, VK_NULL_HANDLE), "DesktopRenderer::render")) {
+            ctx_->freeCmd(cmd);
+            return 0;
+        }
     }
     pending_.emplace_back(cmd, value);
     return value;
@@ -507,7 +566,10 @@ void DesktopRenderer::shutdown() {
     for (auto& p : pending_) ctx_->freeCmd(p.first);
     pending_.clear();
     // Fuentes y tubería: se liberan con el último dibujante que las comparte.
-    if (sources_ && sources_.use_count() == 1) sources_->clear();
+    if (sources_ && sources_.use_count() == 1) {
+        std::lock_guard lk(sources_->mtx);
+        sources_->map.clear();
+    }
     sources_.reset();
     if (pipeline_ && pipeline_.use_count() == 1) pipeline_->stop();   // ningún hilo de precarga sigue leyendo
     if (ready_) for (auto& kv : clipTex_)
@@ -518,7 +580,7 @@ void DesktopRenderer::shutdown() {
         renderer_.destroy();
         pool_.destroy();
         sync_.destroy();
-        if (--liveRenderers_ == 0) GpuEffectNode::destroySharedPrograms(*ctx_);
+        if (liveRenderers_.fetch_sub(1, std::memory_order_acq_rel) == 1) GpuEffectNode::destroySharedPrograms(*ctx_);
     }
     ready_ = false;
     ctx_ = nullptr;

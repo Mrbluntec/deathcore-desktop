@@ -147,6 +147,7 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
         platform/desktop/audio_decoder.cpp
         platform/desktop/audio_pcm.cpp
         platform/desktop/exporter.cpp
+        platform/desktop/export_job.cpp      # la cola de exportación (fase A2)
         platform/desktop/desktop_renderer.cpp
         platform/desktop/proxy_generator.cpp
     )
@@ -440,6 +441,25 @@ if(DCORE_BUILD_TESTS)
         if(APPLE)
             get_filename_component(DCORE_VULKAN_LIBDIR "${Vulkan_LIBRARY}" DIRECTORY)
             set_tests_properties(dcore_path_render_tests PROPERTIES
+                ENVIRONMENT "DYLD_FALLBACK_LIBRARY_PATH=${DCORE_VULKAN_LIBDIR}")
+        endif()
+    endif()
+
+    # La COLA DE EXPORTACIÓN (fase A2): dos trabajos encadenados, la
+    # cancelación y el archivo que queda. El codificador es de verdad (los
+    # archivos se abren y se miran ✓); las imágenes las pinta el propio
+    # trabajo, así que la cola se prueba sin GPU ✓. Con GPU, además, se
+    # comprueba que el trabajo de exportación lee el ORIGINAL mientras el
+    # visor puede seguir con su PROXY (dos tuberías separadas ✓).
+    if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
+        add_executable(dcore_export_tests tests/dcore_export_tests.cpp ${DCORE_TEST_CLIP})
+        target_link_libraries(dcore_export_tests PRIVATE dcore_render)
+        target_compile_definitions(dcore_export_tests PRIVATE DCORE_ASSETS_DIR="${DCORE_ASSETS_DIR}")
+        dcore_warnings(dcore_export_tests)
+        add_test(NAME dcore_export_tests COMMAND dcore_export_tests ${DCORE_TEST_CLIP})
+        if(APPLE)
+            get_filename_component(DCORE_VULKAN_LIBDIR "${Vulkan_LIBRARY}" DIRECTORY)
+            set_tests_properties(dcore_export_tests PROPERTIES
                 ENVIRONMENT "DYLD_FALLBACK_LIBRARY_PATH=${DCORE_VULKAN_LIBDIR}")
         endif()
     endif()

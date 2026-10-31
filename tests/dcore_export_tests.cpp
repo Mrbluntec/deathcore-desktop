@@ -1,0 +1,296 @@
+// Deathcore Studio · La COLA DE EXPORTACIÓN (fase A2).
+//
+// Lo que comprueba:
+//   · dos exportaciones encadenadas: la cola las hace una detrás de otra ✓ y
+//     los dos archivos quedan ✓;
+//   · cancelar la que está en marcha: su archivo NO queda (se borra) y la
+//     siguiente sigue adelante ✓;
+//   · un trabajo que falla no deja la cola colgada: el siguiente se hace ✓;
+//   · (con GPU) el trabajo de exportación lee el ORIGINAL en SU tubería y el
+//     visor puede cambiar de archivo (su proxy) sin tocarlo ✓.
+//
+// El codificador es el de verdad: los archivos se abren, se escriben y se
+// comprueba su tamaño ✓. Las imágenes las pinta el propio trabajo (un color
+// por fotograma), así que la COLA se prueba sin GPU ✓. La parte de la GPU
+// (las dos tuberías) se omite si esta máquina no tiene Vulkan — y con
+// DCORE_REQUIRE_GPU=1, como en las demás pruebas de dibujo, su ausencia es un
+// fallo ✓.
+#include "../platform/desktop/export_job.h"
+#include "../platform/desktop/exporter.h"
+#include "../core/timeline/timeline.h"
+#include "../core/timeline/clip.h"
+#include "gpu_skip.h"
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <cstdio>
+#include <filesystem>
+#include <functional>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+using namespace dcore;
+using namespace dcore::desktop;
+
+namespace {
+
+int g_fail = 0;
+int g_checks = 0;
+
+void check(bool ok, const std::string& what) {
+    ++g_checks;
+    if (ok) return;
+    ++g_fail;
+    std::printf("[FALLO] %s\n", what.c_str());
+}
+
+// Un trabajo de la cola: pinta N fotogramas de color y los deja en un archivo
+// de verdad (el codificador es el de verdad ✓).
+struct Trabajo {
+    std::string ruta;
+    int fotogramas = 8;
+    std::shared_ptr<std::atomic_bool> cancelar = std::make_shared<std::atomic_bool>(false);
+    std::atomic<bool> empezo{false};
+    bool ok = false;
+    std::mutex mtx;
+    std::condition_variable cv;
+    bool corrio = false;      // bajo el candado
+
+    void avisar(bool llego) {
+        { std::lock_guard lk(mtx); corrio = llego; }
+        cv.notify_all();
+    }
+    bool esperar(int ms) {
+        std::unique_lock lk(mtx);
+        return cv.wait_for(lk, std::chrono::milliseconds(ms), [this] { return corrio; });
+    }
+};
+
+bool existe(const std::string& ruta) {
+    std::error_code ec;
+    const auto tam = std::filesystem::file_size(ruta, ec);
+    return !ec && tam > 0;
+}
+
+// El cuerpo del trabajo: abre el codificador, entrega los fotogramas y lo
+// cierra. Si le piden la cancelación a mitad, aborta y borra el archivo.
+std::function<void()> cuerpo(Trabajo& t) {
+    return [&t]() {
+        t.empezo.store(true);
+        ExportSettings s;
+        s.path = t.ruta;
+        s.width = 64;
+        s.height = 64;
+        s.fps = 10;
+        s.audio = false;                 // sin audio: no hace falta ningún medio
+        s.startUs = 0;
+        s.endUs = TimeUs(std::llround(t.fotogramas * 1e6 / s.fps));
+        auto tl = std::make_shared<Timeline>();
+        Exporter e;
+        std::string error;
+        if (!e.begin(s, tl, [](SourceId) { return std::string(); }, &error)) {
+            std::printf("[AVISO] no se pudo abrir el codificador: %s\n", error.c_str());
+            t.ok = false;
+            return;
+        }
+        for (int i = 0; i < t.fotogramas; ++i) {
+            if (t.cancelar->load()) { e.cancel(); t.ok = false; return; }
+            std::vector<uint8_t>* buf = e.acquire();
+            if (!buf) break;
+            for (size_t p = 0; p + 3 < buf->size(); p += 4) {
+                buf->data()[p + 0] = uint8_t((i * 37) & 0xFF);
+                buf->data()[p + 1] = uint8_t((i * 11) & 0xFF);
+                buf->data()[p + 2] = uint8_t((i * 5) & 0xFF);
+                buf->data()[p + 3] = 255;
+            }
+            e.submit(buf);
+            // Un poco de calma: el cancel tiene que llegar a tiempo.
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        t.ok = e.finish(&error);
+    };
+}
+
+ExportQueue::Job encolar(Trabajo& t) {
+    ExportQueue::Job job;
+    job.objetivo = t.ruta;
+    job.cancelar = t.cancelar;
+    job.bompear = cuerpo(t);
+    job.acabar = [&t](bool corrio) { t.avisar(corrio); };
+    return job;
+}
+
+// ── la parte con GPU: el trabajo lee el ORIGINAL y el visor puede cambiar
+//    de archivo (su proxy) sin enterarse ──
+bool probarTuberiasSeparadas(const std::string& clip, const std::string& carpeta) {
+    VulkanContext ctx;
+    if (!ctx.init(true)) {
+        if (dcore::test::gpuRequired()) {
+            std::printf("[FALLO] no hay Vulkan y DCORE_REQUIRE_GPU lo exige\n");
+            ++g_fail;
+            ++g_checks;
+            return false;
+        }
+        std::printf("  (sin GPU: la parte de las dos tuberías se omite)\n");
+        return false;
+    }
+    AAssetManager am;
+    am.root = DCORE_ASSETS_DIR;
+    setAssetManager(&am);
+
+    DesktopRenderer visor;
+    check(visor.init(ctx, DCORE_ASSETS_DIR, 128, 72), "el visor arranca su dibujo");
+    std::string error;
+    const SourceId vid = visor.addVideo(clip, &error);
+    check(vid != 0, "el visor abre el video de prueba");
+
+    // El trabajo de exportación: SU tubería, con el ORIGINAL.
+    ExportRun run;
+    run.ajustes.width = 128;
+    run.ajustes.height = 72;
+    run.ajustes.fps = 10;
+    run.ajustes.audio = false;
+    run.ajustes.startUs = 0;
+    run.ajustes.endUs = 1'000'000;
+    run.ajustes.path = carpeta + "/separado.mp4";
+    auto proyecto = std::make_shared<Timeline>();
+    const TrackId pista = proyecto->addVideoTrack(TrackType::Main);
+    auto clipVideo = std::make_unique<Clip>();
+    clipVideo->sourceType = SourceType::Video;
+    clipVideo->sourceId = vid;
+    clipVideo->start = 0;
+    clipVideo->duration = 1'000'000;
+    proyecto->addClip(pista, std::move(clipVideo));
+    run.linea = proyecto;
+    run.rutas[vid] = clip;
+    run.cancelar = std::make_shared<std::atomic_bool>(false);
+    check(run.preparar(ctx, DCORE_ASSETS_DIR, visor, {{vid, clip}}),
+          "el trabajo de exportación prepara su dibujo y su tubería");
+
+    // El visor dibuja un fotograma: decodifica en SU tubería.
+    {
+        auto tl = std::make_shared<Timeline>(*run.linea);
+        const uint64_t v = visor.render(*tl, TimeUs(0));
+        check(v != 0 && visor.wait(v), "el visor dibuja un fotograma");
+    }
+    const PipelineStats antesDelVisor = visor.pipelineStats();
+    check(antesDelVisor.frames > 0, "el visor tiene fotogramas en su caché");
+
+    // El trabajo dibuja el suyo: decodifica en la SUYA.
+    run.bompear();
+    const PipelineStats delTrabajo = run.dibujo->pipelineStats();
+    check(delTrabajo.frames > 0, "el trabajo decodificó en su propia tubería");
+
+    // El visor cambia de archivo (como cuando llega su proxy): su tubería se
+    // vacía y la del trabajo no se toca ✓. La copia es el «proxy» (otro
+    // archivo con el mismo contenido ✓).
+    const std::string proxy = carpeta + "/proxy.mp4";
+    std::error_code errorCopia;
+    std::filesystem::copy_file(clip, proxy, std::filesystem::copy_options::overwrite_existing, errorCopia);
+    check(visor.rebindVideoSource(vid, proxy, &error), "el visor cambia de archivo");
+    const PipelineStats despuesDelVisor = visor.pipelineStats();
+    const PipelineStats delTrabajo2 = run.dibujo->pipelineStats();
+    check(despuesDelVisor.frames == 0, "el visor vació su caché al cambiar de archivo");
+    check(delTrabajo2.frames == delTrabajo.frames,
+          "el trabajo de exportación NO se enteró del cambio de archivo del visor");
+    check(existe(run.ajustes.path), "el trabajo de exportación dejó su archivo");
+    return true;
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    const std::string clip = argc > 1 ? argv[1] : std::string();
+    const std::string carpeta = (std::filesystem::temp_directory_path() / "dcore_export_tests").string();
+    std::error_code ec;
+    std::filesystem::remove_all(carpeta, ec);
+    std::filesystem::create_directories(carpeta, ec);
+
+    // ── 1. dos exportaciones encadenadas ────────────────────────────────
+    {
+        ExportQueue cola;
+        Trabajo a, b;
+        a.ruta = carpeta + "/primera.mp4";
+        b.ruta = carpeta + "/segunda.mp4";
+        cola.add(encolar(a));
+        cola.add(encolar(b));
+        check(a.esperar(30000), "el primer trabajo termina");
+        check(b.esperar(30000), "el segundo trabajo termina (detrás del primero)");
+        check(a.ok && b.ok, "los dos trabajos terminaron bien");
+        check(existe(a.ruta), "el archivo del primer trabajo queda");
+        check(existe(b.ruta), "el archivo del segundo trabajo queda");
+        check(a.empezo.load() && b.empezo.load(), "los dos trabajos llegaron a bombearse");
+    }
+
+    // ── 2. cancelar la que está en marcha ───────────────────────────────
+    {
+        ExportQueue cola;
+        Trabajo lenta, detras;
+        lenta.ruta = carpeta + "/cancelada.mp4";
+        lenta.fotogramas = 400;      // tarda lo suyo: da tiempo a cancelar
+        detras.ruta = carpeta + "/detras.mp4";
+        detras.fotogramas = 4;
+        cola.add(encolar(lenta));
+        cola.add(encolar(detras));
+        for (int i = 0; i < 200 && !lenta.empezo.load(); ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        check(lenta.empezo.load(), "el trabajo largo empezó");
+        cola.cancelActive();
+        check(lenta.esperar(30000), "el trabajo cancelado termina");
+        check(!lenta.ok, "el trabajo cancelado no terminó bien");
+        check(!existe(lenta.ruta), "el archivo del trabajo cancelado NO queda (se borra)");
+        check(detras.esperar(30000), "el trabajo de detrás se hace igual");
+        check(detras.ok && existe(detras.ruta), "el archivo del trabajo de detrás queda");
+    }
+
+    // ── 3. un trabajo que falla no cuelga la cola ────────────────────────
+    {
+        ExportQueue cola;
+        Trabajo mala, buena;
+        mala.ruta = carpeta + "/mala.mp4";
+        buena.ruta = carpeta + "/buena.mp4";
+        mala.fotogramas = 2;
+        buena.fotogramas = 4;
+        // El primero falla a mitad (su codificador se cae).
+        ExportQueue::Job jobMala = encolar(mala);
+        jobMala.bompear = [&mala]() {
+            mala.empezo.store(true);
+            Exporter e;
+            ExportSettings s;
+            s.path = mala.ruta;
+            s.width = 64; s.height = 64; s.fps = 10; s.audio = false;
+            s.startUs = 0; s.endUs = 500'000;
+            auto tl = std::make_shared<Timeline>();
+            std::string error;
+            if (!e.begin(s, tl, [](SourceId) { return std::string(); }, &error)) { mala.ok = false; return; }
+            std::vector<uint8_t>* buf = e.acquire();
+            if (buf) { std::memset(buf->data(), 0, buf->size()); e.submit(buf); }
+            e.cancel();                 // a medias: el archivo no vale
+            mala.ok = false;
+        };
+        cola.add(jobMala);
+        cola.add(encolar(buena));
+        check(mala.esperar(30000), "el trabajo que falla termina");
+        check(!mala.ok, "el trabajo que falla lo dice");
+        check(!existe(mala.ruta), "el archivo del trabajo que falla no queda");
+        check(buena.esperar(30000), "el trabajo siguiente se hace igual (la cola no se cuelga)");
+        check(buena.ok && existe(buena.ruta), "el archivo del trabajo siguiente queda");
+    }
+
+    // ── 4. con GPU: el trabajo lee el original y el visor puede cambiar ──
+#if defined(__SANITIZE_THREAD__) || (defined(__has_feature) && __has_feature(thread_sanitizer))
+    // Con ThreadSanitizer el controlador gráfico no funciona (el driver de
+    // Vulkan y el instrumentado no conviven ✓): la parte de la GPU se omite
+    // y la de la COLA —la queinterestesa aquí— sigue corriendo ✓.
+    std::printf("  (con ThreadSanitizer la parte de la GPU se omite)\n");
+#else
+    if (!clip.empty()) probarTuberiasSeparadas(clip, carpeta);
+    else std::printf("  (sin clip de prueba: la parte de las dos tuberías se omite)\n");
+#endif
+
+    std::filesystem::remove_all(carpeta, ec);
+    std::printf("dcore_export_tests: %d comprobaciones, %d fallos\n", g_checks, g_fail);
+    return g_fail ? 1 : 0;
+}

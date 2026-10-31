@@ -10,6 +10,7 @@
 #include "decode_pipeline.h"
 #include <atomic>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -26,8 +27,24 @@ public:
     // Segundo dibujante de OTRO tamaño (exportar a 1080p o 4K mientras la
     // vista previa es de 720p) que comparte las fuentes de `from`: mismas
     // imágenes en la GPU y la misma tubería de decodificación (y su caché).
-    // Mismo hilo que `from`. `from` debe vivir más que éste.
+    // Puede ser de OTRO HILO que `from` (el de la cola de exportación): los
+    // dos dibujan con la misma GPU y se pasan el relevo fotograma a fotograma
+    // (GpuGate en el motor) y los envíos los serializa VulkanContext. `from`
+    // debe vivir más que éste.
     bool initShared(VulkanContext& ctx, const std::string& assetsDir, uint32_t w, uint32_t h, DesktopRenderer& from);
+    // El dibujo de la EXPORTACIÓN (fase A2): como initShared, comparte con
+    // `from` las IMÁGENES ya subidas (las mismas texturas en la GPU, sin
+    // duplicar memoria ✓) y los generadores de fuentes (títulos y formas),
+    // pero abre SU TUBERÍA DE DECODIFICACIÓN PROPIA y abre en ella los
+    // archivos ORIGINALES que llegan en `videos` (SourceId → ruta). Así el
+    // visor sigue leyendo sus PROXIES mientras la exportación lee el original
+    // A LA VEZ ✓ (hoy, con la misma tubería, el cambio de archivo ocurría en
+    // los límites de la exportación y el visor se quedaba sin proxy; si los
+    // dos necesitaran precisiones distintas — espacio flotante — el último
+    // que pedía ganaba ✗, tapado por el visor congelado). Corre una vez, en
+    // el hilo del motor, antes de empezar a bombear.
+    bool initExport(VulkanContext& ctx, const std::string& assetsDir, uint32_t w, uint32_t h,
+                    DesktopRenderer& from, const std::map<SourceId, std::string>& videosOriginales);
     void shutdown();
     // Cambia el tamaño del lienzo (otra proporción del proyecto): rehace solo
     // las imágenes de dibujo; fuentes, caché y texturas de clips se conservan.
@@ -96,6 +113,9 @@ public:
     // hardware=false fuerza el decodificado por software (pruebas).
     // gpuColor=false convierte el color en CPU (más lento; para comparar y pruebas).
     SourceId addVideo(const std::string& path, std::string* error, bool hardware = true, bool gpuColor = true);
+    // Reabre UNA fuente ya existente contra la TUBERÍA PROPIA de este dibujante
+    // (la de exportación): mismo SourceId del proyecto, su archivo ORIGINAL.
+    bool adoptVideo(SourceId id, const std::string& path, std::string* error, bool hardware = true, bool gpuColor = true);
     // Datos del video registrado con ese id, o nullptr si no es un video.
     const VideoInfo* videoInfo(SourceId id) const;
     // Cambia el archivo de un video ya abierto (proxy ⇄ original): la fuente
@@ -150,7 +170,15 @@ private:
     FrameRenderer renderer_;
     SourceProvider provider_;
     struct Source { GpuImage image; uint32_t w = 0, h = 0; };
-    std::shared_ptr<std::unordered_map<SourceId, Source>> sources_;   // compartidas con initShared
+    // Las fuentes de imagen se comparten con initShared/initExport y las
+    // LEEN los dos hilos de dibujo mientras el del motor las escribe (sustituir
+    // la imagen de un título mientras se escribe p. ej.): el mapa lleva su
+    // candado. Insertar o sustituir no invalida lo que ya se leyó.
+    struct SourceSet {
+        mutable std::mutex mtx;
+        std::unordered_map<SourceId, Source> map;
+    };
+    std::shared_ptr<SourceSet> sources_;   // compartidas con initShared/initExport
     struct Generators {
         mutable std::mutex mtx;
         struct Entry { std::shared_ptr<const Generator> fn; uint64_t version; bool timeVarying; };
@@ -189,7 +217,11 @@ private:
     bool ready_ = false;
     bool scrubbing_ = false, shortcut_ = false;
     bool initCommon(VulkanContext& ctx, const std::string& assetsDir, uint32_t w, uint32_t h, bool setGlobalAssets);
-    inline static int liveRenderers_ = 0;   // los programas compartidos de efectos se liberan con el último
+    // Los dibujantes vivos en el proceso: los programas compartidos de los
+    // efectos se liberan con el último. Es un ATÓMICO porque ahora los
+    // dibujantes se crean desde dos hilos (el motor y la cola de
+    // exportación ✓).
+    inline static std::atomic<int> liveRenderers_{0};
 };
 
 // Imágenes de prueba generadas por código (RGBA8 premultiplicado).

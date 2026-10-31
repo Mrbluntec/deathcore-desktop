@@ -187,8 +187,11 @@ void PreviewWorker::setBlendMode(quint32 clipId, int mode) {
 void PreviewWorker::grabFrame(int seq) {
     if (!session_ || !renderer_) { emit frameGrabbed(seq, QImage()); return; }
     auto snap = session_->snapshot();
+    gpuGate_.lockVisor();   // el relevo con la exportación (misma GPU)
     const uint64_t v = renderer_->render(*snap, position_);
-    if (!v || !renderer_->wait(v) || !readbackRgba(*ctx_, renderer_->target(), pixels_)) { emit frameGrabbed(seq, QImage()); return; }
+    const bool ok = v && renderer_->wait(v) && readbackRgba(*ctx_, renderer_->target(), pixels_);
+    gpuGate_.unlockVisor();
+    if (!ok) { emit frameGrabbed(seq, QImage()); return; }
     QImage img(pixels_.data(), int(w_), int(h_), int(w_) * 4, QImage::Format_RGBA8888_Premultiplied);
     emit frameGrabbed(seq, img.convertToFormat(QImage::Format_RGB888));
     dirty_ = true;
@@ -216,9 +219,12 @@ void PreviewWorker::grabFrames(int seq, const QVariantList& timesUs) {
     std::vector<float> prev;
     for (int i = 0; i < n; ++i) {
         const qint64 t = timesUs.at(i).toLongLong();
+        gpuGate_.lockVisor();   // el relevo con la exportación (misma GPU)
         const uint64_t v = renderer_->render(*snap, TimeUs(t));
         QImage img;
-        if (!v || !renderer_->wait(v) || !readPreview(img)) continue;
+        const bool ok = v && renderer_->wait(v) && readPreview(img);
+        gpuGate_.unlockVisor();
+        if (!ok) continue;
         const QImage cell = img.convertToFormat(QImage::Format_RGB888).scaled(cw, ch, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
         const QPoint at((i % cols) * (cw + gap), (i / cols) * (ch + gap));
         pt.drawImage(at, cell);

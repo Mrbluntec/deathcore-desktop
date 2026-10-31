@@ -226,6 +226,9 @@ bool PreviewSurface::present(GpuImage& src, TimelineSync& timeline, uint64_t wai
     si.pWaitDstStageMask = stages;
     si.commandBufferCount = 1;
     si.pCommandBuffers = &cmd;
+    // El envío y el present comparten cerrojo con los demás hilos de dibujo
+    // (mismo device, misma cola — externo-sincronizadas).
+    const auto envio = ctx_->submitLock();
     bool submitOk = ctx_->checkResult(vkQueueSubmit(ctx_->gfxQueue(), 1, &si, frameFence_), "PreviewSurface::present/vkQueueSubmit");
     if (!submitOk) {
         // FIX CONGELAMIENTO PERMANENTE SI EL SUBMIT FALLA (auditoría 2026-09-08):

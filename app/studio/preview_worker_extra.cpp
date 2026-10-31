@@ -668,7 +668,7 @@ void PreviewWorker::precompose(const QVariantList& ids, const QString& wantedNam
 
 void PreviewWorker::openComp(quint32 sourceId) {
     auto it = comps_.find(sourceId);
-    if (it == comps_.end() || exporter_) return;
+    if (it == comps_.end()) return;
     if (std::find(compStack_.begin(), compStack_.end(), sourceId) != compStack_.end()) return;   // ya abierta
     setPlaying(false);
     if (inGesture_) endGesture(true);
@@ -708,7 +708,7 @@ void PreviewWorker::activateComp(const QVariantList& path) {
         if (!comps_.count(id) || std::find(want.begin(), want.end(), id) != want.end()) return;   // pestaña de algo que ya no existe
         want.push_back(id);
     }
-    if (want == compStack_ || exporter_) return;
+    if (want == compStack_) return;
     setPlaying(false);
     if (inGesture_) endGesture(true);
     tabPos_[compStack_.empty() ? 0 : compStack_.back()] = position_;
