@@ -3986,7 +3986,7 @@
     </message>
     <message>
         <location filename="../Main.qml" line="129"/>
-        <location filename="../Main.qml" line="487"/>
+        <location filename="../Main.qml" line="495"/>
         <source>Guardar</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4087,118 +4087,123 @@
     </message>
     <message>
         <location filename="../Main.qml" line="157"/>
+        <source>Recorrido guiado</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../Main.qml" line="158"/>
         <source>Preferencias…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="159"/>
+        <location filename="../Main.qml" line="160"/>
         <source>Atajos de teclado</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="274"/>
+        <location filename="../Main.qml" line="275"/>
         <source>Abrir proyecto</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="276"/>
-        <location filename="../Main.qml" line="284"/>
+        <location filename="../Main.qml" line="277"/>
+        <location filename="../Main.qml" line="285"/>
         <source>Proyecto de Deathcore (*.dcproj)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="281"/>
+        <location filename="../Main.qml" line="282"/>
         <source>Guardar proyecto</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="290"/>
+        <location filename="../Main.qml" line="291"/>
         <source>Importar medios</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="292"/>
+        <location filename="../Main.qml" line="293"/>
         <source>Medios (*.mp4 *.mov *.m4v *.mkv *.webm *.avi *.mp3 *.wav *.m4a *.aac *.flac *.ogg *.aif *.aiff *.png *.jpg *.jpeg *.webp *.heic *.tif *.tiff)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="293"/>
+        <location filename="../Main.qml" line="294"/>
         <source>Video (*.mp4 *.mov *.m4v *.mkv *.webm *.avi)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="293"/>
+        <location filename="../Main.qml" line="294"/>
         <source>Audio (*.mp3 *.wav *.m4a *.aac *.flac *.ogg *.aif *.aiff)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="294"/>
+        <location filename="../Main.qml" line="295"/>
         <source>Imagen (*.png *.jpg *.jpeg *.webp *.heic *.tif *.tiff)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="294"/>
+        <location filename="../Main.qml" line="295"/>
         <source>Todos los archivos (*)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="318"/>
+        <location filename="../Main.qml" line="319"/>
         <source>No se pudo guardar: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="319"/>
+        <location filename="../Main.qml" line="320"/>
         <source>Guardado en %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="455"/>
+        <location filename="../Main.qml" line="463"/>
         <source>Importar Lottie</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="457"/>
-        <location filename="../Main.qml" line="467"/>
+        <location filename="../Main.qml" line="465"/>
+        <location filename="../Main.qml" line="475"/>
         <source>Lottie (*.json)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="465"/>
+        <location filename="../Main.qml" line="473"/>
         <source>Exportar a Lottie</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="485"/>
+        <location filename="../Main.qml" line="493"/>
         <source>¿Guardar los cambios de «%1»?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="486"/>
+        <location filename="../Main.qml" line="494"/>
         <source>Si no los guarda, se perderán.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="488"/>
+        <location filename="../Main.qml" line="496"/>
         <source>No guardar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="498"/>
+        <location filename="../Main.qml" line="506"/>
         <source>Recuperar el proyecto anterior</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="499"/>
+        <location filename="../Main.qml" line="507"/>
         <source>Deathcore Studio se cerró sin guardar. Hay una copia automática del %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="501"/>
+        <location filename="../Main.qml" line="509"/>
         <source>Recuperar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../Main.qml" line="502"/>
+        <location filename="../Main.qml" line="510"/>
         <source>Descartar</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4955,6 +4960,31 @@
     <message>
         <location filename="../SettingsDialog.qml" line="207"/>
         <source>La GPU elegida (%1) no está en esta máquina: se usa la mejor.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../SettingsDialog.qml" line="221"/>
+        <source>Proxies</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../SettingsDialog.qml" line="228"/>
+        <source>Nunca</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../SettingsDialog.qml" line="229"/>
+        <source>Automáticos (si el material es grande)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../SettingsDialog.qml" line="230"/>
+        <source>Siempre</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../SettingsDialog.qml" line="235"/>
+        <source>Cuándo se usa la copia ligera del material</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -7175,6 +7205,101 @@
     </message>
 </context>
 <context>
+    <name>TourDialog</name>
+    <message>
+        <location filename="../TourDialog.qml" line="35"/>
+        <source>La línea de tiempo</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../TourDialog.qml" line="36"/>
+        <source>Aquí viven los clips, por pistas: la de abajo es la base y las de arriba van encima. Corta donde esté el cabezal con Ctrl+B, recorta los bordes arrastrándolos y une o desliza clips con roll y slide en las uniones.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../TourDialog.qml" line="38"/>
+        <source>El visor</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../TourDialog.qml" line="39"/>
+        <source>Es el lienzo: lo que se ve es lo que se exporta. La caja del clip se arrastra para colocarlo, y sus tiradores cambian posición, escala y giro — también con las flechas del teclado.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../TourDialog.qml" line="41"/>
+        <source>El inspector, por pestañas</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../TourDialog.qml" line="42"/>
+        <source>A la derecha del visor: cada pestaña edita una cosa de lo que está elegido — transformar, texto o forma, color, efectos, animación, máscaras, 3D y audio. El rombo ◆ anima cualquier propiedad.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../TourDialog.qml" line="44"/>
+        <source>Los espacios de trabajo</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../TourDialog.qml" line="45"/>
+        <source>Editar, Color y Audio no son tres programas: son tres juegos de paneles sobre el mismo proyecto. La barra superior cambia de espacio y el inspector recuerda en qué pestaña estabas.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../TourDialog.qml" line="47"/>
+        <source>El asistente de IA</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../TourDialog.qml" line="48"/>
+        <source>Con ⌘J se pide en lenguaje natural: «pon un título con sombra», «exporta a ProRes 4444 con alfa». El asistente usa las mismas órdenes que tú: lo que hace se puede deshacer.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../TourDialog.qml" line="49"/>
+        <location filename="../TourDialog.qml" line="111"/>
+        <source>Abrir el asistente</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../TourDialog.qml" line="50"/>
+        <source>Y para entregarlo</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../TourDialog.qml" line="51"/>
+        <source>El video se exporta con Archivo › Exportar (ProRes 4444 con alfa, H.264, HEVC, PNG o Lottie para la web). El manual completo, con cada atajo y cada orden, está en Ayuda › Manual.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../TourDialog.qml" line="52"/>
+        <location filename="../TourDialog.qml" line="112"/>
+        <source>Abrir el manual</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../TourDialog.qml" line="85"/>
+        <source>Paso %1 de %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../TourDialog.qml" line="136"/>
+        <source>Saltarse el recorrido</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../TourDialog.qml" line="141"/>
+        <source>Siguiente</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../TourDialog.qml" line="141"/>
+        <source>Listo</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>TrackInspector</name>
     <message>
         <location filename="../TrackInspector.qml" line="58"/>
@@ -7416,74 +7541,79 @@
 <context>
     <name>WelcomeDialog</name>
     <message>
-        <location filename="../WelcomeDialog.qml" line="58"/>
+        <location filename="../WelcomeDialog.qml" line="59"/>
         <source>Editor de vídeo y motion graphics: una línea de tiempo de verdad, efectos en la GPU y un asistente de IA que hace lo que le pidas.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../WelcomeDialog.qml" line="70"/>
+        <location filename="../WelcomeDialog.qml" line="71"/>
         <source>POR DÓNDE EMPEZAR</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../WelcomeDialog.qml" line="77"/>
+        <location filename="../WelcomeDialog.qml" line="78"/>
         <source>Trae tu material</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../WelcomeDialog.qml" line="78"/>
+        <location filename="../WelcomeDialog.qml" line="79"/>
         <source>Arrastra un vídeo a la ventana o usa Archivo › Importar medios (⌘I). La app ya viene con una escena de ejemplo para trastear.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../WelcomeDialog.qml" line="79"/>
-        <location filename="../WelcomeDialog.qml" line="133"/>
+        <location filename="../WelcomeDialog.qml" line="80"/>
+        <location filename="../WelcomeDialog.qml" line="138"/>
         <source>Abrir un proyecto…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../WelcomeDialog.qml" line="80"/>
+        <location filename="../WelcomeDialog.qml" line="81"/>
         <source>Corta y monta</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../WelcomeDialog.qml" line="81"/>
+        <location filename="../WelcomeDialog.qml" line="82"/>
         <source>Corta con Ctrl+B donde esté el cabezal, arrastra los bordes para ajustar, y haz roll o slide sobre las uniones.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../WelcomeDialog.qml" line="82"/>
-        <location filename="../WelcomeDialog.qml" line="137"/>
+        <location filename="../WelcomeDialog.qml" line="83"/>
+        <location filename="../WelcomeDialog.qml" line="142"/>
         <source>Ver los atajos</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../WelcomeDialog.qml" line="83"/>
+        <location filename="../WelcomeDialog.qml" line="84"/>
         <source>Pídelo al asistente</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../WelcomeDialog.qml" line="84"/>
+        <location filename="../WelcomeDialog.qml" line="85"/>
         <source>El asistente (⌘J) entiende el proyecto: «pon un título», «oscurece el fondo», «exporta a ProRes con alfa».</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../WelcomeDialog.qml" line="85"/>
+        <location filename="../WelcomeDialog.qml" line="86"/>
         <source>Abrir el asistente</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../WelcomeDialog.qml" line="141"/>
+        <location filename="../WelcomeDialog.qml" line="134"/>
+        <source>Recorrido rápido (2 min)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../WelcomeDialog.qml" line="146"/>
         <source>Preferencias…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../WelcomeDialog.qml" line="147"/>
+        <location filename="../WelcomeDialog.qml" line="152"/>
         <source>Empezar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../WelcomeDialog.qml" line="154"/>
+        <location filename="../WelcomeDialog.qml" line="159"/>
         <source>El manual completo está en Ayuda › Manual (F1).</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7700,318 +7830,318 @@
 <context>
     <name>dcore::studio::PreviewWorker</name>
     <message>
-        <location filename="../preview_worker.cpp" line="134"/>
+        <location filename="../preview_worker.cpp" line="135"/>
         <source>No se pudo iniciar Vulkan en esta GPU.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="140"/>
+        <location filename="../preview_worker.cpp" line="141"/>
         <source>No se pudo iniciar el motor de dibujo (¿faltan los shaders en %1?).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="158"/>
+        <location filename="../preview_worker.cpp" line="159"/>
         <source>Vulkan · %1×%2 de vista previa</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="185"/>
-        <location filename="../preview_worker.cpp" line="2009"/>
+        <location filename="../preview_worker.cpp" line="186"/>
+        <location filename="../preview_worker.cpp" line="2036"/>
         <source>Carta de ajuste</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="185"/>
-        <location filename="../preview_worker.cpp" line="2009"/>
+        <location filename="../preview_worker.cpp" line="186"/>
+        <location filename="../preview_worker.cpp" line="2036"/>
         <source>Generada · %1×%2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="192"/>
+        <location filename="../preview_worker.cpp" line="193"/>
         <source>Efecto desconocido: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="198"/>
-        <location filename="../preview_worker.cpp" line="2015"/>
+        <location filename="../preview_worker.cpp" line="199"/>
+        <location filename="../preview_worker.cpp" line="2042"/>
         <source>Insignia</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="198"/>
-        <location filename="../preview_worker.cpp" line="2015"/>
+        <location filename="../preview_worker.cpp" line="199"/>
+        <location filename="../preview_worker.cpp" line="2042"/>
         <source>Generada · 640×360 · transparencia</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="259"/>
+        <location filename="../preview_worker.cpp" line="276"/>
         <location filename="../preview_worker_extra.cpp" line="55"/>
         <source>No se pudo abrir %1: %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="261"/>
+        <location filename="../preview_worker.cpp" line="278"/>
         <source>%1 no declara su duración.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="415"/>
+        <location filename="../preview_worker.cpp" line="433"/>
         <source>Clip %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="485"/>
-        <location filename="../preview_worker_shapes.cpp" line="28"/>
+        <location filename="../preview_worker.cpp" line="503"/>
+        <location filename="../preview_worker_shapes.cpp" line="42"/>
         <source>Forma</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="515"/>
+        <location filename="../preview_worker.cpp" line="533"/>
         <source>Principal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="515"/>
+        <location filename="../preview_worker.cpp" line="533"/>
         <source>Capa %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="531"/>
+        <location filename="../preview_worker.cpp" line="549"/>
         <source>Música y voz</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="531"/>
+        <location filename="../preview_worker.cpp" line="549"/>
         <source>Audio %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="801"/>
+        <location filename="../preview_worker.cpp" line="819"/>
         <location filename="../preview_worker_menu.cpp" line="174"/>
         <source>%1 no está en el disco.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="821"/>
+        <location filename="../preview_worker.cpp" line="839"/>
         <source>No se pudo añadir %1 a la línea de tiempo.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="829"/>
+        <location filename="../preview_worker.cpp" line="847"/>
         <source>El cabezal no está dentro del clip: no hay nada que dividir.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="857"/>
+        <location filename="../preview_worker.cpp" line="875"/>
         <source>El hueco no se cerró: otra pista tiene material en ese tramo y se desfasaría. Bloquee las pistas que no deban moverse (candado) para cerrarlo solo aquí.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="858"/>
+        <location filename="../preview_worker.cpp" line="876"/>
         <source>El hueco se cerró en parte (%1 s): es lo que cabe en todas las pistas sin desfasarlas.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="874"/>
+        <location filename="../preview_worker.cpp" line="892"/>
         <source>Seleccione un clip para aplicarle el efecto.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="876"/>
+        <location filename="../preview_worker.cpp" line="894"/>
         <location filename="../preview_worker_color.cpp" line="134"/>
         <source>El efecto %1 no se pudo crear en la GPU.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1067"/>
+        <location filename="../preview_worker.cpp" line="1085"/>
         <source>capa 3D</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1067"/>
+        <location filename="../preview_worker.cpp" line="1085"/>
         <source>capa 2D</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1075"/>
+        <location filename="../preview_worker.cpp" line="1093"/>
         <source>recibe luz 3D</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1075"/>
+        <location filename="../preview_worker.cpp" line="1093"/>
         <source>no recibe luz 3D</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1082"/>
+        <location filename="../preview_worker.cpp" line="1100"/>
         <source>Cámara 3D activada</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1082"/>
+        <location filename="../preview_worker.cpp" line="1100"/>
         <source>Cámara 3D desactivada</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1089"/>
+        <location filename="../preview_worker.cpp" line="1107"/>
         <source>Profundidad de campo activada</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1089"/>
+        <location filename="../preview_worker.cpp" line="1107"/>
         <source>Profundidad de campo desactivada</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1105"/>
+        <location filename="../preview_worker.cpp" line="1123"/>
         <source>Luz 3D activada</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1105"/>
+        <location filename="../preview_worker.cpp" line="1123"/>
         <source>Luz 3D desactivada</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1330"/>
+        <location filename="../preview_worker.cpp" line="1348"/>
         <source>No hay nada que deshacer.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1334"/>
+        <location filename="../preview_worker.cpp" line="1352"/>
         <source>No hay nada que rehacer.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1342"/>
+        <location filename="../preview_worker.cpp" line="1360"/>
         <source>No se pudo leer la imagen %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1346"/>
+        <location filename="../preview_worker.cpp" line="1364"/>
         <source>No se pudo subir la imagen a la GPU.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1403"/>
+        <location filename="../preview_worker.cpp" line="1421"/>
         <source>No hay proyecto donde importar.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1408"/>
+        <location filename="../preview_worker.cpp" line="1426"/>
         <location filename="../preview_worker_subtitles.cpp" line="50"/>
         <source>No se pudo leer %1: %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1543"/>
+        <location filename="../preview_worker.cpp" line="1561"/>
         <source>Formas</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1544"/>
+        <location filename="../preview_worker.cpp" line="1562"/>
         <source>Vectoriales · %1×%2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1553"/>
+        <location filename="../preview_worker.cpp" line="1571"/>
         <source>Sólida</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1554"/>
+        <location filename="../preview_worker.cpp" line="1572"/>
         <source>%1×%2 · %3,%4,%5</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1568"/>
+        <location filename="../preview_worker.cpp" line="1586"/>
         <source>No se pudo importar el archivo Lottie.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1592"/>
+        <location filename="../preview_worker.cpp" line="1610"/>
         <source>No se pudieron añadir las capas al proyecto.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1600"/>
+        <location filename="../preview_worker.cpp" line="1618"/>
         <source>%1 capas importadas de %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1608"/>
+        <location filename="../preview_worker.cpp" line="1626"/>
         <source>No hay proyecto que exportar.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1718"/>
+        <location filename="../preview_worker.cpp" line="1740"/>
         <source>No se pudo generar el documento Lottie.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1725"/>
+        <location filename="../preview_worker.cpp" line="1747"/>
         <source>No se pudo escribir %1: %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1730"/>
+        <location filename="../preview_worker.cpp" line="1752"/>
         <source>No se pudo guardar %1: %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1740"/>
+        <location filename="../preview_worker.cpp" line="1762"/>
         <source>%1 capas exportadas a %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1782"/>
+        <location filename="../preview_worker.cpp" line="1804"/>
         <source>falta el archivo de destino</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1796"/>
+        <location filename="../preview_worker.cpp" line="1822"/>
         <source>la GPU no pudo preparar el dibujo a %1×%2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1801"/>
+        <location filename="../preview_worker.cpp" line="1827"/>
         <source>sin memoria de GPU para leer los fotogramas</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1836"/>
-        <location filename="../preview_worker.cpp" line="1895"/>
+        <location filename="../preview_worker.cpp" line="1862"/>
+        <location filename="../preview_worker.cpp" line="1922"/>
         <source>cancelada</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1849"/>
+        <location filename="../preview_worker.cpp" line="1875"/>
         <source>la GPU no pudo dibujar el fotograma %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="1889"/>
+        <location filename="../preview_worker.cpp" line="1916"/>
         <source>%1 · %2 en %3 s (%4× tiempo real)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="2057"/>
+        <location filename="../preview_worker.cpp" line="2084"/>
         <source>el archivo no es un proyecto válido</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="2136"/>
+        <location filename="../preview_worker.cpp" line="2163"/>
         <source>No se encuentra · %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="2163"/>
-        <location filename="../preview_worker.cpp" line="2166"/>
+        <location filename="../preview_worker.cpp" line="2190"/>
+        <location filename="../preview_worker.cpp" line="2193"/>
         <source>Precomposición</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location filename="../preview_worker.cpp" line="2189"/>
+        <location filename="../preview_worker.cpp" line="2216"/>
         <source>Faltan %n archivo(s): %1</source>
         <translation type="unfinished">
             <numerusform></numerusform>
@@ -8019,7 +8149,7 @@
         </translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="2244"/>
+        <location filename="../preview_worker.cpp" line="2271"/>
         <source>La GPU no pudo preparar un lienzo de %1×%2.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8316,6 +8446,24 @@
     <message>
         <location filename="../preview_worker_subtitles.cpp" line="396"/>
         <source>%1 subtítulos exportados a %2.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>dcore::studio::ProxyManager</name>
+    <message>
+        <location filename="../proxy_manager.cpp" line="119"/>
+        <source>%1 proxies · %2 generándose</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../proxy_manager.cpp" line="120"/>
+        <source>%1 generándose</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../proxy_manager.cpp" line="121"/>
+        <source>%1 proxies</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

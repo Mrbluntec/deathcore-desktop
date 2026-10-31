@@ -144,8 +144,10 @@ RGBA→YUV va en CPU ✓ (swscale ✓) y el ProRes 4444 con alfa va por software
 se prueba ✓; la app completa no ✗ (Qt + FFmpeg + Vulkan ✓) y el camino
 D3D11VA está escrito pero sin probar ✗.
 
-**D2 · El onboarding** (2-3 días) — la bienvenida ✓ y la escena de ejemplo ✓
-ya están; falta el recorrido guiado ✗.
+**D2 · El onboarding** (2-3 días) — ✓ hecho el 30 de octubre ✓: la
+bienvenida ✓, la escena de ejemplo ✓ y el **recorrido guiado** ✓ (
+✓: seis pantallas con una acción por paso ✓, desde la bienvenida ✓ y desde
+Ayuda › «Recorrido guiado» ✓).
 
 **D3 · Los efectos que faltan** — *animate* ✗, las partículas ✗ (necesitan un
 motor de física propio ✓) y el relleno consciente del contenido ✗ (necesita

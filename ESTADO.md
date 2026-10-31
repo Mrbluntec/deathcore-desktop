@@ -404,8 +404,9 @@ y `download_voice_model` ✓.
    la app completa no está verificada ✗ y su job va en `continue-on-error` ✗.
 7. **Los efectos que faltan**: *animate* ✗, las partículas ✗ y el relleno
    consciente del contenido ✗.
-8. **El onboarding interactivo** ✗ (la bienvenida ✓ y la escena de ejemplo ✓
-   ya existen ✓; el recorrido guiado no ✗).
+8. ~~El onboarding interactivo~~ ✓ (hecho el 30 de octubre ✓: la
+   bienvenida ✓, la escena de ejemplo ✓ y el **recorrido guiado** ✓ — seis
+   pantallas con una acción por paso ✓, en Ayuda › «Recorrido guiado» ✓).
 9. **La interfaz del tracker** ✗: el recuadro, el punto y la curva de
    movimiento están en el núcleo ✓ pero no en la app ✗.
 10. *(detalles, ya hechos ✓)* El z-buffer del 3D ✓, las formas en la GPU ✓, el
