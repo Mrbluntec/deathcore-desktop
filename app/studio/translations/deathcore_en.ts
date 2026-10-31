@@ -7512,7 +7512,7 @@
     <message>
         <location filename="../TourDialog.qml" line="39"/>
         <source>Es el lienzo: lo que se ve es lo que se exporta. La caja del clip se arrastra para colocarlo, y sus tiradores cambian posición, escala y giro — también con las flechas del teclado.</source>
-        <translation>It's the canvas: what you see is what gets exported. Drag the clip box to place it, and its handles change position, scale and rotation — the arrow keys work too.</translation>
+        <translation>It&apos;s the canvas: what you see is what gets exported. Drag the clip box to place it, and its handles change position, scale and rotation — the arrow keys work too.</translation>
     </message>
     <message>
         <location filename="../TourDialog.qml" line="41"/>
@@ -7542,7 +7542,7 @@
     <message>
         <location filename="../TourDialog.qml" line="48"/>
         <source>Con ⌘J se pide en lenguaje natural: «pon un título con sombra», «exporta a ProRes 4444 con alfa». El asistente usa las mismas órdenes que tú: lo que hace se puede deshacer.</source>
-        <translation>With ⌘J you ask in plain language: "add a title with a shadow", "export to ProRes 4444 with alpha". The assistant uses the same commands you do: everything it does can be undone.</translation>
+        <translation>With ⌘J you ask in plain language: &quot;add a title with a shadow&quot;, &quot;export to ProRes 4444 with alpha&quot;. The assistant uses the same commands you do: everything it does can be undone.</translation>
     </message>
     <message>
         <location filename="../TourDialog.qml" line="49"/>
