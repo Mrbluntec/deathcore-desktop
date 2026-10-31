@@ -412,3 +412,16 @@ y `download_voice_model` ✓.
 10. *(detalles, ya hechos ✓)* El z-buffer del 3D ✓, las formas en la GPU ✓, el
     tracker de un punto ✓, el sistema de proxies ✓ y el guardado de los valores
     3D en 2D ✓.
+
+## Cómo se revisa este trabajo
+
+Por decisión del usuario (30 de octubre de 2026 ✓), el trabajo se **commitea en
+local** ✓ y **no se sube al remoto** ✓ hasta que él lo pida ✓: cada rama de
+agente se integra en `main` con un `merge --no-ff` ✓ y se verifica en local ✓
+(`ctest` ✓ + `tools/golden.sh` ✓ + `tools/check_layers.py` ✓). El `push` ✓ y la
+apertura del PR ✓ son un paso aparte ✓, siempre a pedido ✓.
+
+Consecuencia práctica: el PR #7 ✓ (el recorrido guiado ✓) quedó abierto en
+GitHub ✓ con una rama que ya está integrada en el `main` local ✓ — al
+fusionarlo allí no hay nada nuevo que traer ✓ y el conflicto con el `main` local
+se resuelve tomando el `main` local ✓.
