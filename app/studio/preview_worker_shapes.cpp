@@ -19,6 +19,15 @@ static QString shapeName(const QString& type) {
     return QObject::tr("Rectángulo");
 }
 
+// La forma que se edita ahora mismo: la parte elegida del grupo (o la
+// principal ✓). La ELECCIÓN vive en el propio estilo (partIndex ✓), así que
+// el lienzo, el panel y la IA se mueven por la misma referencia ✓.
+static ShapeStyle* editedShape(ShapeStyle& s) {
+    if (s.partIndex >= 0 && s.partIndex < int(s.parts.size()))
+        return &s.parts[size_t(s.partIndex)];
+    return &s;
+}
+
 SourceId PreviewWorker::shapeSource(const ShapeStyle& s, SourceId reuse) {
     const SourceId id = reuse && renderer_->isGenerator(reuse) ? reuse : renderer_->allocateId();
     const ShapeStyle copy = s;
@@ -99,17 +108,23 @@ void PreviewWorker::setShapeStyle(quint32 clipId, const QVariantMap& changes) {
     ShapeStyle s;
     if (!c || !ShapeStyle::fromClip(*c, &s)) return;
     // «Convertir en camino»: al pasar a camino libre sin dar el trazado, la
-    // forma paramétrica se convierte con sus curvas (las tangentes Bézier).
+    // forma paramétrica se convierte con sus curvas (las tangentes Bézier) —
+    // también la PARTE elegida del grupo ✓ (la que se edita ✓).
     if (changes.contains(QStringLiteral("type")) &&
         changes.value(QStringLiteral("type")).toString() == QLatin1String("path") &&
-        !changes.contains(QStringLiteral("path")) && s.type != QLatin1String("path")) {
-        dcore::Path fp;
-        s.path = s.toFreePath(&fp) ? fp : defaultFreePath();
+        !changes.contains(QStringLiteral("path"))) {
+        ShapeStyle* e = editedShape(s);
+        if (e->type != QLatin1String("path")) {
+            dcore::Path fp;
+            e->path = e->toFreePath(&fp) ? fp : defaultFreePath();
+        }
     }
     // ── GRUPOS de formas ──────────────────────────────────────────────
     // «addPart» añade una forma al grupo (y la deja seleccionada),
-    // «removePart» la quita y «partIndex» elige cuál se edita. El resto de
-    // los cambios se aplican a la parte seleccionada (o a la principal).
+    // «removePart» la quita, «partIndex» elige cuál se edita, «movePart»
+    // cambia el ORDEN (el z) y «merge» pone el booleano del GRUPO (de la
+    // forma que lleva las partes ✓; el booleano de un SUB-grupo va dentro de
+    // la definición de esa parte ✓).
     if (changes.contains(QStringLiteral("addPart"))) {
         ShapeStyle np;
         const QVariantMap def = changes.value(QStringLiteral("addPart")).toMap();
@@ -129,6 +144,14 @@ void PreviewWorker::setShapeStyle(quint32 clipId, const QVariantMap& changes) {
     }
     if (changes.contains(QStringLiteral("partIndex")))
         s.partIndex = std::clamp(changes.value(QStringLiteral("partIndex")).toInt(), -1, int(s.parts.size()) - 1);
+    // El booleano del grupo: de la forma raíz, SIEMPRE (el panel lo muestra
+    // en el apartado del grupo ✓); los que no se dibujan (el resto del
+    // catálogo… y el vacío), al de siempre ✓ (el lector normaliza igual ✓).
+    if (changes.contains(QStringLiteral("merge"))) {
+        const QString mv = changes.value(QStringLiteral("merge")).toString();
+        s.merge = mv == QLatin1String("subtract") || mv == QLatin1String("intersect")
+                      ? mv : QStringLiteral("none");
+    }
     // Los cambios de estilo van a la parte seleccionada.
     if (s.partIndex >= 0 && s.partIndex < int(s.parts.size())) {
         QVariantMap solo = changes;
@@ -136,11 +159,18 @@ void PreviewWorker::setShapeStyle(quint32 clipId, const QVariantMap& changes) {
         solo.remove(QStringLiteral("removePart"));
         solo.remove(QStringLiteral("movePart"));
         solo.remove(QStringLiteral("partIndex"));
+        solo.remove(QStringLiteral("merge"));
         s.parts[size_t(s.partIndex)] = ShapeStyle::fromMap(solo, s.parts[size_t(s.partIndex)]);
     } else {
         s = ShapeStyle::fromMap(changes, s);
     }
+    // El camino libre de las dos: la principal y la parte editada, con el de
+    // fábrica si no trae trazado (una forma vacía no se puede ni elegir ✓).
     if (s.type == QLatin1String("path") && s.path.vertices.size() < 2) s.path = defaultFreePath();
+    if (s.partIndex >= 0 && s.partIndex < int(s.parts.size())) {
+        ShapeStyle* e = &s.parts[size_t(s.partIndex)];
+        if (e->type == QLatin1String("path") && e->path.vertices.size() < 2) e->path = defaultFreePath();
+    }
     s.clipDur = double(c->duration) / 1e6;
     // dentro de un gesto (deslizador) la fuente se rehace en su sitio; fuera, una nueva (deshacer limpio)
     const SourceId reuse = inGesture_ && gestureTextSource_ && c->sourceId == gestureTextSource_ ? gestureTextSource_ : 0;
@@ -159,15 +189,20 @@ void PreviewWorker::setShapeStyle(quint32 clipId, const QVariantMap& changes) {
     publish();
 }
 
-// El camino libre: se muta y se rehace la fuente en el mismo paso de
-// deshacer. Dentro de un gesto (arrastre) la fuente se reutiliza en su sitio.
+// El camino libre (de la forma o de la PARTE elegida del grupo ✓): se muta y
+// se rehace la fuente en el mismo paso de deshacer. Dentro de un gesto
+// (arrastre) la fuente se reutiliza en su sitio.
 void PreviewWorker::editShapePath(quint32 clipId, const std::function<void(dcore::Path&)>& fn, const QString& what) {
     if (!session_) return;
     auto snap = session_->snapshot();
     const Clip* c = EditSession::findClip(*snap, clipId);
     ShapeStyle s;
-    if (!c || !ShapeStyle::fromClip(*c, &s) || s.type != QLatin1String("path")) return;
-    fn(s.path);
+    if (!c || !ShapeStyle::fromClip(*c, &s)) return;
+    // El camino de la forma que se edita: la PARTE elegida ✓ (o la principal ✓).
+    ShapeStyle* e = editedShape(s);
+    if (e->type != QLatin1String("path")) return;
+    if (e->path.vertices.size() < 2) e->path = defaultFreePath();   // el camino de fábrica
+    fn(e->path);
     s.clipDur = double(c->duration) / 1e6;
     const SourceId reuse = inGesture_ && gestureTextSource_ && c->sourceId == gestureTextSource_ ? gestureTextSource_ : 0;
     const SourceId src = shapeSource(s, reuse);

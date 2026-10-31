@@ -335,6 +335,20 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
 
     // ── formas ──────────────────────────────────────────────────────
     {
+        // El degradado de una forma (el gf/gs de Lottie): el tipo, sus dos
+        // puntos (en fracciones del lado corto, con el origen en el centro) y
+        // sus paradas (posición y color, en hexadecimal con alfa).
+        const auto gradientSchema = [] {
+            return QJsonObject{
+                {"type", "object"},
+                {"description", "Degradado: lineal o radial, con sus puntos y sus paradas"},
+                {"properties", QJsonObject{
+                    {"kind", QJsonObject{{"type", "string"}, {"enum", QJsonArray{"linear", "radial"}}}},
+                    {"p0", QJsonObject{{"type", "array"}, {"description", "punto de inicio (o el centro del radial)"}}},
+                    {"p1", QJsonObject{{"type", "array"}, {"description", "punto final (o el radio del radial)"}}},
+                    {"stops", QJsonObject{{"type", "array"}, {"description", "paradas: {pos, color}"}}},
+                }}};
+        };
         const QJsonObject shapeSchema{
             {"type", "object"},
             {"description", "Estilo de la forma; solo lo que cambia. Tamaños en fracciones del lado corto del lienzo (1 = todo el lado corto)."},
@@ -347,6 +361,14 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                 {"strokeWidth", QJsonObject{{"type", "number"}, {"description", "px sobre 1080"}}},
                 {"draw", QJsonObject{{"type", "string"}, {"enum", QJsonArray{"none", "in", "inout"}}, {"description", "Dibujar trazo: el contorno se dibuja al entrar (in) y se recoge al salir (inout)"}}},
                 {"drawIn", QJsonObject{{"type", "number"}}}, {"drawOut", QJsonObject{{"type", "number"}}},
+                {"trim", QJsonObject{{"type", "boolean"}, {"description", "recorte de trazados (el tm de Lottie)"}}},
+                {"trimStart", QJsonObject{{"type", "number"}, {"description", "inicio del recorte (0-1)"}}},
+                {"trimEnd", QJsonObject{{"type", "number"}, {"description", "fin del recorte (0-1)"}}},
+                {"trimOffset", QJsonObject{{"type", "number"}, {"description", "giro del recorte, en grados"}}},
+                {"fillGradient", gradientSchema()},
+                {"strokeGradient", gradientSchema()},
+                {"merge", QJsonObject{{"type", "string"}, {"enum", QJsonArray{"none", "subtract", "intersect"}},
+                                      {"description", "booleano del grupo (el mm de Lottie): cada parte borra (subtract) o acota (intersect) el relleno de lo que hay debajo"}}},
             }}};
         CommandParam st = P("style", "object", "estilo");
         st.schema = shapeSchema;
@@ -501,10 +523,12 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                return Commands::ok();
            }});
     R.add({"set_shape_style", "Estilo de la forma", "Formas",
-           "Cambia tamaño, colores, contorno, el trazo animado o el recorte de trazados de una forma (también type). "
+           "Cambia tamaño, colores, contorno, el trazo animado, el recorte de trazados o el degradado de una forma (también type). "
            "Una forma puede ser un GRUPO: con add_part se le añade otra forma encima (queda seleccionada), "
            "con remove_part se quita, con part se elige a cuál de las formas del grupo se aplican los cambios (−1 = la principal) "
-           "y con move_part se cambia el ORDEN (el z) de dos formas del grupo.",
+           "y con move_part se cambia el ORDEN (el z) de dos formas del grupo. "
+           "El estilo admite fillGradient y strokeGradient (el degradado, lineal o radial, con sus paradas) "
+           "y merge (el booleano del grupo: none, subtract o intersect).",
            {clipP(), st2, P("type", "string", "cambiar de forma", false, {"rect", "ellipse", "line", "star", "polygon", "arrow", "path"}),
             P("add_part", "object", "añade una forma al grupo (con su estilo)"),
             P("remove_part", "integer", "quita la forma del grupo"),

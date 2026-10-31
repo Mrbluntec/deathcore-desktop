@@ -144,6 +144,7 @@ int main(int argc, char** argv) {
         else if (a == "--scene-3d") opt.scene3D = true;
         else if (a == "--scene-3d-dof") { opt.scene3D = true; opt.sceneDof = true; }
         else if (a == "--scene-3d-cruce") { opt.scene3D = true; opt.sceneCross = true; }
+        else if (a == "--scene-shapes") { opt.sceneShapes = true; }
         else if (a == "--no-validation") validation = false;
         else if (a == "--hash") hashOnly = true;
         else if (a == "--list-effects") listOnly = true;
@@ -214,7 +215,8 @@ int main(int argc, char** argv) {
         // Se imprime el hash de los píxeles crudos: no depende del PNG.
         if (!renderTo(ctx, assets, w, h, opt, t, px, error)) { std::printf("Fallo: %s\n", error.c_str()); rc = 1; }
         else {
-            const std::string name = opt.sceneDof ? std::string("scene_3d_dof")
+            const std::string name = opt.sceneShapes ? std::string("scene_shapes")
+                                   : opt.sceneDof ? std::string("scene_3d_dof")
                                    : opt.sceneCross ? std::string("scene_3d_cruce")
                                    : opt.scene3D ? std::string("scene_3d")
                                    : (opt.effects.empty() ? std::string("base") : opt.effects.front());

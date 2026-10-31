@@ -34,7 +34,7 @@ Convención: ✓ está, ✗ falta.
 |---|---|---|---|
 | 0 | Cimientos: 10 bits y espacio flotante | **Hecha** | la copia cero del decodificador a la GPU |
 | 1 | Máscara vectorial por capa | **Hecha** | — |
-| 2 | Sistema de formas completo | **A medias** | 2.1 los degradados/recortes/fusiones por grupo y editar el camino de una parte |
+| 2 | Sistema de formas completo | **Hecha** | — |
 | 3 | 3D (capas, cámaras, luces, fusión) | **Casi hecha** | la fusión 3D |
 | 4 | Rotoscopia y trackers | **A medias** | el tracker planar, la estabilización de cámara y la rotoscopia |
 | 5 | Texto fino | **Hecha** | — |
@@ -183,10 +183,18 @@ el panel con el orden z ✓ y la edición por la IA (`add_part`, `remove_part`,
 desplazamiento en grados sobre la longitud real ✓) y la **fusión de caminos**
 al importar Lottie ✓.
 
-✗ **2.1 — El editor de grupos**: los degradados, los recortes y las fusiones
-**por sub-grupo** solo existen al importar Lottie (el modelo las tiene ✓, el
-editor no ✗), y el camino de una **parte** del grupo no se puede editar en el
-lienzo (solo el de la principal ✗).
+✓ **2.1 — El editor de grupos** (2026-10-30): los **degradados** (lineales y
+radiales ✓, con sus paradas ✓ y sus puntos ✓) están en el modelo ✓ (el
+`Gradient` del núcleo ✓: `core/graphics/shape.h` ✓), en el panel ✓ y en la
+GPU ✓ (el fragment calcula el degradado en el punto ✓, `shaders/path.frag` ✓,
+con las cuatro paradas que caben en el push constant ✓); el **recorte de
+trazados** es de **cada parte** ✓ (y «Dibujar trazo» también ✓), y el
+**booleano del grupo** ✓ (la resta ✓ y la intersección ✓: la parte borra o
+acota el relleno de lo que hay debajo ✓, como el «Combinar trazados» de
+After Effects ✓). El **camino de una parte** se edita en el lienzo ✓ (los
+puntos y sus tangentes ✓, y la parte elegida se sabe ✓: la elección vive en
+el propio estilo ✓). La ida y vuelta ✓: el proyecto (.dcproj ✓) y Lottie ✓
+(los grupos de Lottie con sus estilos, sus degradados y su «mm» ✓).
 ✓ **2.2 — Las formas en la GPU** (2026-10-30): las formas ya se rasterizan en
 la **GPU** ✓, con el **mismo renderizador de caminos que las máscaras** ✓
 (`render/vk/path_renderer.*` ✓: MSAA 4× ✓ y stencil ✓), a la resolución de
@@ -201,8 +209,9 @@ verdad ✓). El **relleno, el trazo y el recorte de trazados** van por la GPU �
 ✓); el «Dibujar trazo» también ✓ (el trazo avanza con el recorte ✓). Sin
 rasterizador de caminos en la GPU, la forma se sigue pintando en CPU ✓ (el
 plan B ✓, el mismo código de geometría ✓). Prueba:
-`dcore_shape_gpu_tests` (61 comprobaciones ✓: la imagen de la GPU contra la
-de CPU ✓, con la tolerancia declarada ✓).
+`dcore_shape_gpu_tests` (77 comprobaciones ✓: la imagen de la GPU contra la
+de CPU ✓, con la tolerancia declarada ✓; y los degradados ✓, el recorte de una
+parte ✓ y la resta del grupo ✓).
 
 ## Fase 3 · 3D — **casi hecha**
 
@@ -392,22 +401,20 @@ y `download_voice_model` ✓.
 
 ## La lista corta de "lo que queda", por dependencia
 
-1. **Los grupos de formas en el editor** (2.1): degradados, recortes y fusiones
-   por sub-grupo ✗ y editar el camino de una parte ✗.
-2. **La fusión 3D** ✗: los modos que en AE se rompen con la cámara.
-3. **El tracker planar** ✗ y la estabilización de cámara ✗ (y la rotoscopia
+1. **La fusión 3D** ✗: los modos que en AE se rompen con la cámara.
+2. **El tracker planar** ✗ y la estabilización de cámara ✗ (y la rotoscopia
    ✗).
-4. **La copia cero del decodificador a la GPU** ✗ y el preview sin copia a la
+3. **La copia cero del decodificador a la GPU** ✗ y el preview sin copia a la
    CPU ✗ (33 MB por fotograma a 4K ✗).
-5. **El fotograma en vuelo** ✗ (el pipeline de render es síncrono ✗).
-6. **La app en Windows** ✗: el núcleo ya compila y se prueba en el CI ✓, pero
+4. **El fotograma en vuelo** ✗ (el pipeline de render es síncrono ✗).
+5. **La app en Windows** ✗: el núcleo ya compila y se prueba en el CI ✓, pero
    la app completa no está verificada ✗ y su job va en `continue-on-error` ✗.
-7. **Los efectos que faltan**: *animate* ✗, las partículas ✗ y el relleno
+6. **Los efectos que faltan**: *animate* ✗, las partículas ✗ y el relleno
    consciente del contenido ✗.
-8. **El onboarding interactivo** ✗ (la bienvenida ✓ y la escena de ejemplo ✓
+7. **El onboarding interactivo** ✗ (la bienvenida ✓ y la escena de ejemplo ✓
    ya existen ✓; el recorrido guiado no ✗).
-9. **La interfaz del tracker** ✗: el recuadro, el punto y la curva de
+8. **La interfaz del tracker** ✗: el recuadro, el punto y la curva de
    movimiento están en el núcleo ✓ pero no en la app ✗.
-10. *(detalles, ya hechos ✓)* El z-buffer del 3D ✓, las formas en la GPU ✓, el
+9. *(detalles, ya hechos ✓)* El z-buffer del 3D ✓, las formas en la GPU ✓, el
     tracker de un punto ✓, el sistema de proxies ✓ y el guardado de los valores
     3D en 2D ✓.

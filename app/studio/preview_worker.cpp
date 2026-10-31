@@ -1449,16 +1449,20 @@ void PreviewWorker::startLottieImport(const QString& path) {
         auto solidBrush = [](uint32_t c) {
             return QBrush(QColor(int((c >> 16) & 0xFF), int((c >> 8) & 0xFF), int(c & 0xFF)), Qt::SolidPattern);
         };
-        // Un pincel de degradado (lineal o radial), con sus paradas.
+        // Un pincel de degradado (lineal o radial), con sus paradas y las
+        // alfas de la cola de opacidad ✓ (los archivos que la llevan ✓). El
+        // radio del radial es la distancia p0→p1 ✓ (así lo lee Lottie ✓).
         auto gradientBrush = [](const lottie::Gradient& g) {
             QBrush b{QColor(Qt::black)};
             if (g.stops.empty()) return b;
             QGradient* qg = (g.kind == lottie::Gradient::Kind::Radial)
-                ? static_cast<QGradient*>(new QRadialGradient(QPointF(g.x0, g.y0), qMax(1.0, qAbs(g.x1 - g.x0))))
+                ? static_cast<QGradient*>(new QRadialGradient(QPointF(g.x0, g.y0),
+                                        qMax(1.0, std::hypot(g.x1 - g.x0, g.y1 - g.y0))))
                 : static_cast<QGradient*>(new QLinearGradient(QPointF(g.x0, g.y0), QPointF(g.x1, g.y1)));
             for (const auto& st : g.stops)
                 qg->setColorAt(std::clamp(st.pos, 0.f, 1.f),
-                               QColor(int((st.color >> 16) & 0xFF), int((st.color >> 8) & 0xFF), int(st.color & 0xFF)));
+                               QColor(int((st.color >> 16) & 0xFF), int((st.color >> 8) & 0xFF), int(st.color & 0xFF),
+                                      int(std::clamp(st.alpha, 0.f, 1.f) * 255.0 + 0.5)));
             b = QBrush(*qg);
             delete qg;
             return b;
@@ -1636,88 +1640,14 @@ void PreviewWorker::startLottieExport(const QString& path) {
     // en PNG. Las generadas por el editor (carta de ajuste, insignia) no
     // tienen archivo: se avisa y se omiten.
     // Las formas se exportan como vectores (no como una imagen rasterizada):
-    // el archivo pesa menos y se puede editar en cualquier programa.
-    opt.shape = [this](const Clip& c, std::vector<lottie::ShapeDraw>& draws) -> bool {
+    // el archivo pesa menos y se puede editar en cualquier programa. El GRUPO
+    // entero: cada parte, con su trazado ya recortado ✓, su estilo (con sus
+    // degradados ✓) y su grupo de Lottie ✓; el grupo con fusión, con su "mm" ✓.
+    opt.shape = [this](const Clip& c, std::vector<lottie::ShapeGroup>& groups) -> bool {
         ShapeStyle st;
         if (!ShapeStyle::fromClip(c, &st)) return false;
-        // El contorno, centrado en el ORIGEN: la posición la pone la
-        // transformada de la capa de Lottie.
-        const QPainterPath outline = shapeOutline(st, int(compW_), int(compH_), 0, 0);
-        if (outline.isEmpty()) return false;
-        // El contorno, en la misma estructura que usa el importador.
-        lottie::ShapePath path;
-        const int n = outline.elementCount();
-        for (int i = 0; i < n; ++i) {
-            const QPainterPath::Element e = outline.elementAt(i);
-            switch (e.type) {
-                case QPainterPath::MoveToElement:
-                    path.vertices.push_back({float(e.x), float(e.y), 0, 0, 0, 0, false});
-                    break;
-                case QPainterPath::LineToElement:
-                    path.vertices.push_back({float(e.x), float(e.y), 0, 0, 0, 0, false});
-                    break;
-                case QPainterPath::CurveToElement: {
-                    if (i + 2 >= n || path.vertices.empty()) break;
-                    const QPainterPath::Element c1 = outline.elementAt(i);
-                    const QPainterPath::Element c2 = outline.elementAt(i + 1);
-                    const QPainterPath::Element p = outline.elementAt(i + 2);
-                    // La tangente de salida del vértice anterior y la de
-                    // entrada de este.
-                    path.vertices.back().outX = float(c1.x - path.vertices.back().x);
-                    path.vertices.back().outY = float(c1.y - path.vertices.back().y);
-                    path.vertices.push_back({float(p.x), float(p.y), float(c2.x - p.x), float(c2.y - p.y), 0, 0, false});
-                    i += 2;
-                    break;
-                }
-                default:
-                    break;
-            }
-        }
-        if (path.vertices.size() < 2) return false;
-        // El cierre: el ultimo punto del trazado es el primero (QPainterPath
-        // no lo marca como elemento aparte). Su tangente de ENTRADA es la del
-        // tramo de cierre ✓ (si no, la ultima curva del trazado se
-        // straight-linea al exportarlo ✗).
-        if (path.vertices.size() > 2) {
-            const auto& a = path.vertices.front();
-            const auto& b = path.vertices.back();
-            if (std::abs(a.x - b.x) < 0.5f && std::abs(a.y - b.y) < 0.5f) {
-                path.vertices[0].inX = b.inX;
-                path.vertices[0].inY = b.inY;
-                path.vertices.pop_back();
-                path.vertices[0].closed = true;
-            }
-        }
-        const bool isLine = st.type == QLatin1String("line") || st.type == QLatin1String("arrow");
-        const auto rgb = [](const QColor& col) {
-            return uint32_t((col.red() << 16) | (col.green() << 8) | col.blue());
-        };
-        if (st.fill && !isLine) {
-            lottie::ShapeDraw d;
-            d.kind = lottie::ShapeDraw::Kind::Fill;
-            d.path = path;
-            d.color = rgb(st.fillColor);
-            d.opacity = 1.f;
-            d.hasTrim = st.trim;
-            d.trimStart = st.trimStart * 100.0;
-            d.trimEnd = st.trimEnd * 100.0;
-            d.trimOffsetDeg = st.trimOffset;
-            draws.push_back(std::move(d));
-        }
-        if (st.stroke || isLine) {
-            lottie::ShapeDraw d;
-            d.kind = lottie::ShapeDraw::Kind::Stroke;
-            d.path = path;
-            d.color = rgb(st.stroke ? st.strokeColor : st.fillColor);
-            d.opacity = 1.f;
-            d.strokeWidth = float(st.strokeWidth * std::min(compW_, compH_) / 1080.0);
-            d.hasTrim = st.trim;
-            d.trimStart = st.trimStart * 100.0;
-            d.trimEnd = st.trimEnd * 100.0;
-            d.trimOffsetDeg = st.trimOffset;
-            draws.push_back(std::move(d));
-        }
-        return !draws.empty();
+        shapeStyleToLottieGroups(st, double(compW_), double(compH_), groups);
+        return !groups.empty();
     };
     opt.image = [this](uint32_t sourceId, std::vector<uint8_t>& png, std::string& ext) -> bool {
         auto it = sources_.find(sourceId);

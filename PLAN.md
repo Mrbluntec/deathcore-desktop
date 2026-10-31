@@ -99,14 +99,20 @@ la cámara no se calculan en el espacio de la cámara ✗.
 - La fusión 3D: los modos no separables ✓ ya se calculan aparte ✓ → llevarlos
   al espacio de la cámara ✓ (un pase con el `1/Z_cam` ✓ que ya existe ✓).
 
-**B3 · Los grupos de formas en el editor (2.1)** (4-5 días) — el modelo ya
-está ✓ y el panel también ✓; falta lo que el modelo de Lottie tiene y el
-editor no ✗: **degradados, recortes y fusiones por sub-grupo** ✗ y **editar el
-camino de una parte** del grupo ✗ (hoy solo el de la principal ✗).
+**B3 · Los grupos de formas en el editor (2.1)** ✓ (hecho ✓, 2026-10-30) — el
+modelo ya estaba ✓ y el panel también ✓; faltaba lo que el modelo de Lottie
+tiene y el editor no ✗: **degradados, recortes y fusiones por sub-grupo** ✗ y
+**editar el camino de una parte** del grupo ✗ (hoy solo el de la principal ✗).
 
-- Los degradados de las formas paramétricas ✗ (el `ShapeStyle` ✓ solo tiene
-  color sólido ✓ → añadirlo ✓ y llevarlo al shader ✓, como el degradado de
-  Lottie ✓).
+- Los degradados de las formas paramétricas ✓ (el `Gradient` del núcleo ✓,
+  con sus paradas ✓; en el panel ✓, en el dibujante de la GPU ✓ —el fragment
+  los calcula en el punto ✓— y en el de CPU ✓; y en la ida y vuelta ✓, por
+  Lottie ✓ y por el proyecto ✓).
+- El recorte de trazados ✓ y «Dibujar trazo» ✓ son de **cada parte** ✓, y el
+  **booleano del grupo** ✓ (la resta ✓ y la intersección ✓) también ✓.
+- El **camino de una parte** ✓ se edita en el lienzo ✓ (con sus puntos y sus
+  tangentes ✓; la parte elegida se sabe ✓ porque la elección vive en el estilo
+  ✓).
 
 **B4 · El tracker, de punta a punta** (5-6 días) — el núcleo está ✓ (0,004 px
 ✓); falta todo lo demás ✗.

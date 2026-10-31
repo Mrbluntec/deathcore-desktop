@@ -38,7 +38,9 @@ static inline uint64_t shapeKey(ClipId clip, size_t index) {
 }
 
 // La firma de una forma: si cambia, hay que volver a subir su malla ✓ (la
-// geometría, los colores y el grosor del trazo ✓).
+// geometría, los colores, el grosor del trazo y los degradados ✓ — el
+// degradado no va BAKED en la malla, pero la firma decide si la malla que
+// hay subida sirve para este draw ✓).
 static uint64_t shapeSignature(const ShapeDraw& d) {
     uint64_t h = 1469598103934665603ull;
     auto mix = [&h](uint64_t v) { h ^= v; h *= 1099511628211ull; };
@@ -51,6 +53,15 @@ static uint64_t shapeSignature(const ShapeDraw& d) {
             mix(v.closed ? 1 : 0);
         }
     };
+    auto mixGrad = [&](const Gradient& g) {
+        mix(int(g.kind));
+        mix(std::bit_cast<uint32_t>(g.x0)); mix(std::bit_cast<uint32_t>(g.y0));
+        mix(std::bit_cast<uint32_t>(g.x1)); mix(std::bit_cast<uint32_t>(g.y1));
+        mix(g.stops.size());
+        for (const GradientStop& st : g.stops)
+            for (int k = 0; k < 4; ++k)
+                mix(std::bit_cast<uint32_t>(k == 0 ? st.pos : st.color[k - 1]));
+    };
     mixPath(d.fill);
     mix(d.strokes.size());
     for (const Path& p : d.strokes) mixPath(p);
@@ -59,6 +70,9 @@ static uint64_t shapeSignature(const ShapeDraw& d) {
         mix(std::bit_cast<uint32_t>(d.strokeColor[i]));
     }
     mix(std::bit_cast<uint32_t>(d.strokeWidth));
+    mixGrad(d.fillGrad);
+    mixGrad(d.strokeGrad);
+    mix(int(d.mergeOp));
     return h;
 }
 
@@ -1145,11 +1159,27 @@ bool FrameRenderer::drawShapes(VkCommandBuffer cmd, const std::vector<ShapeDraw>
         const bool hasFill = !d.fill.vertices.empty() && d.fillColor[3] > 0.f;
         const bool hasStroke = !d.strokes.empty() && d.strokeColor[3] > 0.f && d.strokeWidth > 0.f;
         if (!hasFill && !hasStroke) continue;
+        // Los degradados: sus puntos van al espacio del renderizador, como
+        // los caminos ✓ (el mismo giro de la Y: la distancia y la proyección
+        // no cambian ✓). Solo si el draw los lleva (kind != None ✓).
+        auto toRenderGrad = [this](const Gradient& g) {
+            Gradient out = g;
+            out.x0 = float(g.x0 - w_ * 0.5); out.y0 = float(h_ * 0.5 - g.y0);
+            out.x1 = float(g.x1 - w_ * 0.5); out.y1 = float(h_ * 0.5 - g.y1);
+            return out;
+        };
+        Gradient fg, sg;
+        const bool wantFillGrad = hasFill && d.fillGrad.kind != Gradient::Kind::None;
+        const bool wantStrokeGrad = hasStroke && d.strokeGrad.kind != Gradient::Kind::None;
+        if (wantFillGrad) fg = toRenderGrad(d.fillGrad);
+        if (wantStrokeGrad) sg = toRenderGrad(d.strokeGrad);
         // La última parte no necesita que se conserve el lienzo ✓.
         const bool keep = (i + 1 < shapes.size());
         if (pathRenderer_.draw(cmd, key, target,
                                hasFill ? fill : nullptr, hasStroke ? stroke : nullptr,
-                               d.strokeWidth, i > 0, keep))
+                               d.strokeWidth,
+                               wantFillGrad ? &fg : nullptr, wantStrokeGrad ? &sg : nullptr,
+                               d.mergeOp, i > 0, keep))
             drew = true;
     }
     return drew;

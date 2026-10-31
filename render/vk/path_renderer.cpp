@@ -1,5 +1,6 @@
 #include "path_renderer.h"
 #include <android/log.h>
+#include <algorithm>
 #include <cstring>
 #include <vector>
 
@@ -73,6 +74,7 @@ void PathRenderer::destroy() {
         if (pipeFillStencil_) vkDestroyPipeline(dev, pipeFillStencil_, nullptr);
         if (pipeStrokeStencil_) vkDestroyPipeline(dev, pipeStrokeStencil_, nullptr);
         if (pipeFillColor_) vkDestroyPipeline(dev, pipeFillColor_, nullptr);
+        if (pipeFillErase_) vkDestroyPipeline(dev, pipeFillErase_, nullptr);
         if (pipeStrokeColor_) vkDestroyPipeline(dev, pipeStrokeColor_, nullptr);
         if (layout_) vkDestroyPipelineLayout(dev, layout_, nullptr);
         if (msaaColorView_) vkDestroyImageView(dev, msaaColorView_, nullptr);
@@ -82,7 +84,8 @@ void PathRenderer::destroy() {
         if (msaaDepth_) vkDestroyImage(dev, msaaDepth_, nullptr);
         if (msaaDepthMem_) vkFreeMemory(dev, msaaDepthMem_, nullptr);
     }
-    pipeFillStencil_ = pipeStrokeStencil_ = pipeFillColor_ = pipeStrokeColor_ = VK_NULL_HANDLE;
+    pipeFillStencil_ = pipeStrokeStencil_ = pipeFillColor_ = pipeFillErase_ =
+    pipeStrokeColor_ = VK_NULL_HANDLE;
     layout_ = VK_NULL_HANDLE;
     msaaColor_ = VK_NULL_HANDLE; msaaColorMem_ = VK_NULL_HANDLE; msaaColorView_ = VK_NULL_HANDLE;
     msaaDepth_ = VK_NULL_HANDLE; msaaDepthMem_ = VK_NULL_HANDLE; msaaDepthView_ = VK_NULL_HANDLE;
@@ -144,9 +147,10 @@ bool PathRenderer::createPipelines(const uint32_t* vsSpv, size_t vsSize,
 
     // El layout: no hay texturas, solo los push constants (la escala, el
     // desplazamiento y el color).
-    // El push constant: vec2 (escala) + vec2 (desplazamiento) + vec4 (color).
-    // En std430 el vec4 va alineado a 16 → el bloque entero mide 32 bytes.
-    VkPushConstantRange pcr{VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32};
+    // El push constant: el bloque de path.frag/path.vert COMPLETO (8 vec4 =
+    // 128 bytes ✓, el tope que Vulkan garantiza; el struct va en path_renderer.h ✓).
+    VkPushConstantRange pcr{VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+                            0, sizeof(Push)};
     VkPipelineLayoutCreateInfo lci{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
     lci.setLayoutCount = 0;
     lci.pushConstantRangeCount = 1;
@@ -316,11 +320,20 @@ bool PathRenderer::createPipelines(const uint32_t* vsSpv, size_t vsSize,
     pipeFillColor_ = build(blend, VK_COMPARE_OP_NOT_EQUAL, kFillBit, 0, VK_STENCIL_OP_KEEP, 0);
     // 4) El color del trazo: solo donde el bit del trazo está puesto.
     pipeStrokeColor_ = build(blend, VK_COMPARE_OP_NOT_EQUAL, kStrokeBit, 0, VK_STENCIL_OP_KEEP, 0);
+    // 5) El relleno que BORRA (la resta del grupo ✓): quita la cobertura que
+    //    había debajo: out = dst·(1 − src.a) ✓ (composición premultiplicada).
+    VkPipelineColorBlendAttachmentState erase = blend;
+    erase.srcColorBlendFactor = VK_BLEND_FACTOR_ZERO;
+    erase.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    erase.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+    erase.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    pipeFillErase_ = build(erase, VK_COMPARE_OP_NOT_EQUAL, kFillBit, 0, VK_STENCIL_OP_KEEP, 0);
 
     vkDestroyShaderModule(dev, vsMod, nullptr);
     vkDestroyShaderModule(dev, fsMod, nullptr);
 
-    return pipeFillStencil_ && pipeStrokeStencil_ && pipeFillColor_ && pipeStrokeColor_;
+    return pipeFillStencil_ && pipeStrokeStencil_ && pipeFillColor_ && pipeFillErase_ &&
+           pipeStrokeColor_;
 }
 
 bool PathRenderer::createImages() {
@@ -419,7 +432,8 @@ bool PathRenderer::setMesh(uint64_t key, uint64_t sig, const PathMesh& mesh) {
 
 bool PathRenderer::draw(VkCommandBuffer cmd, uint64_t key, GpuImage& target,
                         const float fill[4], const float stroke[4], float strokeWidth,
-                        bool blendOver, bool keepContent) {
+                        const Gradient* fillGrad, const Gradient* strokeGrad,
+                        DrawMerge merge, bool blendOver, bool keepContent) {
     if (!ready() || !target.image) return false;
     auto it = meshes_.find(key);
     if (it == meshes_.end()) return false;
@@ -467,11 +481,14 @@ bool PathRenderer::draw(VkCommandBuffer cmd, uint64_t key, GpuImage& target,
     if (combinedStencil_) ri.pDepthAttachment = &depthAtt;
 
     // El push constant: la escala (del espacio del lienzo al NDC), el
-    // desplazamiento y el color.
-    struct Push { float scale[2]; float offset[2]; float color[4]; };
+    // desplazamiento, el color y el degradado (8 vec4 = 128 bytes ✓).
+    //
+    // El DEGRADADO que se empuja por pase es el de ESE pase (el relleno o el
+    // trazo ✓); el alfa global del degradado es el alfa del color del pase
+    // (un degradado con el alfa del draw a cero no pinta nada ✓).
     Push push{};
-    push.scale[0] = 2.f / float(w_);
-    push.scale[1] = -2.f / float(h_);
+    push.frame[0] = 2.f / float(w_);
+    push.frame[1] = -2.f / float(h_);
 
     // Los attachments con MSAA: la primera vez se ponen en su layout (después
     // se quedan: el pase los borra igual con el CLEAR).
@@ -529,8 +546,18 @@ bool PathRenderer::draw(VkCommandBuffer cmd, uint64_t key, GpuImage& target,
         vkCmdBindVertexBuffers(cmd, 0, 1, &vbuf_, &zero);
     }
 
-    auto pushColor = [&](const float c[4]) {
-        push.color[0] = c[0]; push.color[1] = c[1]; push.color[2] = c[2]; push.color[3] = c[3];
+    // El push por pase: el color ESE pase (el degradado lleva su propio alfa
+    // global, que es el alfa del color del pase ✓).
+    auto pushPass = [&](const float c[4], const Gradient* grad) {
+        // El color PLANO va en el hueco de la primera parada (x = su alfa,
+        // yzw = su rgb premultiplicado ✓). Con degradado, ese hueco lo ocupa
+        // la primera parada ✓ (y el plano no se mira ✓) — por eso el color
+        // plano se escribe ANTES de empaquetar el degradado ✓.
+        push.stops[0][0] = c[3];
+        push.stops[0][1] = c[0];
+        push.stops[0][2] = c[1];
+        push.stops[0][3] = c[2];
+        packGradient(push, grad, c[3]);
         vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                            0, sizeof(push), &push);
     };
@@ -538,25 +565,26 @@ bool PathRenderer::draw(VkCommandBuffer cmd, uint64_t key, GpuImage& target,
     // 1) El stencil del relleno.
     if (wantFill) {
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeFillStencil_);
-        pushColor(fill);
+        pushPass(fill, fillGrad);
         vkCmdDraw(cmd, fillCount_, 1, 0, 0);
     }
     // 2) El stencil del trazo (la unión de sus tramos).
     if (wantStroke) {
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeStrokeStencil_);
-        pushColor(stroke);
+        pushPass(stroke, strokeGrad);
         vkCmdDraw(cmd, strokeCount_, 1, fillCount_, 0);
     }
-    // 3) El color del relleno.
+    // 3) El color del relleno: el pipeline lleva la composición del relleno
+    //    (encima, borrar o intersecar ✓).
     if (wantFill) {
-        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeFillColor_);
-        pushColor(fill);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, fillPipe(merge));
+        pushPass(fill, fillGrad);
         vkCmdDraw(cmd, fillCount_, 1, 0, 0);
     }
     // 4) El color del trazo (encima del relleno).
     if (wantStroke) {
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeStrokeColor_);
-        pushColor(stroke);
+        pushPass(stroke, strokeGrad);
         vkCmdDraw(cmd, strokeCount_, 1, fillCount_, 0);
     }
     vkCmdEndRendering(cmd);
@@ -565,6 +593,53 @@ bool PathRenderer::draw(VkCommandBuffer cmd, uint64_t key, GpuImage& target,
     // lectura para que lo puedan samplear.
     target.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     return true;
+}
+
+// El degradado, en el bloque push: el tipo, los puntos y hasta kMaxGradientStops
+// paradas (ordenadas por posición: el shader busca el tramo ✓). Sin degradado
+// (o de tipo None), el bloque queda en "plano" ✓.
+void PathRenderer::packGradient(Push& push, const Gradient* g, float globalAlpha) {
+    push.gmode[0] = 0.f; push.gmode[1] = 0.f; push.gmode[2] = 0.f; push.gmode[3] = 0.f;
+    // Las paradas 1..3 se vacían ✓; la 0 la pone quien empuja el color plano
+    // (o la primera parada, si hay degradado ✓).
+    for (int i = 1; i < kMaxGradientStops; ++i) {
+        push.stops[i][0] = 0.f; push.stops[i][1] = 0.f;
+        push.stops[i][2] = 0.f; push.stops[i][3] = 0.f;
+        push.stopAlpha[i] = 0.f;
+    }
+    if (!g || g->kind == Gradient::Kind::None) return;
+    push.gmode[0] = g->kind == Gradient::Kind::Linear ? 1.f : 2.f;
+    push.grad[0] = g->x0; push.grad[1] = g->y0;
+    push.grad[2] = g->x1; push.grad[3] = g->y1;
+    // Las paradas, ordenadas por posición (el shader busca el último tramo
+    // con posición ≤ t ✓): n ≤ kMaxGradientStops, así que es una ordenación
+    // mínima, sin reservas (las paradas van a la pila ✓).
+    GradientStop sorted[kMaxGradientStops];
+    int n = 0;
+    for (const GradientStop& st : g->stops) {
+        if (n >= kMaxGradientStops) break;   // el editor y el importador ya acotan ✓
+        int at = n;
+        while (at > 0 && sorted[at - 1].pos > st.pos) { sorted[at] = sorted[at - 1]; --at; }
+        sorted[at] = st;
+        ++n;
+    }
+    if (n == 0) return;   // un degradado sin paradas: se queda en color plano (invariante: no ocurre ✓)
+    for (int i = 0; i < kMaxGradientStops; ++i) {
+        if (i >= n) break;
+        push.stops[i][0] = std::clamp(sorted[i].pos, 0.f, 1.f);
+        push.stops[i][1] = sorted[i].color[0];
+        push.stops[i][2] = sorted[i].color[1];
+        push.stops[i][3] = sorted[i].color[2];
+        push.stopAlpha[i] = std::clamp(sorted[i].color[3], 0.f, 1.f);
+    }
+    push.gmode[1] = float(n);
+    push.gmode[2] = std::clamp(globalAlpha, 0.f, 1.f);
+}
+
+// El pipeline del color del RELLENO, según cómo se compone con lo que hay
+// debajo (DrawMerge ✓).
+VkPipeline PathRenderer::fillPipe(DrawMerge merge) const {
+    return merge == DrawMerge::Erase ? pipeFillErase_ : pipeFillColor_;
 }
 
 } // namespace dcore

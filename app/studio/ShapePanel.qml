@@ -46,6 +46,92 @@ ColumnLayout {
 
     readonly property bool isLine: !!current && (current.type === "line" || current.type === "arrow")
 
+    // ── El DEGRADADO (el gf/gs de Lottie ✓) ───────────────────────────
+    // El degradado de una forma (el del relleno o el del trazo ✓): el que
+    // lleva, con sus paradas y sus dos puntos. Se edita el mapa ENTERO (para
+    // cambiar una cosa sin perder el resto ✓) y el motor lo sustituye ✓.
+    function gradOf(which) {
+        if (!sp.current) return null
+        const g = which === "stroke" ? sp.current.strokeGradient : sp.current.fillGradient
+        return (g && g.kind && g.kind !== "none") ? g : null
+    }
+    function gradKind(which) {
+        const g = sp.gradOf(which)
+        return g ? g.kind : "none"
+    }
+    // Poner el degradado (o quitarlo): uno nuevo va de un borde al otro de
+    // la forma ✓, con dos paradas (la del color de la forma y la blanca ✓).
+    function setGradientKind(which, kind) {
+        const key = which === "stroke" ? "strokeGradient" : "fillGradient"
+        const g = sp.gradOf(which)
+        const m = {}
+        if (kind === "none") {
+            m[key] = { "kind": "none" }
+        } else {
+            const s = sp.current
+            const w = s && s.w ? s.w : 0.6
+            const p0 = g ? g.p0 : [-w / 2, 0]
+            const p1 = g ? g.p1 : [w / 2, 0]
+            const stops = (g && g.stops && g.stops.length)
+                ? g.stops
+                : [ { "pos": 0, "color": "#ffffffff" },
+                    { "pos": 1, "color": (s && (which === "stroke" ? s.strokeColor : s.fillColor)) ? (which === "stroke" ? s.strokeColor : s.fillColor) : "#ffffffff" } ]
+            m[key] = { "kind": kind, "p0": p0, "p1": p1, "stops": stops }
+        }
+        sp.set(key, m[key])
+    }
+    // Cambiar UNA cosa del degradado (una parada, un punto) y devolverlo
+    // entero ✓.
+    function setGradient(which, grad) {
+        const key = which === "stroke" ? "strokeGradient" : "fillGradient"
+        sp.set(key, grad)
+    }
+    function stopColor(which, i) {
+        const g = sp.gradOf(which)
+        return (g && g.stops && g.stops[i]) ? g.stops[i].color : "#ffffffff"
+    }
+    function setStopColor(which, i, color) {
+        const g = sp.gradOf(which)
+        if (!g) return
+        const stops = g.stops.map(function (st, k) {
+            return k === i ? { "pos": st.pos, "color": color } : { "pos": st.pos, "color": st.color }
+        })
+        sp.setGradient(which, { "kind": g.kind, "p0": g.p0, "p1": g.p1, "stops": stops })
+    }
+    function setStopPos(which, i, pos) {
+        const g = sp.gradOf(which)
+        if (!g) return
+        const stops = g.stops.map(function (st, k) {
+            return k === i ? { "pos": pos, "color": st.color } : { "pos": st.pos, "color": st.color }
+        })
+        sp.setGradient(which, { "kind": g.kind, "p0": g.p0, "p1": g.p1, "stops": stops })
+    }
+    function addStop(which) {
+        const g = sp.gradOf(which)
+        if (!g) return
+        const stops = g.stops.slice(0)
+        if (stops.length >= 4) return      // las que lleva la GPU ✓
+        const last = stops.length ? stops[stops.length - 1] : { "pos": 1, "color": "#ffffffff" }
+        stops.push({ "pos": Math.min(1, last.pos + 0.001), "color": last.color })
+        sp.setGradient(which, { "kind": g.kind, "p0": g.p0, "p1": g.p1, "stops": stops })
+    }
+    function removeStop(which, i) {
+        const g = sp.gradOf(which)
+        if (!g || g.stops.length <= 1) return
+        const stops = g.stops.filter(function (st, k) { return k !== i })
+        sp.setGradient(which, { "kind": g.kind, "p0": g.p0, "p1": g.p1, "stops": stops })
+    }
+    function setGradPoint(which, which2, x, y) {
+        const g = sp.gradOf(which)
+        if (!g) return
+        const p0 = which2 === "p0" ? [x, y] : g.p0
+        const p1 = which2 === "p1" ? [x, y] : g.p1
+        sp.setGradient(which, { "kind": g.kind, "p0": p0, "p1": p1, "stops": g.stops })
+    }
+    // El booleano del GRUPO (el mm de Lottie ✓): cada parte borra o acota el
+    // relleno de lo que hay debajo de ella ✓.
+    function setMerge(v) { const m = {}; m.merge = v; Studio.setShapeStyle(sp.clipId, m) }
+
     component Lbl: Text { color: Theme.text2; font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: Font.DemiBold } }
     component Swatches: Row {
         id: sw
@@ -68,6 +154,79 @@ ColumnLayout {
             }
         }
     }
+    // El editor de un degradado: sus paradas (se elige una y se cambia su
+    // color y su sitio ✓) y sus dos puntos ✓.
+    component GradientEditor: ColumnLayout {
+        id: ge
+        property string which: "fill"          // fill · stroke
+        property int stopSel: 0
+        spacing: Theme.s2
+        visible: sp.gradKind(ge.which) !== "none"
+        readonly property var g: sp.gradOf(ge.which)
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 4
+            Repeater {
+                model: ge.g && ge.g.stops ? ge.g.stops.length : 0
+                delegate: Rectangle {
+                    required property int index
+                    width: 22; height: 22; radius: 11
+                    color: ge.g && ge.g.stops[index] ? ge.g.stops[index].color : "transparent"
+                    border { width: ge.stopSel === index ? 2 : 1
+                             color: ge.stopSel === index ? Theme.interactive : Theme.lineStrong }
+                    MouseArea { anchors.fill: parent; onClicked: ge.stopSel = index }
+                }
+            }
+            TextButton { text: qsTr("Añadir parada"); onClicked: ge.add() }
+            TextButton { text: qsTr("Quitar"); enabled: ge.g && ge.g.stops && ge.g.stops.length > 1
+                         onClicked: ge.remove(ge.stopSel) }
+        }
+        Swatches {
+            Layout.fillWidth: true
+            current: sp.stopColor(ge.which, ge.stopSel)
+            onPicked: (c) => ge.paint(c)
+        }
+        Slide {
+            Layout.fillWidth: true
+            custom: true
+            onValueMoved: (v) => ge.moveStop(v)
+            label: qsTr("Parada"); key: "pos"; from: 0; to: 1; step: 0.01
+            value: ge.g && ge.g.stops && ge.g.stops[ge.stopSel] ? ge.g.stops[ge.stopSel].pos : 0
+        }
+        Slide {
+            Layout.fillWidth: true
+            custom: true
+            onValueMoved: (v) => ge.movePoint("p0", v, ge.g && ge.g.p0 ? ge.g.p0[1] : 0)
+            label: qsTr("Inicio X"); key: "x0"; from: -1; to: 1; step: 0.01
+            value: ge.g && ge.g.p0 ? ge.g.p0[0] : 0
+        }
+        Slide {
+            Layout.fillWidth: true
+            custom: true
+            onValueMoved: (v) => ge.movePoint("p0", ge.g && ge.g.p0 ? ge.g.p0[0] : 0, v)
+            label: qsTr("Inicio Y"); key: "y0"; from: -1; to: 1; step: 0.01
+            value: ge.g && ge.g.p0 ? ge.g.p0[1] : 0
+        }
+        Slide {
+            Layout.fillWidth: true
+            custom: true
+            onValueMoved: (v) => ge.movePoint("p1", v, ge.g && ge.g.p1 ? ge.g.p1[1] : 0)
+            label: qsTr("Fin X"); key: "x1"; from: -1; to: 1; step: 0.01
+            value: ge.g && ge.g.p1 ? ge.g.p1[0] : 0
+        }
+        Slide {
+            Layout.fillWidth: true
+            custom: true
+            onValueMoved: (v) => ge.movePoint("p1", ge.g && ge.g.p1 ? ge.g.p1[0] : 0, v)
+            label: qsTr("Fin Y"); key: "y1"; from: -1; to: 1; step: 0.01
+            value: ge.g && ge.g.p1 ? ge.g.p1[1] : 0
+        }
+        function paint(c) { sp.setStopColor(ge.which, ge.stopSel, c) }
+        function moveStop(v) { sp.setStopPos(ge.which, ge.stopSel, v) }
+        function add() { sp.addStop(ge.which); ge.stopSel = Math.max(0, (sp.gradOf(ge.which).stops.length) - 1) }
+        function remove(i) { sp.removeStop(ge.which, i) }
+        function movePoint(which, x, y) { sp.setGradPoint(ge.which, which, x, y) }
+    }
     component Slide: RowLayout {
         id: sr
         property string label
@@ -78,6 +237,10 @@ ColumnLayout {
         property real step: 0.01
         property string suffix: ""
         property real shown: value
+        // Cuando es true, el que lo usa recibe el valor (valueMoved ✓) en vez
+        // de mandarse la clave al estilo (el degradado lo necesita ✓).
+        property bool custom: false
+        signal valueMoved(real v)
         Layout.fillWidth: true
         Text { Layout.preferredWidth: 70; text: sr.label; color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
         Slider {
@@ -86,7 +249,7 @@ ColumnLayout {
             from: sr.from; to: sr.to; stepSize: sr.step
             value: sr.value
             onPressedChanged: pressed ? Studio.beginGesture() : Studio.endGesture(true)
-            onMoved: sp.set(sr.key, value)
+            onMoved: sr.custom ? sr.valueMoved(value) : sp.set(sr.key, value)
             Accessible.name: sr.label
             background: Rectangle {
                 x: sl.leftPadding; y: sl.topPadding + sl.availableHeight / 2 - 2
@@ -216,6 +379,30 @@ ColumnLayout {
             }
         }
     }
+    // El booleano del GRUPO (el mm de Lottie ✓): cada parte borra o acota el
+    // relleno de lo que hay debajo de ella ✓.
+    RowLayout {
+        Layout.fillWidth: true
+        visible: sp.parts.length > 0
+        Lbl { Layout.fillWidth: true; text: qsTr("Combinar") }
+        Repeater {
+            model: [["none", qsTr("Apilar")], ["subtract", qsTr("Resta")], ["intersect", qsTr("Intersección")]]
+            ChoiceChip {
+                required property var modelData
+                text: modelData[1]
+                current: (!!sp.shape && (sp.shape.merge || "none") === modelData[0])
+                onClicked: sp.setMerge(modelData[0])
+            }
+        }
+    }
+    Text {
+        visible: sp.parts.length > 0 && !!sp.shape && !!sp.shape.merge && sp.shape.merge !== "none"
+        Layout.fillWidth: true
+        wrapMode: Text.WordWrap
+        text: qsTr("Como el «Combinar trazados» de After Effects: cada parte borra (Resta) o acota (Intersección) el relleno de lo que tiene debajo en el grupo.")
+        color: Theme.text4
+        font { family: Theme.sans; pixelSize: Theme.fontMeta }
+    }
     Slide { visible: !!sp.current && sp.current.type !== "path"; label: qsTr("Ancho"); key: "w"; value: sp.current ? sp.current.w : 0.5; from: 0.02; to: 1.8 }
     Slide { visible: !sp.isLine && !!sp.current && sp.current.type !== "path"; label: qsTr("Alto"); key: "h"; value: sp.current ? sp.current.h : 0.3; from: 0.02; to: 1.8 }
     Slide { visible: !!sp.current && sp.current.type === "rect"; label: qsTr("Esquinas"); key: "radius"; value: sp.current ? sp.current.radius : 0.1; from: 0; to: 0.5 }
@@ -229,12 +416,42 @@ ColumnLayout {
     }
     Swatches { visible: !sp.isLine && !!sp.current && sp.current.fill || sp.isLine; current: sp.current ? sp.current.fillColor : ""; onPicked: (c) => sp.set("fillColor", c) }
     RowLayout {
+        Layout.fillWidth: true
+        visible: !sp.isLine && !!sp.current && sp.current.fill
+        Lbl { Layout.fillWidth: true; text: qsTr("Degradado") }
+        Repeater {
+            model: [["none", qsTr("Plano")], ["linear", qsTr("Lineal")], ["radial", qsTr("Radial")]]
+            ChoiceChip {
+                required property var modelData
+                text: modelData[1]
+                current: sp.gradKind("fill") === modelData[0]
+                onClicked: sp.setGradientKind("fill", modelData[0])
+            }
+        }
+    }
+    GradientEditor { which: "fill" }
+    RowLayout {
         visible: !sp.isLine
         Layout.fillWidth: true
         Lbl { Layout.fillWidth: true; text: qsTr("Contorno") }
         AppSwitch { checked: !!sp.current && sp.current.stroke; onToggled: sp.set("stroke", checked); Accessible.name: qsTr("Contorno") }
     }
     Swatches { visible: !sp.isLine && !!sp.current && sp.current.stroke; current: sp.current ? sp.current.strokeColor : ""; onPicked: (c) => sp.set("strokeColor", c) }
+    RowLayout {
+        Layout.fillWidth: true
+        visible: !sp.isLine && !!sp.current && sp.current.stroke
+        Lbl { Layout.fillWidth: true; text: qsTr("Degradado del trazo") }
+        Repeater {
+            model: [["none", qsTr("Plano")], ["linear", qsTr("Lineal")], ["radial", qsTr("Radial")]]
+            ChoiceChip {
+                required property var modelData
+                text: modelData[1]
+                current: sp.gradKind("stroke") === modelData[0]
+                onClicked: sp.setGradientKind("stroke", modelData[0])
+            }
+        }
+    }
+    GradientEditor { which: "stroke" }
     Slide { visible: sp.isLine || (!!sp.current && sp.current.stroke) || (!!sp.current && sp.current.draw !== "none"); label: qsTr("Grosor"); key: "strokeWidth"; value: sp.current ? sp.current.strokeWidth : 10; from: 1; to: 60; step: 1; suffix: " px" }
 
     Lbl { text: qsTr("Dibujar trazo") }

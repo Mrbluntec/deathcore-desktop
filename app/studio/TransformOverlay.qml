@@ -167,12 +167,21 @@ Item {
     // ── Camino de una forma o de un título: sus puntos, en el lienzo ──
     // Las coordenadas viven en fracciones del lado corto del lienzo, con el
     // origen en el centro (el mismo espacio para las dos ✓).
-    readonly property bool shapePathActive: active && !!clip && clip.kind === "shape" && !!clip.shape
-                                            && clip.shape.type === "path" && !!clip.shape.path && clip.shape.path.length >= 2
+    // La forma que se EDITA: la PARTE elegida del grupo (o la principal ✓).
+    // La elección vive en el propio estilo (partIndex ✓), así que el lienzo, el
+    // panel y la IA van por la misma referencia ✓ — y el camino que se edita
+    // aquí es el de esa parte ✓.
+    readonly property var shapeParts: (!!clip && !!clip.shape && clip.shape.parts) ? clip.shape.parts : []
+    readonly property int shapePartIndex: (!!clip && !!clip.shape && clip.shape.partIndex !== undefined) ? clip.shape.partIndex : -1
+    readonly property var shapeEdited: (shapePartIndex >= 0 && shapePartIndex < shapeParts.length)
+                                      ? shapeParts[shapePartIndex]
+                                      : (!!clip ? clip.shape : null)
+    readonly property bool shapePathActive: active && !!clip && clip.kind === "shape" && !!shapeEdited
+                                            && shapeEdited.type === "path" && !!shapeEdited.path && shapeEdited.path.length >= 2
     readonly property bool textPathActive: active && !!clip && clip.kind === "text" && !!clip.text
                                            && !!clip.text.onPath && !!clip.text.path && clip.text.path.length >= 2
     readonly property bool freePathActive: shapePathActive || textPathActive
-    readonly property var freePath: textPathActive ? clip.text.path : shapePathActive ? clip.shape.path : null
+    readonly property var freePath: textPathActive ? clip.text.path : shapePathActive ? shapeEdited.path : null
     readonly property real shapeUnit: Math.max(1, Math.min(cw, ch))
     function freePointPx(i) {
         const p = freePath ? freePath[i] : null
