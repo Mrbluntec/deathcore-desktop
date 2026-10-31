@@ -169,7 +169,11 @@ Jerarquía estricta de dependencias: `core` → `engine` → `render`/`platform`
 
 1. **Fase 2.1**: Grupos de formas avanzados en el editor (degradados, recortes y fusiones por sub-grupo en el inspector, y edición del camino de una parte de un grupo en `TransformOverlay.qml`). (La **fase 2.2** —las formas en el path renderer de GPU— se cerró el 30 de octubre ✓: la geometría de las formas vive ya en el núcleo ✓ y el motor las rasteriza en la GPU ✓, con el mismo renderizador de caminos que las máscaras ✓.)
 3. **Fase 3 (extras)**: la **fusión 3D** (el z-buffer ✓, la profundidad de campo ✓ y las luces ✓ ya están).
-4. **Fase 4**: el tracker **de un punto** ya está ✓ (`core/tracking/` ✓, núcleo puro ✓, con `dcore_tracking_tests` ✓); faltan el tracker **planar**, la estabilización de cámara y la rotoscopia asistida.
+4. **Fase 4**: el tracker **de un punto** ya está ✓ (`core/tracking/` ✓, núcleo puro ✓, con `dcore_tracking_tests` ✓); el **tracker planar** (homografía + RANSAC ✓) y el **estabilizador de
+   cámara** (ventana centrada con retraso fijo ✓) ya están en
+   `core/tracking/planar_tracker.{h,cpp}` ✓, con
+   `dcore_planar_tracking_tests` (24 comprobaciones ✓); falta su **interfaz**
+   ✗ y la rotoscopia asistida ✓.
 5. **Fase 8**: la **app completa en Windows** (el núcleo ya compila y se prueba en el CI ✓; el job de la app está en `continue-on-error`) y el **onboarding interactivo** con proyecto de ejemplo (la bienvenida ✓ y la escena de ejemplo ✓ ya existen; el recorrido guiado no). El panel de preferencias ✓, el manual integrado ✓, la captura de la ventana ✓ y el selector de GPU ✓ ya están.
 6. **Transversales**: la copia cero del decodificador a la GPU, el preview que copia cada fotograma a la CPU y el pipeline de render síncrono. El **sistema de proxies** ya está ✓ (edición y vista previa con una copia ligera a 1/4 de línea; la exportación, siempre el original ✓).
 7. **Las formas en la GPU** ya están ✓ (la forma es geometría del núcleo ✓ y la rasteriza el `PathRenderer` ✓) y el **tracker de un punto** ✓; falta la interfaz de ambos ✗.

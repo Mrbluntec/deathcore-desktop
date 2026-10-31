@@ -11,14 +11,14 @@ transiciones de la capa).
 ## Cómo se comprobó
 
 ```
-DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure   → 26/26 suites
+DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure   → 27/27 suites
 bash tools/golden.sh                                              → 88 casos idénticos
 python3 tools/check_layers.py                                    → capas: ok
 ./build/dcore_render_still --list-effects                        → 96 efectos
 ```
 
-Las 26 suites: núcleo, JSON, pool de hilos, edición, transformación 3D,
-tracker de un punto, historial temporal, audio (DSP, sonoridad, sidechain,
+Las 27 suites: núcleo, JSON, pool de hilos, edición, transformación 3D,
+tracker de un punto, tracker planar y estabilización de cámara, historial temporal, audio (DSP, sonoridad, sidechain,
 multicanal), color, alfa, Lottie, subtítulos, formas (CPU y GPU), expresiones,
 video, rasterizado de caminos en la GPU, paridad de los 32 modos de fusión, un fotograma real dibujado con las
 capas de validación, el smoke de render, el golden, la interfaz por `--action`,
@@ -36,7 +36,7 @@ Convención: ✓ está, ✗ falta.
 | 1 | Máscara vectorial por capa | **Hecha** | — |
 | 2 | Sistema de formas completo | **A medias** | 2.1 los degradados/recortes/fusiones por grupo y editar el camino de una parte |
 | 3 | 3D (capas, cámaras, luces, fusión) | **Casi hecha** | la fusión 3D |
-| 4 | Rotoscopia y trackers | **A medias** | el tracker planar, la estabilización de cámara y la rotoscopia |
+| 4 | Rotoscopia y trackers | **A medias** | la interfaz de los trackers (el planar y el estabilizador son núcleo ✓) y la rotoscopia |
 | 5 | Texto fino | **Hecha** | — |
 | 6 | Familias de efectos | **Continua** | *animate*, las partículas, el relleno consciente del contenido, los CC de pago |
 | 7 | Audio fino | **Hecha** | el audio anidado en las precomposiciones sin aplanar |
@@ -55,7 +55,7 @@ sintético que se mueve **3,4 px en x y −2,6 px en y** (números no enteros �
 con un error de **0,004 px** ✓; el plan pedía menos de 1 px ✓.
 
 Lo que **no** trae: la interfaz ✗ (el recuadro, el punto y la curva están en
-la app ✗), el tracker planar ✗, la estabilización ✗ y la rotoscopia ✗.
+la app ✗), la rotoscopia ✗ y la interfaz del estabilizador ✗.
 
 ✓ **Las formas en la GPU** (fase 2.2 ✓): la forma ya no es una imagen, es
 **geometría** ✓, y la rasteriza la GPU con el mismo `PathRenderer` que las
@@ -270,10 +270,24 @@ GPU ni plataforma ✓, solo la biblioteca estándar ✓):
   **0,004 px** ✓ (el plan pedía < 1 px ✓), y comprueba la secuencia de
   fotogramas ✓, el cambio de luz ✓, la máscara ✓ y el caso sin rasgo ✓.
 
-✗ Falta lo demás de la fase: el **tracker planar** ✗ (la homografía ✓, el
-RANSAC propio ✗), la **estabilización de cámara** ✗, la **máscara que sigue
-un tracker** ✗ (la máscara sigue al vector, no a la imagen ✓) y la
-**rotoscopia** ✗ (lo único que hay es el «shake» como comportamiento ✓).
+✓ **El tracker planar y la estabilización de cámara** (nuevo): `core/tracking/
+planar_tracker.{h,cpp}` ✓. Sigue una SUPERFICIE con una **homografía** (3×3,
+ocho grados de libertad ✓) y la hace robusta con un **RANSAC** propio ✓.
+Encima, el **estabilizador de cámara** (`CameraStabilizer` ✓): separa el
+temblor del avance suavizando la trayectoria con una ventana centrada, con
+**retraso fijo** (la corrección de un fotograma se entrega cuando ya han
+llegado los `windowSize/2` siguientes ✓ — sin ese retraso la ventana queda de
+un solo lado y el temblor atraviesa la media ✓); la cola la entrega `flush`
+✓. La prueba `dcore_planar_tracking_tests` ✓ (24 comprobaciones ✓): la
+homografía exacta, la robustez a los mentirosos, un temblor de 1,2 px y 20
+fotogramas de periodo que se queda en menos de medio píxel ✓ conservando el
+avance de la cámara ✓ (unos 40 px en 40 fotogramas ✓), y los bordes ✓.
+
+✗ Falta lo demás de la fase: la **interfaz** de ambos trackers ✗ (el
+recuadro, los puntos y el panel del estabilizador están en la app ✗), la
+**máscara que sigue un tracker** ✗ (la máscara sigue al vector, no a la
+imagen ✓) y la **rotoscopia** ✗ (lo único que hay es el «shake» como
+comportamiento ✓).
 
 ## Fase 5 · Texto fino — **hecha**
 
@@ -395,8 +409,8 @@ y `download_voice_model` ✓.
 1. **Los grupos de formas en el editor** (2.1): degradados, recortes y fusiones
    por sub-grupo ✗ y editar el camino de una parte ✗.
 2. **La fusión 3D** ✗: los modos que en AE se rompen con la cámara.
-3. **El tracker planar** ✗ y la estabilización de cámara ✗ (y la rotoscopia
-   ✗).
+3. **La interfaz del tracker planar y del estabilizador** ✗ (la matemática
+   es núcleo ✓; y la rotoscopia ✗).
 4. **La copia cero del decodificador a la GPU** ✗ y el preview sin copia a la
    CPU ✗ (33 MB por fotograma a 4K ✗).
 5. **El fotograma en vuelo** ✗ (el pipeline de render es síncrono ✗).
