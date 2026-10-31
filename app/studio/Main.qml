@@ -154,6 +154,7 @@ ApplicationWindow {
                 title: qsTr("Ayuda")
                 Platform.MenuItem { text: qsTr("Manual"); shortcut: "F1"; onTriggered: manual.open() }
                 Platform.MenuItem { text: qsTr("¿Qué es esto?"); onTriggered: welcome.open() }
+                Platform.MenuItem { text: qsTr("Recorrido guiado"); onTriggered: tour.abrir() }
                 Platform.MenuItem { text: qsTr("Preferencias…"); shortcut: "Ctrl+,"; onTriggered: settings.open() }
                 Platform.MenuSeparator {}
                 Platform.MenuItem { text: qsTr("Atajos de teclado"); onTriggered: help.open() }
@@ -446,6 +447,13 @@ ApplicationWindow {
         onOpenProjectRequested: win.guard("open")
         onShortcutsRequested: help.open()
         onPreferencesRequested: settings.open()
+        onTourRequested: tour.abrir()
+    }
+    TourDialog {
+        id: tour
+        objectName: "tourDialog"
+        onManualRequested: manual.open()
+        onAssistantRequested: win.assistantOpen = true
     }
 
     // Importación de Lottie: una animación hecha en otro sitio (After Effects

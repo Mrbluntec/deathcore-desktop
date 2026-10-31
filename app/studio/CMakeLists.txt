@@ -52,6 +52,7 @@ qt_add_qml_module(dcore_studio
     QML_FILES
         Main.qml
         ManualDialog.qml
+        TourDialog.qml
         Theme.qml
         Project.qml
         TopBar.qml

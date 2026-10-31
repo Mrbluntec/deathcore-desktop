@@ -23,6 +23,7 @@ Popup {
     exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.medium; easing.type: Easing.InCubic } }
     background: Rectangle { radius: 16; color: Theme.surface1; border.color: Theme.lineStrong }
 
+    signal tourRequested()
     signal openProjectRequested()
     signal shortcutsRequested()
     signal preferencesRequested()
@@ -129,6 +130,10 @@ Popup {
         RowLayout {
             Layout.fillWidth: true
             spacing: 8
+            TextButton {
+                text: qsTr("Recorrido rápido (2 min)")
+                onClicked: { dlg.close(); dlg.tourRequested() }
+            }
             TextButton {
                 text: qsTr("Abrir un proyecto…")
                 onClicked: { dlg.close(); dlg.openProjectRequested() }
