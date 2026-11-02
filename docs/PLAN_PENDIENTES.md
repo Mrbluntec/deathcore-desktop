@@ -20,21 +20,28 @@ degradados ✓, recorte y fusión por sub-grupo ✓, y el camino de una parte �
 El golden crece a **90 casos** (los 88 antiguos idénticos ✓ + `scene_shapes` ✓)
 y las pruebas de formas suben ✓. No hay nada que hacer aquí ✓.
 
-## 2 · Fusión 3D (modos con espacio de cámara)
+## 2 · Fusión 3D (modos con espacio de cámara) — **HECHO** ✓
 
-**Estado real:** la profundidad ordena las capas, pero los modos de fusión
-que usan el espacio de la cámara no se calculan en ese espacio.
-- `render/frame_renderer.cpp` · orden de profundidad y composición por bloques.
-- `render/vk/pipeline_util.h` · pipelines por modo de fusión.
-- `core/timeline/clip.h` · `BlendMode`.
+**Estado:** cerrado el 31 de octubre (commit `04830ea` ✓). Una capa 3D con un
+modo de fusión distinto de Normal se mezcla en el **espacio de la cámara**
+(After Effects ✓): el patrón es el que ve la cámara, sin la deformación de la
+perspectiva ✓, y la silueta sigue en perspectiva ✓.
 
-**Pasos:**
-1. Listar los modos que dependen de la cámara (los que AE rompe en 3D).
-2. Renderizar esas capas en un búfer intermedio del espacio de cámara antes
-   de la proyección, y componerlo con el modo correspondiente.
-3. Pruebas: `dcore_transform3d_tests` y un caso golden `scene_3d_blend`.
+- `core/timeline/layer3d.h` · `cameraSpaceDepthCoeffs` ✓: la afín de
+  1/Z_cam en la pantalla ✓ (EXACTA ✓, del plano de la capa en el espacio de
+  cámara ✓).
+- `shaders/copy_camera.frag` ✓: el muestreo en el espacio de la cámara ✓ (en
+  un shader APARTE ✓, para que `copy.frag` no cambie ni un píxel ✓).
+- `render/vk/compositor.{h,cpp}` · los pipelines de la cámara ✓.
+- `render/frame_renderer.cpp` · se activa para las capas 3D con fusión ✓.
+- Pruebas: `dcore_transform3d_tests` ✓ (la afín contra la profundidad exacta ✓)
+  y el caso golden `scene_3d_blend` ✓ (los 94 casos antiguos intactos ✓).
 
-**Riesgo alto:** requiere GPU real. No validar sin Mac.
+**Lo que queda de este frente:** las **máscaras 3D** ✗ (una máscara con plano
+propio ✓, que flote en el espacio ✓). Hoy la máscara se rasteriza en el
+espacio de la COMPOSICIÓN ✓ y se aplica en la pantalla ✓, así que una capa 3D
+con máscara no conserva la perspectiva ✓ (además, al componer la máscara, la
+transformación de la capa se pierde ✗).
 
 ## 3 · Interfaz del tracker planar y estabilizador
 
