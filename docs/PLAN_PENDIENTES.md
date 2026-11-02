@@ -109,8 +109,10 @@ exportación lee el ORIGINAL mientras el visor usa el proxy ✓. Prueba:
 
 ## Lo que sigue abierto de verdad
 
-1. **B1 · la cámara como capa 3D** ✗ (no empezada: la cámara sigue siendo una
-   propiedad de la línea de tiempo ✓).
+1. ~~**B1 · la cámara como capa 3D**~~ ✓ **HECHO** (commit `a095542` ✓): la
+   cámara es una CAPA ✓ (pista `TrackType::Camera` ✓, `Clip::cam` ✓). El
+   formato del proyecto sube a la versión 2 ✓. Casos golden `scene_3d_cam` y
+   `scene_3d_cam_dof` ✓, idénticos a sus contrapartes ✓.
 2. **Fusión 3D** ✗ (frente 2 de este documento).
 3. **La interfaz del tracker planar y el estabilizador** ✗ (frente 3: la
    matemática está ✓, la interfaz no ✓).
