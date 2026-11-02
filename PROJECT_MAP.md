@@ -122,6 +122,8 @@ graph TD
   propio ✓ (`Mask::posZ/rotX/rotY` ✓, relativos a la capa ✓ y animables ✓);
   su camino se proyecta con ese plano ✓ y el recorte va DESPUÉS de la
   proyección de la capa ✓. Caso golden `scene_3d_mask` ✓.
+  Interfaz: los tres deslizadores en `InspMasksTab.qml` ✓ (solo en capas 3D ✓)
+  y los mismos parámetros en la orden `set_mask` ✓ (también por MCP ✓).
   Golden: 98 casos ✓ (los 96 anteriores idénticos ✓).
 - **`main` está 13 commits por delante de `origin/main`** (sin push, por orden
   del Señor ✓).

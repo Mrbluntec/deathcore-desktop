@@ -116,7 +116,9 @@ Jerarquía estricta de dependencias: `core` → `engine` → `render`/`platform`
        animables ✓). Su camino se proyecta con ese plano (vértice a vértice ✓)
        y el recorte va DESPUÉS de la proyección de la capa ✓ (si no, la
        máscara se recortaría en el espacio de la fuente ✗ y la capa 3D
-       perdería la perspectiva ✗). Caso golden `scene_3d_mask` ✓.
+       perdería la perspectiva ✗). Caso golden `scene_3d_mask` ✓. Los tres
+       valores se editan en `InspMasksTab.qml` ✓ (solo en capas 3D ✓) y por
+       la orden `set_mask` ✓ (también por MCP ✓).
      - **La mezcla en el espacio de la cámara** (31 de octubre ✓): una capa 3D
        con un modo de fusión distinto de Normal se mezcla como la ve la cámara
        (After Effects ✓) — el patrón sin la deformación de la perspectiva ✓ y
