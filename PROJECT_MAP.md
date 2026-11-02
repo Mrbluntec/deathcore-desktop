@@ -111,6 +111,14 @@ graph TD
   una lista de listas SE APLANA (60 claves salían como 180 ceros ✗).
 - **Verificación tras las TRES fusiones**: 28/28 suites ✓, golden **94**
   casos idénticos ✓, `capas: ok` ✓, traducciones al día ✓.
+- **La fusión 3D en el espacio de la cámara** ✓ (`04830ea` ✓): una capa 3D
+  con un modo de fusión distinto de Normal se mezcla como la ve la cámara ✓
+  (After Effects ✓). El shader va APARTE (`shaders/copy_camera.frag` ✓) para
+  que `copy.frag` —el camino de todas las capas ✓— no cambie ni un píxel ✓
+  (el golden es de hash bit-exacto ✓). La profundidad por píxel sale de la
+  afín de 1/Z_cam en la pantalla ✓ (`cameraSpaceDepthCoeffs` ✓, exacta ✓).
+  Golden: 96 casos ✓ (los 94 antiguos idénticos ✓ + `scene_3d_blend` ✓).
+  **Las máscaras 3D siguen SIN hacer ✗** (una máscara con plano propio ✓).
 - **`main` está 13 commits por delante de `origin/main`** (sin push, por orden
   del Señor ✓).
 - **Siguiente decisión**: rotoscopia o planar expuesto en la app.
