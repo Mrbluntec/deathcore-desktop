@@ -9,15 +9,16 @@
 
 ```mermaid
 graph TD
-    TI[Linux de tiempo<br/>core/timeline] --> MOT[Motor / render<br/>engine + render]
+    TI[core/timeline<br/>línea de tiempo] --> MOT[Motor / render<br/>engine + render]
     MOT --> GPU[FrameRenderer + PathRenderer<br/>máscaras vectoriales GPU]
-    APP[App Qt/QML<br/>app/studio] --> W[PreviewWorker<br/>hilo de render + análisis]
+    GPU --> CAM[Mezcla en el espacio<br/>de la cámara · copy_camera.frag]
+    APP[App Qt/QML<br/>app/studio] --> W[PreviewWorker<br/>render + análisis + máscaras]
     APP --> CTRL[StudioController<br/>Q_PROPERTY / Q_INVOKABLE]
     CTRL --> W
-    TRK[core/tracking<br/>point · planar · estabilizador] --> W
-    W --> MASKS[GpuMask<br/>por clip, firma por cambio]
+    TRK[core/tracking<br/>punto · planar · estabilizador] --> W
     W --> TRKJOB[tracking en hilo aparte<br/>preview_worker_tracks.cpp]
-    TRKJOB --> KEYS[claves px/py<br/>Property · removeKeysBetween]
+    W --> MASKS[GpuMask<br/>plano propio 3D opcional]
+    W --> EXP[cola de exportación<br/>export_job · hilo propio]
     IO[core/resilience/project_io<br/>.dcproj] --> TI
 ```
 
@@ -25,17 +26,20 @@ graph TD
 
 | Módulo | Función | Agente | Estado |
 |---|---|---|---|
-| `core/tracking/*` | tracker de punto, planar, estabilizador (cota anti-cerraduras falsas ✓) | jarvis-code | ✓ |
-| `app/studio/preview_worker_tracks.cpp` | análisis en hilo aparte, Nv12→Gray, claves | jarvis-code | ✓ (commit 399c222) |
-| `InspTrackTab.qml` + riel | pestaña «Seguimiento» | jarvis-code | ✓ (commit 399c222) |
-| `commands_builtin.cpp` | set_tracker_region / track_point / stabilize_motion / clear_tracking | jarvis-code | ✓ |
-| `core/timeline/clip.h` · Mask | offsets animables `px`/`py` de la máscara (px de lienzo) | jarvis-code | ✓ |
-| `project_io.cpp` | serializa px/py de máscara solo con claves | jarvis-code | ✓ |
-| `preview_worker_masks.cpp` | `refreshMasks(tl, head)`: offsets por cabezal + firma; Plan B CPU también | jarvis-code | ✓ |
-| `render/frame_renderer` | `GpuMask.offX/offY`, firma con offsets, camino desplazado antes del cambio de espacio | jarvis-code | ✓ |
-| `preview_worker_tracks.cpp` | `trackMotion(mask)`, rama máscara en `trackFinished` (+Δ px de lienzo), `clearTracking` con offsets | jarvis-code | ✓ |
-| `InspTrackTab.qml` | selector «Aplicar a»: posición o máscara K (fichas) | jarvis-code | ✓ |
-| `commands_builtin.cpp` / `commands.cpp` | `track_point(mask:1..n)` ✓; el estado de MCP publica las máscaras con `offset_x/offset_y` (claves como MAPAS `{"t","v","c"}` ✓) | jarvis-code | ✓ |
+| `core/tracking/planar_tracker.*` | homografía 3×3 + RANSAC + `CameraStabilizer` | jarvis-code | ✓ (`ef7b4b2`) |
+| `core/timeline/layer3d.h` | `cameraSpaceDepthCoeffs`: la afín de 1/Z_cam en la pantalla (exacta) | jarvis-code | ✓ (`04830ea`) |
+| `shaders/copy_camera.frag` | la capa 3D con fusión, muestreada en el espacio de la cámara | jarvis-code | ✓ (`04830ea`) |
+| `render/vk/compositor.*` | los pipelines de la cámara (aparte de los de `copy.frag`) | jarvis-code | ✓ |
+| `core/timeline/clip.h` · Mask | el PLANO PROPIO de la máscara: `posZ`/`rotX`/`rotY` | jarvis-code | ✓ (`ba915be`) |
+| `render/frame_renderer.cpp` | proyecta el camino de la máscara con su plano; recorta DESPUÉS de la proyección | jarvis-code | ✓ |
+| `app/studio/InspMasksTab.qml` | los tres deslizadores del plano (solo en capas 3D) | jarvis-code | ✓ (`70d5d82`) |
+| `platform/desktop/export_job.*` | la cola de render: exportar sin que el motor deje de dibujar | jarvis-code | ✓ (`f71dc79`) |
+| `app/studio/TrackerOverlay.qml` + `TrackerState.qml` | el recuadro y el punto del seguimiento, en el visor | jarvis-code | ✓ (`0527e28`) |
+| `core/graphics/shape.h` + `shape_render.*` | degradados, recorte y fusión por sub-grupo; el camino de una parte | jarvis-code | ✓ (`0b8c984`) |
+| `app/studio/TourDialog.qml` | el recorrido guiado de primer uso (seis pantallas) | jarvis-code | ✓ (`c5582b7`) |
+| `tools/ci_gpu.sh` + `ci_gpu.yml` | la parte de la CI que necesita GPU (runner propio) | jarvis-code | ✓ (`397458b`) |
+| `core/timeline/track.h` + `Clip::cam` | la cámara como CAPA (pista `TrackType::Camera`) | jarvis-code | ✓ (`a095542`) |
+| `app/studio/preview_worker_tracks.cpp` | el análisis en hilo aparte, Nv12→Gray, las claves | jarvis-code | ✓ (`399c222`) |
 
 ## Design Tokens activos (`app/studio/Theme.qml`)
 
@@ -51,6 +55,19 @@ graph TD
 
 ## Reglas verificadas (no romper)
 
+- **El NDC del compositor crece HACIA ABAJO** ✓ (como el lienzo ✓): al volver
+  del NDC a los píxeles no se invierte la Y ✓ (darlo la vuelta dejó una
+  máscara triangular diminuta en vez de un cuadrilátero ✓).
+- **El mundo va al revés que la pantalla en la Y** ✓: al proyectar un camino de
+  máscara al espacio de cámara, el término de la Y sale con el signo CAMBIADO
+  ✓ (`Y_world = −ndc_y·halfH·Z/D` ✓).
+- **El golden es de hash bit-exacto** ✓: cualquier retoque de `copy.frag`
+  mueve los 94 casos antiguos ✓. Por eso la mezcla en cámara va en un shader
+  APARTE ✓ (`copy_camera.frag` ✓) y `copy.frag` no se toca ✓.
+- **`1/Z_cam` es afín en la pantalla para un plano** ✓ (aunque no lo sea en
+  las coordenadas del plano ✓): por eso el z-buffer lleva `1/Z_cam` y no
+  `Z_cam` ✓. La afín se calcula ANALÍTICAMENTE ✓; ajustarla por tres puntos
+  medidos sale mal condicionada en los bordes ✗.
 - **Signo del seguimiento**: «seguir rasgo» clava el rasgo → claves **−Δ**
   (−0,0250/f con +8 px/f, escala 1 ✓); «estabilizar» → corrección contra el
   temblor (jitter ±20 px → ±0,06 NDC ✓; paneo constante → casi nulo ✓).
@@ -59,72 +76,55 @@ graph TD
 - **Cota del ajuste fino** en `point_tracker.cpp`: pico de correlación ±
   2·radio de búsqueda; si Gauss-Newton se sale, gana el pico (los saltos de
   345 px del ruido quedaban claves a ±0,49 NDC).
+- **Los estados que viajan por QVariant** entre el worker, el controller y
+  MCP publican las claves como MAPAS (`{"t","v","c"}` ✓); una lista de
+  listas SE APLANA (60 claves salían como 180 ceros ✗).
 
-## Checkpoint ejecutivo (2026-11-01, revisión de estado)
+## Checkpoint ejecutivo (2 de noviembre de 2026)
 
-- **Verificado en el Mac**: `27/27` suites con `DCORE_REQUIRE_GPU=1` ✓,
-  golden `88` casos idénticos ✓, `capas: ok` ✓, y el proyecto compila ✓.
-- **`main` está 4 commits por delante de `origin/main`** (sin push, por
-  orden del Señor ✓): el tracker planar y el estabilizador ✓, la interfaz del
-  seguimiento ✓ y la máscara que sigue un rasgo ✓.
-- **Trabajo terminado, ya INTEGRADO en `main`** (dos ramas con 1 commit cada
-  una, fusionadas con los conflictos resueltos a mano ✓):
-  - **A2 · la cola de render** ✓ (`f71dc79`): 20 ficheros; `platform/
-    desktop/export_job.{h,cpp}` + `dcore_export_tests` con 27 comprobaciones
-    ✓. El conflicto con `main` estaba en `preview_worker.cpp` (el relevo con
-    la GPU de la rama + la firma `refreshMasks(tl, head)` del seguimiento) ✓.
-  - **B3 · degradados, recorte y fusión por sub-grupo, y el camino de una
-    parte** ✓ (`0b8c984`): 31 ficheros; el golden crece a **90 casos** (los
-    88 antiguos idénticos ✓ + `scene_shapes` a 0,500 s y 1,500 s ✓).
-- **B1 · la cámara como capa 3D**: **HECHA** ✓ (`a095542`): la cámara es una
-  CAPA (pista `TrackType::Camera` ✓ + `Clip::cam` ✓), como en After Effects ✓.
-  La fusión con `main` se resolvió a mano ✓ (cuatro conflictos: `clip.h`,
-  `demo_scene.h`, `golden.sh`, `render_still.cpp` ✓, más el entrelazado de
-  dos funciones en `core_tests.cpp` ✓). El formato del proyecto sube a la
-  versión 2 ✓ y la prueba del esquema ahora busca la ETIQUETA, no el
-  número ✓. Casos golden nuevos: `scene_3d_cam` y `scene_3d_cam_dof` ✓,
-  cuyos hashes coinciden con sus contrapartes sin capa ✓ (la resolución de
-  cámara no movió el dibujo ✓).
-- **B4 · la interfaz del tracker**: está HECHA ✓, por dos vías:
-  - el análisis en hilo, la pestaña «Seguimiento» y las órdenes de IA ✓
-    (commit `399c222` ✓);
-  - el **recuadro y el punto en el visor** ✓ (`0527e28` ✓): el overlay
-    arrastrable (`TrackerOverlay.qml` ✓ + `TrackerState.qml` ✓), tomado de
-    la rama `claude/agente-tracker-ui` ✓; la costura con el motor (NDC ↔
-    porcentaje ✓) vive en `TrackerState.regionPercent()` y
-    `commitRegion()` ✓. Su pestaña y su worker **no** se tomaron: `main` ya
-    tenía versiones más nuevas y verificadas ✓.
-- **D3 · los efectos que faltan** (animate, partículas, relleno consciente):
-  NO empezada ✗ (el agente murió por el límite de uso de la API ✗).
-
-## Checkpoint ejecutivo
-
-- **Fase 4 · Máscara que sigue un tracker — CERRADA y VERIFICADA** (bloque tras
-  `399c222`): la pestaña «Aplicar a» (posición o máscara K ✓), la orden IA
-  `track_point` con `mask:1..n` ✓, claves +Δ en px de lienzo (verificado via
-  MCP: rasgo +8 px/f sobre lienzo 1920 → offset de máscara +24 px/f con
-  σ 0,42 px, `py` ≤ 2,6 y transform SIN claves nuevas ✓), render por cabezal
-  con firma que solo redibuja al moverse ✓, Plan B CPU ✓, serialización
-  condicional ✓. 27/27 suites, golden 88 ✓, capas ✓.
-- **Regla nueva que no romper**: los estados que viajan por QVariant entre el
-  worker, el controller y MCP publican claves como MAPAS (`{"t","v","c"}` ✓);
-  una lista de listas SE APLANA (60 claves salían como 180 ceros ✗).
-- **Verificación tras las TRES fusiones**: 28/28 suites ✓, golden **94**
-  casos idénticos ✓, `capas: ok` ✓, traducciones al día ✓.
-- **La fusión 3D en el espacio de la cámara** ✓ (`04830ea` ✓): una capa 3D
-  con un modo de fusión distinto de Normal se mezcla como la ve la cámara ✓
-  (After Effects ✓). El shader va APARTE (`shaders/copy_camera.frag` ✓) para
-  que `copy.frag` —el camino de todas las capas ✓— no cambie ni un píxel ✓
-  (el golden es de hash bit-exacto ✓). La profundidad por píxel sale de la
-  afín de 1/Z_cam en la pantalla ✓ (`cameraSpaceDepthCoeffs` ✓, exacta ✓).
-  Golden: 96 casos ✓ (los 94 antiguos idénticos ✓ + `scene_3d_blend` ✓).
-- **Las MÁSCARAS 3D** ✓ (`31 de octubre` ✓): una máscara puede tener plano
-  propio ✓ (`Mask::posZ/rotX/rotY` ✓, relativos a la capa ✓ y animables ✓);
-  su camino se proyecta con ese plano ✓ y el recorte va DESPUÉS de la
-  proyección de la capa ✓. Caso golden `scene_3d_mask` ✓.
-  Interfaz: los tres deslizadores en `InspMasksTab.qml` ✓ (solo en capas 3D ✓)
-  y los mismos parámetros en la orden `set_mask` ✓ (también por MCP ✓).
-  Golden: 98 casos ✓ (los 96 anteriores idénticos ✓).
-- **`main` está 13 commits por delante de `origin/main`** (sin push, por orden
+- **Verificado en el Mac**: `28/28` suites con `DCORE_REQUIRE_GPU=1` ✓,
+  golden `98` casos idénticos ✓ (los 96 antiguos sin tocar ✓), `capas: ok` ✓,
+  traducciones al día ✓, `.spv` commiteados = los compilados ✓.
+- **`main` está 24 commits por delante de `origin/main`** (sin push, por orden
   del Señor ✓).
-- **Siguiente decisión**: rotoscopia o planar expuesto en la app.
+
+### Cerrado en esta tanda
+
+- **La cola de render** ✓ (`f71dc79`): el exportador va a un hilo propio ✓
+  con su cola, su progreso y su cancelación ✓; el visor sigue vivo durante
+  la exportación ✓ y la exportación lee el ORIGINAL mientras el visor usa el
+  proxy ✓ (cada uno con su tubería de decodificación ✓). Prueba:
+  `dcore_export_tests` (27 comprobaciones ✓).
+- **Los degradados y las formas por sub-grupo** ✓ (`0b8c984`): degradados,
+  recorte y fusión por sub-grupo, y el camino de una parte ✓. Caso golden
+  `scene_shapes` ✓.
+- **La cámara como capa 3D** ✓ (`a095542`): la cámara es una CAPA ✓ (pista
+  `TrackType::Camera` ✓ + `Clip::cam` ✓). El formato del proyecto sube a la
+  versión 2 ✓. Casos golden `scene_3d_cam` y `scene_3d_cam_dof` ✓, con hashes
+  idénticos a sus contrapartes sin capa ✓.
+- **El recuadro y el punto del seguimiento** ✓ (`0527e28`): el overlay
+  arrastrable en el visor ✓; la costura con el motor (NDC ↔ porcentaje ✓) en
+  `TrackerState.regionPercent()` y `commitRegion()` ✓.
+- **La mezcla 3D en el espacio de la cámara** ✓ (`04830ea`): una capa 3D con
+  fusión distinta de Normal se mezcla como la ve la cámara ✓. Caso golden
+  `scene_3d_blend` ✓.
+- **Las MÁSCARAS 3D** ✓ (`ba915be` + `70d5d82`): una máscara con plano propio
+  ✓ (`Mask::posZ/rotX/rotY` ✓, animables ✓); su camino se proyecta con ese
+  plano ✓ y el recorte va DESPUÉS de la proyección de la capa ✓. Caso golden
+  `scene_3d_mask` ✓. Interfaz en `InspMasksTab.qml` ✓ y en la orden
+  `set_mask` ✓ (también por MCP ✓).
+- **El recorrido guiado** ✓ (`c5582b7`) y **la CI con GPU** ✓
+  (`397458b`: `tools/ci_gpu.sh` ✓ + `ci_gpu.yml` ✓, para un runner propio
+  etiquetado `gpu` ✓).
+
+### Lo que sigue abierto
+
+1. **La interfaz del tracker planar** ✗ (la matemática está ✓: homografía +
+   RANSAC ✓ y estabilizador ✓; falta el modo planar en la pestaña ✓ y la
+   orden ✓).
+2. **D3 · los efectos que faltan** ✗: *animate* ✗, las partículas ✗ y el
+   relleno consciente del contenido ✗.
+3. **El bloque de rendimiento** ✗: la copia cero del decodificador ✗, el
+   preview sin copia a la CPU ✗ y el fotograma en vuelo ✗.
+4. **La app completa en Windows** ✗ y **la CI** ✗ (bloqueada por el límite
+   de gasto de la cuenta ✓; hace falta el runner propio ✓).
