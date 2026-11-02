@@ -76,8 +76,15 @@ graph TD
   - **B3 · degradados, recorte y fusión por sub-grupo, y el camino de una
     parte** ✓ (`0b8c984`): 31 ficheros; el golden crece a **90 casos** (los
     88 antiguos idénticos ✓ + `scene_shapes` a 0,500 s y 1,500 s ✓).
-- **B1 · la cámara como capa 3D**: NO está hecha ✗. La cámara sigue siendo una
-  propiedad de la línea de tiempo (`Timeline::camera` ✓, `fxIndex: -2` ✓).
+- **B1 · la cámara como capa 3D**: **HECHA** ✓ (`a095542`): la cámara es una
+  CAPA (pista `TrackType::Camera` ✓ + `Clip::cam` ✓), como en After Effects ✓.
+  La fusión con `main` se resolvió a mano ✓ (cuatro conflictos: `clip.h`,
+  `demo_scene.h`, `golden.sh`, `render_still.cpp` ✓, más el entrelazado de
+  dos funciones en `core_tests.cpp` ✓). El formato del proyecto sube a la
+  versión 2 ✓ y la prueba del esquema ahora busca la ETIQUETA, no el
+  número ✓. Casos golden nuevos: `scene_3d_cam` y `scene_3d_cam_dof` ✓,
+  cuyos hashes coinciden con sus contrapartes sin capa ✓ (la resolución de
+  cámara no movió el dibujo ✓).
 - **B4 · la interfaz del tracker**: está HECHA ✓, pero por otra vía
   (commit `399c222` en `main` ✓), no por la rama del agente.
 - **D3 · los efectos que faltan** (animate, partículas, relleno consciente):
@@ -95,6 +102,8 @@ graph TD
 - **Regla nueva que no romper**: los estados que viajan por QVariant entre el
   worker, el controller y MCP publican claves como MAPAS (`{"t","v","c"}` ✓);
   una lista de listas SE APLANA (60 claves salían como 180 ceros ✗).
-- **Verificación tras las dos fusiones**: 28/28 suites ✓, golden 90 casos
-  idénticos ✓, `capas: ok` ✓, traducciones al día ✓.
+- **Verificación tras las TRES fusiones**: 28/28 suites ✓, golden **94**
+  casos idénticos ✓, `capas: ok` ✓, traducciones al día ✓.
+- **`main` está 13 commits por delante de `origin/main`** (sin push, por orden
+  del Señor ✓).
 - **Siguiente decisión**: rotoscopia o planar expuesto en la app.
