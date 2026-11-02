@@ -2295,97 +2295,107 @@
 <context>
     <name>InspTrackTab</name>
     <message>
-        <location filename="../InspTrackTab.qml" line="65"/>
+        <location filename="../InspTrackTab.qml" line="88"/>
         <source>Marque el recuadro del rasgo que seguir (una esquina, una marca, una textura). «Seguir rasgo» clava el punto; «Estabilizar» suaviza el temblor de todo el encuadre. Al aplicar quedan claves de posición en el clip (un paso de deshacer).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspTrackTab.qml" line="73"/>
+        <location filename="../InspTrackTab.qml" line="96"/>
         <source>El seguimiento necesita un clip de vídeo (el que viene de un archivo).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspTrackTab.qml" line="83"/>
+        <location filename="../InspTrackTab.qml" line="106"/>
         <source>Recuadro del rasgo</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspTrackTab.qml" line="85"/>
-        <source>Centro X</source>
+        <location filename="../InspTrackTab.qml" line="111"/>
+        <source>Marcar en el lienzo…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspTrackTab.qml" line="86"/>
-        <source>Centro Y</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../InspTrackTab.qml" line="87"/>
-        <source>Ancho</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../InspTrackTab.qml" line="88"/>
-        <source>Alto</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../InspTrackTab.qml" line="96"/>
-        <source>Aplicar a</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../InspTrackTab.qml" line="101"/>
-        <source>Posición del clip</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../InspTrackTab.qml" line="101"/>
-        <source>clava el rasgo</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../InspTrackTab.qml" line="110"/>
-        <source>Máscara %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../InspTrackTab.qml" line="110"/>
-        <source>persigue al rasgo</source>
+        <location filename="../InspTrackTab.qml" line="111"/>
+        <source>Marcar el recuadro en el lienzo</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../InspTrackTab.qml" line="120"/>
+        <source>Centro X</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../InspTrackTab.qml" line="121"/>
+        <source>Centro Y</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../InspTrackTab.qml" line="122"/>
+        <source>Ancho</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../InspTrackTab.qml" line="123"/>
+        <source>Alto</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../InspTrackTab.qml" line="131"/>
+        <source>Aplicar a</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../InspTrackTab.qml" line="136"/>
+        <source>Posición del clip</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../InspTrackTab.qml" line="136"/>
+        <source>clava el rasgo</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../InspTrackTab.qml" line="145"/>
+        <source>Máscara %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../InspTrackTab.qml" line="145"/>
+        <source>persigue al rasgo</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../InspTrackTab.qml" line="155"/>
         <source>La máscara persigue al rasgo en el lienzo sin mover el contenido (un rostro velado, un ojo censurado ✓).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspTrackTab.qml" line="137"/>
+        <location filename="../InspTrackTab.qml" line="172"/>
         <source>Seguir rasgo</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspTrackTab.qml" line="143"/>
+        <location filename="../InspTrackTab.qml" line="178"/>
         <source>Estabilizar la cámara</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspTrackTab.qml" line="150"/>
+        <location filename="../InspTrackTab.qml" line="185"/>
         <source>Cancelar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspTrackTab.qml" line="164"/>
+        <location filename="../InspTrackTab.qml" line="199"/>
         <source>Progreso del seguimiento</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspTrackTab.qml" line="180"/>
+        <location filename="../InspTrackTab.qml" line="215"/>
         <source>Analizando el movimiento…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspTrackTab.qml" line="188"/>
+        <location filename="../InspTrackTab.qml" line="223"/>
         <source>Quitar seguimiento</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7694,52 +7704,52 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ViewerPanel.qml" line="101"/>
+        <location filename="../ViewerPanel.qml" line="111"/>
         <source>Posición %1 de %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ViewerPanel.qml" line="104"/>
+        <location filename="../ViewerPanel.qml" line="114"/>
         <source>Ir al inicio (Inicio)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ViewerPanel.qml" line="105"/>
+        <location filename="../ViewerPanel.qml" line="115"/>
         <source>Fotograma anterior (←)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ViewerPanel.qml" line="109"/>
+        <location filename="../ViewerPanel.qml" line="119"/>
         <source>Pausa (Espacio)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ViewerPanel.qml" line="109"/>
+        <location filename="../ViewerPanel.qml" line="119"/>
         <source>Reproducir (Espacio)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ViewerPanel.qml" line="124"/>
+        <location filename="../ViewerPanel.qml" line="134"/>
         <source>Fotograma siguiente (→)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ViewerPanel.qml" line="125"/>
+        <location filename="../ViewerPanel.qml" line="135"/>
         <source>Ir al final (Fin)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ViewerPanel.qml" line="129"/>
+        <location filename="../ViewerPanel.qml" line="139"/>
         <source>Scopes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ViewerPanel.qml" line="132"/>
+        <location filename="../ViewerPanel.qml" line="142"/>
         <source>Forma de onda, RGB, vectorscopio e histograma</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ViewerPanel.qml" line="137"/>
+        <location filename="../ViewerPanel.qml" line="147"/>
         <source>%1 ms por fotograma</source>
         <translation type="unfinished"></translation>
     </message>
