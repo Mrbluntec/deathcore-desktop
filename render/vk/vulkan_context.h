@@ -1,6 +1,7 @@
 #pragma once
 #include <vulkan/vulkan.h>
 #include "vk_dynamic.h"
+#include <mutex>
 #include <vector>
 #include <cstdint>
 #include <string>
@@ -31,6 +32,14 @@ public:
     VkInstance instance() const { return instance_; }
     VkQueue gfxQueue() const { return gfxQueue_; }
     uint32_t gfxFamily() const { return gfxFamily_; }
+    // EL CERROJO DEL ENVÍO: el device y la cola son únicos en el proceso y
+    // Vulkan declara estas llamadas externo-sincronizadas (el pool de
+    // comandos, vkQueueSubmit y las esperas de vacío con dos hilos a la vez,
+    // no). Dos hilos de dibujo comparten este contexto — el visor y la cola
+    // de exportación ✓ — así que cada ENVÍO se toma el cerrojo, y solo el
+    // tiempo del envío: nunca un fotograma entero (para eso está el relevo
+    // del dibujo, GpuGate, que vive con el motor).
+    [[nodiscard]] std::unique_lock<std::mutex> submitLock() const { return std::unique_lock(submitMtx_); }
     // Cache compartido por TODOS los pipelines del proceso (compositor + fx).
     // Sin esto cada vkCreateGraphicsPipelines recompila SPIR-V→ISA desde cero;
     // con cache, el driver reusa el resultado para el mismo shader+estado.
@@ -108,6 +117,8 @@ private:
     VkDevice device_ = VK_NULL_HANDLE;
     VkQueue gfxQueue_ = VK_NULL_HANDLE;
     uint32_t gfxFamily_ = UINT32_MAX;
+    mutable std::mutex submitMtx_;          // el cerrojo del envío (ver submitLock)
+
     VkCommandPool cmdPool_ = VK_NULL_HANDLE;
     VkPipelineCache pipelineCache_ = VK_NULL_HANDLE;
     std::string pipelineCachePath_; // persistencia del cache a disco ("" = off)

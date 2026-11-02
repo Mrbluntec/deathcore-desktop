@@ -167,7 +167,9 @@ void PreviewWorker::setComposition(const QVariantMap& m) {
 void PreviewWorker::applyBackground() {
     const float a = float(bgColor_.alphaF());
     if (renderer_) renderer_->setBackground(float(bgColor_.redF()), float(bgColor_.greenF()), float(bgColor_.blueF()), a);
-    if (exportRenderer_) exportRenderer_->setBackground(float(bgColor_.redF()), float(bgColor_.greenF()), float(bgColor_.blueF()), a);
+    // El trabajo de exportación lleva SU foto del fondo (la del momento en que
+    // se preparó): cambiar el fondo con una exportación en marcha no la
+    // altera a mitad ✓ (igual que el resto del proyecto).
     dirty_ = true;
 }
 

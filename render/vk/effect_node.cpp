@@ -3,6 +3,7 @@
 #include "../effects/effect_registry.h"
 #include "../effects/catalog.h" // loadSpv, assetManager()
 #include <algorithm>
+#include <mutex>
 
 namespace dcore {
 
@@ -15,6 +16,13 @@ bool GpuEffectNode::init(VulkanContext& ctx,
     ctx_ = &ctx;
     typeName_ = typeName;
 
+    // El caché de programas vive hasta el fin del proceso y lo consultan
+    // TODOS los hilos que crean efectos (el motor al clonar, la cola de
+    // exportación al montar el dibujo de una precomposición): la consulta y
+    // la primera compilación van juntas bajo un cerrojo (es raro: solo se
+    // entra a compilar una vez por efecto y formato).
+    static std::mutex cacheMtx;
+    std::lock_guard lk(cacheMtx);
     auto& cache = programCache();
     // El formato del attachment: el del efecto o, si no lo dice, el del
     // espacio de trabajo. La clave lo lleva: el mismo efecto en RGBA8 y en

@@ -108,6 +108,9 @@ PreviewWorker::PreviewWorker(QString assetsDir, uint32_t w, uint32_t h)
         else
             AppLog::post(AppLog::Info, QStringLiteral("Voz"), what);
     });
+    // El aviso de fin de un trabajo de exportación lo manda el hilo de la
+    // cola; el motor lo recoge en su hilo (señal en cola ✓).
+    connect(this, &PreviewWorker::exportJobDone, this, &PreviewWorker::onExportJobDone);
     connect(voskDownload_, &VoskDownloader::finished, this, [this](bool ok, const QString& message) {
         AppLog::post(ok ? AppLog::Info : AppLog::Warning, QStringLiteral("Voz"), message);
         emit notice(message, !ok);
@@ -252,7 +255,16 @@ void PreviewWorker::stop() {
         QFile::remove(autosaveDir_ + QStringLiteral("/session.lock"));
         QFile::remove(autosaveDir_ + QStringLiteral("/autosave.dcproj"));
     }
-    if (exporter_) finishExport(false, QStringLiteral("la aplicación se cerró"));
+    // La exportación en marcha (o en cola): se cancela y se ESPERA al hilo
+    // de la cola, para que no se quede trabajando con el motor debajo ✓.
+    exportQueue_.join();
+    if (exportRun_) {
+        const QString path = QString::fromStdString(exportRun_->ajustes.path);
+        exportRun_->cancelarTrabajo();   // cierra el codificador y borra el archivo a medias
+        exportRun_.reset();
+        emit exportFinished(false, path, tr("la aplicación se cerró"));
+    }
+    exportPendientes_.clear();
     // El seguimiento en curso: parar el análisis y esperar el hilo ✓.
     trackCancel_ = true;
     if (trackThread_.joinable()) trackThread_.join();
@@ -268,7 +280,6 @@ void PreviewWorker::stop() {
         logAt(AppLog::Info, "Motor", QStringLiteral("Motor detenido."));
     }
     previewReadback_.destroy();
-    exportReadback_.destroy();
     if (renderer_) { renderer_->shutdown(); renderer_.reset(); }
     if (ctx_) { ctx_->shutdown(); ctx_.reset(); }
 }
@@ -640,7 +651,6 @@ void PreviewWorker::step(int frames) {
 
 void PreviewWorker::tick() {
     if (!session_) return;
-    if (exporter_) { exportStep(); return; }   // exportando: el motor se dedica a eso
     if (playing_) {
         qint64 p = anchorPos_ + std::max<qint64>(0, clock_.nsecsElapsed() / 1000 - playDelayUs_);
         // El sonido manda: el reloj de la tarjeta y el del sistema no van
@@ -701,21 +711,31 @@ void PreviewWorker::renderAt(qint64 us) {
     auto snap = session_->snapshot();
     renderedRevision_ = session_->revision();
     const PipelineStats before = renderer_->pipelineStats();
-    renderer_->setScrubbing(scrubbing());
-    // Las máscaras vectoriales (solo se redibujan si han cambiado ✓; el
-    // desplazamiento del seguimiento se evalúa en el cabezal ✓).
-    refreshMasks(*snap, TimeUs(us));
-    const uint64_t v = renderer_->render(*snap, TimeUs(us));      // preparar: decodificar si falta, títulos, comandos
-    const double prepMs = msSince(t0);
-    if (renderer_->tookShortcut()) shortcutPending_ = true;
-    renderer_->setScrubbing(false);
-    const auto t1 = clk::now();
-    bool ok = v && renderer_->wait(v);
-    const double gpuMs = msSince(t1);
-    const auto t2 = clk::now();
+    bool ok = false;
+    double prepMs = 0.0, gpuMs = 0.0, readMs = 0.0;
     QImage img;
-    ok = ok && readPreview(img);
-    const double readMs = msSince(t2);
+    {
+        // EL RELEVO con la cola de exportación: el fotograma entero (dibujar,
+        // esperar la GPU y leer) bajo el cerrojo, para que el visor y la
+        // exportación no se pisen la GPU. El visor pide turno: el export le
+        // cede el paso ✓ (la interfaz sigue viva mientras se exporta).
+        gpuGate_.lockVisor();
+        renderer_->setScrubbing(scrubbing());
+        // Las máscaras vectoriales (solo se redibujan si han cambiado ✓; el
+        // desplazamiento del seguimiento se evalúa en el cabezal ✓).
+        refreshMasks(*snap, TimeUs(us));
+        const uint64_t v = renderer_->render(*snap, TimeUs(us));      // preparar: decodificar si falta, títulos, comandos
+        prepMs = msSince(t0);
+        if (renderer_->tookShortcut()) shortcutPending_ = true;
+        renderer_->setScrubbing(false);
+        const auto t1 = clk::now();
+        ok = v && renderer_->wait(v);
+        gpuMs = msSince(t1);
+        const auto t2 = clk::now();
+        ok = ok && readPreview(img);
+        readMs = msSince(t2);
+        gpuGate_.unlockVisor();
+    }
     // Lo que hará falta pronto, para los hilos de precarga (no bloquea).
     renderer_->prefetch(*snap, TimeUs(us), playing_);
     if (!ok) {
@@ -1269,8 +1289,11 @@ void PreviewWorker::renderThumb(const QString& name) {
     for (auto* tracks : {&copy.videoTracks()})
         for (auto& t : *tracks) for (auto& other : t->clips_) if (other.get() != c) other->hidden = true;
     const TimeUs at = std::clamp<TimeUs>(thumbTime_, c->start, c->end() - 1);
+    gpuGate_.lockVisor();   // el relevo con la exportación (misma GPU)
     const uint64_t v = renderer_->render(copy, at);
-    if (!v || !renderer_->wait(v) || !readbackRgba(*ctx_, renderer_->target(), pixels_)) return;
+    const bool ok = v && renderer_->wait(v) && readbackRgba(*ctx_, renderer_->target(), pixels_);
+    gpuGate_.unlockVisor();
+    if (!ok) return;
     QImage img(pixels_.data(), int(w_), int(h_), int(w_) * 4, QImage::Format_RGBA8888_Premultiplied);
     emit fxThumbReady(name, img.scaled(224, 126, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
     dirty_ = true;      // el destino de dibujo se reutilizó: el visor vuelve a su fotograma
@@ -1357,8 +1380,11 @@ void PreviewWorker::renderTransitionThumb(int type) {
     b->transitionInLeadUs = a->transitionAlign ? 0 : dur;
     for (auto& t : copy.videoTracks())
         for (auto& other : t->clips_) if (other.get() != a && other.get() != b) other->hidden = true;
+    gpuGate_.lockVisor();   // el relevo con la exportación (misma GPU)
     const uint64_t v = renderer_->render(copy, a->end() - a->transitionBefore() + dur / 2);
-    if (!v || !renderer_->wait(v) || !readbackRgba(*ctx_, renderer_->target(), pixels_)) return;
+    const bool ok = v && renderer_->wait(v) && readbackRgba(*ctx_, renderer_->target(), pixels_);
+    gpuGate_.unlockVisor();
+    if (!ok) return;
     QImage img(pixels_.data(), int(w_), int(h_), int(w_) * 4, QImage::Format_RGBA8888_Premultiplied);
     emit fxThumbReady(QStringLiteral("tr_%1").arg(type), img.scaled(224, 126, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
     dirty_ = true;
@@ -1371,6 +1397,17 @@ void PreviewWorker::undo() {
 void PreviewWorker::redo() {
     if (!session_) return;
     if (session_->redo()) { logAt(AppLog::Info, "Edición", QStringLiteral("Rehacer")); publish(); } else emit notice(tr("No hay nada que rehacer."), false);
+}
+
+// Las fuentes de VIDEO que usa una línea de tiempo: la exportación tiene que
+// leerlas del ORIGINAL (el visor, del proxy ✓).
+static void collectVideoSources(const Timeline& tl, std::set<SourceId>& out) {
+    for (const auto& track : tl.videoTracks())
+        for (const auto& c : track->clips_)
+            if (c->sourceType == SourceType::Video) out.insert(c->sourceId);
+    for (const auto& track : tl.audioTracks())
+        for (const auto& c : track->clips_)
+            if (c->sourceType == SourceType::Video) out.insert(c->sourceId);
 }
 
 // ── exportar ──────────────────────────────────────────────────────────
@@ -1783,13 +1820,37 @@ void PreviewWorker::startLottieExport(const QString& path) {
                         tr("%1 capas exportadas a %2").arg(r.layers).arg(path), int(r.layers), warns);
 }
 
-// El hilo del motor solo dibuja a tamaño de exportación y lee la GPU; el color,
-// los codificadores y el audio trabajan en sus propios hilos (ver Exporter), y
-// la tubería de decodificación lee video por delante en los suyos.
+// ── exportar ──────────────────────────────────────────────────────────
+// La exportación va en SEGUNDO PLANO (fase A2): el motor PREPARA el trabajo
+// aquí, en su hilo (que es el único que puede leer el proyecto) y la cola lo
+// BOMBEA en el suyo. Mientras corre, el motor sigue editando y dibujando el
+// visor ✓; los dos se reparten la GPU con el relevo (gpuGate_) ✓ y los envíos
+// los serializa el propio contexto de Vulkan ✓.
+//
+// Lo que NO cambia: lo que se exporta es una FOTO del proyecto del momento en
+// que empieza (igual que antes ✓) y el archivo sale igual (el mismo codificador,
+// el mismo audio, el mismo nombre) ✓.
 void PreviewWorker::startExport(const QVariantMap& m) {
-    if (!session_ || exporter_) return;
+    if (!session_) return;
+    if (exportRun_ || !exportPendientes_.isEmpty()) {
+        // Ya hay una exportación en marcha: esta espera su turno. La prepara
+        // el motor cuando llegue (en su hilo ✓, sin tocar el trabajo en curso).
+        exportPendientes_.append(m);
+        logAt(AppLog::Info, "Exportar",
+              QStringLiteral("Exportación en cola (%1 en espera)").arg(exportPendientes_.size()));
+        emit notice(tr("La exportación se ha añadido a la cola."), false);
+        return;
+    }
+    prepararExport(m);
+}
+
+// Prepara un trabajo de exportación y lo encola. Todo esto pasa en el hilo
+// del motor: la línea de tiempo es una foto del proyecto, las precomposiciones
+// también, y el dibujo de exportación se monta con SU dibujante (otro tamaño,
+// las mismas imágenes en la GPU y su propia tubería de decodificación).
+bool PreviewWorker::prepararExport(const QVariantMap& m) {
     setPlaying(false);
-    ExportSettings s;
+    desktop::ExportSettings s;
     s.path = m.value("path").toString().toStdString();
     s.width = uint32_t(std::max(16, m.value("width", 1920).toInt()));
     s.height = uint32_t(std::max(16, m.value("height", 1080).toInt()));
@@ -1810,128 +1871,112 @@ void PreviewWorker::startExport(const QVariantMap& m) {
     s.wide = (s.format == "prores") && floatWorkspace_;
     s.hdr = s.wide && projectTransfer() > 0;
     s.transfer = projectTransfer();
-    exportTl_ = mainSession_->snapshot();   // siempre el proyecto entero, aunque haya una precomposición abierta
-    s.startUs = std::max<qint64>(0, m.value("start", 0).toLongLong());
-    const qint64 end = m.value("end", 0).toLongLong();
-    s.endUs = end > s.startUs ? end : (fixedDurUs_ > 0 ? fixedDurUs_ : exportTl_->duration());
-    exportSettings_ = s;
-    const QString path = QString::fromStdString(s.path);
 
-    auto failNow = [&](const QString& why) {
-        logAt(AppLog::Error, "Exportar", QStringLiteral("No se pudo empezar: %1").arg(why));
-        exportRenderer_.reset(); exporter_.reset(); exportTl_.reset();
-        emit exportFinished(false, path, why);
-    };
-    if (s.path.empty()) return failNow(tr("falta el archivo de destino"));
+    const QString path = QString::fromStdString(s.path);
+    if (s.path.empty()) {
+        logAt(AppLog::Error, "Exportar", QStringLiteral("No se pudo empezar: falta el archivo de destino"));
+        emit exportFinished(false, path, tr("falta el archivo de destino"));
+        return false;
+    }
     // Con espacio flotante el export usa el destino de display de 16 bits
     // (no se lee el lienzo RGBA16F: esa copia se cuelga en MoltenVK).
     QDir().mkpath(QFileInfo(path).absolutePath());
 
-    // La EXPORTACIÓN usa siempre el ORIGINAL ✓: el exportador comparte las
-    // fuentes con el visor ✓, así que si se editara con el proxy, el archivo
-    // saldría con el material de la copia ligera ✗.
-    applyProxyPolicy(true);
-    // Dibujante de exportación: otro tamaño, mismas fuentes y misma caché que el visor.
-    exportRenderer_ = std::make_unique<DesktopRenderer>();
-    // El export también necesita la transformación de display si el proyecto
-    // es HDR: el archivo sale en BT.709 (SDR), como siempre.
-    // En HDR se exporta la señal PQ/HLG tal cual (transfer 0): la conversión
-    // a SDR es solo para la pantalla.
-    exportRenderer_->setDisplayTransfer(s.hdr ? 0 : projectTransfer());
-    exportRenderer_->setWideDisplay(s.wide);
-    if (!exportRenderer_->initShared(*ctx_, assets_.toStdString(), s.width, s.height, *renderer_))
-        return failNow(tr("la GPU no pudo preparar el dibujo a %1×%2").arg(s.width).arg(s.height));
-    exportRenderer_->setMotionBlur(TimeUs(0.5e6 / s.fps), 16);   // 180°, calidad de entrega
-    exportRenderer_->setBackground(float(bgColor_.redF()), float(bgColor_.greenF()), float(bgColor_.blueF()), float(bgColor_.alphaF()));
-    exportRenderer_->setNested([this](SourceId s) { return comps_.count(s) > 0; },
-                               [this](SourceId s, TimeUs t, uint32_t w, uint32_t h, SourceFrame* f) { return renderComp(s, t, w, h, f, 0); });
-    if (!exportReadback_.create(*ctx_, s.width, s.height, s.wide)) return failNow(tr("sin memoria de GPU para leer los fotogramas"));
-    if (s.wide) exportWide_.assign(size_t(s.width) * s.height * 4, 0);
-
-    std::map<SourceId, std::string> paths;
-    for (auto& [id, src] : sources_) if (!src.path.isEmpty()) paths[id] = src.path.toStdString();
-    exporter_ = std::make_unique<Exporter>();
-    std::string err;
-    if (!exporter_->begin(s, flattenForAudio(exportTl_), [paths](SourceId id) {
-            auto it = paths.find(id);
-            return it == paths.end() ? std::string() : it->second;
-        }, &err)) {
-        exportReadback_.destroy();
-        if (exportRenderer_) exportRenderer_->shutdown();
-        return failNow(QString::fromStdString(err));
+    auto run = std::make_unique<desktop::ExportRun>();
+    run->ajustes = s;
+    // El proyecto entero, aunque haya una precomposición abierta ✓.
+    run->linea = mainSession_->snapshot();
+    s.startUs = std::max<qint64>(0, m.value("start", 0).toLongLong());
+    const qint64 end = m.value("end", 0).toLongLong();
+    s.endUs = end > s.startUs ? end : (fixedDurUs_ > 0 ? fixedDurUs_ : run->linea->duration());
+    run->ajustes = s;
+    // El SONIDO: el proyecto con las precomposiciones sustituidas por sus
+    // clips (el mezclador no sabe de precomposiciones ✓).
+    run->lineaAudio = flattenForAudio(run->linea);
+    // Los archivos de las fuentes (el audio del exportador los abre por su
+    // cuenta ✓).
+    for (auto& [id, src] : sources_) if (!src.path.isEmpty()) run->rutas[id] = src.path.toStdString();
+    // Las precomposiciones: foto de sus líneas de tiempo ✓. El trabajo las
+    // dibuja con SUS dibujantes: los del visor no se tocan ✓.
+    for (auto& [id, comp] : comps_) if (comp.session) run->lineasComp[id] = comp.session->snapshot();
+    // Los ORIGINALES de las fuentes de video que usa el trabajo. El visor
+    // sigue leyendo su proxy mientras la exportación lee el original, a la
+    // vez ✓ (antes, con la tubería compartida, había que cambiar el archivo
+    // de la fuente en los límites de la exportación y el visor se quedaba
+    // sin proxy justo mientras se exportaba ✗).
+    std::set<SourceId> usadas;
+    collectVideoSources(*run->linea, usadas);
+    for (auto& [id, tl] : run->lineasComp) collectVideoSources(*tl, usadas);
+    std::map<SourceId, std::string> originales;
+    for (SourceId id : usadas) {
+        auto it = sources_.find(id);
+        if (it != sources_.end() && !it->second.path.isEmpty())
+            originales[id] = it->second.path.toStdString();
     }
-    exportNext_ = 0;
-    exportCancel_ = false;
-    exportClock_.start();
-    exportEmit_.start();
-    const QString enc = QStringLiteral("%1%2").arg(QString::fromStdString(exporter_->videoEncoderName()),
-        s.audio ? QStringLiteral(" + %1").arg(QString::fromStdString(exporter_->audioEncoderName())) : QString());
+    // El fondo del lienzo y el relevo con el visor.
+    run->fondo[0] = float(bgColor_.redF());
+    run->fondo[1] = float(bgColor_.greenF());
+    run->fondo[2] = float(bgColor_.blueF());
+    run->fondo[3] = float(bgColor_.alphaF());
+    run->relevo = &gpuGate_;
+    run->cancelar = std::make_shared<std::atomic_bool>(false);
+    // El progreso llega en tandas (cada 120 ms ✓ como antes); lo emite el
+    // hilo de la cola y Qt lo entrega al hilo de la interfaz ✓.
+    run->progreso = [this](int64_t hecho, int64_t total, double fps, double eta, int64_t bytes) {
+        emit exportProgress(hecho, total, fps, eta, bytes);
+    };
+
+    if (!run->preparar(*ctx_, assets_.toStdString(), *renderer_, originales)) {
+        const QString why = QString::fromStdString(run->motivo);
+        logAt(AppLog::Error, "Exportar", QStringLiteral("No se pudo empezar: %1").arg(why));
+        emit exportFinished(false, path, why);
+        return false;
+    }
+    exportRun_ = std::move(run);
+    const QString enc = QStringLiteral("%1%2").arg(QString::fromStdString(exportRun_->exportador.videoEncoderName()),
+        s.audio ? QStringLiteral(" + %1").arg(QString::fromStdString(exportRun_->exportador.audioEncoderName())) : QString());
     logAt(AppLog::Info, "Exportar", QStringLiteral("Exportando %1 s a %2×%3, %4 fps, %5 %6 Mb/s (%7) → %8")
         .arg(double(s.endUs - s.startUs) / 1e6, 0, 'f', 2).arg(s.width).arg(s.height).arg(s.fps, 0, 'g', 5)
-        .arg(s.hevc ? "HEVC" : "H.264").arg(double(exportBitrate(s)) / 1e6, 0, 'f', 1).arg(enc, path));
-    emit exportStarted(path, exporter_->totalFrames(), enc);
+        .arg(s.hevc ? "HEVC" : "H.264").arg(double(desktop::exportBitrate(s)) / 1e6, 0, 'f', 1).arg(enc, path));
+    emit exportStarted(path, exportRun_->exportador.totalFrames(), enc);
+
+    // A la cola: su hilo bombea los fotogramas ✓ y avisa al terminar.
+    desktop::ExportRun* raw = exportRun_.get();
+    desktop::ExportQueue::Job job;
+    job.objetivo = s.path;
+    job.cancelar = raw->cancelar;
+    job.bompear = [raw] { raw->bompear(); };
+    job.acabar = [this, raw](bool corrio) {
+        emit exportJobDone(corrio, raw->ok, QString::fromStdString(raw->motivo));
+    };
+    exportQueue_.add(std::move(job));
+    return true;
 }
 
-void PreviewWorker::cancelExport() { if (exporter_) exportCancel_ = true; }
-
-void PreviewWorker::exportStep() {
-    const int64_t total = exporter_->totalFrames();
-    QElapsedTimer slice;
-    slice.start();
-    // Tandas de ~25 ms: el hilo sigue atendiendo órdenes (cancelar) entre una y otra.
-    while (exportNext_ < total && slice.elapsed() < 25) {
-        if (exportCancel_) return finishExport(false, tr("cancelada"));
-        std::vector<uint8_t>* buf = exporter_->acquire();   // espera si el codificador va atrasado
-        if (!buf) return finishExport(false);
-        const TimeUs at = exporter_->frameTime(exportNext_);
-        const uint64_t v = exportRenderer_->render(*exportTl_, at);
-        // La exportación lee el lienzo YA TRADUCIDO A PANTALLA (el pasado de
-        // display): así el archivo sale en sRGB, como siempre. A 10 bits se
-        // lee el destino de display de 16 bits, no el lienzo flotante (esa
-        // copia se cuelga en MoltenVK).
-        const bool readOk = v && exportRenderer_->wait(v) &&
-            (exportSettings_.wide ? exportReadback_.read16(exportRenderer_->target(), reinterpret_cast<uint16_t*>(buf->data()))
-                    : exportReadback_.read(exportRenderer_->target(), buf->data()));
-        if (!readOk) {
-            return finishExport(false, tr("la GPU no pudo dibujar el fotograma %1").arg(exportNext_));
-        }
-        exportRenderer_->prefetch(*exportTl_, at, true);    // los hilos de lectura van por delante
-        exporter_->submit(buf);
-        ++exportNext_;
+// Cancelar: el trabajo en marcha se aborta (el hilo de la cola se entera en
+// el siguiente fotograma) y los que esperaban turno se retiran (su archivo no
+// llega a crearse ✓).
+void PreviewWorker::cancelExport() {
+    if (exportRun_ && exportRun_->cancelar) exportRun_->cancelar->store(true);
+    while (!exportPendientes_.isEmpty()) {
+        exportPendientes_.takeFirst();
+        logAt(AppLog::Info, "Exportar", QStringLiteral("Una exportación de la cola se canceló"));
     }
-    const int64_t done = exporter_->encodedFrames();
-    if (exportEmit_.elapsed() >= 120 || exportNext_ >= total) {
-        exportEmit_.restart();
-        const double secs = std::max(1e-3, exportClock_.elapsed() / 1000.0);
-        const double rate = double(done) / secs;
-        emit exportProgress(done, total, rate, rate > 0 ? double(total - done) / rate : -1, exporter_->bytesWritten());
-    }
-    if (exporter_->failed()) return finishExport(false);
-    if (exportNext_ >= total) finishExport(true);
 }
 
-void PreviewWorker::finishExport(bool ok, const QString& why) {
-    const QString path = QString::fromStdString(exportSettings_.path);
-    QString message = why;
-    if (ok) {
-        std::string err;
-        ok = exporter_->finish(&err);   // espera al codificador y al audio y cierra el archivo
-        if (!ok) message = QString::fromStdString(err);
-    } else {
-        std::string err;
-        if (exporter_->failed()) { exporter_->finish(&err); if (message.isEmpty()) message = QString::fromStdString(err); }
-        else exporter_->cancel();
-    }
-    const double secs = exportClock_.elapsed() / 1000.0;
-    const double media = double(exportSettings_.endUs - exportSettings_.startUs) / 1e6;
-    const int64_t total = exporter_->totalFrames();
-    exporter_.reset();
-    applyProxyPolicy(false);   // se vuelve a editar con el proxy ✓
-    exportReadback_.destroy();
-    if (exportRenderer_) { exportRenderer_->shutdown(); exportRenderer_.reset(); }
-    clearCompRenderers(true);   // las de tamaño de exportación ya no hacen falta
-    exportTl_.reset();
+// El fin de un trabajo (el aviso llega del hilo de la cola, por señal ✓).
+void PreviewWorker::onExportJobDone(bool corrio, bool ok, const QString& motivo) {
+    if (!exportRun_) return;              // ya se recogió (la aplicación se cerró)
+    desktop::ExportRun& run = *exportRun_;
+    const QString path = QString::fromStdString(run.ajustes.path);
+    const double secs = run.segundos();
+    const double media = double(run.ajustes.endUs - run.ajustes.startUs) / 1e6;
+    const int64_t total = run.exportador.totalFrames();
+    if (!corrio) run.cancelarTrabajo();     // cancelado antes de empezar: se cierra todo
+    exportRun_.reset();                    // los restos del trabajo (solo datos)
     dirty_ = true;
+
+    QString message;
     if (ok) {
         const qint64 bytes = QFileInfo(path).size();
         message = tr("%1 · %2 en %3 s (%4× tiempo real)").arg(QFileInfo(path).fileName(), mb(size_t(bytes)))
@@ -1940,10 +1985,23 @@ void PreviewWorker::finishExport(bool ok, const QString& why) {
             .arg(path).arg(total).arg(mb(size_t(bytes))).arg(secs, 0, 'f', 1)
             .arg(double(total) / std::max(1e-3, secs), 0, 'f', 0).arg(media / std::max(1e-3, secs), 0, 'f', 1));
     } else {
-        logAt(why == tr("cancelada") ? AppLog::Info : AppLog::Error, "Exportar",
+        if (motivo == QLatin1String("cancelada")) message = tr("cancelada");
+        else if (motivo == QLatin1String("gpu"))
+            message = tr("la GPU no pudo dibujar el fotograma %1").arg(run.fotograma);
+        else if (motivo == QLatin1String("gpuPreparar"))
+            message = tr("la GPU no pudo preparar el dibujo a %1×%2").arg(run.ajustes.width).arg(run.ajustes.height);
+        else if (motivo == QLatin1String("gpuMemoria"))
+            message = tr("sin memoria de GPU para leer los fotogramas");
+        else message = motivo;
+        logAt(motivo == QLatin1String("cancelada") ? AppLog::Info : AppLog::Error, "Exportar",
               QStringLiteral("No terminó (%1). Se borró el archivo a medias.").arg(message));
     }
     emit exportFinished(ok, path, message);
+    // El turno del siguiente trabajo en cola (si lo hay).
+    if (!exportPendientes_.isEmpty()) {
+        const QVariantMap m = exportPendientes_.takeFirst().toMap();
+        prepararExport(m);
+    }
 }
 
 // ── proyecto en disco ─────────────────────────────────────────────────
@@ -2067,7 +2125,7 @@ SourceId PreviewWorker::registerGenerated(const QString& kind) {
 }
 
 void PreviewWorker::newProject() {
-    if (!session_ || exporter_) return;
+    if (!session_) return;
     setPlaying(false);
     dropComps();
     resetSources();
@@ -2090,7 +2148,7 @@ void PreviewWorker::newProject() {
 }
 
 void PreviewWorker::openProject(const QString& path, bool recovered) {
-    if (!session_ || exporter_) return;
+    if (!session_) return;
     setPlaying(false);
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly)) {
@@ -2259,7 +2317,7 @@ void PreviewWorker::dropComps() {
 // exportación no se tocan (el vídeo exportado es siempre a resolución
 // completa).
 void PreviewWorker::updateAdaptiveQuality(double frameMs) {
-    if (!renderer_ || exporter_ || frameMs <= 0) return;
+    if (!renderer_ || frameMs <= 0) return;
     avgFrameMs_ = avgFrameMs_ <= 0 ? frameMs : (avgFrameMs_ * 0.85 + frameMs * 0.15);
 
     const double fps = std::max(1.0, double(fps_));
@@ -2285,7 +2343,7 @@ void PreviewWorker::updateAdaptiveQuality(double frameMs) {
 
 // ── tamaño de la vista previa (la composición está en preview_worker_comp.cpp) ──
 void PreviewWorker::resizePreview(int w, int h) {
-    if (!renderer_ || exporter_) return;
+    if (!renderer_) return;
     w = std::max(16, w) & ~1; h = std::max(16, h) & ~1;
     if (uint32_t(w) == w_ && uint32_t(h) == h_) return;
     if (!renderer_->resize(uint32_t(w), uint32_t(h))) {
@@ -2327,7 +2385,7 @@ void PreviewWorker::setupAutosave() {
 }
 
 void PreviewWorker::autosave() {
-    if (!session_ || exporter_ || autosaveDir_.isEmpty()) return;
+    if (!session_ || autosaveDir_.isEmpty()) return;
     const uint64_t rev = projectRevision();
     const bool settingsPending = settingsDirty_ && !settingsAutosaved_;
     if (rev == savedRevision_ && !settingsPending) return;      // nada sin guardar

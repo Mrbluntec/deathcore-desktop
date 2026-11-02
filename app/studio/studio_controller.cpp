@@ -590,7 +590,10 @@ void StudioController::setActiveTrackTarget(int idx) {
 }
 void StudioController::setComposition(const QVariantMap& m) { emit reqSetComposition(m); }
 
-void StudioController::startExport(const QVariantMap& s) { if (!exporting_) emit reqStartExport(s); }
+// La exportación va en segundo plano (fase A2): si ya hay una en marcha, el
+// motor la ENCOLA (se hace en cuanto la anterior termine ✓). La interfaz no
+// cambia: el diálogo sigue mostrando el progreso del trabajo en curso ✓.
+void StudioController::startExport(const QVariantMap& s) { emit reqStartExport(s); }
 
 void StudioController::startLottieExport(const QString& path) { emit reqStartLottieExport(path); }
 

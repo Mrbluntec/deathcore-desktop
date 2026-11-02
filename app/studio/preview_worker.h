@@ -9,7 +9,7 @@
 #pragma once
 #include "../../engine/edit_session.h"
 #include "../../platform/desktop/demo_scene.h"
-#include "../../platform/desktop/exporter.h"
+#include "../../platform/desktop/export_job.h"
 #include "../../platform/desktop/gpu_transfer.h"
 #include <QVariantMap>
 #include "text_render.h"
@@ -112,6 +112,9 @@ public slots:
     // miniaturas de cada tipo de transición, a mitad del cruce a → b
     void requestTransitionThumbs(quint32 aId, quint32 bId, qint64 durUs);
     // exportar: {path, width, height, fps, hevc, quality, audio, start, end (µs; 0 = hasta el final)}
+    // La exportación va en segundo plano (fase A2): el motor la PREPARA en su
+    // hilo y la cola la bombea en el suyo; el visor sigue dibujando ✓. Si
+    // ya hay una en marcha, esta espera su turno ✓.
     void startExport(const QVariantMap& settings);
     // Exportación a Lottie (JSON para web y apps). Corre en el hilo del
     // motor, que es donde vive la línea de tiempo.
@@ -265,6 +268,9 @@ signals:
     void playingChanged(bool playing);
     void fxThumbReady(const QString& name, const QImage& image);
     void exportStarted(const QString& path, qint64 totalFrames, const QString& encoder);
+    // El aviso de fin de un trabajo de exportación: lo emite el hilo de la
+    // cola (llega al motor por la cola de señales ✓).
+    void exportJobDone(bool corrio, bool ok, const QString& motivo);
     void exportProgress(qint64 framesDone, qint64 framesTotal, double fps, double etaSec, qint64 bytes);
     void exportFinished(bool ok, const QString& path, const QString& message);
     void canvasChanged(int compW, int compH, int previewW, int previewH);
@@ -309,8 +315,6 @@ private:
     bool writeProject(const QString& path, QString* error);
     void resetSources();
     SourceId registerGenerated(const QString& kind);
-    void exportStep();
-    void finishExport(bool ok, const QString& why = {});
     void renderThumb(const QString& name);
     void renderTransitionThumb(int type);
     void renderAt(qint64 us);
@@ -361,6 +365,13 @@ private:
     void clearCompRenderers(bool keepCanvas);
     void dropComps();
     SourceId registerMedia(const QString& path, QString* why);
+    // La EXPORTACIÓN (fase A2). El motor prepara el trabajo en SU hilo (que
+    // es el único que puede leer el proyecto) y la cola lo bombea en el suyo:
+    // mientras corre, el visor sigue editando y dibujando ✓ (los dos se
+    // reparten la GPU con el relevo de gpuGate_ ✓).
+    bool prepararExport(const QVariantMap& m);
+    // El fin de un trabajo (por señal, desde el hilo de la cola).
+    void onExportJobDone(bool corrio, bool ok, const QString& motivo);
     ClipId addSpecialClip(SourceId src, TimeUs dur);
     double fillRatio(const Clip& c) const;
     SourceId textSource(const TextStyle& s, QRectF* uv, SourceId reuse);
@@ -497,16 +508,13 @@ private:
     QString thumbSig_;                         // lo que ya muestran las miniaturas
     qint64 thumbTime_ = 0;
 
-    // exportación en curso (el visor se detiene mientras tanto)
-    std::unique_ptr<desktop::Exporter> exporter_;
-    std::unique_ptr<desktop::DesktopRenderer> exportRenderer_;
-    desktop::FrameReadback exportReadback_;
-    std::shared_ptr<const Timeline> exportTl_;
-    desktop::ExportSettings exportSettings_;
-    int64_t exportNext_ = 0;
-    bool exportCancel_ = false;
-    QElapsedTimer exportClock_, exportEmit_;
-    std::vector<uint16_t> exportWide_;     // el lienzo de display en 16 bits (exportación)
+    // La EXPORTACIÓN EN MARCHA: el trabajo (el dibujo, el codificador y sus
+    // lecturas) es suyo y nadie más lo toca mientras corre ✓. El motor solo
+    // lo prepara y, al recibir el aviso de fin, lo recoge.
+    std::unique_ptr<desktop::ExportRun> exportRun_;
+    QVariantList exportPendientes_;             // los que esperan turno
+    desktop::ExportQueue exportQueue_;           // la cola (con su hilo propio)
+    desktop::GpuGate gpuGate_;                   // el relevo de dibujo con el visor
     std::map<ClipId, uint64_t> maskSigs_;  // la firma de cada máscara (para no redibujarla)
     std::vector<uint16_t> previewWide_;   // el lienzo de display en 16 bits (espacio flotante)
     std::unique_ptr<LiveAudio> audio_;      // sonido del visor (hilo propio)
