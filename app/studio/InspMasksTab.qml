@@ -156,6 +156,53 @@ ColumnLayout {
                         Accessible.name: qsTr("Invertir la máscara")
                     }
                 }
+                // El PLANO PROPIO de la máscara (3D ✓): solo en las capas 3D
+                // ✓ (en una capa 2D no hay cámara que lo vea en perspectiva ✓).
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+                    visible: !!(pane.insp.clipData && pane.insp.clipData.is3D)
+                    Text { text: qsTr("Plano propio (3D)"); color: Theme.text2; font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: Font.DemiBold } }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        Text { Layout.preferredWidth: 78; text: qsTr("Profundidad"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
+                        Slider {
+                            Layout.fillWidth: true
+                            from: -600; to: 600; stepSize: 1
+                            value: maskCard.mask.posZ !== undefined ? maskCard.mask.posZ : 0
+                            onMoved: Studio.setMask(pane.insp.clipId, maskCard.index, { "posZ": value })
+                            Accessible.name: qsTr("Profundidad de la máscara")
+                        }
+                        Text { Layout.preferredWidth: 44; horizontalAlignment: Text.AlignRight; text: Math.round(maskCard.mask.posZ !== undefined ? maskCard.mask.posZ : 0) + " px"; color: Theme.text1; font { family: Theme.mono; pixelSize: Theme.fontMeta } }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        Text { Layout.preferredWidth: 78; text: qsTr("Giro X"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
+                        Slider {
+                            Layout.fillWidth: true
+                            from: -90; to: 90; stepSize: 1
+                            value: maskCard.mask.rotX !== undefined ? maskCard.mask.rotX : 0
+                            onMoved: Studio.setMask(pane.insp.clipId, maskCard.index, { "rotX": value })
+                            Accessible.name: qsTr("Giro de la máscara en X")
+                        }
+                        Text { Layout.preferredWidth: 44; horizontalAlignment: Text.AlignRight; text: Math.round(maskCard.mask.rotX !== undefined ? maskCard.mask.rotX : 0) + "°"; color: Theme.text1; font { family: Theme.mono; pixelSize: Theme.fontMeta } }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        Text { Layout.preferredWidth: 78; text: qsTr("Giro Y"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
+                        Slider {
+                            Layout.fillWidth: true
+                            from: -90; to: 90; stepSize: 1
+                            value: maskCard.mask.rotY !== undefined ? maskCard.mask.rotY : 0
+                            onMoved: Studio.setMask(pane.insp.clipId, maskCard.index, { "rotY": value })
+                            Accessible.name: qsTr("Giro de la máscara en Y")
+                        }
+                        Text { Layout.preferredWidth: 44; horizontalAlignment: Text.AlignRight; text: Math.round(maskCard.mask.rotY !== undefined ? maskCard.mask.rotY : 0) + "°"; color: Theme.text1; font { family: Theme.mono; pixelSize: Theme.fontMeta } }
+                    }
+                }
             }
         }
     }

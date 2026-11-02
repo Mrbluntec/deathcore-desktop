@@ -551,6 +551,21 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
                 // de las claves en SEGUNDOS (como el transform ✓).
                 if (!mk.px.keys().empty()) mm["px_keys"] = keysOf(mk.px);
                 if (!mk.py.keys().empty()) mm["py_keys"] = keysOf(mk.py);
+                // El PLANO PROPIO de la máscara (3D ✓): su profundidad y sus
+                // giros, relativos a la capa ✓ (el valor en el instante
+                // actual ✓ y las claves ✓ para animarlos ✓).
+                if (!mk.posZ.keys().empty()) {
+                    mm["posZ"] = mk.posZ.evaluate(position_);
+                    mm["posZ_keys"] = keysOf(mk.posZ);
+                }
+                if (!mk.rotX.keys().empty()) {
+                    mm["rotX"] = mk.rotX.evaluate(position_);
+                    mm["rotX_keys"] = keysOf(mk.rotX);
+                }
+                if (!mk.rotY.keys().empty()) {
+                    mm["rotY"] = mk.rotY.evaluate(position_);
+                    mm["rotY_keys"] = keysOf(mk.rotY);
+                }
                 ms << mm;
             }
             m["masks"] = ms;

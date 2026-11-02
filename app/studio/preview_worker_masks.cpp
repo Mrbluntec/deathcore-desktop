@@ -157,6 +157,14 @@ void PreviewWorker::setMask(quint32 clipId, int index, const QVariantMap& change
         if (changes.contains("expansion")) m.expansion = float(changes.value("expansion").toDouble());
         if (changes.contains("opacity")) m.opacity = float(std::clamp(changes.value("opacity").toDouble(), 0.0, 1.0));
         if (changes.contains("inverted")) m.inverted = changes.value("inverted").toBool();
+        // El PLANO PROPIO de la máscara (3D ✓): su profundidad y sus giros,
+        // relativos a la capa ✓ (con claves, para que se puedan animar ✓).
+        if (changes.contains("posZ"))
+            m.posZ.setKey(c->start, float(changes.value("posZ").toDouble()));
+        if (changes.contains("rotX"))
+            m.rotX.setKey(c->start, float(changes.value("rotX").toDouble()));
+        if (changes.contains("rotY"))
+            m.rotY.setKey(c->start, float(changes.value("rotY").toDouble()));
         if (changes.contains("mode"))
             m.mode = (Mask::Mode)std::clamp(changes.value("mode").toInt(), 0, 3);
         ok = true;

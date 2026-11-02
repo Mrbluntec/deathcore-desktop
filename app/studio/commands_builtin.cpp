@@ -400,16 +400,22 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                return Commands::ok();
            }});
     R.add({"set_mask", "Cambiar una máscara", "Máscaras",
-           "Cambia una máscara de una capa: difuminado (feather), engorde (expansion), opacidad, inversión o modo (sumar, restar, intersecar, diferencia).",
+           "Cambia una máscara de una capa: difuminado (feather), engorde (expansion), opacidad, inversión o modo (sumar, restar, intersecar, diferencia). Con posZ, rotX y rotY la máscara recibe PLANO PROPIO (3D ✓): su profundidad y sus giros, relativos a la capa ✓ (solo si la capa es 3D ✓).",
            {clipP(), P("index", "number", "número de máscara (0 = la primera)"),
             P("feather", "number", "difuminado del borde, en píxeles"),
             P("expansion", "number", "engorde (+) o adelgazamiento (−), en píxeles"),
             P("opacity", "number", "opacidad (0..1)"), P("inverted", "boolean", "invertir"),
-            P("mode", "string", "modo", false, {"add", "subtract", "intersect", "difference"})},
+            P("mode", "string", "modo", false, {"add", "subtract", "intersect", "difference"}),
+            P("posZ", "number", "profundidad de la máscara, relativa a la capa (px del mundo)"),
+            P("rotX", "number", "giro de la máscara en X, en grados"),
+            P("rotY", "number", "giro de la máscara en Y, en grados")},
            Mutating | Ai,
            [s](const QVariantMap& a) {
                QVariantMap ch;
                for (const char* k : {"feather", "expansion", "opacity", "inverted"}) {
+                   if (a.contains(k)) ch[k] = a.value(k);
+               }
+               for (const char* k : {"posZ", "rotX", "rotY"}) {
                    if (a.contains(k)) ch[k] = a.value(k);
                }
                if (a.contains("mode")) {
