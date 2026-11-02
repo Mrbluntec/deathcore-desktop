@@ -185,7 +185,7 @@ void PreviewWorker::removeMask(quint32 clipId, int index) {
     }
 }
 
-void PreviewWorker::refreshMasks(const Timeline& tl) {
+void PreviewWorker::refreshMasks(const Timeline& tl, TimeUs head) {
     if (!renderer_) return;
     // Las capas con máscaras ahora mismo en el proyecto (TODAS sus máscaras,
     // en orden: cada una se combina con las anteriores según su modo).
@@ -205,8 +205,16 @@ void PreviewWorker::refreshMasks(const Timeline& tl) {
     }
 
     for (const auto& [clipId, masks] : wanted) {
+        // La firma incluye el DESPLAZAMIENTO evaluado en el cabezal: una
+        // máscara que persigue al rasgo se redibuja en cada fotograma en el
+        // que su deplazamiento cambia ✓ y SOLO entonces ✓.
         uint64_t sig = 1469598103934665603ull;
-        for (const Mask& m : *masks) sig = (sig ^ maskSignature(m)) * 1099511628211ull;
+        for (const Mask& m : *masks)
+            sig = (sig ^ maskSignature(m)) * 1099511628211ull;
+        for (const Mask& m : *masks) {
+            sig = (sig ^ uint64_t(std::bit_cast<uint32_t>(m.px.evaluate(head)))) * 1099511628211ull;
+            sig = (sig ^ uint64_t(std::bit_cast<uint32_t>(m.py.evaluate(head)))) * 1099511628211ull;
+        }
         sig ^= uint64_t(compW_) << 32 | uint64_t(compH_);
         auto it = maskSigs_.find(clipId);
         if (it != maskSigs_.end() && it->second == sig) continue;   // no ha cambiado ✓
@@ -220,7 +228,8 @@ void PreviewWorker::refreshMasks(const Timeline& tl) {
             std::vector<GpuMask> gpu;
             gpu.reserve(masks->size());
             for (const Mask& m : *masks)
-                gpu.push_back({m.path, compW_, compH_, m.feather, m.expansion, m.opacity, m.inverted, int(m.mode)});
+                gpu.push_back({m.path, compW_, compH_, m.feather, m.expansion, m.opacity, m.inverted, int(m.mode),
+                               m.px.evaluate(head), m.py.evaluate(head)});
             renderer_->setClipMaskPaths(clipId, std::move(gpu));
             renderer_->setClipMask(clipId, 0);   // sin la imagen de la máscara
             continue;
@@ -236,9 +245,10 @@ void PreviewWorker::refreshMasks(const Timeline& tl) {
         const double sx = double(w_) / double(std::max(1, compW_));
         const double sy = double(h_) / double(std::max(1, compH_));
         Path scaled = mask->path;
+        const double ox = mask->px.evaluate(head), oy = mask->py.evaluate(head);
         for (PathVertex& v : scaled.vertices) {
-            v.x = float(v.x * sx);
-            v.y = float(v.y * sy);
+            v.x = float(v.x * sx + ox);
+            v.y = float(v.y * sy + oy);
             v.inX = float(v.inX * sx); v.inY = float(v.inY * sy);
             v.outX = float(v.outX * sx); v.outY = float(v.outY * sy);
         }

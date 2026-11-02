@@ -511,6 +511,14 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
         // Las máscaras vectoriales de la capa (para el inspector ✓).
         if (!c.masks.empty()) {
             QVariantList ms;
+            const auto keysOf = [](const Property<float>& p) {
+                // Un mapa por clave: una lista de listas se aplana en la
+                // cadena<QVariant> ✗ (le pasa al path ✓: mapa por punto ✓).
+                QVariantList ks;
+                for (const auto& k : p.keys())
+                    ks << QVariantMap{{"t", double(k.t) / 1e6}, {"v", double(k.value)}, {"c", int(k.mode)}};
+                return ks;
+            };
             for (const Mask& mk : c.masks) {
                 QVariantList pts;
                 for (const PathVertex& v : mk.path.vertices)
@@ -519,9 +527,15 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
                                        {"inX", double(v.inX)}, {"inY", double(v.inY)},
                                        {"outX", double(v.outX)}, {"outY", double(v.outY)},
                                        {"closed", v.closed}};
-                ms << QVariantMap{{"mode", int(mk.mode)}, {"feather", mk.feather}, {"expansion", mk.expansion},
-                                  {"opacity", mk.opacity}, {"inverted", mk.inverted},
-                                  {"points", int(mk.path.vertices.size())}, {"path", pts}};
+                QVariantMap mm{{"mode", int(mk.mode)}, {"feather", mk.feather}, {"expansion", mk.expansion},
+                               {"opacity", mk.opacity}, {"inverted", mk.inverted},
+                               {"points", int(mk.path.vertices.size())}, {"path", pts}};
+                // Los offsets animables del seguimiento (la máscara que
+                // persigue un rasgo ✓): solo si tienen claves; el tiempo
+                // de las claves en SEGUNDOS (como el transform ✓).
+                if (!mk.px.keys().empty()) mm["px_keys"] = keysOf(mk.px);
+                if (!mk.py.keys().empty()) mm["py_keys"] = keysOf(mk.py);
+                ms << mm;
             }
             m["masks"] = ms;
         }
@@ -688,8 +702,9 @@ void PreviewWorker::renderAt(qint64 us) {
     renderedRevision_ = session_->revision();
     const PipelineStats before = renderer_->pipelineStats();
     renderer_->setScrubbing(scrubbing());
-    // Las máscaras vectoriales (solo se redibujan si han cambiado ✓).
-    refreshMasks(*snap);
+    // Las máscaras vectoriales (solo se redibujan si han cambiado ✓; el
+    // desplazamiento del seguimiento se evalúa en el cabezal ✓).
+    refreshMasks(*snap, TimeUs(us));
     const uint64_t v = renderer_->render(*snap, TimeUs(us));      // preparar: decodificar si falta, títulos, comandos
     const double prepMs = msSince(t0);
     if (renderer_->tookShortcut()) shortcutPending_ = true;

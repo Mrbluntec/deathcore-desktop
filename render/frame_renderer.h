@@ -53,6 +53,10 @@ struct GpuMask {
     float opacity = 1.f;      // 0..1
     bool inverted = false;    // invertir la máscara
     int mode = 0;             // 0 sumar · 1 restar · 2 intersecar · 3 diferencia
+    // El desplazamiento de la máscara para ESTE fotograma (píxeles de la
+    // composición ✓): es lo que el seguimiento escribe y el publicador
+    // evalúa por cabezal ✓; sin él, 0 (máscara estática ✓).
+    float offX = 0.f, offY = 0.f;
 };
 
 class FrameRenderer {

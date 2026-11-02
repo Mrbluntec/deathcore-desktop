@@ -130,6 +130,22 @@ Jerarquía estricta de dependencias: `core` → `engine` → `render`/`platform`
      - Cota del ajuste fino (`point_tracker.cpp`): si el descenso de Gauss-Newton se aleja del pico de la correlación más que el doble del radio de búsqueda, gana el pico (en ruido puro el descenso se deslizaba a cientos de px con score alto; lo destapó la prueba real del estabilizador con un salto medido de 345 px).
      - Prueba: `dcore_tracking_tests` (41 comprobaciones); sigue un rasgo sintético que se mueve 3,4 px y −2,6 px con un error de 0,004 px (el plan pedía < 1 px), además de la cota contra cerraduras falsas en ruido puro.
      - `core/tracking/planar_tracker.{h,cpp}`: el tracker planar (homografía 3×3 con RANSAC propio) y `CameraStabilizer` (ventana centrada con retraso fijo de `windowSize/2`; la cola la entrega `flush`).
+en segundos y las claves como MAPAS por clave (`{"t","v","c"}`, ya que una lista de listas se aplana ✓), con nombre `offset_px_[t_s,value,curve]` en píxeles del lienzo ✓).
+
+     - Seguimiento → MÁSCARA (fase 4 ✓): `Mask` con offsets animables
+       `px`/`py` en px de COMPOSICIÓN (`clip.h`, serialización condicional ✓);
+       el selector «Aplicar a» en la pestaña (+ orden `track_point` con
+       `mask: 1..n` ✓, solo «seguir rasgo» ✓) hace que la máscara persiga al
+       rasgo **SIN mover el contenido**: claves = desplazamiento BRUTO del
+       rasgo (−s.vx·compW/2, Interp::Linear, primera clave 0 ✓; verificado:
+       rasgo +8 px/f sobre lienzo 1920 → offset +24 px/f, σ 0,42 ✓, transform
+       sin claves ✓). Render: offsets evaluados POR CABEZAL en
+       `refreshMasks(tl, head)` (incluidos en la firma: solo se redibuja si
+       cambian ✓), `GpuMask.offX/offY` y desplazamiento del camino antes de
+       la conversión de espacio (Plan B CPU incluido ✓). «Quitar el
+       seguimiento» también borra los offsets de máscara del rango ✓. El
+       publicado de claves usa MAPAS por clave (`{"t","v","c"}` ✓): una lista
+       de listas se aplana en la cadena QVariant ✗.
      - La INTERFAZ de los trackers está: pestaña «Seguimiento» del inspector (`InspTrackTab.qml`, clip de vídeo), recuadro en porcentajes persistente (`TrackerRegion` en `clip.h`, `trackCx/Cy/W/H` en `project_io.cpp`), botones «Seguir rasgo»/«Estabilizar la cámara»/«Cancelar»/«Quitar el seguimiento», análisis en hilo aparte (`app/studio/preview_worker_tracks.cpp`, el ORIGINAL decodificado a Nv12 en software) y órdenes de la IA (`set_tracker_region`, `track_point`, `stabilize_motion`, `clear_tracking`). Regla del signo verificada con claves reales: «seguir» escribe −Δ (−0,0250/f con +8 px/f y escala 1); «estabilizar» escribe la corrección contra el temblor (±20 px senoidal → claves ±0,06 NDC ✓; el paneo constante queda casi nulo, σ 0,004 ✓). El mapeo del tiempo del clip es LOCAL: `timelineForSource(pts − clipIn) + start`.
      - Falta: la máscara que sigue un tracker, el planar con interfaz y la rotoscopia (lo único que hay es el «shake» como comportamiento).
   5. **Audio fino: Sidechain por clip y presets de sonoridad (Fase 7)**:

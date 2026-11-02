@@ -126,6 +126,12 @@ struct Mask {
     float expansion = 0.f;       // engorde (positivo) o adelgazamiento ✓
     float opacity = 1.f;         // 0..1 ✓
     bool inverted = false;       // invertir la máscara ✓
+    // El desplazamiento ANIMABLE de la máscara, en píxeles de la
+    // COMPOSICIÓN ✓ (el mismo espacio que el camino ✓). Es lo que escribe
+    // «Seguir rasgo» cuando apunta a una máscara: la máscara persigue al
+    // rasgo en el lienzo SIN mover el contenido ✓. Sin claves, 0 = estática ✓;
+    // las claves van en tiempo de la LÍNEA (la convención de la pos ✓).
+    Property<float> px, py;
 };
 
 // ESCRITORIO · El seguimiento (After Effects · Fase 4): el recuadro que marca

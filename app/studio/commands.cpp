@@ -127,6 +127,21 @@ static QJsonValue propSummary(const QVariantMap& p, double scale) {
     return QJsonObject{{"keys_[t_s,value,curve]", ks}};
 }
 
+// El desplazamiento animable de una máscara (el seguimiento que la hace
+// perseguir a un rasgo ✓): claves en segundos y píxeles del lienzo ✓
+// (la publica la tarea del motor ✓); sin claves, 0 = estática ✓.
+static QJsonValue offsetSummary(const QVariant& v) {
+    const QVariantList ks = v.toList();
+    if (ks.isEmpty()) return 0;
+    QJsonArray a;
+    for (const QVariant& kv : ks) {
+        const QVariantMap k = kv.toMap();
+        if (k.isEmpty()) continue;
+        a.append(QJsonArray{r2(k.value("t").toDouble()), r2(k.value("v").toDouble()), k.value("c").toInt()});
+    }
+    return a.isEmpty() ? QJsonValue(0) : QJsonValue(QJsonObject{{"offset_px_[t_s,value,curve]", a}});
+}
+
 QJsonObject Commands::projectState() const {
     auto* S = StudioController::instance();
     QJsonArray tracks;
@@ -152,6 +167,23 @@ QJsonObject Commands::projectState() const {
                            {"rotation_deg", propSummary(pr.value("rotation").toMap(), 180.0 / M_PI)},
                            {"opacity", propSummary(pr.value("opacity").toMap(), 1)}};
             o["transform"] = tf;
+            // Las máscaras de la capa: sus props y, si el seguimiento las
+            // anima, el desplazamiento (píxeles del lienzo ✓).
+            const QVariantList mk = c.value("masks").toList();
+            if (!mk.isEmpty()) {
+                QJsonArray ma;
+                for (const QVariant& mv : mk) {
+                    const QVariantMap m = mv.toMap();
+                    ma.append(QJsonObject{{"mode", m.value("mode").toInt()},
+                                          {"feather_px", r2(m.value("feather").toDouble())},
+                                          {"expansion_px", r2(m.value("expansion").toDouble())},
+                                          {"opacity", r2(m.value("opacity").toDouble())},
+                                          {"inverted", m.value("inverted").toBool()},
+                                          {"offset_x", offsetSummary(m.value("px_keys"))},
+                                          {"offset_y", offsetSummary(m.value("py_keys"))}});
+                }
+                o["masks"] = ma;
+            }
             const QStringList fx = c.value("effects").toStringList();
             if (!fx.isEmpty()) o["effects"] = QJsonArray::fromStringList(fx);
             const QVariantMap a = c.value("anim").toMap();

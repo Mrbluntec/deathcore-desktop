@@ -548,6 +548,7 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
                 uint64_t sig = 1469598103934665603ull;
                 auto feed = [&](uint64_t v) { sig ^= v; sig *= 1099511628211ull; };
                 feed(uint64_t(mp.compW)); feed(uint64_t(mp.compH));
+                feed(std::bit_cast<uint32_t>(mp.offX)); feed(std::bit_cast<uint32_t>(mp.offY));
                 feed(uint64_t(mp.path.vertices.size()));
                 for (const PathVertex& v : mp.path.vertices) {
                     feed(std::bit_cast<uint32_t>(v.x)); feed(std::bit_cast<uint32_t>(v.y));
@@ -559,7 +560,14 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
                     // en la ESQUINA superior izquierda, Y hacia abajo) y el
                     // shader trabaja con el origen en el CENTRO y la Y hacia
                     // arriba: se cambia de espacio al construir la malla.
+                    // El desplazamiento del seguimiento va PRIMERO (en el
+                    // espacio de la composición ✓: la conversión se lo
+                    // traslada consigo ✓).
                     Path scaled = mp.path;
+                    for (PathVertex& v : scaled.vertices) {
+                        v.x += mp.offX;
+                        v.y += mp.offY;
+                    }
                     const double sx = double(w_) / double(std::max(1, mp.compW));
                     const double sy = double(h_) / double(std::max(1, mp.compH));
                     const double cx = double(w_) * 0.5;

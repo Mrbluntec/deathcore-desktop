@@ -324,8 +324,40 @@ del rango del clip antes de escribir ✓; una base constante en t=0 sobrevive �
   `stabilize_motion`, `clear_tracking` ✓) van por el mismo camino
   (`execute_command` con `params` ✓) que la persona ✓.
 
-✗ Falta lo demás de la fase: la **máscara que sigue un tracker** ✗ (la máscara
-sigue al vector, no a la imagen ✓), la **rotoscopia** ✗ (lo único que hay es
+✓ **La máscara que sigue un rasgo** (verificada con claves reales ✓): la
+pestaña «Seguimiento» gana el selector **«Aplicar a»** (`InspTrackTab.qml`,
+fichas `ChoiceChip` ✓): «Posición del clip» (clavar ✓) o la máscara K (desde
+1 ✓, visible solo si la capa tiene máscaras ✓). Solo «Seguir rasgo» admite
+destino máscara (el estabilizador mueve el CONTENTIDO entero ✓). La orden IA
+`track_point` toma `mask: índice (desde 1)` ✓.
+
+- `Mask` gana offsets animables `px`/`py` (`core/timeline/clip.h` ✓) en
+  **píxeles de la composición** (el mismo espacio del camino ✓), con
+  serialización condicional (`project_io.cpp`: solo si hay claves; los
+  proyectos viejos quedan idénticos ✓).
+- El tracker apuntado a máscara escribe el desplazamiento **BRUTO del rasgo
+  (+Δ)**, no la corrección del clavado: clave `mask.px/py = −s.vx·compW/2`
+  (px de LIENZO ✓, sin escala de capa: el camino vive en el lienzo ✓) con
+  `Interp::Linear` y tiempo de línea ✓; la primera clave vale 0 ✓. El
+  CONTENTIDO se queda quieto (verificado: 60 claves de máscara a +24 px/f
+  con lienzo 1920 y rasgo de +8 px/f de fuente, σ 0,42 px ✓; el transform
+  sin claves nuevas ✓; la muestra trae −Δ NDC ✓: vx −0,0250/f → offset
+  +24 px/f ✓).
+- `refreshMasks(tl, head)` evalúa los offsets **por cabezal** y los mete en
+  la firma ✓ (solo se redibuja la máscara que se mueve ✓); `GpuMask` lleva
+  `offX/offY`, la firma del worker los cuenta y el desplazamiento se aplica
+  al camino en espacio de composición ANTES de la conversión de espacio
+  (`frame_renderer.cpp` ✓). El Plan B (sin rasterizador GPU ✓) también los
+  aplica ✓. «Quitar el seguimiento» borra también los offsets de las
+  máscaras del rango ✓.
+- El estado publicado para la IA (`get_project` ✓) describe las máscaras con
+las máscaras con `offset_x/offset_y` en píxeles del lienzo y las claves como
+MAPAS por clave (`{"t","v","c"}` ✓, tiempo en SEGUNDOS, nombre
+`offset_px_[t_s,value,curve]` ✓). OJO: los mapas que viajan por
+QVariant NO pueden ser listas de listas (se aplana en la cadena ✓): lista
+de MAPAS por clave ✓ (como los puntos del camino ✓).
+
+✗ Falta lo demás de la fase: la **rotoscopia** ✗ (lo único que hay es
 el «shake» como comportamiento ✓) y el **planar** expuesto en la app ✗ (el
 estabilizador usa el seguimiento entero del recuadro; el homografías del
 núcleo espera interfaz ✓).

@@ -1202,12 +1202,15 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
            }});
     R.add({"track_point", "Seguir un rasgo", "Seguimiento",
            "Sigue el rasgo del recuadro del seguimiento a lo largo del clip (el tracker de un punto de After Effects ✓) "
-           "y CLAVA el punto: escribe las claves de posición (x, y ✓) para que el rasgo se quede quieto en el lienzo ✓. "
-           "El análisis corre en un hilo del motor: la orden vuelve enseguida y el resultado llega con el mensaje del "
-           "estado ( «Seguimiento» del inspector ✓). Si no hay recuadro, se usa el del centro del fotograma ✓. "
-           "Con region opcional marcado el recuadro antes de analizar ✓.",
+           "y escribe las claves del resultado: por defecto CLAVA el rasgo (claves de posición x, y ✓ para que el rasgo "
+           "quede quieto en el lienzo ✓); con «mask» (índice de máscara del clip, desde 1 ✓) la MÁSCARA elegida persigue "
+           "al rasgo (desplazamiento del camino ✓; sin mover el contenido ✓). El análisis corre en un hilo del motor: la "
+           "orden vuelve enseguida y el resultado llega con el mensaje del estado («Seguimiento» del inspector ✓). "
+           "Si no hay recuadro, se usa el del centro del fotograma ✓. Con region opcional se marca el recuadro antes "
+           "de analizar ✓.",
            {clipP(), P("cx", "number", "centro X en % (opcional; 0-100)"), P("cy", "number", "centro Y en % (opcional; 0-100)"),
-            P("w", "number", "ancho en % (opcional; 0-100)"), P("h", "number", "alto en % (opcional; 0-100)")},
+            P("w", "number", "ancho en % (opcional; 0-100)"), P("h", "number", "alto en % (opcional; 0-100)"),
+            P("mask", "integer", "índice de la máscara a mover (desde 1; opcional; sin él se clava al rasgo)")},
            Mutating | Ai | NeedsClip,
            [s](const QVariantMap& a) {
                if (a.contains("cx") || a.contains("cy") || a.contains("w") || a.contains("h")) {
@@ -1217,7 +1220,7 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                        if (a.contains(k)) r[k] = std::clamp(a.value(k).toDouble(), 0.0, 100.0) / 100.0;
                    s->setTrackerRegion(a.value("clip").toInt(), r);
                }
-               s->trackPoint(a.value("clip").toInt());
+               s->trackPoint(a.value("clip").toInt(), std::max(-1, a.value("mask", -1).toInt() - 1));
                return Commands::ok();
            }});
     R.add({"stabilize_motion", "Estabilizar la cámara", "Seguimiento",

@@ -18,6 +18,16 @@ ColumnLayout {
     readonly property string clipKind: clip ? clip.kind : ""
     readonly property bool usable: clipKind === "video"
     readonly property bool busy: Studio.tracking
+    readonly property int maskCount: clip && clip.masks ? clip.masks.length : 0
+    // A dónde se aplican las claves: -1 = la posición del clip (clavar el
+    // rasgo ✓); 0.. = la máscara K de la capa (K desde 1 ✓): la máscara
+    // persigue al rasgo sin mover el contenido ✓. Solo «Seguir rasgo» puede
+    // apuntar a una máscara (el estabilizador mueve el contenido entero ✓).
+    property int target: -1
+    // El destino elegido sobrevive a cambios de clip: si la máscara ya no
+    // existe (otro clip, máscara borrada ✓), vuelve a la posición ✓.
+    onTargetChanged: if (target >= maskCount) target = -1
+    onMaskCountChanged: if (target >= maskCount) target = -1
 
     // Un deslizador de la región (0..100 % ✓, como las máscaras ✓).
     component RegionRow: RowLayout {
@@ -78,6 +88,41 @@ ColumnLayout {
         RegionRow { label: qsTr("Alto");    field: "h" }
     }
 
+    // ── el destino de las claves (solo vídeos con máscaras ✓) ───────────
+    ColumnLayout {
+        visible: pane.usable && pane.maskCount > 0
+        Layout.fillWidth: true
+        spacing: 4
+        Text { text: qsTr("Aplicar a"); color: Theme.text2; font { family: Theme.sans; pixelSize: Theme.fontMeta; bold: true } }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 4
+            ChoiceChip {
+                text: qsTr("Posición del clip"); sub: qsTr("clava el rasgo")
+                current: pane.target === -1
+                onClicked: pane.target = -1
+            }
+            // Una ficha por máscara (K desde 1 ✓, como en la pestaña Máscaras ✓).
+            Repeater {
+                model: pane.maskCount
+                ChoiceChip {
+                    required property int index
+                    text: qsTr("Máscara %1").arg(index + 1); sub: qsTr("persigue al rasgo")
+                    current: pane.target === index
+                    onClicked: pane.target = index
+                }
+            }
+        }
+        Text {
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            visible: pane.target >= 0
+            text: qsTr("La máscara persigue al rasgo en el lienzo sin mover el contenido (un rostro velado, un ojo censurado ✓).")
+            color: Theme.text3
+            font { family: Theme.sans; pixelSize: Theme.fontMeta }
+        }
+    }
+
     // ── los botones del análisis ─────────────────────────────────────────
     ColumnLayout {
         visible: pane.usable
@@ -90,7 +135,7 @@ ColumnLayout {
             TextButton {
                 enabled: !pane.busy
                 text: qsTr("Seguir rasgo")
-                onClicked: Studio.trackPoint(pane.insp.clipId)
+                onClicked: Studio.trackPoint(pane.insp.clipId, pane.target)
                 Accessible.name: text
             }
             TextButton {

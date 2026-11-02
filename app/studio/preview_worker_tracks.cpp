@@ -152,7 +152,7 @@ void PreviewWorker::setTrackerRegion(quint32 clipId, const QVariantMap& region) 
 }
 
 // ── arrancar el análisis (sigue el rasgo «0» o estabiliza la cámara «1») ────
-void PreviewWorker::trackMotion(quint32 clipId, int kind, bool apply) {
+void PreviewWorker::trackMotion(quint32 clipId, int kind, bool apply, int maskIndex) {
     if (!session_ || trackRunning_) return;
     auto snap = session_->snapshot();
     if (!snap) return;
@@ -162,6 +162,10 @@ void PreviewWorker::trackMotion(quint32 clipId, int kind, bool apply) {
         emit notice(tr("Solo se puede seguir la imagen de un vídeo."), true);
         return;
     }
+    // El destino máscara: índice válido y solo con «seguir rasgo» (el
+    // estabilizador mueve el CONTENTIDO entero; una máscara que persigue un
+    // rasgo dentro de un contenido estabilizado no tiene respuesta sólida ✓).
+    if (maskIndex >= 0 && (size_t(maskIndex) >= c->masks.size() || kind != 0)) maskIndex = -1;
     const auto it = sources_.find(c->sourceId);
     if (it == sources_.end() || it->second.path.isEmpty()) {
         emit notice(tr("Este clip no viene de un archivo: no se puede seguir."), true);
@@ -175,12 +179,15 @@ void PreviewWorker::trackMotion(quint32 clipId, int kind, bool apply) {
     TrackJob job;
     job.clipId = clipId;
     job.kind = kind == 1 ? 1 : 0;
+    job.maskIndex = maskIndex;
     job.apply = apply;
     job.path = it->second.path;          // el ORIGINAL (el proxy es para la vista ✓)
     job.timelineStart = c->start;        // las claves van en tiempo de línea ✓
     job.clipIn = c->in;
     job.clipDur = c->duration;
     job.timeMap = c->timeMap;            // las claves van al tiempo de la LÍNEA ✓
+    job.compW = compW_;                  // el lienzo: NDC → px del camino ✓
+    job.compH = compH_;
     job.region = c->tracker;
 
     trackRunning_ = true;
@@ -377,6 +384,32 @@ void PreviewWorker::trackFinished(const TrackJob& job, bool ok, TrackNote note) 
         session_->edit([&](Timeline& tl) {
             Clip* c = EditSession::findClipMut(tl, job.clipId);
             if (!c) return false;
+            // ── Aplicar a una MÁSCARA ──────────────────────────────────
+            // La máscara se desplaza CON el rasgo (+Δ, en píxeles de la
+            // COMPOSICIÓN ✓): el contenido NO se mueve ✓. El camino es
+            // relativo a su posición dibujada (la primera clave vale 0 ✓):
+            // se dibuja la máscara en el rasgo como esté AL PRINCIPIO del
+            // clip y persigue desde ahí ✓. Sin la escala de la capa (el
+            // camino vive en el lienzo, no en el espacio de la capa ✓).
+            if (job.maskIndex >= 0) {
+                if (size_t(job.maskIndex) >= c->masks.size()) return false;
+                Mask& m = c->masks[size_t(job.maskIndex)];
+                m.px.removeKeysBetween(c->start, c->end());
+                m.py.removeKeysBetween(c->start, c->end());
+                int added = 0;
+                for (const auto& s : note.samples) {
+                    if (s.t < c->start || s.t >= c->end()) continue;   // dentro del clip ✓
+                    // La muestra trae el valor DE CLAVAR (−Δ en NDC ✓); el
+                    // desplazamiento del rasgo es el NEGATIVO ✓, en px del
+                    // lienzo (NDC = mitad del ancho ✓).
+                    m.px.setKey(s.t, float(-s.vx * double(job.compW) * 0.5), Interp::Linear);
+                    m.py.setKey(s.t, float(-s.vy * double(job.compH) * 0.5), Interp::Linear);
+                    ++added;
+                }
+                changed = added > 0;
+                return changed;
+            }
+            // ── Aplicar a la POSICIÓN de la capa (clavar el rasgo ✓) ───
             // El arraigo (la posición base del clip, en el arranque ✓): las
             // claves de seguimiento son DELTAS; si el usuario tenía offset se
             // conserva ✓ (una clave constante en t=0 sobrevive al borrado por
@@ -397,10 +430,12 @@ void PreviewWorker::trackFinished(const TrackJob& job, bool ok, TrackNote note) 
             return changed;
         });
         if (changed) {
-            logEdit(QStringLiteral("%1 · %2 · %3 claves de posición")
+            logEdit(QStringLiteral("%1 · %2 · %3 claves")
                         .arg(clipLabel(job.clipId),
-                             job.kind == 1 ? tr("cámara estabilizada") : tr("rasgo clavado"))
-                        .arg(note.samples.size()));
+                             job.maskIndex >= 0
+                                 ? tr("la máscara %1 persigue al rasgo").arg(job.maskIndex + 1)
+                                 : (job.kind == 1 ? tr("cámara estabilizada") : tr("rasgo clavado")),
+                             QString::number(note.samples.size())));
             publish();
         }
     }
@@ -415,9 +450,13 @@ void PreviewWorker::clearTracking(quint32 clipId) {
         Clip* c = EditSession::findClipMut(tl, clipId);
         if (!c) return false;
         // Solo las claves del RANGO del clip: una base constante (clave en
-        // t=0 ✓) o de otra parte del tiempo se conserva ✓.
-        const size_t n = c->px.removeKeysBetween(c->start, c->end())
-                       + c->py.removeKeysBetween(c->start, c->end());
+        // t=0 ✓) o de otra parte del tiempo se conserva ✓. Las máscaras con
+        // seguimiento también (los offsets que escribió el tracker ✓).
+        size_t n = c->px.removeKeysBetween(c->start, c->end())
+                 + c->py.removeKeysBetween(c->start, c->end());
+        for (Mask& m : c->masks)
+            n += m.px.removeKeysBetween(c->start, c->end())
+               + m.py.removeKeysBetween(c->start, c->end());
         changed = n > 0;
         return changed;
     });

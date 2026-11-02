@@ -414,8 +414,8 @@ void StudioController::transcribeMedia(int clipId, const QString& lang) {
 void StudioController::setTrackerRegion(int clipId, const QVariantMap& region) {
     if (clipId > 0) emit reqSetTrackerRegion(quint32(clipId), region);
 }
-void StudioController::trackPoint(int clipId) { if (clipId > 0) emit reqTrackMotion(quint32(clipId), 0, true); }
-void StudioController::stabilizeMotion(int clipId) { if (clipId > 0) emit reqTrackMotion(quint32(clipId), 1, true); }
+void StudioController::trackPoint(int clipId, int maskIndex) { if (clipId > 0) emit reqTrackMotion(quint32(clipId), 0, true, maskIndex); }
+void StudioController::stabilizeMotion(int clipId) { if (clipId > 0) emit reqTrackMotion(quint32(clipId), 1, true, -1); }
 void StudioController::cancelTracking() { emit reqCancelTracking(); }
 void StudioController::clearTracking(int clipId) { if (clipId > 0) emit reqClearTracking(quint32(clipId)); }
 void StudioController::downloadVoiceModel(const QString& lang) { emit reqDownloadVoiceModel(lang); }

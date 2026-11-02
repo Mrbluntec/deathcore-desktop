@@ -218,7 +218,7 @@ public:
     int trackPercent() const { return trackPercent_; }
     QString trackMessage() const { return trackMessage_; }
     Q_INVOKABLE void setTrackerRegion(int clipId, const QVariantMap& region);
-    Q_INVOKABLE void trackPoint(int clipId);
+    Q_INVOKABLE void trackPoint(int clipId, int maskIndex = -1);
     Q_INVOKABLE void stabilizeMotion(int clipId);
     Q_INVOKABLE void cancelTracking();
     Q_INVOKABLE void clearTracking(int clipId);
@@ -490,7 +490,7 @@ signals:
     void reqDownloadVoiceModel(const QString& lang);
     // El seguimiento (After Effects ✓).
     void reqSetTrackerRegion(quint32 clipId, const QVariantMap& region);
-    void reqTrackMotion(quint32 clipId, int kind, bool apply);
+    void reqTrackMotion(quint32 clipId, int kind, bool apply, int maskIndex);
     void reqCancelTracking();
     void reqClearTracking(quint32 clipId);
     void reqSetLayerAcceptLights(quint32 clipId, bool accept);

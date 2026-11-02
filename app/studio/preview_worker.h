@@ -148,7 +148,7 @@ public slots:
     // El SEGUVIMIENTO (preview_worker_tracks.cpp): el recuadro del rasgo y
     // el análisis (sigue el rasgo «0» o estabiliza la cámara «1») ✓.
     void setTrackerRegion(quint32 clipId, const QVariantMap& region);
-    void trackMotion(quint32 clipId, int kind, bool apply);
+    void trackMotion(quint32 clipId, int kind, bool apply, int maskIndex = -1);
     void cancelTracking();
     void clearTracking(quint32 clipId);                              // quitar las claves del rango del clip
     void setClipAnimation(quint32 clipId, const QVariantMap& changes);
@@ -231,7 +231,7 @@ public slots:
     void setDucking(bool on, double amount);            // ducking del proyecto (música bajo la voz)
     // Las máscaras vectoriales de las capas: se rasterizan a un medio y se
     // le pasan al renderizador ✓ (que recorta el alfa de la capa).
-    void refreshMasks(const Timeline& tl);
+    void refreshMasks(const Timeline& tl, TimeUs head);
     void addMask(quint32 clipId);
     void setMask(quint32 clipId, int index, const QVariantMap& changes);
     void removeMask(quint32 clipId, int index);
@@ -450,9 +450,14 @@ private:
     struct TrackJob {
         quint32 clipId = 0;
         int kind = 0;                      // 0 seguir rasgo · 1 estabilizar cámara
+        // Dónde se aplican las claves: -1 = la posición de la capa (clavar
+        // el rasgo ✓); 0..n = la máscara `n` de la capa (la máscara sigue al
+        // rasgo ✓; solo con «seguir rasgo» ✓).
+        int maskIndex = -1;
         bool apply = false;
         QString path;
         TimeUs timelineStart = 0, clipIn = 0, clipDur = 0;
+        int compW = 0, compH = 0;          // el lienzo: para pasar NDC a px ✓
         TimeMap timeMap;
         TrackerRegion region;
     };

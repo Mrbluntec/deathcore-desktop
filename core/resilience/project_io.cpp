@@ -242,6 +242,10 @@ Value clipToJson(const Clip& c) {
             mv.set("expansion", Value::makeNum(m.expansion));
             mv.set("opacity", Value::makeNum(m.opacity));
             mv.set("inverted", Value::makeNum(m.inverted ? 1 : 0));
+            // Los offsets animables: solo si tienen claves (proyectos viejos
+            // quedan idénticos byte a byte ✓).
+            if (!m.px.keys().empty()) mv.set("px", propToJson(m.px));
+            if (!m.py.keys().empty()) mv.set("py", propToJson(m.py));
             Value verts = Value::makeArr();
             for (const PathVertex& v : m.path.vertices) {
                 Value p = Value::makeArr();
@@ -382,6 +386,8 @@ std::unique_ptr<Clip> clipFromJson(const Value& o) {
             if (auto* v = mv.find("expansion")) m.expansion = float(v->asNum());
             if (auto* v = mv.find("opacity")) m.opacity = float(std::clamp(v->asNum(), 0.0, 1.0));
             if (auto* v = mv.find("inverted")) m.inverted = v->asNum() != 0;
+            jsonToProp(mv.find("px"), m.px);
+            jsonToProp(mv.find("py"), m.py);
             if (auto* verts = mv.find("path"); verts && verts->type == json::Value::Type::Arr) {
                 for (const auto& p : verts->arr) {
                     if (p.type != json::Value::Type::Arr || p.arr.size() < 6) continue;
