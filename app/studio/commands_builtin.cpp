@@ -1184,6 +1184,70 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                s->downloadVoiceModel(a.value("language").toString());
                return Commands::ok();
            }});
+    R.add({"set_tracker_region", "Recuadro del seguimiento", "Seguimiento",
+           "Marca el recuadro del rasgo a seguir en un clip (después, track_point o stabilize_motion lo siguen ✓). "
+           "Las medidas son PORCENTAJES del fotograma (0-100 ✓): cx y cy el CENTRO del recuadro, w y h su ancho y alto ✓. "
+           "El recuadro se guarda en el proyecto ✓.",
+           {clipP(), P("cx", "number", "centro X en % del fotograma"), P("cy", "number", "centro Y en % del fotograma"),
+            P("w", "number", "ancho en % del fotograma"), P("h", "number", "alto en % del fotograma")},
+           Mutating | Ai | NeedsClip,
+           [s](const QVariantMap& a) {
+               QVariantMap r;
+               const QStringList axes = {"cx", "cy", "w", "h"};
+               for (const QString& k : axes)
+                   if (a.contains(k)) r[k] = std::clamp(a.value(k).toDouble(), 0.0, 100.0) / 100.0;
+               if (r.isEmpty()) return Commands::fail(QStringLiteral("Falta cx, cy, w o h."));
+               s->setTrackerRegion(a.value("clip").toInt(), r);
+               return Commands::ok();
+           }});
+    R.add({"track_point", "Seguir un rasgo", "Seguimiento",
+           "Sigue el rasgo del recuadro del seguimiento a lo largo del clip (el tracker de un punto de After Effects ✓) "
+           "y CLAVA el punto: escribe las claves de posición (x, y ✓) para que el rasgo se quede quieto en el lienzo ✓. "
+           "El análisis corre en un hilo del motor: la orden vuelve enseguida y el resultado llega con el mensaje del "
+           "estado ( «Seguimiento» del inspector ✓). Si no hay recuadro, se usa el del centro del fotograma ✓. "
+           "Con region opcional marcado el recuadro antes de analizar ✓.",
+           {clipP(), P("cx", "number", "centro X en % (opcional; 0-100)"), P("cy", "number", "centro Y en % (opcional; 0-100)"),
+            P("w", "number", "ancho en % (opcional; 0-100)"), P("h", "number", "alto en % (opcional; 0-100)")},
+           Mutating | Ai | NeedsClip,
+           [s](const QVariantMap& a) {
+               if (a.contains("cx") || a.contains("cy") || a.contains("w") || a.contains("h")) {
+                   QVariantMap r;
+                   const QStringList axes = {QStringLiteral("cx"), QStringLiteral("cy"), QStringLiteral("w"), QStringLiteral("h")};
+                   for (const QString& k : axes)
+                       if (a.contains(k)) r[k] = std::clamp(a.value(k).toDouble(), 0.0, 100.0) / 100.0;
+                   s->setTrackerRegion(a.value("clip").toInt(), r);
+               }
+               s->trackPoint(a.value("clip").toInt());
+               return Commands::ok();
+           }});
+    R.add({"stabilize_motion", "Estabilizar la cámara", "Seguimiento",
+           "Estabiliza el temblor de la cámara en un clip (como «Warp Stabilizer» de After Effects, en su modo de "
+           "posición ✓): sigue el contenido entero del recuadro, SUAVIZA la trayectoria (ventana de 15 fotogramas ✓) "
+           "y escribe las claves de posición que deshacen el temblor. Cada fotograma corre con la ventana centrada "
+           "(con retraso, como los estabilizadores de verdad ✓). El análisis corre aparte; el resultado llega con el "
+           "mensaje del estado ✓. La región opcional (cx, cy, w, h en %) marca de dónde toma la referencia ✓.",
+           {clipP(), P("cx", "number", "centro X en % (opcional; 0-100)"), P("cy", "number", "centro Y en % (opcional; 0-100)"),
+            P("w", "number", "ancho en % (opcional; 0-100)"), P("h", "number", "alto en % (opcional; 0-100)")},
+           Mutating | Ai | NeedsClip,
+           [s](const QVariantMap& a) {
+               if (a.contains("cx") || a.contains("cy") || a.contains("w") || a.contains("h")) {
+                   QVariantMap r;
+                   const QStringList axes = {QStringLiteral("cx"), QStringLiteral("cy"), QStringLiteral("w"), QStringLiteral("h")};
+                   for (const QString& k : axes)
+                       if (a.contains(k)) r[k] = std::clamp(a.value(k).toDouble(), 0.0, 100.0) / 100.0;
+                   s->setTrackerRegion(a.value("clip").toInt(), r);
+               }
+               s->stabilizeMotion(a.value("clip").toInt());
+               return Commands::ok();
+           }});
+    R.add({"clear_tracking", "Quitar el seguimiento", "Seguimiento",
+           "Borra las claves de posición (x, y ✓) dentro del rango del clip (lo que escribieron track_point o "
+           "stabilize_motion ✓). Lo demás (una base constante u otras claves fuera del clip ✓) se conserva ✓.",
+           {clipP()}, Mutating | Ai | NeedsClip,
+           [s](const QVariantMap& a) {
+               s->clearTracking(a.value("clip").toInt());
+               return Commands::ok();
+           }});
     R.add({"set_float_workspace", "Espacio de trabajo flotante", "Proyecto",
            "Activa o desactiva el espacio de trabajo flotante (RGBA16F): el lienzo de trabajo guarda valores por encima de 1.0, así el video HDR conserva sus altas luces en vez de recortarlas.",
            {P("on", "boolean", "activado")},

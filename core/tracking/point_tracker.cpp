@@ -254,12 +254,28 @@ TrackResult PointTracker::follow(const GrayImage& previousFrame, const GrayImage
     GrayImage gradX;
     GrayImage gradY;
     buildGradients(currentFrame, gradX, gradY);
+    const double coarseX = estimateX - positionX_;   // el desplazamiento del pico burdo ✓
+    const double coarseY = estimateY - positionY_;
     const Offset refined =
         refineSubpixel(currentFrame, gradX, gradY, templateFine, maskPointer, positionX_, positionY_,
                         estimateX - positionX_, estimateY - positionY_, settings_.refineIterations);
 
-    result.dx = refined.x;
-    result.dy = refined.y;
+    // El ajuste fino es un descenso sin cota: en una escena sin textura
+    // (ruido, cielo, agua) la correlación tiene cerraduras falsas y el
+    // descenso se desliza literalmente a CIENTOS de píxeles de la posición
+    // correcta con buen «estilo» ✓. El pico burdo, en cambio, está ACOTADO
+    // por el radio de búsqueda ✓. Si el afinado se aleja de él más que el
+    // doble del radio, la cerradura era falsa: gana el burdo (peor en
+    // precisión, mejor en cordura ✓).
+    const double driftLimit = 2.0 * double(std::max(1, settings_.searchRadius));
+    double resultX = refined.x;
+    double resultY = refined.y;
+    if (std::hypot(refined.x - coarseX, refined.y - coarseY) > driftLimit) {
+        resultX = coarseX;
+        resultY = coarseY;
+    }
+    result.dx = resultX;
+    result.dy = resultY;
     result.score = score;
     result.tracked = score >= settings_.minScore;
     if (result.tracked) {

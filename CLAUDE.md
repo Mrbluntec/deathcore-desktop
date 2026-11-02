@@ -98,7 +98,7 @@ Jerarquía estricta de dependencias: `core` → `engine` → `render`/`platform`
 
 ## Estado verificado (2026-10-30) — Resumen para agentes
 
-- **Suites CTest**: **26/26 en verde** con `DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure` (sin esa variable, una máquina sin Vulkan marca las pruebas de GPU como OMITIDAS —código 77—, nunca como aprobadas; ver `tests/gpu_skip.h`).
+- **Suites CTest**: **27/27 en verde** con `DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure` (sin esa variable, una máquina sin Vulkan marca las pruebas de GPU como OMITIDAS —código 77—, nunca como aprobadas; ver `tests/gpu_skip.h`).
 - **Repositorio**: remoto privado `origin` = github.com/Mrbluntec/deathcore-desktop; el CI corre en cada push (núcleo en Linux y Windows, app en macOS, sanitizers ASan/UBSan/TSan del núcleo).
 - **Sanitizers**: `-DDCORE_SANITIZE=address` (ASan+UBSan) o `=thread` (TSan), aplicados a todo el árbol.
 - **Regresión Golden**: **88 casos** (`tests/golden/hashes.txt`, 44 bloques a `0.500 s` y `1.500 s`). Nunca regenerar ni alterar hashes existentes sin justificación explícita.
@@ -127,8 +127,11 @@ Jerarquía estricta de dependencias: `core` → `engine` → `render`/`platform`
      - `core/tracking/correlation.h`: la correlación normalizada (`CorrelationBlock`) con sus momentos en tablas acumuladas (`ImageMoments`) y la máscara que decide qué parte de la plantilla cuenta.
      - `core/tracking/point_tracker.h`: `PointTracker::follow(previousFrame, currentFrame)` devuelve el desplazamiento; la búsqueda es una cascada en pirámide y el subpíxel sale de un ajuste por mínimos cuadrados (Gauss-Newton) con modelo de luz afín (ganancia y nivel), que es lo que hace que el tracker aguante un cambio de luz.
      - La plantilla se corta del fotograma ANTERIOR con precisión de subpíxel: si se cortara en entero, el desplazamiento arrastraría medio píxel de redondeo.
-     - Prueba: `dcore_tracking_tests` (39 comprobaciones); sigue un rasgo sintético que se mueve 3,4 px y −2,6 px con un error de 0,004 px (el plan pedía < 1 px).
-     - NO hay interfaz de tracker (el recuadro, el punto y la curva), ni tracker planar, ni estabilización, ni rotoscopia.
+     - Cota del ajuste fino (`point_tracker.cpp`): si el descenso de Gauss-Newton se aleja del pico de la correlación más que el doble del radio de búsqueda, gana el pico (en ruido puro el descenso se deslizaba a cientos de px con score alto; lo destapó la prueba real del estabilizador con un salto medido de 345 px).
+     - Prueba: `dcore_tracking_tests` (41 comprobaciones); sigue un rasgo sintético que se mueve 3,4 px y −2,6 px con un error de 0,004 px (el plan pedía < 1 px), además de la cota contra cerraduras falsas en ruido puro.
+     - `core/tracking/planar_tracker.{h,cpp}`: el tracker planar (homografía 3×3 con RANSAC propio) y `CameraStabilizer` (ventana centrada con retraso fijo de `windowSize/2`; la cola la entrega `flush`).
+     - La INTERFAZ de los trackers está: pestaña «Seguimiento» del inspector (`InspTrackTab.qml`, clip de vídeo), recuadro en porcentajes persistente (`TrackerRegion` en `clip.h`, `trackCx/Cy/W/H` en `project_io.cpp`), botones «Seguir rasgo»/«Estabilizar la cámara»/«Cancelar»/«Quitar el seguimiento», análisis en hilo aparte (`app/studio/preview_worker_tracks.cpp`, el ORIGINAL decodificado a Nv12 en software) y órdenes de la IA (`set_tracker_region`, `track_point`, `stabilize_motion`, `clear_tracking`). Regla del signo verificada con claves reales: «seguir» escribe −Δ (−0,0250/f con +8 px/f y escala 1); «estabilizar» escribe la corrección contra el temblor (±20 px senoidal → claves ±0,06 NDC ✓; el paneo constante queda casi nulo, σ 0,004 ✓). El mapeo del tiempo del clip es LOCAL: `timelineForSource(pts − clipIn) + start`.
+     - Falta: la máscara que sigue un tracker, el planar con interfaz y la rotoscopia (lo único que hay es el «shake» como comportamiento).
   5. **Audio fino: Sidechain por clip y presets de sonoridad (Fase 7)**:
      - En `Clip` (`core/timeline/clip.h`): `duckRole` (`0`=según pista, `1`=voz/manda, `2`=música/cede), `sidechainSourceId` (`0`=cualquier voz, `>0`=ID de clip específico) y propiedades animables `duckAttackMs` (`"duck_attack"`) y `duckReleaseMs` (`"duck_release"`).
      - En `AudioMixer::renderInto` (`core/audio/audio_mixer.cpp`): mezcla en dos pasadas con RMS individual por clip activo (`clipRms_`) y envolvente attack/release independiente por instancia de clip (`clipDuckGain_`).

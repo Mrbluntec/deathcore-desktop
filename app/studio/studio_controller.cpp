@@ -81,6 +81,23 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
     connect(this, &StudioController::reqApplySubtitleStyleToAll, W, &PreviewWorker::applySubtitleStyleToAll);
     connect(this, &StudioController::reqTranscribeMedia, W, &PreviewWorker::transcribeMedia);
     connect(this, &StudioController::reqDownloadVoiceModel, W, &PreviewWorker::downloadVoiceModel);
+    // El seguimiento (After Effects ✓): el análisis corre en el worker ✓.
+    connect(this, &StudioController::reqSetTrackerRegion, W, &PreviewWorker::setTrackerRegion);
+    connect(this, &StudioController::reqTrackMotion, W, &PreviewWorker::trackMotion);
+    connect(this, &StudioController::reqCancelTracking, W, &PreviewWorker::cancelTracking);
+    connect(this, &StudioController::reqClearTracking, W, &PreviewWorker::clearTracking);
+    connect(W, &PreviewWorker::trackStarted, this, [this](quint32, int) {
+        tracking_ = true; trackPercent_ = 0; trackMessage_.clear();
+        emit trackingChanged();
+    });
+    connect(W, &PreviewWorker::trackProgress, this, [this](quint32, int pct) {
+        if (trackPercent_ != pct) { trackPercent_ = pct; emit trackingChanged(); }
+    });
+    connect(W, &PreviewWorker::trackDone, this, [this](bool ok, const QString& msg) {
+        tracking_ = false; trackPercent_ = 0;
+        trackMessage_ = ok ? msg : tr("Seguimiento: %1").arg(msg);
+        emit trackingChanged();
+    });
     connect(W, &PreviewWorker::transcribeStarted, this, &StudioController::transcribeStarted);
     connect(W, &PreviewWorker::transcribeFinished, this, &StudioController::transcribeFinished);
     connect(this, &StudioController::reqSetLightEnabled, W, &PreviewWorker::setLightEnabled);
@@ -392,6 +409,15 @@ QVariantList StudioController::voiceModels() const {
 void StudioController::transcribeMedia(int clipId, const QString& lang) {
     if (clipId > 0) emit reqTranscribeMedia(quint32(clipId), lang);
 }
+// El seguimiento (After Effects ✓): la región y el análisis (el que aplica
+// las claves al terminar ✓); cancelar y quitar ✓.
+void StudioController::setTrackerRegion(int clipId, const QVariantMap& region) {
+    if (clipId > 0) emit reqSetTrackerRegion(quint32(clipId), region);
+}
+void StudioController::trackPoint(int clipId) { if (clipId > 0) emit reqTrackMotion(quint32(clipId), 0, true); }
+void StudioController::stabilizeMotion(int clipId) { if (clipId > 0) emit reqTrackMotion(quint32(clipId), 1, true); }
+void StudioController::cancelTracking() { emit reqCancelTracking(); }
+void StudioController::clearTracking(int clipId) { if (clipId > 0) emit reqClearTracking(quint32(clipId)); }
 void StudioController::downloadVoiceModel(const QString& lang) { emit reqDownloadVoiceModel(lang); }
 void StudioController::setLightEnabled(bool enabled) { emit reqSetLightEnabled(enabled); }
 void StudioController::setLightProperty(const QString& prop, double value) { emit reqSetLightProperty(prop, value); }

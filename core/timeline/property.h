@@ -81,6 +81,16 @@ public:
             [t](const Key& k){ return k.t == t; }), keys_.end());
     }
 
+    // Quita todas las claves dentro de [a, b) ✓. Lo usa «Quitar seguimiento»
+    // (After Effects): borra las claves de la posición que escribió
+    // «Aplicar» en el rango del clip ✓. Devuelve cuántas quitó ✓.
+    size_t removeKeysBetween(TimeUs a, TimeUs b) {
+        const size_t before = keys_.size();
+        keys_.erase(std::remove_if(keys_.begin(), keys_.end(),
+            [a, b](const Key& k){ return k.t >= a && k.t < b; }), keys_.end());
+        return before - keys_.size();
+    }
+
     const std::vector<Key>& keys() const { return keys_; }
     // Memoria aproximada que ocupa esta propiedad (claves + el vector).
     // Se usa para acotar el historial de deshacer por bytes y no por pasos.

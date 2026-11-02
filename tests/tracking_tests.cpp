@@ -20,6 +20,7 @@
 #include "core/tracking/point_tracker.h"
 
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -283,6 +284,52 @@ int main() {
         tracker.setPosition(-10.0, -10.0);  // el rasgo se sale por la izquierda
         const TrackResult result = tracker.follow(first, first);
         check(!result.tracked, "si el rasgo se sale del encuadre, el tracker no inventa el movimiento");
+    }
+
+    // ── El tracker: el ajuste fino no se desliza a cerraduras falsas ────
+    {
+        // El caso real de «Estabilizar la cámara» con un vídeo de ruido: la
+        // correlación sobre ruido puro tiene cerraduras falsas por todas
+        // partes y el ajuste por mínimos cuadrados (un descenso sin cota)
+        // se deslizaba a CIENTOS de píxeles de la respuesta correcta de una
+        // manera invisible (score alto, tracked=true ✓). El seguimiento del
+        // trackpad del mostrador muestra desplazamientos absurdos y el
+        // estabilizador fabrica claves a las pajas. La corrección del núcleo:
+        // si el ajuste se aleja del pico de la correlación (acotado por el
+        // radio de búsqueda ✓) más que el doble del radio, gana el pico ✓.
+        // Aquí se comprueba la cota: el desplazamiento medido no puede salir
+        // del orden de la ventana de búsqueda aunque el ruido invite ✓.
+        std::uint32_t seed = 987654321u;
+        auto next = [&seed]() {
+            seed = seed * 1103515245u + 12345u;   // el LCG clásico, réplicas iguales ✓
+            return (seed >> 16) % 1000u;
+        };
+        auto noise = [&next](GrayImage& g) {
+            for (int y = 0; y < g.height; ++y)
+                for (int x = 0; x < g.width; ++x)
+                    g.pixel(x, y) = 0.15f + 0.7f * float(next() % 256u) / 255.0f;
+        };
+        GrayImage first(240, 180);
+        noise(first);
+        GrayImage second(240, 180);
+        const int shift = 6;   // dentro del radio de búsqueda (12 px ✓)
+        for (int y = 0; y < second.height; ++y)
+            for (int x = 0; x < second.width; ++x) {
+                // El mismo campo de ruido, desplazado con envoltura ✓...
+                // (regenerar es caro en exactitud: copio con rotación ✓)
+                second.pixel(x, y) = first.pixel((x - shift + first.width) % first.width, y);
+            }
+        PointTracker tracker;
+        tracker.setTemplate(first, 90, 60, 40, 40);
+        const TrackResult result = tracker.follow(first, second);
+        // El desplazamiento medido, CORRECTO o no (en ruido la cerradura
+        // puede equivocarse de pico ✓), no se desliza a las decenas de
+        // píxeles: la cota del núcleo es pico ± 2·radio de búsqueda ✓.
+        check(std::fabs(result.dx) <= 40.0 && std::fabs(result.dy) <= 40.0,
+              "con ruido puro, el desplazamiento medido queda acotado por la ventana de búsqueda");
+        if (result.tracked && result.score >= 0.5 && std::fabs(result.dx) < 3.0 && std::fabs(result.dy) < 3.0) {
+            near(result.dx, double(shift), 1.5, "con ruido y cerradura correcta, el desplazamiento da el real");
+        }
     }
 
     std::printf("%s: %d comprobaciones, %d fallos\n", g_fail == 0 ? "OK" : "FALLOS", g_checks, g_fail);

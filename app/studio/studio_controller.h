@@ -57,6 +57,10 @@ class StudioController : public QObject {
     Q_PROPERTY(double exportBytes READ exportBytes NOTIFY exportChanged)
     Q_PROPERTY(QString exportEncoder READ exportEncoder NOTIFY exportChanged)
     Q_PROPERTY(QVariantMap composition READ composition NOTIFY compositionChanged)
+    // El seguimiento en curso: el análisis del tracker (progressBar ✓).
+    Q_PROPERTY(bool tracking READ tracking NOTIFY trackingChanged)
+    Q_PROPERTY(int trackPercent READ trackPercent NOTIFY trackingChanged)
+    Q_PROPERTY(QString trackMessage READ trackMessage NOTIFY trackingChanged)
     Q_PROPERTY(int frameWidth READ frameWidth NOTIFY canvasChanged)
     // El espacio de trabajo flotante (RGBA16F): el lienzo de trabajo guarda
     // valores por encima de 1.0, así el HDR tiene margen real.
@@ -206,6 +210,18 @@ public:
     Q_INVOKABLE QVariantList voiceModels() const;
     Q_INVOKABLE void transcribeMedia(int clipId, const QString& lang);
     Q_INVOKABLE void downloadVoiceModel(const QString& lang);
+    // El SEGUIMIENTO (After Effects · Fase 4): el recuadro del rasgo a
+    // seguir (0..1 del fotograma ✓), el análisis (clava el punto o
+    // estabiliza la cámara; aplica las claves al terminar ✓), su cancelación
+    // y «Quitar seguimiento» ✓.
+    bool tracking() const { return tracking_; }
+    int trackPercent() const { return trackPercent_; }
+    QString trackMessage() const { return trackMessage_; }
+    Q_INVOKABLE void setTrackerRegion(int clipId, const QVariantMap& region);
+    Q_INVOKABLE void trackPoint(int clipId);
+    Q_INVOKABLE void stabilizeMotion(int clipId);
+    Q_INVOKABLE void cancelTracking();
+    Q_INVOKABLE void clearTracking(int clipId);
     Q_INVOKABLE void setLayerAcceptLights(int clipId, bool accept);
     // La CÁMARA y la LUZ 3D de la composición.
     Q_INVOKABLE void setCameraEnabled(bool enabled);
@@ -417,6 +433,7 @@ signals:
     void subtitleStyleChanged();
     void transcribeStarted(const QString& lang);
     void transcribeFinished(bool ok, const QString& message);
+    void trackingChanged();     // el estado del análisis del tracker (progreso ✓)
     void activeTrackTargetChanged();
     void loudnessChanged();
     void preferencesChanged();
@@ -471,6 +488,11 @@ signals:
     void reqApplySubtitleStyleToAll();
     void reqTranscribeMedia(quint32 clipId, const QString& lang);
     void reqDownloadVoiceModel(const QString& lang);
+    // El seguimiento (After Effects ✓).
+    void reqSetTrackerRegion(quint32 clipId, const QVariantMap& region);
+    void reqTrackMotion(quint32 clipId, int kind, bool apply);
+    void reqCancelTracking();
+    void reqClearTracking(quint32 clipId);
     void reqSetLayerAcceptLights(quint32 clipId, bool accept);
     void reqSetCameraEnabled(bool enabled);
     void reqSetCameraDof(bool enabled, int irisSides);
@@ -583,6 +605,10 @@ private:
     QVariantMap thumbVersions_;
     int thumbCounter_ = 0;
     bool exporting_ = false;
+    // El seguimiento en curso: el estado para la interfaz ✓.
+    bool tracking_ = false;
+    int trackPercent_ = 0;
+    QString trackMessage_;
     QString projectPath_;
     QVariantList compPath_;
     bool modified_ = false;

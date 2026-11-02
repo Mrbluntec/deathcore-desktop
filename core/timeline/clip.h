@@ -128,6 +128,17 @@ struct Mask {
     bool inverted = false;       // invertir la máscara ✓
 };
 
+// ESCRITORIO · El seguimiento (After Effects · Fase 4): el recuadro que marca
+// el rasgo a seguir, en el fotograma de la FUENTE (0..1 del ancho y del alto ✓;
+// al ser relativo aguanta la resolución del análisis y los proxies ✓).
+// El análisis corre sobre los fotogramas del clip y, con «Aplicar», escribe
+// claves en la posición (px/py ✓, en NDC ✓) del eje que corresponda ✓.
+struct TrackerRegion {
+    double cx = 0.5, cy = 0.5;   // el centro del recuadro (0..1 ✓)
+    double w = 0.15, h = 0.15;   // el ancho y el alto del recuadro (0..1 ✓)
+    bool operator==(const TrackerRegion&) const = default;
+};
+
 class Clip {
 public:
     Clip() = default; // copy ctor declarado suprime el default implícito
@@ -223,6 +234,9 @@ public:
     // orientación en los tres ejes. Con `is3D` en falso, la capa se dibuja
     // como siempre (2D ✓) y estas propiedades no se usan.
     Layer3D layer3d;
+    // ESCRITORIO · El seguimiento (After Effects · Fase 4): el recuadro del
+    // rasgo a seguir (se guarda ✓, como AE ✓).
+    TrackerRegion tracker;
     // ESCRITORIO · «Seguir a» (emparentar): hereda el movimiento de parentId.
     // parentInv = inversa del mundo del padre al enlazar (a b c d tx ty, por
     // columnas), para que no salte. Ver transform_world.h.
@@ -433,6 +447,7 @@ private:
           px(o.px), py(o.py),
           sx(o.sx), sy(o.sy), rot(o.rot), ax(o.ax), ay(o.ay),
           layer3d(o.layer3d),
+          tracker(o.tracker),
           parentId(o.parentId),
           motionBlur(o.motionBlur),
           behaviors(o.behaviors),

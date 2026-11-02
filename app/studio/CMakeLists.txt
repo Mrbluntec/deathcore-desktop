@@ -31,6 +31,7 @@ qt_add_qml_module(dcore_studio
         shape_render.h shape_render.cpp
         mask_render.h mask_render.cpp
         preview_worker_masks.cpp
+        preview_worker_tracks.cpp
         preview_worker_extra.cpp
         preview_worker_cmds.cpp
         preview_worker_shapes.cpp
@@ -101,6 +102,7 @@ qt_add_qml_module(dcore_studio
         InspEffectsTab.qml
         InspAnimationTab.qml
         InspMasksTab.qml
+        InspTrackTab.qml
         Insp3DTab.qml
         InspClipTab.qml
         TrackInspector.qml
@@ -114,7 +116,8 @@ qt_add_qml_module(dcore_studio
         icons/help.svg icons/image.svg icons/import.svg icons/keyframe.svg icons/lock.svg
         icons/loop.svg icons/magnet.svg icons/pause.svg icons/play.svg icons/plus.svg
         icons/redo.svg icons/ripple.svg icons/search.svg icons/select.svg icons/skip-end.svg
-        icons/skip-start.svg icons/sparkle.svg icons/split.svg icons/sync.svg icons/text.svg
+        icons/skip-start.svg icons/sparkle.svg icons/split.svg icons/sync.svg icons/target.svg
+        icons/text.svg
         icons/trash.svg icons/undo.svg icons/unlock.svg icons/volume.svg icons/zoom-in.svg
         icons/zoom-out.svg
         icons/move.svg icons/color.svg icons/anim.svg icons/mask.svg icons/cube.svg

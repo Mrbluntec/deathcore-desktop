@@ -36,7 +36,7 @@ Convención: ✓ está, ✗ falta.
 | 1 | Máscara vectorial por capa | **Hecha** | — |
 | 2 | Sistema de formas completo | **A medias** | 2.1 los degradados/recortes/fusiones por grupo y editar el camino de una parte |
 | 3 | 3D (capas, cámaras, luces, fusión) | **Casi hecha** | la fusión 3D |
-| 4 | Rotoscopia y trackers | **A medias** | la interfaz de los trackers (el planar y el estabilizador son núcleo ✓) y la rotoscopia |
+| 4 | Rotoscopia y trackers | **A medias** | la máscara que sigue un tracker, el planar con interfaz y la rotoscopia (punto y estabilizador con interfaz ✓) |
 | 5 | Texto fino | **Hecha** | — |
 | 6 | Familias de efectos | **Continua** | *animate*, las partículas, el relleno consciente del contenido, los CC de pago |
 | 7 | Audio fino | **Hecha** | el audio anidado en las precomposiciones sin aplanar |
@@ -265,10 +265,19 @@ GPU ni plataforma ✓, solo la biblioteca estándar ✓):
   tracker hacia la parte plana del fondo ✗). La plantilla se corta con
   precisión de subpíxel ✓, para que el desplazamiento no arrastre medio píxel
   de redondeo ✓.
-- La prueba `dcore_tracking_tests` ✓ (39 comprobaciones ✓) sigue un rasgo
+- La prueba `dcore_tracking_tests` ✓ (41 comprobaciones ✓) sigue un rasgo
   sintético que se mueve un número **no entero** de píxeles con un error de
   **0,004 px** ✓ (el plan pedía < 1 px ✓), y comprueba la secuencia de
-  fotogramas ✓, el cambio de luz ✓, la máscara ✓ y el caso sin rasgo ✓.
+  fotogramas ✓, el cambio de luz ✓, la máscara ✓, el caso sin rasgo ✓ y el
+  **ajuste fino sin cerraduras falsas** ✓: sobre ruido puro el descenso de
+  Gauss-Newton se deslizaba a CIENTOS de píxeles de la respuesta correcta
+  (score alto, `tracked=true` ✓, imposible de detectar por su cuenta ✓); si
+  el afinado se aleja del pico de la correlación más que el **doble del radio
+  de búsqueda** ✓, gana el pico (acotado por la ventana ✓). Lo destapó la
+  prueba real del estabilizador: en el fotograma 62 el seguimiento medía un
+  salto de **345 px** con score decente y la ventana centrada del
+  estabilizador fabricaba claves hasta ±0,49 NDC ✗; con la cota, las claves
+  quedan dentro del temblor teórico ✓ (±0,06 de NDC ✓).
 
 ✓ **El tracker planar y la estabilización de cámara** (nuevo): `core/tracking/
 planar_tracker.{h,cpp}` ✓. Sigue una SUPERFICIE con una **homografía** (3×3,
@@ -283,11 +292,43 @@ homografía exacta, la robustez a los mentirosos, un temblor de 1,2 px y 20
 fotogramas de periodo que se queda en menos de medio píxel ✓ conservando el
 avance de la cámara ✓ (unos 40 px en 40 fotogramas ✓), y los bordes ✓.
 
-✗ Falta lo demás de la fase: la **interfaz** de ambos trackers ✗ (el
-recuadro, los puntos y el panel del estabilizador están en la app ✗), la
-**máscara que sigue un tracker** ✗ (la máscara sigue al vector, no a la
-imagen ✓) y la **rotoscopia** ✗ (lo único que hay es el «shake» como
-comportamiento ✓).
+✓ **La interfaz del seguimiento en la app** (reciente): pestaña «Seguimiento»
+del inspector (`InspTrackTab.qml` ✓, visible en clips de vídeo ✓) con el
+recuadro del rasgo en porcentajes del fotograma ✓ (persistente en el
+proyecto ✓, `trackCx/Cy/W/H` en `project_io.cpp` ✓), los botones «Seguir
+rasgo», «Estabilizar la cámara», «Cancelar» y «Quitar el seguimiento» ✓, la
+barra de progreso ✓ y el icono `icons/target.svg` ✓. El análisis corre en
+**hilo aparte** (`app/studio/preview_worker_tracks.cpp` ✓: decodifica el
+ORIGINAL con Nv12 ✓ — plano 0 = luminancia ✓ — en software ✓; el proxy solo
+sirve para la vista ✓); un toque = **un paso de deshacer** ✓ (`removeKeysBetween`
+del rango del clip antes de escribir ✓; una base constante en t=0 sobrevive ✓).
+
+**La regla del signo** (verificada con claves reales en los dos modos ✓):
+- «Seguir rasgo» **clava** el punto: la clave de posición vale el **NEGATIVO**
+  del desplazamiento acumulado del rasgo (`−M·Δc` ✓): primera clave 0 ✓;
+  con +8 px/f de avance y escala 1, la clave corre −0,0250/fotograma ✓
+  (verificado: 60 claves, Δ −0,0249, σ 0,005, y a cero exacto ✓).
+- «Estabilizar la cámara» **deshace el temblor** (no el avance deliberado):
+  corrección `+C.tx` en NDC del contenido ✓. La clave lleva multiplicada la
+  escala sx/sy de la capa al aplicar ✓. La prueba: un videoclip sintético
+  (640×360, ruido envolvente ✓) con temblor senoidal de ±20 px y periodo 8 ✓
+  produce claves de ±0,06 NDC ✓ que siguen la corrección teórica
+  `2·20·sin(2πf/8)/640` con desv 0,006 ✓ (la amortiguación ~15 % es el
+  suavizado con ventana centrada ✓). Un paneo CONSTANTE de +8 px/f produce
+  claves casi nulas (σ 0,004 ✓): el suavizado deja pasar el avance ✓.
+  El mapeo del tiempo del clip es COORDENADA LOCAL (`timelineForSource(pts −
+  clipIn) + start` ✓): la primera versión mapeó con `pts` absoluto y las
+  claves no salían ✗.
+- «Quitar el seguimiento» solo borra claves dentro del rango del clip ✓.
+- Las órdenes de la IA (`set_tracker_region`, `track_point`,
+  `stabilize_motion`, `clear_tracking` ✓) van por el mismo camino
+  (`execute_command` con `params` ✓) que la persona ✓.
+
+✗ Falta lo demás de la fase: la **máscara que sigue un tracker** ✗ (la máscara
+sigue al vector, no a la imagen ✓), la **rotoscopia** ✗ (lo único que hay es
+el «shake» como comportamiento ✓) y el **planar** expuesto en la app ✗ (el
+estabilizador usa el seguimiento entero del recuadro; el homografías del
+núcleo espera interfaz ✓).
 
 ## Fase 5 · Texto fino — **hecha**
 

@@ -90,6 +90,8 @@ Rectangle {
             out.push({ id: "masks", icon: "mask", label: qsTr("Máscaras"), sub: qsTr("Caminos que recortan la capa"), badge: n(clipData.masks ? clipData.masks.length : 0) })
             out.push({ id: "3d", icon: "cube", label: qsTr("3D"), sub: qsTr("Profundidad, cámara, enfoque y luz"), dot: !!clipData.is3D })
         }
+        if (kind === "video")
+            out.push({ id: "tracking", icon: "target", label: qsTr("Seguimiento"), sub: qsTr("Seguir un rasgo o estabilizar la cámara") })
         if (kind === "video" || kind === "audio" || kind === "comp")
             out.push({ id: "audio", icon: "volume", label: qsTr("Audio"), sub: qsTr("Volumen, panorama, efectos y sidechain"), dot: !!clipData.muted })
         if (clipData) out.push({ id: "clip", icon: "clock", label: qsTr("Clip"), sub: qsTr("Tiempo, velocidad y acciones") })
@@ -309,6 +311,7 @@ Rectangle {
                         case "effects": return effectsTab
                         case "animation": return animationTab
                         case "masks": return masksTab
+                        case "tracking": return motionTab
                         case "3d": return threeDTab
                         case "audio": return audioTab
                         case "clip": return clipTab
@@ -416,6 +419,7 @@ Rectangle {
     Component { id: effectsTab; InspEffectsTab { insp: ip } }
     Component { id: animationTab; InspAnimationTab { insp: ip } }
     Component { id: masksTab; InspMasksTab { insp: ip } }
+    Component { id: motionTab; InspTrackTab { insp: ip } }
     Component { id: threeDTab; Insp3DTab { insp: ip } }
     Component { id: audioTab; AudioPanel { clipId: ip.clipId; showHeader: false } }
     Component { id: clipTab; InspClipTab { insp: ip } }

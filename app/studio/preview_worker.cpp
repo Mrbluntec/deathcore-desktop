@@ -253,6 +253,9 @@ void PreviewWorker::stop() {
         QFile::remove(autosaveDir_ + QStringLiteral("/autosave.dcproj"));
     }
     if (exporter_) finishExport(false, QStringLiteral("la aplicación se cerró"));
+    // El seguimiento en curso: parar el análisis y esperar el hilo ✓.
+    trackCancel_ = true;
+    if (trackThread_.joinable()) trackThread_.join();
     if (audio_) { audio_->stopOutput(); audio_.reset(); }
     // Orden obligatorio: los estados del historial guardan efectos con
     // texturas propias → se liberan antes que el motor y que el dispositivo.
@@ -464,6 +467,9 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
             m["parentInv"] = QVariantList{c.parentInv[0], c.parentInv[1], c.parentInv[2], c.parentInv[3], c.parentInv[4], c.parentInv[5]};
         }
         if (c.motionBlur) m["motionBlur"] = true;
+        // El recuadro del seguimiento (0..1 del fotograma ✓): lo pinta la
+        // pestaña de seguimiento del inspector ✓.
+        m["track"] = QVariantMap{{"cx", c.tracker.cx}, {"cy", c.tracker.cy}, {"w", c.tracker.w}, {"h", c.tracker.h}};
         // Conmutadores de audio (cortes duros, sin animar) para el panel del mezclador.
         if (c.reverbEnabled) m["reverbOn"] = true;
         if (c.noiseGateEnabled) m["gateOn"] = true;

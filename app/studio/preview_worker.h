@@ -25,6 +25,7 @@
 #include <functional>
 #include <mutex>
 #include <thread>
+#include <atomic>
 #include <map>
 #include <memory>
 
@@ -144,6 +145,12 @@ public slots:
     void applySubtitleStyleToAll();
     QVariantMap subtitleStyleMap() const;
     void setFitMode(quint32 clipId, int mode);                       // 0 ajustar · 1 rellenar
+    // El SEGUVIMIENTO (preview_worker_tracks.cpp): el recuadro del rasgo y
+    // el análisis (sigue el rasgo «0» o estabiliza la cámara «1») ✓.
+    void setTrackerRegion(quint32 clipId, const QVariantMap& region);
+    void trackMotion(quint32 clipId, int kind, bool apply);
+    void cancelTracking();
+    void clearTracking(quint32 clipId);                              // quitar las claves del rango del clip
     void setClipAnimation(quint32 clipId, const QVariantMap& changes);
     void setKeyInterp(quint32 clipId, int fxIndex, const QString& prop, int mode, qint64 at);
     void moveKeyframes(quint32 clipId, qint64 fromUs, qint64 toUs);
@@ -266,6 +273,11 @@ signals:
     void subtitleStyleChanged();        // el estilo de los subtítulos cambió
     void transcribeStarted(const QString& lang);       // la transcripción empezó ✓
     void transcribeFinished(bool ok, const QString& message);
+    // El seguimiento (After Effects ✓): el análisis empezó (kind 0 = seguir
+    // rasgo · 1 = estabilizar cámara ✓), su progreso y su fin ✓.
+    void trackStarted(quint32 clipId, int kind);
+    void trackProgress(quint32 clipId, int percent);
+    void trackDone(bool ok, const QString& message);
     // Sonoridad del sonido que está sonando (EBU R128): momentaria e
     // integrada. NaN cuando no hay señal medible.
     void loudnessMeasured(double momentaryLufs, double integratedLufs);
@@ -421,6 +433,35 @@ private:
     std::mutex transcribeMutex_;
     QVector<TranscribedCue> transcribeResult_;
     bool transcribing_ = false;
+    // El seguimiento en curso (preview_worker_tracks.cpp ✓): el análisis
+    // corre en su propio hilo; las claves se escriben SOLO en el hilo del
+    // worker (la muestra llega en cola ✓).
+    struct TrackSample { qint64 t; double vx, vy; };
+    // El resultado del análisis: las muestras (tiempo de la LÍNEA ✓ y el
+    // desplazamiento deseado en NDC del contenido, ANTES del factor de la
+    // capa ✓) y, si falló, el motivo ✓.
+    struct TrackNote {
+        quint32 clipId = 0;
+        int kind = 0;
+        bool apply = false;
+        QString message;
+        std::vector<TrackSample> samples;
+    };
+    struct TrackJob {
+        quint32 clipId = 0;
+        int kind = 0;                      // 0 seguir rasgo · 1 estabilizar cámara
+        bool apply = false;
+        QString path;
+        TimeUs timelineStart = 0, clipIn = 0, clipDur = 0;
+        TimeMap timeMap;
+        TrackerRegion region;
+    };
+    void trackJob(const TrackJob& job);
+    void wrapTrack(const TrackJob& job, bool ok, TrackNote note);
+    void trackFinished(const TrackJob& job, bool ok, TrackNote note);
+    std::thread trackThread_;
+    std::atomic<bool> trackRunning_{false};
+    std::atomic<bool> trackCancel_{false};
     class VoskDownloader* voskDownload_ = nullptr;
     void onTranscribeFinished(bool ok, const QString& message);
     QVariantMap compositionInfo() const;

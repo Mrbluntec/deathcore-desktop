@@ -219,6 +219,13 @@ Value clipToJson(const Clip& c) {
     o.set("rotY", propToJson(c.layer3d.rotY));
     o.set("rotZ", propToJson(c.layer3d.rotZ));
     if (!c.layer3d.anchorZ.keys().empty()) o.set("anchorZ", propToJson(c.layer3d.anchorZ));
+    // El seguimiento: el recuadro del rasgo a seguir (0..1 del fotograma ✓).
+    // Se guarda SIEMPRE: como el 3D, si el usuario lo mueve y deshace, tiene
+    // que encontrar sus valores ✓.
+    o.set("trackCx", Value::makeNum(c.tracker.cx));
+    o.set("trackCy", Value::makeNum(c.tracker.cy));
+    o.set("trackW", Value::makeNum(c.tracker.w));
+    o.set("trackH", Value::makeNum(c.tracker.h));
     o.set("timeMap", timeMapToJson(c.timeMap));
     o.set("opacity", propToJson(c.opacity));
     o.set("muted", Value::makeNum(c.muted ? 1 : 0));
@@ -354,6 +361,12 @@ std::unique_ptr<Clip> clipFromJson(const Value& o) {
     jsonToProp(o.find("rotY"), c->layer3d.rotY);
     jsonToProp(o.find("rotZ"), c->layer3d.rotZ);
     jsonToProp(o.find("anchorZ"), c->layer3d.anchorZ);
+    // El seguimiento: el recuadro del rasgo (con cotas: un recuadro de
+    // tamaño cero o invertido no puede seguir nada ✓).
+    if (auto* v = o.find("trackCx")) c->tracker.cx = std::clamp(v->asNum(), 0.0, 1.0);
+    if (auto* v = o.find("trackCy")) c->tracker.cy = std::clamp(v->asNum(), 0.0, 1.0);
+    if (auto* v = o.find("trackW")) c->tracker.w = std::clamp(v->asNum(), 0.01, 1.0);
+    if (auto* v = o.find("trackH")) c->tracker.h = std::clamp(v->asNum(), 0.01, 1.0);
     jsonToTimeMap(o.find("timeMap"), c->timeMap);
     jsonToProp(o.find("opacity"), c->opacity);
     if (auto* v = o.find("muted")) c->muted = v->asNum() != 0;
