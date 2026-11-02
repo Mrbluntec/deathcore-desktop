@@ -435,7 +435,56 @@ static void test_project_roundtrip() {
 // Antes, un proyecto con un efecto que esta versión no conoce fallaba
 // ENTERO al abrir (la persona perdía el proyecto) y el formato no tenía
 // versión: no se podía ni detectar un archivo del futuro.
-static void test_project_schema_and_unknown_effects() {
+static void test_camera_layer_project() {
+    // ── Fase B1: la cámara como CAPA, ida y vuelta del proyecto ──
+    Timeline tl;
+    tl.addVideoTrack();
+    tl.addClip(0, video(0, 10 * S), false, false);
+    tl.addCameraTrack();
+    auto cl = std::make_unique<Clip>();
+    cl->sourceId = 0; cl->sourceType = SourceType::Video;
+    cl->start = 2 * S; cl->duration = 4 * S;          // solo cubre una parte
+    cl->cam = std::make_unique<Camera3DData>();
+    cl->cam->enabled = true;
+    cl->cam->posX.setKey(2 * S, -300.f);
+    cl->cam->fov.setKey(2 * S, 40.f);
+    tl.addClip(tl.videoTracks().size() - 1, std::move(cl), false, false);
+    CHECK(wellFormed(tl));
+
+    // Ida y vuelta: la pista de cámara, el dato y sus claves vuelven.
+    const std::string text = toJson(tl);
+    std::unique_ptr<Timeline> back;
+    try { back = fromJson(text, nullptr); }
+    catch (const std::exception& e) { std::printf("    excepción: %s\n", e.what()); }
+    CHECK(back != nullptr);
+    if (!back) return;
+    CHECK_EQ(back->videoTracks().size(), size_t(2));
+    CHECK(back->videoTracks()[1]->type() == TrackType::Camera);
+    const Clip* camLayer = back->videoTracks()[1]->clips_.front().get();
+    CHECK(camLayer && camLayer->isCameraLayer());
+    CHECK(camLayer->cam != nullptr);
+    CHECK(camLayer->cam->enabled);
+    CHECK(std::fabs(camLayer->cam->posX.evaluate(2 * S) + 300.f) < 1e-4f);
+    CHECK(std::fabs(camLayer->cam->fov.evaluate(2 * S) - 40.f) < 1e-4f);
+    CHECK(std::fabs(camLayer->cam->posZ.evaluate(0) + 1000.f) < 1e-4f);   // el resto, de fábrica
+
+    // La cámara que DIBUJA: dentro del tramo, la capa manda… ✓
+    CHECK(std::fabs(activeCamera3D(*back, 3 * S, 960.f, 540.f).cam->posX.evaluate(3 * S) + 300.f) < 1e-3f);
+    // … y fuera de su tramo, sin legacy encendida: la implícita ✓.
+    CHECK(activeCamera3D(*back, 8 * S, 960.f, 540.f).cam == &back->camera);
+    CHECK(!back->camera.enabled);
+    // Con la legacy encendida: fuera del tramo manda la legacy…
+    back->camera.enabled = true;
+    back->camera.posX.setKey(0, -50.f);
+    CHECK(std::fabs(activeCamera3D(*back, 8 * S, 960.f, 540.f).cam->posX.evaluate(8 * S) + 50.f) < 1e-3f);
+    // … y DENTRO del tramo sigue mandando la capa, aunque haya las dos ✓.
+    CHECK(std::fabs(activeCamera3D(*back, 3 * S, 960.f, 540.f).cam->posX.evaluate(3 * S) + 300.f) < 1e-3f);
+
+    // Las claves de la capa de cámara van con el clip (moveTo ✓).
+    Clip* ml = back->videoTracks()[1]->clips_.front().get();
+    ml->moveTo(4 * S);
+    CHECK_EQ(ml->start, 4 * S);
+    CHECK(std::fabs(ml->cam->posX.evaluate(4 * S) + 300.f) < 1e-4f);
     VulkanContext ctx;
     EffectRegistry::reg("test_fx2", [](VulkanContext& c) { return std::make_unique<TestFx>(c); });
     installNullEffectFactory(ctx);
@@ -449,8 +498,11 @@ static void test_project_schema_and_unknown_effects() {
     // 2. Un proyecto de una versión más nueva se rechaza con un mensaje claro.
     {
         std::string future = text;
-        const size_t p = future.find("\"schema\": 1");
-        if (p != std::string::npos) future.replace(p, 10, "\"schema\": 99");
+        // La versión escrita es la ACTUAL (2 con la cámara como capa, fase B1).
+        const std::string esc = std::to_string(kProjectSchema);
+        const std::string mark = "\"schema\": " + esc;
+        const size_t p = future.find(mark);
+        if (p != std::string::npos) future.replace(p, mark.size(), "\"schema\": 99");
         bool threw = false;
         std::string msg;
         try { fromJson(future); }

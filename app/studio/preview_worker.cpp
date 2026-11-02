@@ -376,6 +376,7 @@ static QString trackKind(TrackType t) {
     case TrackType::Effects: case TrackType::ColorAdjust: return QStringLiteral("fx");
     case TrackType::Text: return QStringLiteral("text");
     case TrackType::Audio: return QStringLiteral("audio");
+    case TrackType::Camera: return QStringLiteral("camera");   // fase B1
     default: return QStringLiteral("layer");
     }
 }
@@ -428,10 +429,14 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
         TextStyle ts;
         const bool isText = TextStyle::fromClip(c, &ts);
         if (isText) kind = QStringLiteral("text");
+        // Fase B1: una capa de cámara (sin fuente; su dato es la cámara).
+        const bool isCam = c.isCameraLayer();
+        if (isCam) kind = QStringLiteral("camera");
         AnimSpec anim;
         if (isText) anim = ts.anim; else AnimSpec::fromClip(c, &anim);
         QString name = src != sources_.end() ? src->second.name : tr("Clip %1").arg(c.id);
         if (isText) name = ts.text.section(QLatin1Char('\n'), 0, 0).left(40);
+        if (isCam) name = tr("Cámara");
         QVariantMap m{
             {"id", c.id}, {"name", name}, {"source", c.sourceId}, {"start", double(c.start)}, {"duration", double(c.duration)},
             {"in", double(c.in)}, {"kind", kind},
@@ -520,6 +525,19 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
             m["masks"] = ms;
         }
         if (c.maskClipId && c.matteMode) m["matte"] = QVariantMap{{"mode", int(c.matteMode)}, {"clip", c.maskClipId}};
+        // Fase B1: en una capa de cámara, las propiedades que se animan y se
+        // muestran en la gráfica son las DE LA CÁMARA (los mismos nombres que
+        // resuelve resolveAnimProps para las capas de cámara ✓).
+        if (isCam) {
+            QVariantMap cp;
+            for (const char* n : {"pos_x", "pos_y", "pos_z", "poi_x", "poi_y", "poi_z",
+                                  "rot_x", "rot_y", "rot_z", "fov",
+                                  "dof_focus", "dof_aperture", "dof_blur", "iris_rotation"}) {
+                auto props = EditSession::resolveAnimProps(const_cast<Clip&>(c), -1, n);
+                if (!props.empty() && props.front()) cp[n] = describeProp(*props.front());
+            }
+            m["props"] = cp;
+        }
         return m;
     };
     QVariantList tracks;
@@ -1096,17 +1114,63 @@ void PreviewWorker::setLayerAcceptLights(quint32 clipId, bool accept) {
 
 void PreviewWorker::setCameraEnabled(bool enabled) {
     if (!session_) return;
-    session_->setCameraEnabled(enabled);
-    logEdit(enabled ? tr("Cámara 3D activada") : tr("Cámara 3D desactivada"));
+    // Fase B1: la cámara activa (la capa de cámara si el proyecto la tiene ✓).
+    if (session_->setCameraEnabled(enabled, position_))
+        logEdit(enabled ? tr("Cámara 3D activada") : tr("Cámara 3D desactivada"));
     publish();
 }
 
 void PreviewWorker::setCameraDof(bool enabled, int irisSides) {
     if (!session_) return;
-    if (session_->setCameraDof(enabled, irisSides)) {
+    if (session_->setCameraDof(enabled, irisSides, position_)) {
         logEdit(enabled ? tr("Profundidad de campo activada") : tr("Profundidad de campo desactivada"));
         publish();
     }
+}
+
+// Fase B1 · La CAPA DE CÁMARA: se crea en la pista de cámara (una sola, la
+// primera vez) cubriendo el tramo que piden (por defecto, toda la duración
+// fija de la composición, o 5 s si la duración es automática), con los
+// valores de cámara que traigan las opciones (los mismos nombres de
+// set_camera). Los cambios siguientes van con set_camera ✓.
+void PreviewWorker::addCamera(const QVariantMap& opts) {
+    if (!session_) return;
+    const QString err = tr("Unión no válida: la duración debe estar entre 0.2 s y 24 h.");
+    const TimeUs start = opts.contains(QStringLiteral("startUs")) ? std::max<TimeUs>(0, opts.value(QStringLiteral("startUs")).toLongLong()) : 0;
+    TimeUs dur = opts.contains(QStringLiteral("durationUs")) ? opts.value(QStringLiteral("durationUs")).toLongLong() : 0;
+    if (dur <= 0) dur = fixedDurUs_ > 0 ? TimeUs(fixedDurUs_) : std::max<TimeUs>(5'000'000, contentDurUs_);
+    dur = std::clamp<TimeUs>(dur, 200'000, TimeUs(24) * 3600 * 1'000'000);
+    Camera3DData with;
+    static const char* kNames[] = {"pos_x", "pos_y", "pos_z", "poi_x", "poi_y", "poi_z",
+                                   "rot_x", "rot_y", "rot_z", "fov",
+                                   "dof_focus", "dof_aperture", "dof_blur", "iris_rotation"};
+    for (const char* n : kNames) {
+        const QString key = QString::fromLatin1(n);
+        if (!opts.contains(key)) continue;
+        float v = float(opts.value(key).toDouble());
+        if (Property<float>* p = camera3DPropByName(with, key.toStdString(), &v); p && std::isfinite(v))
+            p->setKeys({{0, v, Interp::Linear}});
+    }
+    if (opts.contains(QStringLiteral("dof")) || opts.contains(QStringLiteral("iris_sides"))) {
+        with.enabled = true;
+        with.dofEnabled = opts.value(QStringLiteral("dof"), opts.value(QStringLiteral("iris_sides"), 0).toInt() >= 3).toBool();
+        const int sides = opts.value(QStringLiteral("iris_sides")).toInt();
+        with.irisSides = sides >= 3 ? std::min(sides, 10) : 0;
+    }
+    const bool hadCamera = [&] {
+        auto snap = session_->snapshot();
+        for (auto& t : snap->videoTracks()) if (t->type() == TrackType::Camera) return true;
+        return false;
+    }();
+    const ClipId id = session_->addCameraLayer(start, dur, &with);
+    if (!id) { emit notice(err, true); return; }
+    if (!hadCamera)
+        logEdit(tr("Capa de cámara nueva: la cámara 3D es ahora una capa más (se anima y se emparenta como las demás)"));
+    else
+        logEdit(tr("Capa de cámara nueva en %1 s, %2 s (clip %3)")
+                    .arg(double(start) / 1e6, 0, 'f', 2).arg(double(dur) / 1e6, 0, 'f', 2).arg(id));
+    publish();
+    emit clipCreated(id);
 }
 
 void PreviewWorker::setCameraProperty(const QString& prop, double value) {

@@ -35,6 +35,7 @@ QtObject {
         case "layer": return "#8b5cf6"
         case "fx": return "#ff7ab6"
         case "audio": return "#5ab4ff"
+        case "camera": return "#54d6ff"   // fase B1: las capas de cámara
         default: return "#34e5a0"
         }
     }
@@ -44,6 +45,7 @@ QtObject {
         case "layer": return "#4a3591"
         case "fx": return "#5c1f3e"
         case "audio": return "#12304d"
+        case "camera": return "#0e3a52"   // fase B1: las capas de cámara
         default: return "#123a2c"
         }
     }

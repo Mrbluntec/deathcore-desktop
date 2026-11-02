@@ -3,6 +3,7 @@
 #include "edit_session.h"
 #include "../core/timeline/anim_props.h"
 #include "../core/timeline/effect_factory.h"
+#include "../core/timeline/transform_world.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -681,35 +682,11 @@ void EditSession::setLayerAcceptLights(ClipId clipId, bool accept) {
 }
 
 namespace {
+// Los NOMBRES de las propiedades de cámara viven en el núcleo ahora (fase
+// B1, core/timeline/layer3d.h): los mismos nombres sirven para la cámara de
+// la línea de tiempo y para las CAPAS DE CÁMARA de un proyecto.
 Property<float>* resolveCameraProp(Camera3DData& cam, const std::string& prop, float* clampVal = nullptr) {
-    if (prop == "pos_x") return &cam.posX;
-    if (prop == "pos_y") return &cam.posY;
-    if (prop == "pos_z") return &cam.posZ;
-    if (prop == "poi_x") return &cam.poiX;
-    if (prop == "poi_y") return &cam.poiY;
-    if (prop == "poi_z") return &cam.poiZ;
-    if (prop == "rot_x") return &cam.rotX;
-    if (prop == "rot_y") return &cam.rotY;
-    if (prop == "rot_z") return &cam.rotZ;
-    if (prop == "fov") {
-        if (clampVal) *clampVal = std::clamp(*clampVal, 5.f, 160.f);
-        return &cam.fov;
-    }
-    // La profundidad de campo (ver Camera3DData).
-    if (prop == "dof_focus") {
-        if (clampVal) *clampVal = std::clamp(*clampVal, 1.f, 100000.f);
-        return &cam.dofFocus;
-    }
-    if (prop == "dof_aperture") {
-        if (clampVal) *clampVal = std::clamp(*clampVal, 0.f, 2000.f);
-        return &cam.dofAperture;
-    }
-    if (prop == "dof_blur") {
-        if (clampVal) *clampVal = std::clamp(*clampVal, 0.f, 1000.f);
-        return &cam.dofBlur;
-    }
-    if (prop == "iris_rotation") return &cam.irisRotation;
-    return nullptr;
+    return camera3DPropByName(cam, prop, clampVal);
 }
 
 Property<float>* resolveLightProp(Light3DData& lt, const std::string& prop, float* clampVal = nullptr) {
@@ -736,19 +713,61 @@ Property<float>* resolveLightProp(Light3DData& lt, const std::string& prop, floa
 }
 } // namespace
 
-bool EditSession::setCameraDof(bool enabled, int irisSides) {
+// Fase B1 · La CAPA DE CÁMARA. La pista de cámara se crea una sola (la
+// primera vez) y las capas de cámara entran en ella, como cualquier clip:
+// cubren un tramo, se mueven, se recortan y guardan con el proyecto ✓.
+ClipId EditSession::addCameraLayer(TimeUs start, TimeUs dur, const Camera3DData* withValues) {
+    if (dur <= 0) return 0;
+    Camera3DData d;
+    if (withValues) d = *withValues;      // los valores que traiga (o de fábrica)
+    d.enabled = true;                     // una capa de cámara presente está activa
+    ClipId id = 0;
+    store_.editTrackedIf([&](Timeline& tl) -> bool {
+        TrackId camTrack = tl.videoTracks().size();
+        bool have = false;
+        for (size_t i = 0; i < tl.videoTracks().size(); ++i)
+            if (tl.videoTracks()[i]->type() == TrackType::Camera) { camTrack = TrackId(i); have = true; break; }
+        if (!have) tl.addCameraTrack();
+        auto c = std::make_unique<Clip>();
+        c->id = nextId(tl);
+        c->sourceId = 0;                  // sin fuente: no se dibuja
+        c->sourceType = SourceType::Video;
+        c->start = std::max<TimeUs>(0, start);
+        c->duration = dur;
+        c->cam = std::make_unique<Camera3DData>(d);
+        if (Clip* added = tl.addClip(camTrack, std::move(c))) id = added->id;
+        return id != 0;
+    });
+    return id;
+}
+
+// La cámara que el panel y set_camera editan: la capa de cámara (preferida
+// si cubre el cabezal), o la de la línea de tiempo en los proyectos sin
+// capas de cámara ✓.
+bool EditSession::setCameraDof(bool enabled, int irisSides, TimeUs at) {
     const int sides = irisSides >= 3 ? std::min(irisSides, 10) : 0;
     return store_.editTrackedIf([&](Timeline& tl) -> bool {
-        if (tl.camera.dofEnabled == enabled && tl.camera.irisSides == sides) return false;
-        tl.camera.dofEnabled = enabled;
-        tl.camera.irisSides = sides;
-        if (enabled) tl.camera.enabled = true;   // sin cámara no hay enfoque
+        ClipId owner = 0;
+        Camera3DData& cam = *editingCameraMut(tl, at, &owner);
+        if (cam.dofEnabled == enabled && cam.irisSides == sides) return false;
+        cam.dofEnabled = enabled;
+        cam.irisSides = sides;
+        if (!owner && enabled) tl.camera.enabled = true;   // línea de tiempo: sin cámara no hay enfoque
         return true;
     });
 }
 
-void EditSession::setCameraEnabled(bool enabled) {
-    store_.editTrackedIf([&](Timeline& tl) -> bool {
+bool EditSession::setCameraEnabled(bool enabled, TimeUs at) {
+    return store_.editTrackedIf([&](Timeline& tl) -> bool {
+        ClipId owner = 0;
+        Camera3DData& cam = *editingCameraMut(tl, at, &owner);
+        if (owner) {
+            // La capa: apagarla es ocultarla (el ojo de la capa ✓).
+            Clip* c = EditSession::findClipMut(tl, owner);
+            if (!c || c->hidden != !enabled) return false;
+            c->hidden = !enabled;
+            return true;
+        }
         if (tl.camera.enabled == enabled) return false;
         tl.camera.enabled = enabled;
         return true;
@@ -759,9 +778,11 @@ bool EditSession::setCameraProperty(const std::string& prop, float value, TimeUs
     if (!std::isfinite(value)) return false;
     return store_.editTrackedIf([&](Timeline& tl) -> bool {
         float v = value;
-        Property<float>* p = resolveCameraProp(tl.camera, prop, &v);
+        ClipId owner = 0;
+        Camera3DData& cam = *editingCameraMut(tl, at, &owner);
+        Property<float>* p = resolveCameraProp(cam, prop, &v);
         if (!p) return false;
-        tl.camera.enabled = true;
+        if (!owner) tl.camera.enabled = true;   // la línea de tiempo se enciende al editarla
         if (isAnimated(*p)) {
             const auto* k = keyAt(*p, at);
             p->setKey(k ? k->t : at, v, k ? k->mode : Interp::Linear);
@@ -774,9 +795,11 @@ bool EditSession::setCameraProperty(const std::string& prop, float value, TimeUs
 
 bool EditSession::toggleCameraKeyframe(const std::string& prop, TimeUs at) {
     return store_.editTrackedIf([&](Timeline& tl) -> bool {
-        Property<float>* p = resolveCameraProp(tl.camera, prop);
+        ClipId owner = 0;
+        Camera3DData& cam = *editingCameraMut(tl, at, &owner);
+        Property<float>* p = resolveCameraProp(cam, prop);
         if (!p) return false;
-        tl.camera.enabled = true;
+        if (!owner) tl.camera.enabled = true;
         const TimeUs t = at == 0 ? 1 : at;
         const bool removing = isAnimated(*p) && keyAt(*p, at);
         if (removing) {
@@ -792,7 +815,11 @@ bool EditSession::toggleCameraKeyframe(const std::string& prop, TimeUs at) {
 
 bool EditSession::resetCameraProperty(const std::string& prop) {
     return store_.editTrackedIf([&](Timeline& tl) -> bool {
-        Property<float>* p = resolveCameraProp(tl.camera, prop);
+        ClipId owner = 0;
+        // El reset no se ancla al instante: borra la animación de LA cámara
+        // que se edita (la capa de cámara si hay capas ✓).
+        Camera3DData& cam = *editingCameraMut(tl, 0, &owner);
+        Property<float>* p = resolveCameraProp(cam, prop);
         if (!p || p->keys().empty()) return false;
         p->setKeys({});
         return true;
@@ -897,6 +924,18 @@ bool EditSession::isAnimated(const Property<float>& p) {
 // edit_session.h). El estudio la reutiliza: antes había un switch copiado en
 // setKeyAt, otro en la gráfica y otro en Easy Ease, y el audio añadido aquí
 // quedaba mudo en esas rutas.
+// Fase B1: las CAPAS DE CÁMARA animan su dato de cámara con los MISMOS
+// nombres que la cámara de la composición (pos_x, pos_z, poi_x, fov…, la
+// tabla de camera3DPropByName ✓). No entra en kAnimProps: esa es la tabla
+// compartida con Android (que no tiene capas de cámara) y ahí «pos_x» es la
+// posición NDC de la capa; en una capa de cámara es la posición de la
+// cámara, en píxeles del lienzo. Lo decide el PAPEL del clip, de modo que
+// la cámara se anima con las herramientas de cualquier capa ✓.
+std::vector<Property<float>*> EditSession::resolveAnimPropsC(Clip& c, const std::string& prop) {
+    if (!c.cam) return {};
+    return {camera3DPropByName(*c.cam, prop)};
+}
+
 std::vector<Property<float>*> EditSession::resolveAnimProps(Clip& c, int fxIndex, const std::string& prop) {
     if (fxIndex >= 0) {
         if (size_t(fxIndex) >= c.fxChain.size()) return {};
@@ -904,6 +943,8 @@ std::vector<Property<float>*> EditSession::resolveAnimProps(Clip& c, int fxIndex
         auto it = params.find(prop);
         return it == params.end() ? std::vector<Property<float>*>{} : std::vector<Property<float>*>{it->second};
     }
+    // Fase B1: una capa de cámara solo lleva las propiedades de cámara.
+    if (c.cam) return resolveAnimPropsC(c, prop);
     // La tabla compartida con Android (core/timeline/anim_props.h).
     const AnimPropSpec* spec = findAnimProp(prop);
     if (!spec) return {};
@@ -913,8 +954,19 @@ std::vector<Property<float>*> EditSession::resolveAnimProps(Clip& c, int fxIndex
 
 // Todas las propiedades animables del clip (visual + audio) para prop "*":
 // F9 «suavizar todos los keyframes» y «A todas» del inspector alcanzan también
-// a las claves de audio, no solo a las visuales.
+// a las claves de audio, no solo a las visuales. En las capas de cámara B1:
+// las de la cámara (las demás no significan nada ahí).
 std::vector<Property<float>*> EditSession::allAnimProps(Clip& c) {
+    if (c.cam) {
+        std::vector<Property<float>*> out;
+        out.reserve(14);
+        const char* names[] = {"pos_x", "pos_y", "pos_z", "poi_x", "poi_y", "poi_z",
+                               "rot_x", "rot_y", "rot_z", "fov",
+                               "dof_focus", "dof_aperture", "dof_blur", "iris_rotation"};
+        for (const char* n : names)
+            if (auto* p = resolveAnimPropsC(c, n).front(); p) out.push_back(p);
+        return out;
+    }
     std::vector<Property<float>*> out;
     out.reserve(kAnimProps.size());
     for (const auto& s : kAnimProps)
@@ -925,6 +977,16 @@ std::vector<Property<float>*> EditSession::allAnimProps(Clip& c) {
 // Variante de lectura: mismos miembros, const (el modelo QML solo mira las
 // claves, no las toca). La tabla da punteros mutables; aquí no se escribe.
 std::vector<const Property<float>*> EditSession::allAnimProps(const Clip& c) {
+    if (c.cam) {
+        std::vector<const Property<float>*> out;
+        out.reserve(14);
+        const char* names[] = {"pos_x", "pos_y", "pos_z", "poi_x", "poi_y", "poi_z",
+                               "rot_x", "rot_y", "rot_z", "fov",
+                               "dof_focus", "dof_aperture", "dof_blur", "iris_rotation"};
+        for (const char* n : names)
+            if (auto* p = resolveAnimPropsC(const_cast<Clip&>(c), n).front(); p) out.push_back(p);
+        return out;
+    }
     std::vector<const Property<float>*> out;
     out.reserve(kAnimProps.size());
     for (const auto& s : kAnimProps)
@@ -955,7 +1017,9 @@ bool EditSession::nudgeClip(ClipId id, double dx, double dy, double stepX, doubl
     if (dx == 0.0 && dy == 0.0) return false;
     return store_.editTrackedIf([&](Timeline& tl) -> bool {
         Clip* c = findMut(tl, id);
-        if (!c) return false;
+        // Fase B1: el arrastre del lienzo no mueve las capas de cámara (su
+        // posición es de cámara, en píxeles y con otro semántico).
+        if (!c || c->cam) return false;
         if (dx != 0.0) {
             const float v = c->px.evaluate(at) + float(dx * stepX);
             auto* p = resolveAnimProps(*c, -1, "pos_x").front();

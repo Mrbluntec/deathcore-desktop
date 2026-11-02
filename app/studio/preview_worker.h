@@ -97,6 +97,9 @@ public slots:
     void setCameraEnabled(bool enabled);
     void setCameraDof(bool enabled, int irisSides);
     void setCameraProperty(const QString& prop, double value);
+    // Fase B1: la capa de cámara (los valores que traigan las opciones van
+    // con los nombres de set_camera; «dof» e «iris_sides» apagan o encienden).
+    void addCamera(const QVariantMap& opts);
     void setLightEnabled(bool enabled);
     void setLightProperty(const QString& prop, double value);
     // El transform de la CAPA (la pista entera): la propiedad en todos los

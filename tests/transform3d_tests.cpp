@@ -457,6 +457,154 @@ int main() {
         check(abajo.alpha + abajo.beta * (1.f / 500.f) < 1.f, "el bloque de abajo no se sale del rango");
     }
 
+    // ── Fase B1: LA CÁMARA COMO CAPA ───────────────────────────────────────
+    //
+    // La cámara activa sale de la capa de cámara que cubre el instante; si
+    // no la hay, de la línea de tiempo (los proyectos anteriores dibujan
+    // EXACTO igual ✓) y con enabled en falso, la implícita del 2D ✓.
+    {
+        const float aspect = 540.f / 960.f;
+        const float halfW = 540.f / aspect, halfH = 540.f;
+        Timeline tl;
+
+        auto l3d = std::make_unique<Clip>();
+        l3d->sourceId = 0;
+        l3d->start = 0;
+        l3d->duration = 8'000'000;
+        l3d->layer3d.is3D = true;      // la capa queda en Z=0: sin cámara, w = 1 (el 2D exacto)
+        tl.addVideoTrack(TrackType::Secondary);
+        const Clip* capa3d = tl.videoTracks().back()->insert(std::move(l3d));
+
+        // 1) Sin capas de cámara: la activa es la de la línea de tiempo; con
+        //    la cámara implícita (enabled en falso), el 2D de siempre y la
+        //    proyección coincide con la de siempre ✓.
+        {
+            const Camera3DData d;
+            check(!d.enabled, "la cámara de fábrica está apagada (la implícita del 2D)");
+            check(activeCamera3D(tl, 500'000, halfW, halfH).cam == &tl.camera,
+                  "sin capas de cámara, la cámara activa es la de la línea de tiempo");
+            const Mat3 sinCam = worldTransform(tl, *capa3d, 500'000, aspect);
+            check(sinCam.m[8] == 1.f, "sin cámara la capa 3D con Z fijo se proyecta sin perspectiva (w = 1)");
+        }
+
+        // 2) Cámara legacy encendida: proyección de referencia.
+        tl.camera.enabled = true;
+        tl.camera.posX.setKey(0, -160.f);
+        tl.camera.posX.setKey(8'000'000, 160.f);
+        tl.camera.posY.setKey(0, 80.f);
+        tl.camera.posZ.setKey(0, -1100.f);
+        tl.camera.fov.setKey(0, 52.f);
+        const Mat3 refLegacy = worldTransform(tl, *capa3d, 500'000, aspect);
+
+        // 3) Una CAPA DE CÁMARA con los mismos datos: proyección IDÉNTICA
+        //    (es la garantía del golden scene_3d_cam == scene_3d ✓).
+        const TrackId camTrack = tl.addCameraTrack();
+        auto cl = std::make_unique<Clip>();
+        cl->sourceId = 0;
+        cl->sourceType = SourceType::Video;
+        cl->start = 0;
+        cl->duration = 8'000'000;
+        cl->cam = std::make_unique<Camera3DData>();
+        Camera3DData& camDatos = *cl->cam;
+        camDatos.enabled = true;
+        camDatos.posX.setKey(0, -160.f);
+        camDatos.posX.setKey(8'000'000, 160.f);
+        camDatos.posY.setKey(0, 80.f);
+        camDatos.posZ.setKey(0, -1100.f);
+        camDatos.fov.setKey(0, 52.f);
+        tl.addClip(camTrack, std::move(cl), false, /*overwrite=*/false);
+        {
+            const ActiveCamera3D ac = activeCamera3D(tl, 500'000, halfW, halfH);
+            check(ac.cam == &camDatos, "con capa de cámara que cubre el instante, el dibujo sale de la capa");
+            near(ac.cam->posX.evaluate(500'000), -140.f, 1e-3, "la posX de la capa está animada (−160 → 160)");
+            const Mat3 refLayer = worldTransform(tl, *capa3d, 500'000, aspect);
+            bool same = true;
+            for (int i = 0; i < 9; ++i) same = same && refLayer.m[i] == refLegacy.m[i];
+            check(same, "la capa de cámara con los mismos datos proyecta IDÉNTICO a la de la línea de tiempo");
+        }
+
+        // 4) Fuera del tramo de la capa: la línea de tiempo manda otra vez.
+        //    (Se apaga la legacy: fuera del tramo, sin capa activa y sin
+        //    cámara de línea, la proyección vuelve a la implícita del 2D ✓.)
+        check(cameraLayerAt(tl, 500'000 + 9'000'000) == nullptr, "pasado su tramo, la capa de cámara no cubre");
+        {
+            tl.camera.enabled = false;
+            const Mat3 fuera = worldTransform(tl, *capa3d, 9'500'000, aspect);
+            check(fuera.m[8] == 1.f, "fuera del tramo de la capa y sin legacy, la proyección vuelve a la implícita");
+            tl.camera.enabled = true;
+        }
+
+        // 5) La capa OCULTA no manda (queda la cámara de la línea de tiempo).
+        Clip* camClip = tl.videoTracks()[camTrack]->clips_.front().get();
+        camClip->hidden = true;
+        check(activeCamera3D(tl, 500'000, halfW, halfH).cam == &tl.camera,
+              "la capa de cámara oculta no es la activa (queda la de la línea de tiempo)");
+        camClip->hidden = false;
+
+        // 6) Editar: con capas de cámara, las órdenes de cámara editan la
+        //    capa (la que cubre el cabezal; y aunque el cabezal esté fuera).
+        {
+            ClipId owner = 0;
+            check(editingCameraData(tl, 500'000, &owner) == &camDatos && owner == camClip->id,
+                  "las órdenes de cámara editan la capa de cámara que cubre el cabezal");
+            owner = 0;
+            check(editingCameraData(tl, 20'000'000, &owner) == &camDatos && owner == camClip->id,
+                  "fuera del tramo, la edición sigue en la capa de cámara (como en AE)");
+            owner = 0;
+            check(editingCameraData(tl, 500'000, &owner) != &tl.camera || owner != 0,
+                  "con capas de cámara, editar nunca va a la cámara de la línea de tiempo");
+        }
+
+        // 7) «Seguir a»: la cámara sigue la POSICIÓN del padre y NO salta al
+        //    enlazar (la misma compensación parentInv de las capas ✓). La
+        //    base del enlace y de la resolución: halfW = halfH = 540.
+        {
+            tl.camera.enabled = false;
+            auto padreClip = std::make_unique<Clip>();
+            padreClip->sourceId = 0;
+            padreClip->start = 0;
+            padreClip->duration = 4'000'000;
+            padreClip->px.setKey(0, 0.f);
+            padreClip->px.setKey(4'000'000, 0.25f);
+            tl.addVideoTrack(TrackType::Freeform);
+            const TrackId trk = TrackId(tl.videoTracks().size() - 1);
+            // addClip reparte el id GLOBAL (los ids de pista se cruzan entre
+            // pistas: dos pistas empiezan su contador en 1 ✓).
+            const Clip* padre = tl.addClip(trk, std::move(padreClip), false, false);
+            const ClipId padreId = padre->id;
+            // El enlace (setParentClip): la inversa del mundo del padre en su
+            // pose del medio (t = 2 s), guardada en parentInv.
+            const TimeUs mid = padre->start + padre->duration / 2;
+            const Mat3 inv = mat3Inverse(worldTransform(tl, *padre, mid, 1.f));
+            camClip->parentId = padreId;
+            const float pinv[6] = {inv.m[0], inv.m[1], inv.m[3], inv.m[4], inv.m[6], inv.m[7]};
+            for (int i = 0; i < 6; ++i) camClip->parentInv[i] = pinv[i];
+            {
+                // La cámara de la prueba lleva la animación posX −160→160:
+                // en el enlace (2 s) su local es −80 px. Con el padre en la
+                // pose del enlace, el «seguir a» NO añade nada: −80.
+                const ActiveCamera3D fc = activeCamera3D(tl, mid, halfH, halfH);
+                near(fc.cam->posX.evaluate(mid), -80.f, 1e-2,
+                     "«seguir a» no desplaza la cámara en la pose de referencia del enlace");
+            }
+            {
+                // Al final del movimiento del padre (px = 0.25 NDC): la
+                // cámara viaja CON él: su local (posX(4 s) = 0) más el delta
+                // del padre desde el enlace (+0.125 NDC = 67.5 px).
+                const ActiveCamera3D fc = activeCamera3D(tl, 4'000'000, halfH, halfH);
+                near(fc.cam->posX.evaluate(4'000'000), 67.5f, 1e-2,
+                     "la cámara sigue la posición de la capa padre");
+            }
+            {
+                // Sin padre: vuelta a la posición local (0).
+                camClip->parentId = 0;
+                const ActiveCamera3D fc = activeCamera3D(tl, 4'000'000, halfH, halfH);
+                near(fc.cam->posX.evaluate(4'000'000), 0.f, 1e-6,
+                     "sin «seguir a», la cámara está en su posición local");
+            }
+        }
+    }
+
     std::printf("%s: %d comprobaciones, %d fallos\n", g_fail == 0 ? "OK" : "FALLOS", g_checks, g_fail);
     return g_fail == 0 ? 0 : 1;
 }

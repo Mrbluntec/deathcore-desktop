@@ -223,6 +223,13 @@ public:
     // orientación en los tres ejes. Con `is3D` en falso, la capa se dibuja
     // como siempre (2D ✓) y estas propiedades no se usan.
     Layer3D layer3d;
+    // ESCRITORIO · Fase B1: el DATO de cámara de una CAPA DE CÁMARA (ver
+    // Camera3DData y TrackType::Camera). Nulo en las capas normales (8 bytes
+    // de puntero; solo las capas de cámara materializan el dato, mismas
+    // propiedades animables con los mismos nombres que la cámara de la
+    // composición). isCameraLayer() para distinguirlas.
+    std::unique_ptr<Camera3DData> cam;
+    bool isCameraLayer() const { return cam != nullptr; }
     // ESCRITORIO · «Seguir a» (emparentar): hereda el movimiento de parentId.
     // parentInv = inversa del mundo del padre al enlazar (a b c d tx ty, por
     // columnas), para que no salte. Ver transform_world.h.
@@ -296,6 +303,15 @@ public:
         n += layer3d.posZ.footprintBytes() + layer3d.rotX.footprintBytes()
            + layer3d.rotY.footprintBytes() + layer3d.rotZ.footprintBytes()
            + layer3d.anchorZ.footprintBytes();
+        if (cam) {
+            const Camera3DData& k = *cam;
+            n += sizeof(Camera3DData);
+            n += k.posX.footprintBytes() + k.posY.footprintBytes() + k.posZ.footprintBytes();
+            n += k.rotX.footprintBytes() + k.rotY.footprintBytes() + k.rotZ.footprintBytes();
+            n += k.poiX.footprintBytes() + k.poiY.footprintBytes() + k.poiZ.footprintBytes();
+            n += k.fov.footprintBytes() + k.dofFocus.footprintBytes();
+            n += k.dofAperture.footprintBytes() + k.dofBlur.footprintBytes() + k.irisRotation.footprintBytes();
+        }
         n += text.fontSize.footprintBytes();
         for (const auto& fx : fxChain) {
             if (!fx) continue;
@@ -312,6 +328,14 @@ public:
     // the clip on a move/ripple, but remain fixed when trimming or splitting it.
     void moveTo(TimeUs newStart) {
         TimeUs delta = newStart - start;
+        // Las claves de las propiedades siguen el clip (los tiempos son
+        // absolutos de la línea de tiempo ✓); las de la cámara CAPA también ✓.
+        if (cam) {
+            Camera3DData& k = *cam;
+            for (auto* p : {&k.posX, &k.posY, &k.posZ, &k.rotX, &k.rotY, &k.rotZ,
+                            &k.poiX, &k.poiY, &k.poiZ, &k.fov, &k.dofFocus,
+                            &k.dofAperture, &k.dofBlur, &k.irisRotation}) p->shiftTime(delta);
+        }
         for (auto* p : {&opacity, &volume, &eqLowDb, &eqMidDb, &eqHighDb,
                        &pitchSemitones, &reverbRoomSize, &reverbWetDry, &noiseGateAmount,
                        &audioFadeInMs, &audioFadeOutMs, &duckAttackMs, &duckReleaseMs,
@@ -433,6 +457,7 @@ private:
           px(o.px), py(o.py),
           sx(o.sx), sy(o.sy), rot(o.rot), ax(o.ax), ay(o.ay),
           layer3d(o.layer3d),
+          cam(o.cam ? std::make_unique<Camera3DData>(*o.cam) : nullptr),
           parentId(o.parentId),
           motionBlur(o.motionBlur),
           behaviors(o.behaviors),

@@ -1043,8 +1043,39 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                return Commands::ok();
            }});
 
+    R.add({"add_camera", "Añadir capa de cámara", "Animación",
+           "Crea una CAPA DE CÁMARA (la cámara de After Effects como capa): se anima, se emparenta (set_parent) y entra en una precomposición como las demás. "
+           "Sin valores se hace cargo de la vista justo tras crearla (queda activa desde su inicio). Después se anima y se ajusta con set_camera, que edita la "
+           "cámara activa de la composición abierta. Si el proyecto ya tenía la cámara de la línea de tiempo, la capa de cámara manda donde cubre el tramo.",
+           {P("start", "number", "inicio en segundos (por defecto 0)"),
+            P("duration", "number", "segundos que dura (por defecto toda la duración fija de la composición, o 5 s)"),
+            P("pos_x", "number", "posición X en píxeles (0 = centro)"), P("pos_y", "number", "posición Y en píxeles (positivo = arriba)"),
+            P("pos_z", "number", "posición Z en píxeles (por defecto −1000)"),
+            P("poi_x", "number", "punto de interés X en píxeles"), P("poi_y", "number", "punto de interés Y en píxeles"),
+            P("poi_z", "number", "punto de interés Z en píxeles"),
+            P("rot_x", "number", "orientación X en grados"), P("rot_y", "number", "orientación Y en grados"), P("rot_z", "number", "orientación Z (alabeo) en grados"),
+            P("fov", "number", "campo de visión vertical en grados (5..160, por defecto 50)"),
+            P("dof", "boolean", "profundidad de campo activada"),
+            P("dof_focus", "number", "distancia de foco en píxeles desde la cámara (por defecto 1000)"),
+            P("dof_aperture", "number", "apertura en píxeles (por defecto 25)"),
+            P("dof_blur", "number", "nivel del desenfoque en % (por defecto 100)"),
+            P("iris_sides", "number", "forma del iris: 0 = disco, 3..10 = polígono"),
+            P("iris_rotation", "number", "giro del iris en grados")},
+           Mutating | Ai,
+           [s](const QVariantMap& a) {
+               QVariantMap o;
+               if (a.contains("start")) o["startUs"] = qlonglong(us(a.value("start")));
+               if (a.contains("duration")) o["durationUs"] = qlonglong(us(a.value("duration")));
+               for (const char* k : {"pos_x", "pos_y", "pos_z", "poi_x", "poi_y", "poi_z", "rot_x", "rot_y", "rot_z", "fov",
+                                     "dof_focus", "dof_aperture", "dof_blur", "iris_rotation", "dof", "iris_sides"})
+                   if (a.contains(QString::fromLatin1(k))) o[QString::fromLatin1(k)] = a.value(QString::fromLatin1(k));
+               s->addCamera(o);
+               return Commands::ok({{"note", "El id de la capa de cámara nueva aparece en created_clips y en el estado del proyecto."}});
+           }});
+
     R.add({"set_camera", "Cámara 3D de la composición", "Animación",
-           "Configura la cámara 3D de la composición (posición, punto de interés, orientación y campo de visión). "
+           "Configura la cámara 3D ACTIVA (posición, punto de interés, orientación y campo de visión): si el proyecto tiene CAPAS DE CÁMARA edita la capa de cámara "
+           "más alta (la que cubre el cabezal a ser posible) y si no, la cámara de la línea de tiempo de las versiones anteriores. "
            "Si el punto de interés es distinto de la posición, la cámara mira hacia él; si coinciden, manda la orientación (rot_x, rot_y, rot_z).",
            {P("enabled", "boolean", "activar o desactivar la cámara 3D"),
             P("pos_x", "number", "posición X en píxeles (0 = centro)"),

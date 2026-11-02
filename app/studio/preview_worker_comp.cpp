@@ -31,8 +31,16 @@ QVariantMap PreviewWorker::compositionInfo() const {
     QVariantMap lt;
     if (session_) {
         const auto snap = session_->snapshot();
-        const Camera3DData& c = snap->camera;
+        // Fase B1: lo que el panel de cámara muestra y edita es la cámara
+        // ACTIVA: la capa de cámara si el proyecto la tiene (la que cubre el
+        // cabezal, o la capa elegida si no cubre), y la de la línea de
+        // tiempo en los proyectos sin capas de cámara (igual que siempre ✓).
+        ClipId camClip = 0;
+        const Camera3DData* cp = editingCameraData(*snap, position_, &camClip);
+        const Camera3DData& c = cp ? *cp : snap->camera;
         cam = QVariantMap{
+            {"layer", cp && camClip != 0},
+            {"camClip", camClip},
             {"enabled", c.enabled},
             {"pos_x", double(c.posX.evaluate(position_))},
             {"pos_y", double(c.posY.evaluate(position_))},
@@ -67,6 +75,9 @@ QVariantMap PreviewWorker::compositionInfo() const {
                 {"iris_rotation", describeCompProp(c.irisRotation)}
             }}
         };
+        // La cámara de capa nunca lleva "enabled" en falso (su actividad es
+        // cubrir el instante sin estar oculta): el informe la refleja.
+        if (camClip) cam["enabled"] = true;
         const Light3DData& l = snap->light;
         lt = QVariantMap{
             {"enabled", l.enabled},

@@ -253,6 +253,7 @@ void AudioMixer::mixTrack(const Track& track, std::vector<float>& out, size_t nu
                            TimeUs atUs, int32_t outSampleRate) {
     if (track.muted) return;
     if (track.type() == TrackType::Effects || track.type() == TrackType::Text) return;
+    if (track.type() == TrackType::Camera) return;   // fase B1: una cámara no suena
 
     for (auto& c : track.clips_) {
         if (!renderClipBlock(*c, clipScratch_, numFrames, atUs, outSampleRate)) continue;
@@ -301,7 +302,8 @@ void AudioMixer::renderInto(const Timeline& tl, std::vector<float>& out, size_t 
 
     auto mixVoiceFromTracks = [&](const std::vector<std::unique_ptr<Track>>& tracks, bool isAudio) {
         for (const auto& t : tracks) {
-            if (t->muted || t->type() == TrackType::Effects || t->type() == TrackType::Text) continue;
+            if (t->muted || t->type() == TrackType::Effects || t->type() == TrackType::Text ||
+                t->type() == TrackType::Camera) continue;   // fase B1: una cámara no suena
             for (const auto& c : t->clips_) {
                 if (isClipDucked(*t, isAudio, *c, anyAudioMarked)) continue;
                 if (!renderClipBlock(*c, clipScratch_, numFrames, atUs, outSampleRate)) continue;
@@ -319,7 +321,8 @@ void AudioMixer::renderInto(const Timeline& tl, std::vector<float>& out, size_t 
 
     auto mixMusicFromTracks = [&](const std::vector<std::unique_ptr<Track>>& tracks, bool isAudio) {
         for (const auto& t : tracks) {
-            if (t->muted || t->type() == TrackType::Effects || t->type() == TrackType::Text) continue;
+            if (t->muted || t->type() == TrackType::Effects || t->type() == TrackType::Text ||
+                t->type() == TrackType::Camera) continue;   // fase B1: una cámara no suena
             for (const auto& c : t->clips_) {
                 if (!isClipDucked(*t, isAudio, *c, anyAudioMarked)) continue;
                 const bool hasSignal = renderClipBlock(*c, clipScratch_, numFrames, atUs, outSampleRate);

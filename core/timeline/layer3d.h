@@ -19,11 +19,16 @@
 #include "../time/time.h"
 #include <algorithm>
 #include <cmath>
+#include <string>
 
 namespace dcore {
 
 // La CÁMARA de la composición (en After Effects es una capa más, de tipo
-// "Cámara"). Se guarda en la línea de tiempo (una sola por composición ✓).
+// "Cámara"). Vive en dos sitios: la línea de tiempo (legacy, una sola por
+// composición, la de los proyectos anteriores ✓) y DENTRO de un clip con
+// papel de cámara (fase B1: Clip::cam en clip.h, en pistas de tipo
+// TrackType::Camera ✓). Las capas de cámara mandan sobre la de la línea de
+// tiempo cuando cubren el instante (ver activeCamera3D en transform_world.h).
 struct Camera3DData {
     bool enabled = false;
     // La posición, en píxeles del lienzo (el origen en el centro ✓).
@@ -93,6 +98,43 @@ struct Camera3DData {
         return c;
     }
 };
+
+// Nombre de propiedad de cámara → Property (la tabla ÚNICA de los nombres de
+// cámara, la que comparten las órdenes de edición (set_camera ✓), las capas
+// de cámara (los mismos nombres, sobre su propio dato ✓) y el guardado).
+//   clampVal: si no es nulo, recibe el RANGO del parámetro ya aplicado al
+//   valor que el caller traía (el caller lo pasa por referencia y lo usa).
+// Los nombres son los de After Effects por su papel: pos/poi/rot/fov/dof.
+inline Property<float>* camera3DPropByName(Camera3DData& cam, const std::string& prop, float* clampVal = nullptr) {
+    if (prop == "pos_x") return &cam.posX;
+    if (prop == "pos_y") return &cam.posY;
+    if (prop == "pos_z") return &cam.posZ;
+    if (prop == "poi_x") return &cam.poiX;
+    if (prop == "poi_y") return &cam.poiY;
+    if (prop == "poi_z") return &cam.poiZ;
+    if (prop == "rot_x") return &cam.rotX;
+    if (prop == "rot_y") return &cam.rotY;
+    if (prop == "rot_z") return &cam.rotZ;
+    if (prop == "fov") {
+        if (clampVal) *clampVal = std::clamp(*clampVal, 5.f, 160.f);
+        return &cam.fov;
+    }
+    // La profundidad de campo (ver Camera3DData).
+    if (prop == "dof_focus") {
+        if (clampVal) *clampVal = std::clamp(*clampVal, 1.f, 100000.f);
+        return &cam.dofFocus;
+    }
+    if (prop == "dof_aperture") {
+        if (clampVal) *clampVal = std::clamp(*clampVal, 0.f, 2000.f);
+        return &cam.dofAperture;
+    }
+    if (prop == "dof_blur") {
+        if (clampVal) *clampVal = std::clamp(*clampVal, 0.f, 1000.f);
+        return &cam.dofBlur;
+    }
+    if (prop == "iris_rotation") return &cam.irisRotation;
+    return nullptr;
+}
 
 // Lo que hace a una capa 3D. Vive en el Clip (core/timeline/clip.h ✓).
 struct Layer3D {

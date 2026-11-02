@@ -357,9 +357,12 @@ ExportResult exportTimeline(const Timeline& tl, const ExportOptions& opt) {
     uint32_t assetId = 0;
 
     // Las pistas de video, de la de arriba a la de abajo: en Lottie la
-    // primera capa de la lista es la de ENCIMA.
+    // primera capa de la lista es la de ENCIMA. Las capas de cámara (fase
+    // B1) no tienen dibujo: Lottie no lleva la cámara de la composición
+    // así, así que el proyecto sale sin ellas.
     for (auto it = tl.videoTracks().rbegin(); it != tl.videoTracks().rend(); ++it) {
         const Track& track = **it;
+        if (track.type() == TrackType::Camera) continue;
         for (const auto& clip : track.clips_) {
             if (clip->hidden) continue;
             const Clip& c = *clip;

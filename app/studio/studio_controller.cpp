@@ -74,6 +74,7 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
     connect(this, &StudioController::reqSetLayer3D, W, &PreviewWorker::setLayer3D);
     connect(this, &StudioController::reqSetLayerAcceptLights, W, &PreviewWorker::setLayerAcceptLights);
     connect(this, &StudioController::reqSetCameraEnabled, W, &PreviewWorker::setCameraEnabled);
+    connect(this, &StudioController::reqAddCamera, W, &PreviewWorker::addCamera);
     connect(this, &StudioController::reqSetCameraDof, W, &PreviewWorker::setCameraDof);
     connect(this, &StudioController::reqSetCameraProperty, W, &PreviewWorker::setCameraProperty);
     connect(this, &StudioController::reqSetSubtitleStyle, W, &PreviewWorker::setSubtitleStyle);
@@ -444,6 +445,7 @@ QVariantList StudioController::behaviorTypes() const {
     return out;
 }
 void StudioController::addTitle(const QVariantMap& opts) { emit reqAddTitle(opts); }
+void StudioController::addCamera(const QVariantMap& opts) { emit reqAddCamera(opts); }
 void StudioController::setKeyAt(int id, int fx, const QString& prop, double at, double value, int mode) {
     if (id > 0) emit reqSetKeyAt(quint32(id), fx, prop, qint64(at), value, mode);
 }

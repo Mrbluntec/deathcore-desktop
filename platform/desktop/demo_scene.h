@@ -26,6 +26,12 @@ struct DemoOptions {
     bool scene3D = false;                                // escena 3D con perspectiva, cámara, ordenación Z y luz 3D
     bool sceneDof = false;                               // la escena 3D con profundidad de campo (iris hexagonal)
     bool sceneCross = false;                             // dos planos 3D que SE CRUZAN (el z-buffer los recorta)
+    // Fase B1: la MISMA escena 3D, pero con la cámara como CAPA DE CÁMARA
+    // (pista TrackType::Camera + Clip::cam) y no como propiedad de la línea
+    // de tiempo: las claves y los valores son LOS MISMOS, así que el hash
+    // de los píxeles tiene que salir idéntico al de scene_3d. Es la prueba
+    // de que la resolución de cámara no movió las matemáticas.
+    bool sceneCam = false;
 };
 
 inline constexpr TimeUs kDemoDuration = 8'000'000; // duración sin video: 8 s, en bucle
@@ -139,12 +145,6 @@ inline std::string buildDemoScene(DesktopRenderer& r, VulkanContext& ctx, Timeli
                 ovBack->layer3d.rotY.setKey(0, -40.0f);
             }
             if (!tl.addClip(backLayer, std::move(ovBack))) return "no se pudo insertar la segunda capa 3D";
-            tl.camera.enabled = true;
-            tl.camera.posX.setKey(0, -160.0f);
-            tl.camera.posX.setKey(dur, 160.0f);
-            tl.camera.posY.setKey(0, 80.0f);
-            tl.camera.posZ.setKey(0, -1100.0f);
-            tl.camera.fov.setKey(0, 52.0f);
             tl.light.enabled = true;
             tl.light.posX.setKey(0, -420.0f);
             tl.light.posY.setKey(0, 320.0f);
@@ -152,17 +152,50 @@ inline std::string buildDemoScene(DesktopRenderer& r, VulkanContext& ctx, Timeli
             tl.light.intensity.setKey(0, 1.15f);
             tl.light.ambient.setKey(0, 0.35f);
             tl.light.specular.setKey(0, 0.30f);
+            // La LUZ sigue siendo de la composición ✓. La CÁMARA, en cambio,
+            // vive en dos formatos (fase B1): como propiedad de la línea de
+            // tiempo (los proyectos anteriores ✓) y como CAPA DE CÁMARA. Con
+            // sceneCam la cámara va como capa y con LOS MISMOS valores, así
+            // que el fotograma tiene que salir idéntico (golden ✓).
+            Clip* camLayer = nullptr;
+            if (opt.sceneCam) {
+                tl.addCameraTrack();
+                auto layer = std::make_unique<Clip>();
+                layer->sourceId = 0;                 // sin fuente: no se dibuja
+                layer->sourceType = SourceType::Video;
+                layer->start = 0;
+                layer->duration = dur;
+                layer->cam = std::make_unique<Camera3DData>();
+                camLayer = layer.get();
+                if (!tl.addClip(tl.videoTracks().size() - 1, std::move(layer)))
+                    return "no se pudo insertar la capa de cámara";
+                Camera3DData& cam = *camLayer->cam;
+                cam.enabled = true;
+                cam.posX.setKey(0, -160.0f);
+                cam.posX.setKey(dur, 160.0f);
+                cam.posY.setKey(0, 80.0f);
+                cam.posZ.setKey(0, -1100.0f);
+                cam.fov.setKey(0, 52.0f);
+            } else {
+                tl.camera.enabled = true;
+                tl.camera.posX.setKey(0, -160.0f);
+                tl.camera.posX.setKey(dur, 160.0f);
+                tl.camera.posY.setKey(0, 80.0f);
+                tl.camera.posZ.setKey(0, -1100.0f);
+                tl.camera.fov.setKey(0, 52.0f);
+            }
             if (opt.sceneDof) {
                 // Foco en la capa de delante (≈ 920 px de la cámara): la de
                 // detrás (≈ 1360 px) y el fondo se desenfocan, con bokeh
                 // hexagonal. La capa de delante está inclinada: su borde
                 // lejano se desenfoca un poco (desenfoque progresivo).
-                tl.camera.dofEnabled = true;
-                tl.camera.irisSides = 6;
-                tl.camera.dofFocus.setKey(0, 920.0f);
-                tl.camera.dofAperture.setKey(0, 60.0f);
-                tl.camera.dofBlur.setKey(0, 100.0f);
-                tl.camera.irisRotation.setKey(0, 15.0f);
+                Camera3DData& cam = camLayer ? *camLayer->cam : tl.camera;
+                cam.dofEnabled = true;
+                cam.irisSides = 6;
+                cam.dofFocus.setKey(0, 920.0f);
+                cam.dofAperture.setKey(0, 60.0f);
+                cam.dofBlur.setKey(0, 100.0f);
+                cam.irisRotation.setKey(0, 15.0f);
             }
         }
     }

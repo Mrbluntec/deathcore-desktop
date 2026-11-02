@@ -38,7 +38,11 @@ fi
 
 # La matriz de casos: efectos representativos (uno de cada familia) ×
 # instantes. Ampliar esta lista es la forma de cubrir más superficie.
-EFFECTS=(base scene_3d scene_3d_dof scene_3d_cruce vignette sepia gaussian_blur glow chromatic_shift rgb_split
+# Fase B1: la CAPA DE CÁMARA. scene_3d_cam y scene_3d_cam_dof dibujan la
+# MISMA escena con la cámara como capa de cámara (TrackType::Camera): los
+# cuatro hashes 3D tienen que seguir idénticos con la cámara actual ✓ (y los
+# de la capa de cámara coinciden con sus contrapartes ✓).
+EFFECTS=(base scene_3d scene_3d_dof scene_3d_cruce scene_3d_cam scene_3d_cam_dof vignette sepia gaussian_blur glow chromatic_shift rgb_split
          pixelate heat_haze old_film film_grain channel_grain crt_tv color_grade
          look_copper fx_halftone lut curves hsl mirror edge_detect
          sharpen glitch_vhs cinematic filter_film_portra color_wheels
@@ -62,6 +66,10 @@ run_case() {
         cmd="$cmd --scene-3d-dof"
     elif [[ "$fx" == "scene_3d_cruce" ]]; then
         cmd="$cmd --scene-3d-cruce"
+    elif [[ "$fx" == "scene_3d_cam" ]]; then
+        cmd="$cmd --scene-3d-cam"
+    elif [[ "$fx" == "scene_3d_cam_dof" ]]; then
+        cmd="$cmd --scene-3d-cam-dof"
     elif [[ "$fx" != "base" ]]; then
         cmd="$cmd --effect \"$fx\""
     fi

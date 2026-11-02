@@ -307,6 +307,33 @@ Value clipToJson(const Clip& c) {
     o.set("transitionOutDurationUs", Value::makeNum((double)c.transitionOutDurationUs));
     if (c.transitionAlign) o.set("transitionAlign", Value::makeNum((double)c.transitionAlign));
 
+    // Fase B1: el dato de cámara de una CAPA DE CÁMARA, con las MISMAS
+    // claves que la cámara de la línea de tiempo (arriba ✓). enabled es
+    // siempre 1 (la capa está activa mientras cubre el instante y no está
+    // oculta); se guarda por redondeo con el formato de la cámara.
+    if (c.cam) {
+        const Camera3DData& k = *c.cam;
+        Value co = Value::makeObj();
+        co.set("enabled", Value::makeNum(1));
+        co.set("posX", propToJson(k.posX));
+        co.set("posY", propToJson(k.posY));
+        co.set("posZ", propToJson(k.posZ));
+        co.set("rotX", propToJson(k.rotX));
+        co.set("rotY", propToJson(k.rotY));
+        co.set("rotZ", propToJson(k.rotZ));
+        co.set("poiX", propToJson(k.poiX));
+        co.set("poiY", propToJson(k.poiY));
+        co.set("poiZ", propToJson(k.poiZ));
+        co.set("fov", propToJson(k.fov));
+        if (k.dofEnabled) co.set("dof", Value::makeNum(1));
+        if (k.irisSides) co.set("irisSides", Value::makeNum(k.irisSides));
+        co.set("dofFocus", propToJson(k.dofFocus));
+        co.set("dofAperture", propToJson(k.dofAperture));
+        co.set("dofBlur", propToJson(k.dofBlur));
+        co.set("irisRotation", propToJson(k.irisRotation));
+        o.set("cam", std::move(co));
+    }
+
     Value text = Value::makeObj();
     text.set("text", Value::makeStr(c.text.text));
     text.set("isCaption", Value::makeNum(c.text.isCaption ? 1 : 0));
@@ -431,6 +458,30 @@ std::unique_ptr<Clip> clipFromJson(const Value& o) {
         }
     }
     jsonToFxChain(o.find("fx"), c->fxChain);
+    // Fase B1: el dato de la capa de cámara (las mismas claves que "camera"
+    // de la línea de tiempo ✓). Un proyecto de la versión 1 no lo lleva; el
+    // de la 2 tampoco lo lleva en las capas normales.
+    if (auto* cv = o.find("cam")) {
+        c->cam = std::make_unique<Camera3DData>();
+        Camera3DData& k = *c->cam;
+        k.enabled = cv->find("enabled") ? (cv->find("enabled")->asNum() != 0) : true;
+        jsonToProp(cv->find("posX"), k.posX);
+        jsonToProp(cv->find("posY"), k.posY);
+        jsonToProp(cv->find("posZ"), k.posZ);
+        jsonToProp(cv->find("rotX"), k.rotX);
+        jsonToProp(cv->find("rotY"), k.rotY);
+        jsonToProp(cv->find("rotZ"), k.rotZ);
+        jsonToProp(cv->find("poiX"), k.poiX);
+        jsonToProp(cv->find("poiY"), k.poiY);
+        jsonToProp(cv->find("poiZ"), k.poiZ);
+        jsonToProp(cv->find("fov"), k.fov);
+        k.dofEnabled = cv->find("dof") && cv->find("dof")->asNum() != 0;
+        if (auto* v = cv->find("irisSides")) k.irisSides = std::clamp(int(v->asNum()), 0, 10);
+        jsonToProp(cv->find("dofFocus"), k.dofFocus);
+        jsonToProp(cv->find("dofAperture"), k.dofAperture);
+        jsonToProp(cv->find("dofBlur"), k.dofBlur);
+        jsonToProp(cv->find("irisRotation"), k.irisRotation);
+    }
     // FIX (auditoría): type absurdo (1e18 → int UB) cae al else final de
     // copy.frag, pero el cast directo desde double enorme ya es UB. Clamp
     // holgado (0..1000) que cubre el catálogo actual y futuro.
@@ -462,16 +513,19 @@ std::unique_ptr<Clip> clipFromJson(const Value& o) {
 
 // Migración de proyectos de una versión anterior del formato.
 // Se ejecuta sobre el JSON ya parseado, antes de construir la línea de
-// tiempo. Hoy el esquema es 1 y no hay nada que migrar, pero el gancho
-// existe: la próxima versión del formato solo tiene que añadir su paso
-// aquí y subir kProjectSchema.
+// tiempo.
 //
 // migrateProject(root, fromSchema) va migrando de una versión a la siguiente:
 //   while (fromSchema < kProjectSchema) { ++fromSchema; switch (fromSchema) { ... } }
+//
+// 1 → 2 (fase B1): SIN pasos. La cámara del formato 1 vive en "camera" (la
+// línea de tiempo) y el formato 2 la sigue leyendo igual — los proyectos
+// viejos abren idénticos ✓. Lo nuevo ("cam" en las pistas de tipo Camera)
+// solo lo escriben los formatos 2.
 void migrateProject(json::Value& root, int fromSchema) {
     (void)root;
     (void)fromSchema;
-    // Sin pasos de migración todavía.
+    // (1 → 2 es una no-op: la forma de la cámara no cambió.)
 }
 
 } // namespace
@@ -680,9 +734,9 @@ std::unique_ptr<Timeline> fromJson(const json::Value& rootIn, SourceMap* sources
             TrackType type = TrackType::Main;
             // FIX (auditoría): TrackType fuera de rango caía en caminos de
             // mezcla/renderer con comportamiento indefinido. El último
-            // enumerador válido es ColorAdjust; fuera de rango → Main.
+            // enumerador válido es Camera (fase B1); fuera de rango → Main.
             if (auto* tv = trackVal.find("type")) {
-                uint8_t m = (uint8_t)std::clamp(tv->asNum(), 0.0, (double)(uint8_t)TrackType::ColorAdjust);
+                uint8_t m = (uint8_t)std::clamp(tv->asNum(), 0.0, (double)(uint8_t)TrackType::Camera);
                 type = (TrackType)m;
             }
             // FIX (PiP congelado 2026-09-07): los proyectos guardados antes del fix
