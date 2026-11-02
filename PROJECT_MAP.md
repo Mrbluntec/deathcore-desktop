@@ -67,13 +67,15 @@ graph TD
 - **`main` está 4 commits por delante de `origin/main`** (sin push, por
   orden del Señor ✓): el tracker planar y el estabilizador ✓, la interfaz del
   seguimiento ✓ y la máscara que sigue un rasgo ✓.
-- **Trabajo terminado SIN integrar** (dos ramas con 1 commit cada una, con
-  conflictos de traducción y de `preview_worker.cpp`):
-  - `claude/agente-render-cola` → **A2 · la cola de render** ✓ (20 ficheros,
-    1 458 líneas; `platform/desktop/export_job.{h,cpp}` + `dcore_export_tests`
-    con 27 comprobaciones ✓).
-  - `claude/agente-grupos-formas` → **B3 · degradados, recorte y fusión por
-    sub-grupo** ✓ (31 ficheros, 2 587 líneas).
+- **Trabajo terminado, ya INTEGRADO en `main`** (dos ramas con 1 commit cada
+  una, fusionadas con los conflictos resueltos a mano ✓):
+  - **A2 · la cola de render** ✓ (`f71dc79`): 20 ficheros; `platform/
+    desktop/export_job.{h,cpp}` + `dcore_export_tests` con 27 comprobaciones
+    ✓. El conflicto con `main` estaba en `preview_worker.cpp` (el relevo con
+    la GPU de la rama + la firma `refreshMasks(tl, head)` del seguimiento) ✓.
+  - **B3 · degradados, recorte y fusión por sub-grupo, y el camino de una
+    parte** ✓ (`0b8c984`): 31 ficheros; el golden crece a **90 casos** (los
+    88 antiguos idénticos ✓ + `scene_shapes` a 0,500 s y 1,500 s ✓).
 - **B1 · la cámara como capa 3D**: NO está hecha ✗. La cámara sigue siendo una
   propiedad de la línea de tiempo (`Timeline::camera` ✓, `fxIndex: -2` ✓).
 - **B4 · la interfaz del tracker**: está HECHA ✓, pero por otra vía
@@ -93,4 +95,6 @@ graph TD
 - **Regla nueva que no romper**: los estados que viajan por QVariant entre el
   worker, el controller y MCP publican claves como MAPAS (`{"t","v","c"}` ✓);
   una lista de listas SE APLANA (60 claves salían como 180 ceros ✗).
+- **Verificación tras las dos fusiones**: 28/28 suites ✓, golden 90 casos
+  idénticos ✓, `capas: ok` ✓, traducciones al día ✓.
 - **Siguiente decisión**: rotoscopia o planar expuesto en la app.
