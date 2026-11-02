@@ -60,6 +60,27 @@ graph TD
   2·radio de búsqueda; si Gauss-Newton se sale, gana el pico (los saltos de
   345 px del ruido quedaban claves a ±0,49 NDC).
 
+## Checkpoint ejecutivo (2026-11-01, revisión de estado)
+
+- **Verificado en el Mac**: `27/27` suites con `DCORE_REQUIRE_GPU=1` ✓,
+  golden `88` casos idénticos ✓, `capas: ok` ✓, y el proyecto compila ✓.
+- **`main` está 4 commits por delante de `origin/main`** (sin push, por
+  orden del Señor ✓): el tracker planar y el estabilizador ✓, la interfaz del
+  seguimiento ✓ y la máscara que sigue un rasgo ✓.
+- **Trabajo terminado SIN integrar** (dos ramas con 1 commit cada una, con
+  conflictos de traducción y de `preview_worker.cpp`):
+  - `claude/agente-render-cola` → **A2 · la cola de render** ✓ (20 ficheros,
+    1 458 líneas; `platform/desktop/export_job.{h,cpp}` + `dcore_export_tests`
+    con 27 comprobaciones ✓).
+  - `claude/agente-grupos-formas` → **B3 · degradados, recorte y fusión por
+    sub-grupo** ✓ (31 ficheros, 2 587 líneas).
+- **B1 · la cámara como capa 3D**: NO está hecha ✗. La cámara sigue siendo una
+  propiedad de la línea de tiempo (`Timeline::camera` ✓, `fxIndex: -2` ✓).
+- **B4 · la interfaz del tracker**: está HECHA ✓, pero por otra vía
+  (commit `399c222` en `main` ✓), no por la rama del agente.
+- **D3 · los efectos que faltan** (animate, partículas, relleno consciente):
+  NO empezada ✗ (el agente murió por el límite de uso de la API ✗).
+
 ## Checkpoint ejecutivo
 
 - **Fase 4 · Máscara que sigue un tracker — CERRADA y VERIFICADA** (bloque tras
