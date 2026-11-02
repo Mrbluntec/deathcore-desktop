@@ -7,12 +7,16 @@
 #include "shape_render.h"
 #include "mask_render.h"
 #include "core/graphics/path.h"
+#include "core/interchange/lottie.h"
+#include "core/serialize/json.h"
+#include "core/timeline/timeline.h"
 #include <QGuiApplication>
 
 #include <cmath>
 #include <cstdio>
 #include <vector>
 
+using namespace dcore;
 using namespace dcore::studio;
 
 namespace {
@@ -610,6 +614,292 @@ int main(int argc, char** argv) {
         renderShapeFrame(st, 0.1, W2, H2, a.data());
         renderShapeFrame(st, 0.6, W2, H2, b.data());
         check(a != b, "y su imagen cambia de verdad con el instante");
+    }
+
+    // ── El DEGRADADO (el gf/gs de Lottie ✓) ──────────────────────────
+    {
+        ShapeStyle s;
+        s.type = QStringLiteral("rect");
+        s.w = 0.6; s.h = 0.4;
+        s.fill = true;
+        s.fillGradient.kind = dcore::Gradient::Kind::Linear;
+        s.fillGradient.x0 = -0.3f; s.fillGradient.y0 = 0.f;
+        s.fillGradient.x1 = 0.3f;  s.fillGradient.y1 = 0.f;
+        dcore::GradientStop a; a.pos = 0.f;
+        a.color[0] = 1.f; a.color[1] = 0.f; a.color[2] = 0.f; a.color[3] = 1.f;
+        dcore::GradientStop b; b.pos = 1.f;
+        b.color[0] = 0.f; b.color[1] = 0.f; b.color[2] = 1.f; b.color[3] = 1.f;
+        s.fillGradient.stops.push_back(a);
+        s.fillGradient.stops.push_back(b);
+
+        // El degradado sobrevive al viaje del proyecto (el JSON ✓).
+        const ShapeStyle vuelta = ShapeStyle::fromMap(s.toMap());
+        check(vuelta.fillGradient.kind == dcore::Gradient::Kind::Linear, "el degradado sobrevive al JSON");
+        check(vuelta.fillGradient.stops.size() == 2, "sus dos paradas también");
+        if (vuelta.fillGradient.stops.size() == 2) {
+            checkNear(vuelta.fillGradient.stops[0].pos, 0.0, 1e-4, "la posición de la primera parada");
+            checkNear(vuelta.fillGradient.stops[1].pos, 1.0, 1e-4, "la posición de la segunda parada");
+            check(vuelta.fillGradient.stops[0].color[0] > 0.9f && vuelta.fillGradient.stops[1].color[2] > 0.9f,
+                  "los colores de las paradas");
+        }
+        checkNear(vuelta.fillGradient.x1, 0.3, 1e-4, "el punto final del degradado");
+
+        // Los puntos van al LIENZO ✓ (fracciones del lado corto, con el origen
+        // en el centro ✓): los del draw, ya escalados ✓.
+        const std::vector<dcore::ShapeDraw> draws = shapeDraws(s, 0.0, W, H);
+        check(draws.size() == 1, "la forma es un solo draw");
+        if (!draws.empty()) {
+            check(draws[0].fillGrad.kind == dcore::Gradient::Kind::Linear, "el draw lleva el degradado");
+            check(draws[0].fillGrad.stops.size() == 2, "con sus dos paradas");
+            checkNear(draws[0].fillGrad.x0, W / 2.0 - 0.3 * W, 1.0, "el inicio del degradado, en el lienzo");
+            checkNear(draws[0].fillGrad.x1, W / 2.0 + 0.3 * W, 1.0, "el fin del degradado, en el lienzo");
+        }
+
+        // El DIBUJO: la izquierda sale del primer color y la derecha del
+        // segundo ✓ (el degradado manda sobre el color plano ✓).
+        std::fill(px.begin(), px.end(), 0);
+        check(renderShapeFrame(s, 0.0, W, H, px.data()), "se dibuja el degradado");
+        const size_t izq = (size_t(H / 2) * W + size_t(W / 2 - W / 5)) * 4;
+        const size_t der = (size_t(H / 2) * W + size_t(W / 2 + W / 5)) * 4;
+        check(px[izq] > 180 && px[izq + 2] < 80, "la izquierda del degradado es del primer color");
+        check(px[der + 2] > 180 && px[der] < 80, "la derecha del degradado es del segundo color");
+
+        // El RADIAL: el centro es del primer color ✓ (el radio es la
+        // distancia de p0 a p1 ✓).
+        ShapeStyle r = s;
+        r.fillGradient.kind = dcore::Gradient::Kind::Radial;
+        r.fillGradient.x0 = 0.f; r.fillGradient.y0 = 0.f;
+        r.fillGradient.x1 = 0.3f; r.fillGradient.y1 = 0.f;
+        std::fill(px.begin(), px.end(), 0);
+        check(renderShapeFrame(r, 0.0, W, H, px.data()), "se dibuja el degradado radial");
+        const size_t centro = (size_t(H / 2) * W + size_t(W / 2)) * 4;
+        check(px[centro] > 180 && px[centro + 2] < 80, "el centro del radial es del primer color");
+
+        // El degradado del TRAZO también existe ✓ (el gs de Lottie ✓).
+        ShapeStyle t;
+        t.type = QStringLiteral("rect");
+        t.w = 0.6; t.h = 0.4;
+        t.fill = false;
+        t.stroke = true;
+        t.strokeColor = QColor(255, 255, 255);
+        t.strokeWidth = 20;
+        t.strokeGradient.kind = dcore::Gradient::Kind::Linear;
+        t.strokeGradient.x0 = -0.3f; t.strokeGradient.x1 = 0.3f;
+        dcore::GradientStop sa; sa.pos = 0.f; sa.color[0] = 1.f; sa.color[3] = 1.f;
+        dcore::GradientStop sb; sb.pos = 1.f; sb.color[2] = 1.f; sb.color[3] = 1.f;
+        t.strokeGradient.stops.push_back(sa);
+        t.strokeGradient.stops.push_back(sb);
+        const std::vector<dcore::ShapeDraw> td = shapeDraws(t, 0.0, W, H);
+        check(td.size() == 1 && !td[0].strokes.empty(), "el trazo con degradado se dibuja");
+        check(td.size() == 1 && td[0].strokeGrad.kind == dcore::Gradient::Kind::Linear,
+              "el trazo lleva su degradado");
+    }
+
+    // ── El RECORTE de una parte (el tm de cada grupo ✓) ──────────────
+    {
+        ShapeStyle g;
+        g.type = QStringLiteral("ellipse");
+        g.w = 0.6; g.h = 0.4;
+        g.fill = false;
+        g.stroke = true; g.strokeColor = QColor(255, 255, 255); g.strokeWidth = 16;
+        ShapeStyle parte;
+        parte.type = QStringLiteral("ellipse");
+        parte.w = 0.6; parte.h = 0.4;
+        parte.fill = false;
+        parte.stroke = true; parte.strokeColor = QColor(255, 60, 60); parte.strokeWidth = 16;
+        g.parts.push_back(parte);
+
+        const std::vector<dcore::ShapeDraw> entero = shapeDraws(g, 0.0, W, H);
+        check(entero.size() == 2, "el grupo son dos draws");
+        double largoEntero = 0.0;
+        for (const dcore::Path& pp : entero[1].strokes) largoEntero += dcore::pathLength(pp);
+
+        // Con recorte en la parte: se recorta SU trazo ✓ y el de la principal
+        // no se toca ✓.
+        ShapeStyle conRecorte = g;
+        conRecorte.parts[0].trim = true;
+        conRecorte.parts[0].trimStart = 0.0;
+        conRecorte.parts[0].trimEnd = 0.5;
+        const std::vector<dcore::ShapeDraw> draws = shapeDraws(conRecorte, 0.0, W, H);
+        check(draws.size() == 2, "el grupo recortado son dos draws");
+        double largoParte = 0.0, largoPrincipal = 0.0;
+        for (const dcore::Path& pp : draws[1].strokes) largoParte += dcore::pathLength(pp);
+        for (const dcore::Path& pp : draws[0].strokes) largoPrincipal += dcore::pathLength(pp);
+        check(largoEntero > 100.0, "el contorno de la parte tiene largo");
+        checkNear(largoParte / largoEntero, 0.5, 0.06, "el recorte de la parte recorta SU trazo");
+        double largoPrincipalEntero = 0.0;
+        for (const dcore::Path& pp : entero[0].strokes) largoPrincipalEntero += dcore::pathLength(pp);
+        checkNear(largoPrincipal / largoPrincipalEntero, 1.0, 0.02, "la principal no se recorta");
+    }
+
+    // ── La FUSIÓN del grupo (la resta y la intersección ✓) ───────────
+    {
+        ShapeStyle g;
+        g.type = QStringLiteral("rect");
+        g.w = 0.6; g.h = 0.4;
+        g.fill = true; g.fillColor = QColor(40, 80, 200);
+        g.merge = QStringLiteral("subtract");
+        ShapeStyle parte;
+        parte.type = QStringLiteral("ellipse");
+        parte.w = 0.2; parte.h = 0.2;
+        parte.fill = true; parte.fillColor = QColor(240, 60, 60);
+        g.parts.push_back(parte);
+
+        const std::vector<dcore::ShapeDraw> draws = shapeDraws(g, 0.0, W, H);
+        check(draws.size() == 2, "el grupo fusionado son dos draws");
+        check(draws.size() == 2 && draws[1].mergeOp == dcore::DrawMerge::Erase,
+              "la parte BORRA lo de debajo (la resta ✓)");
+        check(draws.size() == 2 && draws[0].mergeOp == dcore::DrawMerge::Over,
+              "la principal se pinta encima de nada (como siempre ✓)");
+
+        // Al pintar: donde estaba el círculo, no queda nada ✓ (el agujero ✓).
+        std::fill(px.begin(), px.end(), 0);
+        check(renderShapeFrame(g, 0.0, W, H, px.data()), "se dibuja el grupo fusionado");
+        const size_t centro = (size_t(H / 2) * W + size_t(W / 2)) * 4;
+        const size_t fuera = (size_t(H / 2) * W + size_t(W / 4)) * 4;
+        check(px[centro + 3] < 20, "el círculo se ha borrado (el agujero ✓)");
+        check(px[fuera + 3] > 200, "el resto del rectángulo sigue");
+
+        // La intersección: solo queda el solape ✓.
+        ShapeStyle i = g;
+        i.merge = QStringLiteral("intersect");
+        std::fill(px.begin(), px.end(), 0);
+        check(renderShapeFrame(i, 0.0, W, H, px.data()), "se dibuja la intersección");
+        check(px[centro + 3] > 200, "con la intersección, el centro sí se ve");
+        check(px[fuera + 3] < 20, "y fuera del círculo, no");
+
+        // El grupo con su fusión sobrevive al JSON ✓.
+        const ShapeStyle vuelta = ShapeStyle::fromMap(g.toMap());
+        check(vuelta.merge == QStringLiteral("subtract"), "la fusión sobrevive al JSON");
+        check(vuelta.parts.size() == 1, "sus partes también");
+    }
+
+    // ── El CAMINO de una parte del grupo ──────────────────────────────
+    {
+        ShapeStyle g;
+        g.type = QStringLiteral("rect");
+        g.w = 0.4; g.h = 0.4;
+        g.fill = true; g.fillColor = QColor(40, 80, 200);
+        ShapeStyle parte;
+        parte.type = QStringLiteral("path");
+        parte.path = defaultFreePath();
+        parte.fill = true; parte.fillColor = QColor(240, 60, 60);
+        g.parts.push_back(parte);
+
+        const std::vector<dcore::ShapeDraw> draws = shapeDraws(g, 0.0, W, H);
+        check(draws.size() == 2, "el grupo con la parte es dos draws");
+        if (draws.size() == 2) {
+            check(draws[0].fill.vertices.size() >= 4, "la principal sigue siendo el rectángulo");
+            check(draws[1].fill.vertices.size() == 3, "la parte dibuja SU camino (el triángulo ✓)");
+            check(draws[1].fill.vertices.size() == 3 &&
+                  std::fabs(draws[1].fill.vertices[1].x - (W / 2.0 + 0.18 * W)) < 1.0f,
+                  "el camino de la parte, en el lienzo");
+        }
+    }
+
+    // ── El viaje real del proyecto: la forma vive en el CLIP ───────────
+    {
+        ShapeStyle s;
+        s.type = QStringLiteral("rect");
+        s.w = 0.6; s.h = 0.4;
+        s.fill = true;
+        s.fillGradient.kind = dcore::Gradient::Kind::Linear;
+        s.fillGradient.x0 = -0.3f; s.fillGradient.x1 = 0.3f;
+        dcore::GradientStop a; a.pos = 0.f; a.color[0] = 1.f; a.color[3] = 1.f;
+        dcore::GradientStop b; b.pos = 1.f; b.color[2] = 1.f; b.color[3] = 0.5f;
+        s.fillGradient.stops.push_back(a);
+        s.fillGradient.stops.push_back(b);
+        ShapeStyle parte;
+        parte.type = QStringLiteral("ellipse");
+        parte.w = 0.2; parte.h = 0.2;
+        parte.fill = true; parte.fillColor = QColor(240, 60, 60);
+        parte.trim = true; parte.trimStart = 0.1; parte.trimEnd = 0.6;
+        s.parts.push_back(parte);
+        s.merge = QStringLiteral("subtract");
+
+        // El estilo viaja dentro del clip (el texto del clip ✓) y vuelve
+        // entero ✓.
+        Clip c;
+        c.text.bitmapPath = s.toClipString();
+        ShapeStyle leida;
+        check(ShapeStyle::fromClip(c, &leida), "la forma se lee del clip");
+        check(leida.fillGradient.kind == dcore::Gradient::Kind::Linear, "el degradado vuelve del clip");
+        check(leida.fillGradient.stops.size() == 2, "con sus dos paradas");
+        check(leida.fillGradient.stops.size() == 2 && std::fabs(leida.fillGradient.stops[1].color[3] - 0.5f) < 0.02f,
+              "y con el alfa de la parada ✓");
+        check(leida.parts.size() == 1, "la parte vuelve del clip");
+        check(leida.parts.size() == 1 && leida.parts[0].trim, "con su recorte ✓");
+        check(leida.merge == QStringLiteral("subtract"), "y la fusión del grupo ✓");
+    }
+
+    // ── La ida y vuelta por LOTTIE: el degradado y el grupo ───────────
+    {
+        ShapeStyle s;
+        s.type = QStringLiteral("rect");
+        s.w = 0.6; s.h = 0.4;
+        s.fill = true;
+        s.fillGradient.kind = dcore::Gradient::Kind::Linear;
+        s.fillGradient.x0 = -0.3f; s.fillGradient.x1 = 0.3f;
+        dcore::GradientStop a; a.pos = 0.f; a.color[0] = 1.f; a.color[3] = 1.f;
+        dcore::GradientStop b; b.pos = 1.f; b.color[2] = 1.f; b.color[3] = 1.f;
+        s.fillGradient.stops.push_back(a);
+        s.fillGradient.stops.push_back(b);
+        ShapeStyle parte;
+        parte.type = QStringLiteral("ellipse");
+        parte.w = 0.2; parte.h = 0.2;
+        parte.fill = true; parte.fillColor = QColor(240, 60, 60);
+        s.parts.push_back(parte);
+
+        Timeline tl;
+        const TrackId track = tl.addVideoTrack(TrackType::Freeform);
+        auto clip = std::make_unique<Clip>();
+        clip->id = 3;
+        clip->sourceType = SourceType::Video;   // las formas son clips de video
+        clip->start = 0;
+        clip->duration = 1'000'000;
+        tl.addClip(track, std::move(clip), false, false);
+
+        lottie::ExportOptions opt;
+        opt.width = uint32_t(W);
+        opt.height = uint32_t(H);
+        opt.fps = 30.0;
+        opt.shape = [&](const Clip&, std::vector<lottie::ShapeGroup>& groups) -> bool {
+            shapeStyleToLottieGroups(s, double(W), double(H), groups);
+            return !groups.empty();
+        };
+        const lottie::ExportResult r = lottie::exportTimeline(tl, opt);
+        check(!r.json.empty(), "la forma se exporta a Lottie");
+
+        // El archivo, releído por el importador: el degradado y el grupo
+        // siguen ahí ✓.
+        const json::Value doc = json::parse(r.json);
+        const json::Value* layers = doc.find("layers");
+        check(layers && layers->arr.size() == 1, "la capa sale en el archivo");
+        if (layers && !layers->arr.empty()) {
+            const json::Value* shapes = layers->arr[0].find("shapes");
+            check(shapes && shapes->type == json::Value::Type::Arr, "la capa lleva su árbol de formas");
+            if (shapes && shapes->type == json::Value::Type::Arr) {
+                const lottie::ShapeSet set = lottie::parseShapes(*shapes);
+                int degradados = 0, rellenos = 0;
+                lottie::Gradient visto;
+                for (const lottie::ShapeDraw& d : set.draws) {
+                    if (d.kind == lottie::ShapeDraw::Kind::GradientFill) { ++degradados; visto = d.gradient; }
+                    else if (d.kind == lottie::ShapeDraw::Kind::Fill) ++rellenos;
+                }
+                check(degradados == 1, "el degradado sale como gf (y lo lee quien importa ✓)");
+                check(rellenos == 1, "la parte sale con su relleno propio ✓");
+                check(visto.kind == lottie::Gradient::Kind::Linear, "el degradado vuelve lineal ✓");
+                check(visto.stops.size() == 2, "con sus dos paradas ✓");
+                if (visto.stops.size() == 2) {
+                    check(visto.stops[0].color == 0xFF0000, "la primera parada vuelve roja ✓");
+                    check(visto.stops[1].color == 0x0000FF, "la segunda, azul ✓");
+                    checkNear(visto.stops[0].pos, 0.0, 0.01, "la posición de la primera parada ✓");
+                    checkNear(visto.stops[1].pos, 1.0, 0.01, "la posición de la segunda parada ✓");
+                }
+                checkNear(visto.x0, -0.3 * W, 1.0, "el inicio del degradado, en la capa ✓");
+                checkNear(visto.x1, 0.3 * W, 1.0, "el fin del degradado, en la capa ✓");
+            }
+        }
     }
 
     if (g_fail) {

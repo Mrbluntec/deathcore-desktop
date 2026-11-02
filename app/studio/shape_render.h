@@ -12,6 +12,7 @@
 #pragma once
 #include "../../core/graphics/path.h"
 #include "../../core/graphics/shape.h"
+#include "../../core/interchange/lottie_shapes.h"
 #include "text_render.h"
 #include <QColor>
 #include <QString>
@@ -45,6 +46,25 @@ struct ShapeStyle {
     double trimStart = 0.0, trimEnd = 1.0;
     double trimOffset = 0.0;                 // grados
     double clipDur = 3.0;                     // s; lo pone el motor
+    // El degradado del RELLENO y del TRAZO (el del "gf"/"gs" de Lottie ✓): si
+    // su tipo no es None SUSTITUYE al color plano. Los puntos viven aquí en
+    // el MISMO espacio que `w`/`h`/`path`: fracciones del lado corto del
+    // lienzo, con el origen en el centro ✓ (el radio del radial es la
+    // distancia de p0 a p1 ✓).
+    dcore::Gradient fillGradient;
+    dcore::Gradient strokeGradient;
+    // El booleano del grupo (el "mm" de Lottie ✓): CADA PARTE, en vez de
+    // pintarse encima con su estilo, actúa sobre el relleno de lo que hay
+    // debajo de ella en el grupo:
+    //   · "subtract": la parte BORRA su cobertura (la resta: agujeros ✓);
+    //   · "intersect": queda solo el solape de la parte con lo de debajo;
+    //   · "none" (el de siempre): las partes se APILAN (que es la unión ✓
+    //     para rellenos opacos ✓).
+    // Actúa sobre el RELLENO de cada parte que pinta relleno (la geometría la
+    // da su camino de relleno ✓); el TRAZO de cada parte sigue pintándose
+    // encima, cada uno con su propio recorte ✓. Como en Lottie: modificador
+    // del grupo al que pertenece ✓.
+    QString merge = QStringLiteral("none");   // none · subtract · intersect
     // El camino libre (type == "path"): vértices con sus tangentes, en
     // fracciones del lado corto del lienzo y con el origen en el centro
     // (el mismo espacio que ShapeStyle::w/h).
@@ -95,10 +115,20 @@ std::vector<dcore::ShapeDraw> shapeDraws(const ShapeStyle& s, double t, int w, i
 // (El plan B: sin rasterizador de caminos en la GPU, la forma se pinta aquí.)
 bool renderShapeFrame(const ShapeStyle& s, double t, int w, int h, uint8_t* rgba);
 // ¿La imagen de la forma cambia con el instante? Solo con «Dibujar trazo»
-// (el contorno avanza y se recoge): el resto de la animación de una forma es
-// la transformación de su capa, que no cambia su imagen.
+// (el contorno avanza y se recoge — de cada parte ✓): el resto de la
+// animación de una forma es la transformación de su capa, que no cambia su
+// imagen.
 bool shapeDependsOnTime(const ShapeStyle& s);
 // Caja de la forma en 0..1 del lienzo (para la máscara de "Escribir", que aquí no se usa).
 QRectF shapeBounds(const ShapeStyle& s, int w, int h);
+
+// ── La exportación a Lottie: el grupo ENTERO, como vectores ─────────────
+// El árbol de la forma, tal cual: la forma como grupo de Lottie ("gr" ✓) y
+// cada parte como su grupo de debajo ✓, cada una con su recorte (el "tm"
+// aplicado a su trazado ✓), su estilo (relleno y trazo, con sus degradados ✓)
+// y, si lleva fusión, su "mm" con los operandos ✓. El archivo reimportado se
+// ve exactamente igual ✓.
+void shapeStyleToLottieGroups(const ShapeStyle& s, double w, double h,
+                              std::vector<dcore::lottie::ShapeGroup>& groups);
 
 } // namespace dcore::studio

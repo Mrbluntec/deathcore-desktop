@@ -4,6 +4,8 @@
 // transformaciones, transparencia y efectos sin depender aún de video.
 #pragma once
 #include "desktop_renderer.h"
+#include "../../core/graphics/path.h"
+#include "../../core/graphics/shape.h"
 #include <algorithm>
 #include <string>
 #include <utility>
@@ -26,7 +28,52 @@ struct DemoOptions {
     bool scene3D = false;                                // escena 3D con perspectiva, cámara, ordenación Z y luz 3D
     bool sceneDof = false;                               // la escena 3D con profundidad de campo (iris hexagonal)
     bool sceneCross = false;                             // dos planos 3D que SE CRUZAN (el z-buffer los recorta)
+    bool sceneShapes = false;                            // un grupo de formas con degradados y recortes
 };
+
+// El grupo de formas de la escena: la principal con un degradado lineal y
+// dos partes encima (una con degradado radial y otra con su trazo recortado
+// ✓). Todo con los DATOS DEL NÚCLEO (dcore::ShapeDraw ✓): ni la app ni Qt
+// — el motor dibuja ✓.
+inline std::vector<dcore::ShapeDraw> demoShapeGroup(float w, float h) {
+    using namespace dcore;
+    std::vector<ShapeDraw> out;
+    const float unit = std::min(w, h);
+    const float cx = w * 0.5f, cy = h * 0.5f;
+
+    // La principal: un rectángulo con degradado lineal (rojo -> azul ✓).
+    ShapeDraw base;
+    base.fill = rectanglePath(cx, cy, unit * 0.5f, unit * 0.3f, unit * 0.02f);
+    base.fillColor[0] = 1.f; base.fillColor[1] = 0.2f; base.fillColor[2] = 0.2f; base.fillColor[3] = 1.f;
+    base.fillGrad.kind = Gradient::Kind::Linear;
+    base.fillGrad.x0 = cx - unit * 0.25f; base.fillGrad.y0 = cy;
+    base.fillGrad.x1 = cx + unit * 0.25f; base.fillGrad.y1 = cy;
+    base.fillGrad.stops.push_back({0.f, {1.f, 0.1f, 0.1f, 1.f}});
+    base.fillGrad.stops.push_back({1.f, {0.1f, 0.3f, 1.f, 1.f}});
+    out.push_back(std::move(base));
+
+    // Una parte: un círculo con degradado radial que se apaga (alfa 0.2 ✓).
+    ShapeDraw part;
+    part.fill = ellipsePath(cx - unit * 0.12f, cy, unit * 0.18f, unit * 0.18f);
+    part.fillColor[3] = 1.f;
+    part.fillGrad.kind = Gradient::Kind::Radial;
+    part.fillGrad.x0 = cx - unit * 0.12f; part.fillGrad.y0 = cy;
+    part.fillGrad.x1 = cx - unit * 0.12f + unit * 0.18f; part.fillGrad.y1 = cy;
+    part.fillGrad.stops.push_back({0.f, {1.f, 1.f, 0.2f, 1.f}});
+    part.fillGrad.stops.push_back({1.f, {0.2f, 1.f, 0.4f, 0.2f}});
+    out.push_back(std::move(part));
+
+    // Otra parte: un círculo solo con su trazo, RECORTADO (el "tm" del grupo ✓).
+    ShapeDraw arc;
+    const Path circle = ellipsePath(cx + unit * 0.17f, cy, unit * 0.12f, unit * 0.12f);
+    const std::vector<Path> pieces = trimPath(circle, 0.0, 60.0, 0.0);
+    if (!pieces.empty()) arc.strokes.push_back(pieces.front());
+    arc.strokeColor[0] = 1.f; arc.strokeColor[1] = 1.f; arc.strokeColor[2] = 1.f; arc.strokeColor[3] = 1.f;
+    arc.strokeWidth = unit * 0.018f;
+    out.push_back(std::move(arc));
+
+    return out;
+}
 
 inline constexpr TimeUs kDemoDuration = 8'000'000; // duración sin video: 8 s, en bucle
 
@@ -67,6 +114,24 @@ inline std::string buildDemoScene(DesktopRenderer& r, VulkanContext& ctx, Timeli
         bg->fxChain.push_back(std::move(fx));
     }
     if (!tl.addClip(main, std::move(bg))) return "no se pudo insertar el clip de fondo";
+
+    if (opt.sceneShapes) {
+        // Una capa de FORMAS: el motor las dibuja con el rasterizador de
+        // caminos (el mismo de las máscaras ✓) y aquí salen sus degradados y
+        // sus recortes ✓.
+        const SourceId src = r.allocateId();
+        r.setShapeGenerator(src, [](TimeUs local, uint32_t w, uint32_t h, std::vector<ShapeDraw>& out) {
+            out = demoShapeGroup(float(w), float(h));
+            return true;
+        });
+        const TrackId layer = tl.addSecondaryTrack();
+        auto shape = std::make_unique<Clip>();
+        shape->sourceType = SourceType::Video;
+        shape->sourceId = src;
+        shape->start = 0;
+        shape->duration = dur;
+        if (!tl.addClip(layer, std::move(shape))) return "no se pudo insertar la capa de formas";
+    }
 
     if (opt.overlay) {
         const uint32_t bw = 640, bh = 360;

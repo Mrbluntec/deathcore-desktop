@@ -11,6 +11,16 @@
 //   · MSAA 4x: los bordes no se ven escalados (el resolve promedia las
 //     muestras, y el alfa sale proporcional a la cobertura).
 //
+// El COLOR, además, puede ser PLANO (como siempre ✓) o DEGRADADO: lineal o
+// radial, con hasta cuatro paradas — las que caben en el push constant
+// (8 × vec4 = los 128 bytes que Vulkan garantiza en toda máquina ✓). El
+// fragment calcula el degradado en el PUNTO del fragmento (path.frag ✓), así
+// que sale suave en el relleno y en el trazo ✓.
+//
+// El relleno de una parte de un grupo también se puede componer con lo
+// dibujado ANTES (DrawMerge ✓): BORRAR la cobertura (la resta ✓) o dejar
+// solo el solape (la intersección ✓) — son los booleanos de grupo (Fase B3 ✓).
+//
 // Es el paso que faltaba para que las formas y las máscaras vectoriales se
 // dibujen en la GPU en vez de rasterizarse en CPU.
 //
@@ -19,7 +29,7 @@
 //   (el rasterizador).
 #include "gpu_image.h"
 #include "vulkan_context.h"
-#include "../../core/graphics/path.h"
+#include "../../core/graphics/shape.h"   // el Gradient y el DrawMerge (núcleo ✓)
 #include <cstdint>
 #include <unordered_map>
 #include <vector>
@@ -64,9 +74,18 @@ public:
     // Dibuja la malla `key` en `target` (RGBA8, del tamaño del lienzo).
     //
     // Los colores van PREMULTIPLICADOS (como todo el compositor): [r,g,b,a].
-    //   · fill:   el color del relleno (a = 0 → sin relleno)
+    //   · fill:   el color del relleno (a = 0 → sin relleno); también ES el
+    //             alfa global del degradado (el gmode.z del shader ✓)
     //   · stroke: el color del trazo (a = 0 → sin trazo)
     // `strokeWidth` es el ancho del trazo en píxeles (≤ 0 → sin trazo).
+    //
+    // `fillGrad`/`strokeGrad`: el degradado que SUSTITUYE al color plano
+    // (sus puntos van en el espacio del LIENZO — el mismo que los caminos
+    // antes de convertirlos: quien llama los convierte, como las mallas ✓).
+    // Nulo o de tipo None = color plano ✓.
+    //
+    // `merge`: cómo compone el RELLENO con lo dibujado antes (DrawMerge ✓);
+    // el trazo siempre va encima ✓.
     //
     // El destino se SOBREESCRIBE (no se mezcla con lo que hubiera): el
     // camino se dibuja sobre un lienzo limpio.
@@ -81,6 +100,8 @@ public:
     // si el de abajo se conserva ✓.
     bool draw(VkCommandBuffer cmd, uint64_t key, GpuImage& target,
               const float fill[4], const float stroke[4], float strokeWidth,
+              const Gradient* fillGrad = nullptr, const Gradient* strokeGrad = nullptr,
+              DrawMerge merge = DrawMerge::Over,
               bool blendOver = false, bool keepContent = false);
 
     // Atajos de una sola malla (clave 0), para quien dibuja un camino suelto.
@@ -99,11 +120,30 @@ public:
     // Una malla que no se dibuja en este tiempo se retira (la capa se borró).
     static constexpr uint64_t kIdleFrames = 240;
 
+    // El push constant del camino: 8 × vec4 = 128 bytes (lo que Vulkan
+    // garantiza ✓). Es el MISMO bloque que declaran path.vert y path.frag.
+    struct Push {
+        float frame[4];      // xy = escala, zw = desplazamiento NDC (cero hoy ✓)
+        float grad[4];       // xy = p0, zw = p1 (el degradado ✓)
+        float gmode[4];      // x = tipo (0 plano, 1 lineal, 2 radial),
+                             // y = nº paradas, z = alfa global, w = reserva
+        // Las paradas: x = posición, yzw = rgb. Con degradado NULO, la
+        // primera es el COLOR PLANO (x = su alfa, yzw = su rgb premultiplicado ✓):
+        // así el bloque entero son 8 vec4 y caben CUATRO paradas con su alfa ✓.
+        float stops[4][4];
+        float stopAlpha[4];  // el alfa de cada parada
+    };
+    static_assert(sizeof(Push) == 128, "el push constant del camino son 8 vec4: 128 bytes exactos");
+
 private:
     bool createPipelines(const uint32_t* vsSpv, size_t vsSize,
                          const uint32_t* fsSpv, size_t fsSize);
     bool createImages();
     void destroyBuffers();
+    // El pipeline del color del relleno, según la composición (DrawMerge ✓).
+    VkPipeline fillPipe(DrawMerge merge) const;
+    // Llena el bloque del degradado (o lo apaga si es nulo o None ✓).
+    static void packGradient(Push& push, const Gradient* g, float globalAlpha);
 
     VulkanContext* ctx_ = nullptr;
     uint32_t w_ = 0, h_ = 0;
@@ -111,12 +151,14 @@ private:
     VkFormat stencilFormat_ = VK_FORMAT_S8_UINT;   // el que la GPU admita
     bool combinedStencil_ = false;                 // profundidad y stencil juntos
 
-    // Los cuatro pases: dos para el stencil (el relleno y el trazo) y dos
-    // para el color (con el stencil ya calculado).
+    // Los pases: dos para el stencil (el relleno y el trazo) y los de color,
+    // uno por cada modo de composición del relleno (y el trazo, que siempre
+    // va encima ✓).
     VkPipeline pipeFillStencil_ = VK_NULL_HANDLE;   // relleno → bit 2 (INVERT)
     VkPipeline pipeStrokeStencil_ = VK_NULL_HANDLE;  // trazo  → bit 1 (MAX)
-    VkPipeline pipeFillColor_ = VK_NULL_HANDLE;      // relleno, con el test del stencil
-    VkPipeline pipeStrokeColor_ = VK_NULL_HANDLE;     // trazo, con el test del stencil
+    VkPipeline pipeFillColor_ = VK_NULL_HANDLE;      // relleno Over
+    VkPipeline pipeFillErase_ = VK_NULL_HANDLE;      // relleno BORRA (la resta ✓)
+    VkPipeline pipeStrokeColor_ = VK_NULL_HANDLE;     // trazo (siempre encima ✓)
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
 
     // El color con MSAA (4 muestras) y el resolve al destino; y el stencil

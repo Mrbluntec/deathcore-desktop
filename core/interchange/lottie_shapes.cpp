@@ -83,8 +83,10 @@ uint32_t colorOf(const Value* k) {
 }
 
 // El degradado de un "gf"/"gs": sus paradas de color y sus puntos.
-// El formato de Lottie: "g": {"p":<n_paradas, "k": {"a":0, "k":[pos, r, g, b, ...]}}
-// (la opacidad de cada parada va aparte, en "a"/"s" de cada parada).
+// El formato de Lottie: "g": {"p":<n_paradas de COLOR>, "k": {"a":0, "k":[...]}}
+// y el array plano lleva PRIMERO las paradas de color (pos, r, g, b) y
+// DESPUÉS, si las hay, las de opacidad (pos, alfa) ✓. Sin "p" (documentos
+// hechos a mano), se leen grupos de 4 y no hay cola de opacidad.
 Gradient gradientOf(const Value& item) {
     Gradient g;
     const Value* gr = item.find("g");
@@ -97,16 +99,47 @@ Gradient gradientOf(const Value& item) {
     const Value* k = gr->find("k");
     const Value* raw = propRaw(k);
     if (raw && raw->type == Value::Type::Arr) {
+        // Cuántas paradas de COLOR hay: lo dice "p" (por eso los archivos de
+        // After Effects llevan la cola de opacidad sin confundirse ✓).
+        const double pCount = propValue(gr->find("p"), 0.0);
+        const size_t colorStops = pCount > 0.5
+            ? std::min<size_t>(size_t(pCount + 0.5), raw->arr.size() / 4)
+            : std::max<size_t>(raw->arr.size() / 4, 0);
         // Los colores van en un array PLANO de grupos de 4: posición, r, g, b
         // (0..1 por canal, como en el resto de Lottie).
-        for (size_t i = 0; i + 3 < raw->arr.size(); i += 4) {
+        for (size_t i = 0; i < colorStops; i += 1) {
+            const size_t at = i * 4;
+            if (at + 3 >= raw->arr.size()) break;
             GradientStop st;
-            st.pos = float(raw->arr[i].asNum(0));
+            st.pos = float(raw->arr[at].asNum(0));
             auto ch = [&](size_t k) {
-                return uint32_t(std::clamp(raw->arr[i + k].asNum(0), 0.0, 1.0) * 255.0 + 0.5);
+                return uint32_t(std::clamp(raw->arr[at + k].asNum(0), 0.0, 1.0) * 255.0 + 0.5);
             };
             st.color = (ch(1) << 16) | (ch(2) << 8) | ch(3);
             g.stops.push_back(st);
+        }
+        // La cola de opacidad: pares (pos, alfa) con posiciones PROPIAS — no
+        // emparejadas con las de color —, así que se interpola la rampa en la
+        // posición de cada parada de color ✓ (como hace lottie-web ✓). Los
+        // archivos sin cola dejan las paradas a alfa 1 ✓.
+        struct OpStop { float pos, alpha; };
+        OpStop ops[16];
+        size_t m = 0;
+        for (size_t j = colorStops * 4; j + 1 < raw->arr.size() && m < 16; m += 1, j += 2) {
+            ops[m] = {float(std::clamp(raw->arr[j].asNum(0.0), 0.0, 1.0)),
+                      float(std::clamp(raw->arr[j + 1].asNum(1.0), 0.0, 1.0))};
+        }
+        if (m > 0) {
+            for (GradientStop& st : g.stops) {
+                size_t k2 = 0;
+                while (k2 < m && ops[k2].pos < st.pos) ++k2;
+                st.alpha = k2 == 0 ? ops[0].alpha
+                         : k2 == m ? std::clamp(ops[m - 1].alpha, 0.f, 1.f)
+                         : [&] {
+                             const float f = (st.pos - ops[k2 - 1].pos) / std::max(ops[k2].pos - ops[k2 - 1].pos, 1e-6f);
+                             return std::clamp(ops[k2 - 1].alpha + (ops[k2].alpha - ops[k2 - 1].alpha) * f, 0.f, 1.f);
+                         }();
+            }
         }
     }
     // Los puntos: "s" (empiece) y "e" (fin). En un degradado radial, "s" es
@@ -358,12 +391,16 @@ void collect(const Value& items, const Xf& parent, Style style, ShapeSet& out) {
         }
         if (kind == "fl") {
             style.hasFill = true;
+            // Un relleno PLANO sustituye al degradado ✓ (si no, el degradado
+            // del grupo de arriba se le pegaría al de abajo ✗).
+            style.hasFillGradient = false;
             style.fillColor = colorOf(item.find("c"));
             style.fillOpacity = float(propValue(item.find("o"), 100.0) / 100.0);
             continue;
         }
         if (kind == "st") {
             style.hasStroke = true;
+            style.hasStrokeGradient = false;
             style.strokeColor = colorOf(item.find("c"));
             style.strokeOpacity = float(propValue(item.find("o"), 100.0) / 100.0);
             style.strokeWidth = float(propValue(item.find("w"), 1.0));

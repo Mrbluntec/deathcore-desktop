@@ -33,10 +33,15 @@ struct ShapePath {
     std::vector<ShapeVertex> vertices;
 };
 
-// Una parada de un degradado: la posición (0..1) y el color.
+// Una parada de un degradado: la posición (0..1), el color y su alfa.
+// El color de Lottie no lleva alfa (0xRRGGBB ✓): el va APARTE, en la cola
+// empaquetada de opacidad "pos, alfa, pos, alfa…" que sigue a las paradas
+// de color en el mismo array (el exportador la escribe si alguna parada
+// lleva alfa ✓; los archivos sin esa cola, alfa 1 ✓).
 struct GradientStop {
     float pos = 0.f;
     uint32_t color = 0x000000;   // 0xRRGGBB
+    float alpha = 1.f;           // el alfa de la parada (0..1)
 };
 
 // Un degradado: el tipo (lineal o radial) y sus puntos (en el espacio de la
@@ -81,6 +86,15 @@ struct ShapeSet {
     std::vector<ShapeDraw> draws;
     bool hasUnsupported = false;   // había operadores que no se implementan
     std::string unsupportedName;  // cuál fue (para avisar)
+};
+
+// Un GRUPO del árbol de formas PARA EXPORTAR (lo contrario del ShapeSet
+// plano del importador ✓): los draws del propio grupo y los grupos de
+// DEBAJO (los que quedan ENCIMA en el lienzo ✓). Así el árbol de la forma —
+// el recorte y la fusión de CADA grupo ✓ — viaja sin aplanarse ✓.
+struct ShapeGroup {
+    std::vector<ShapeDraw> draws;      // lo que este grupo dibuja
+    std::vector<ShapeGroup> children;  // los grupos de debajo (encima, al dibujar ✓)
 };
 
 // Convierte el array "shapes" de una capa de Lottie.

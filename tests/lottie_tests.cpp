@@ -781,7 +781,7 @@ int main() {
         o2.height = 1080;
         o2.fps = 30;
         bool asked = false;
-        o2.shape = [&](const Clip&, std::vector<lottie::ShapeDraw>& draws) -> bool {
+        o2.shape = [&](const Clip&, std::vector<lottie::ShapeGroup>& groups) -> bool {
             asked = true;
             lottie::ShapePath path;
             path.vertices.push_back({0, 0, 0, 0, 0, 0, true});
@@ -791,7 +791,9 @@ int main() {
             d.kind = lottie::ShapeDraw::Kind::Fill;
             d.path = path;
             d.color = 0x34E5A0;
-            draws.push_back(std::move(d));
+            lottie::ShapeGroup group;
+            group.draws.push_back(std::move(d));
+            groups.push_back(std::move(group));
             return true;
         };
         const lottie::ExportResult r2 = lottie::exportTimeline(tl2, o2);
@@ -826,6 +828,145 @@ int main() {
         for (const auto& w : r3.warnings)
             if (w.find("vídeo") != std::string::npos || w.find("video") != std::string::npos) warnsShape = true;
         check(warnsShape, "sin geometría, la capa de formas avisa de que no se puede expresar");
+    }
+
+    // ── La FUSIÓN de caminos ("mm") en la ida y vuelta ──────────────────
+    {
+        Timeline tl;
+        const TrackId track = tl.addVideoTrack(TrackType::Freeform);
+        auto clip = std::make_unique<Clip>();
+        clip->id = 9;
+        clip->sourceType = SourceType::Video;   // las formas son clips de video
+        clip->start = 0;
+        clip->duration = 1'000'000;
+        tl.addClip(track, std::move(clip), false, false);
+
+        lottie::ExportOptions opt;
+        opt.width = 400;
+        opt.height = 400;
+        opt.fps = 30.0;
+        opt.shape = [&](const Clip&, std::vector<lottie::ShapeGroup>& groups) -> bool {
+            lottie::ShapePath p1, p2;
+            p1.vertices.push_back({0, 0, 0, 0, 0, 0, true});
+            p1.vertices.push_back({100, 0, 0, 0, 0, 0, true});
+            p1.vertices.push_back({100, 100, 0, 0, 0, 0, true});
+            p2.vertices.push_back({50, 50, 0, 0, 0, 0, true});
+            p2.vertices.push_back({150, 50, 0, 0, 0, 0, true});
+            p2.vertices.push_back({150, 150, 0, 0, 0, 0, true});
+            lottie::ShapeDraw m;
+            m.kind = lottie::ShapeDraw::Kind::Merge;
+            m.mergeOp = lottie::ShapeDraw::MergeOp::Subtract;
+            m.operands = {p1, p2};
+            m.hasFill = true;
+            m.fillColor = 0x34E5A0;
+            m.fillOpacity = 1.f;
+            lottie::ShapeGroup group;
+            group.draws.push_back(std::move(m));
+            groups.push_back(std::move(group));
+            return true;
+        };
+        const lottie::ExportResult r = lottie::exportTimeline(tl, opt);
+        check(!r.json.empty(), "la capa con fusión se exporta");
+        const json::Value doc = json::parse(r.json);
+        const json::Value* layers = doc.find("layers");
+        check(layers && layers->arr.size() == 1, "la capa está en el archivo");
+        if (layers && !layers->arr.empty()) {
+            const json::Value* shapes = layers->arr[0].find("shapes");
+            check(shapes && shapes->type == json::Value::Type::Arr, "la capa lleva su árbol de formas");
+            if (shapes && shapes->type == json::Value::Type::Arr) {
+                const lottie::ShapeSet set = lottie::parseShapes(*shapes);
+                int merges = 0;
+                lottie::ShapeDraw::MergeOp op = lottie::ShapeDraw::MergeOp::Add;
+                size_t operands = 0;
+                for (const lottie::ShapeDraw& d : set.draws)
+                    if (d.kind == lottie::ShapeDraw::Kind::Merge) {
+                        ++merges; op = d.mergeOp; operands = d.operands.size();
+                    }
+                check(merges == 1, "la fusión sale como mm (y la lee quien importa ✓)");
+                check(op == lottie::ShapeDraw::MergeOp::Subtract, "con su operación (la resta ✓)");
+                check(operands == 2, "y sus dos operandos ✓");
+            }
+        }
+    }
+
+    // ── El degradado con ALFA (la cola de opacidad ✓) ──────────────────
+    {
+        // Un archivo con la cola de opacidad detrás de las paradas de color.
+        const char* doc = R"JSON({
+            "v":"5.7.4","fr":30,"ip":0,"op":60,"w":400,"h":400,
+            "layers":[{"ty":4,"nm":"Degradado con alfa","ip":0,"op":60,
+             "ks":{"a":{"k":[0,0]},"p":{"k":[0,0]},"s":{"k":[100,100]},"r":{"k":0},"o":{"k":100}},
+             "shapes":[{"ty":"gr","it":[
+               {"ty":"gf","t":1,"o":{"k":100},
+                "s":{"k":[0,0,0]},"e":{"k":[200,0,0]},
+                "g":{"p":2,"k":{"a":0,"k":[0,1,0,0, 1,0,0,1, 0,1, 1,0.25]}}},
+               {"ty":"rc","p":{"k":[100,100]},"s":{"k":[200,200]},"r":{"k":0}}
+             ]}]}]})JSON";
+        lottie::ImportOptions io;
+        lottie::Gradient vista;
+        io.makeShape = [&](const lottie::ShapeSet& set, uint32_t, uint32_t) -> uint32_t {
+            for (const auto& d : set.draws)
+                if (d.kind == lottie::ShapeDraw::Kind::GradientFill) vista = d.gradient;
+            return 21;
+        };
+        const lottie::ImportResult im = lottie::importLottie(std::string(doc), io);
+        check(im.layers == 1, "la capa con degradado y alfa se importa");
+        check(vista.stops.size() == 2, "el degradado tiene sus dos paradas");
+        if (vista.stops.size() == 2) {
+            checkNear(vista.stops[0].alpha, 1.0, 0.02, "la primera parada va opaca");
+            checkNear(vista.stops[1].alpha, 0.25, 0.02, "la segunda se apaga (la cola de opacidad ✓)");
+        }
+
+        // Y de vuelta: el alfa sobrevive al archivo ✓.
+        Timeline tl;
+        const TrackId track = tl.addVideoTrack(TrackType::Freeform);
+        auto clip = std::make_unique<Clip>();
+        clip->id = 11;
+        clip->sourceType = SourceType::Video;
+        clip->start = 0;
+        clip->duration = 1'000'000;
+        tl.addClip(track, std::move(clip), false, false);
+        lottie::ExportOptions opt;
+        opt.width = 400;
+        opt.height = 400;
+        opt.fps = 30.0;
+        opt.shape = [&](const Clip&, std::vector<lottie::ShapeGroup>& groups) -> bool {
+            lottie::ShapeDraw d;
+            d.kind = lottie::ShapeDraw::Kind::GradientFill;
+            lottie::ShapePath trazado;
+            trazado.vertices.push_back({0, 0, 0, 0, 0, 0, true});
+            trazado.vertices.push_back({200, 0, 0, 0, 0, 0, true});
+            trazado.vertices.push_back({200, 200, 0, 0, 0, 0, true});
+            d.path = trazado;
+            d.gradient.kind = lottie::Gradient::Kind::Linear;
+            d.gradient.x0 = 0; d.gradient.y0 = 0;
+            d.gradient.x1 = 200; d.gradient.y1 = 0;
+            lottie::GradientStop s1; s1.pos = 0.f; s1.color = 0xFF0000; s1.alpha = 1.f;
+            lottie::GradientStop s2; s2.pos = 1.f; s2.color = 0x0000FF; s2.alpha = 0.25f;
+            d.gradient.stops = {s1, s2};
+            lottie::ShapeGroup group;
+            group.draws.push_back(std::move(d));
+            groups.push_back(std::move(group));
+            return true;
+        };
+        const lottie::ExportResult r = lottie::exportTimeline(tl, opt);
+        check(!r.json.empty(), "el degradado con alfa se exporta");
+        const json::Value doc2 = json::parse(r.json);
+        const json::Value* layers2 = doc2.find("layers");
+        if (layers2 && !layers2->arr.empty()) {
+            const json::Value* shapes = layers2->arr[0].find("shapes");
+            if (shapes && shapes->type == json::Value::Type::Arr) {
+                const lottie::ShapeSet set = lottie::parseShapes(*shapes);
+                lottie::Gradient vuelta;
+                for (const auto& d : set.draws)
+                    if (d.kind == lottie::ShapeDraw::Kind::GradientFill) vuelta = d.gradient;
+                check(vuelta.stops.size() == 2, "el degradado vuelve con sus dos paradas");
+                if (vuelta.stops.size() == 2) {
+                    checkNear(vuelta.stops[0].alpha, 1.0, 0.02, "la primera parada vuelve opaca");
+                    checkNear(vuelta.stops[1].alpha, 0.25, 0.02, "la segunda vuelve con su alfa ✓");
+                }
+            }
+        }
     }
 
     if (g_fail) {

@@ -34,7 +34,7 @@ Convención: ✓ está, ✗ falta.
 |---|---|---|---|
 | 0 | Cimientos: 10 bits y espacio flotante | **Hecha** | la copia cero del decodificador a la GPU |
 | 1 | Máscara vectorial por capa | **Hecha** | — |
-| 2 | Sistema de formas completo | **A medias** | 2.1 los degradados/recortes/fusiones por grupo y editar el camino de una parte |
+| 2 | Sistema de formas completo | **Hecha** | — (los degradados, el recorte y la fusión por sub-grupo, y el camino de una parte: 31 de octubre ✓) |
 | 3 | 3D (capas, cámaras, luces, fusión) | **Casi hecha** | la fusión 3D |
 | 4 | Rotoscopia y trackers | **A medias** | la máscara que sigue un tracker, el planar con interfaz y la rotoscopia (punto y estabilizador con interfaz ✓) |
 | 5 | Texto fino | **Hecha** | — |

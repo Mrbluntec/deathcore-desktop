@@ -117,14 +117,99 @@ Value lottiePath(const ShapePath& path) {
     return sh;
 }
 
-// El árbol de formas de una capa: un grupo con el estilo y el trazado (el
-// estilo va ANTES, que es como lo exporta After Effects: lo de arriba se
-// aplica a lo de abajo).
-Value lottieShapeTree(const std::vector<ShapeDraw>& draws) {
+// El degradado, como lo esperan Lottie y el importador: las paradas de
+// color (pos, r, g, b) y, si alguna lleva alfa, la cola de opacidad
+// (pos, alfa) después ✓ (el mismo formato que gradientOf lee ✓).
+Value lottieGradient(const Gradient& g) {
+    Value stops = Value::makeArr();
+    bool anyAlpha = false;
+    for (const GradientStop& st : g.stops) anyAlpha = anyAlpha || st.alpha < 0.999;
+    for (const GradientStop& st : g.stops) {
+        stops.push(Value::makeNum(st.pos));
+        stops.push(Value::makeNum(double((st.color >> 16) & 0xFF) / 255.0));
+        stops.push(Value::makeNum(double((st.color >> 8) & 0xFF) / 255.0));
+        stops.push(Value::makeNum(double(st.color & 0xFF) / 255.0));
+    }
+    if (anyAlpha)
+        for (const GradientStop& st : g.stops) {
+            stops.push(Value::makeNum(st.pos));
+            stops.push(Value::makeNum(st.alpha));
+        }
+    Value gk = Value::makeObj();
+    gk.set("a", Value::makeNum(0));
+    gk.set("k", std::move(stops));
+    Value gv = Value::makeObj();
+    gv.set("p", Value::makeNum(double(g.stops.size())));
+    gv.set("k", std::move(gk));
+    return gv;
+}
+
+// Los puntos de un degradado (el "s" de inicio y el "e" final ✓): los
+// necesita el importador para saber DÓNDE va el degradado ✓.
+void lottieGradientPoints(Value& v, const Gradient& g) {
+    Value sArr = Value::makeArr();
+    sArr.push(Value::makeNum(g.x0));
+    sArr.push(Value::makeNum(g.y0));
+    Value sv = Value::makeObj();
+    sv.set("k", std::move(sArr));
+    v.set("s", std::move(sv));
+    Value eArr = Value::makeArr();
+    eArr.push(Value::makeNum(g.x1));
+    eArr.push(Value::makeNum(g.y1));
+    Value ev = Value::makeObj();
+    ev.set("k", std::move(eArr));
+    v.set("e", std::move(ev));
+}
+
+// El estilo de RELLENO de un draw (el "fl", o el "gf" si lleva degradado ✓).
+Value lottieFillStyle(const ShapeDraw& d) {
+    if (d.kind == ShapeDraw::Kind::GradientFill) {
+        Value gf = Value::makeObj();
+        gf.set("ty", Value::makeStr("gf"));
+        gf.set("o", lottieNum(d.opacity * 100.0));
+        gf.set("g", lottieGradient(d.gradient));
+        gf.set("t", Value::makeNum(d.gradient.kind == Gradient::Kind::Radial ? 2 : 1));
+        lottieGradientPoints(gf, d.gradient);
+        return gf;
+    }
+    Value fl = Value::makeObj();
+    fl.set("ty", Value::makeStr("fl"));
+    fl.set("c", lottieColor(d.color));
+    fl.set("o", lottieNum(d.opacity * 100.0));
+    return fl;
+}
+
+// El estilo de TRAZO de un draw (el "st", o el "gs" si lleva degradado ✓).
+Value lottieStrokeStyle(const ShapeDraw& d) {
+    if (d.kind == ShapeDraw::Kind::GradientStroke) {
+        Value gs = Value::makeObj();
+        gs.set("ty", Value::makeStr("gs"));
+        gs.set("o", lottieNum(d.opacity * 100.0));
+        gs.set("w", lottieNum(d.strokeWidth));
+        gs.set("g", lottieGradient(d.gradient));
+        gs.set("t", Value::makeNum(d.gradient.kind == Gradient::Kind::Radial ? 2 : 1));
+        lottieGradientPoints(gs, d.gradient);
+        return gs;
+    }
+    Value st = Value::makeObj();
+    st.set("ty", Value::makeStr("st"));
+    st.set("c", lottieColor(d.color));
+    st.set("o", lottieNum(d.opacity * 100.0));
+    st.set("w", lottieNum(d.strokeWidth));
+    return st;
+}
+
+// Los elementos de UN grupo del árbol (recursivo ✓: los hijos, como grupos
+// "gr" debajo ✓ — los de encima al dibujar ✓). El estilo va ANTES: es como
+// lo exporta After Effects (lo de arriba se aplica a lo de abajo ✓); el
+// recorte y la fusión de CADA grupo, en su propio grupo ✓.
+Value lottieGroupItems(const ShapeGroup& group) {
     Value it = Value::makeArr();
     // El recorte de trazados es un modificador del grupo: va lo primero
-    // (en Lottie, lo de arriba se aplica a lo de abajo).
-    for (const ShapeDraw& d : draws) {
+    // (en Lottie, lo de arriba se aplica a lo de abajo). El de la PRIMERA
+    // draw con recorte: en el árbol del editor cada nodo sale en su grupo
+    // (y lleva el SUYO ✓), así que esto es "el del grupo" ✓.
+    for (const ShapeDraw& d : group.draws) {
         if (!d.hasTrim) continue;
         Value tm = Value::makeObj();
         tm.set("ty", Value::makeStr("tm"));
@@ -135,92 +220,83 @@ Value lottieShapeTree(const std::vector<ShapeDraw>& draws) {
         it.push(std::move(tm));
         break;
     }
+    // La FUSIÓN de caminos ("mm"): sus operandos son trazados del grupo y el
+    // resultado lleva el estilo del draw ✓ (como lo lee Lottie: el
+    // modificador arriba, después el estilo y los trazados que une ✓).
+    for (const ShapeDraw& d : group.draws) {
+        if (d.kind != ShapeDraw::Kind::Merge || d.operands.empty()) continue;
+        Value mm = Value::makeObj();
+        mm.set("ty", Value::makeStr("mm"));
+        switch (d.mergeOp) {
+            case ShapeDraw::MergeOp::Subtract:  mm.set("mm", Value::makeNum(2)); break;
+            case ShapeDraw::MergeOp::Intersect: mm.set("mm", Value::makeNum(3)); break;
+            case ShapeDraw::MergeOp::Exclude:   mm.set("mm", Value::makeNum(4)); break;
+            default:                            mm.set("mm", Value::makeNum(1)); break;
+        }
+        it.push(std::move(mm));
+        if (d.hasFill)   it.push(lottieFillStyle(d));
+        if (d.hasStroke) it.push(lottieStrokeStyle(d));
+        for (const ShapePath& op : d.operands) it.push(lottiePath(op));
+    }
     // Los trazados, con los estilos que les tocan. El relleno y el trazo de
     // la misma forma comparten trazado: se escriben juntos y el trazado, una
     // sola vez y detrás de los estilos (que es como lo lee Lottie).
     {
         Value styles = Value::makeArr();
-        ShapePath group;
+        ShapePath group2;
         auto flush = [&]() {
-            if (group.vertices.empty()) return;
+            if (group2.vertices.empty()) return;
             for (const Value& st : styles.arr) it.push(st);
             styles = Value::makeArr();
-            it.push(lottiePath(group));
-            group = ShapePath();
+            it.push(lottiePath(group2));
+            group2 = ShapePath();
         };
-        for (const ShapeDraw& d : draws) {
+        for (const ShapeDraw& d : group.draws) {
             if (d.kind == ShapeDraw::Kind::Merge || d.path.vertices.empty()) continue;
-            const bool same = !group.vertices.empty() &&
-                              group.vertices.size() == d.path.vertices.size() &&
-                              std::abs(group.vertices.front().x - d.path.vertices.front().x) < 0.01f &&
-                              std::abs(group.vertices.front().y - d.path.vertices.front().y) < 0.01f;
+            const bool same = !group2.vertices.empty() &&
+                              group2.vertices.size() == d.path.vertices.size() &&
+                              std::abs(group2.vertices.front().x - d.path.vertices.front().x) < 0.01f &&
+                              std::abs(group2.vertices.front().y - d.path.vertices.front().y) < 0.01f;
             if (!same) {
                 flush();
-                group = d.path;
+                group2 = d.path;
             }
             // El estilo va al grupo: relleno, trazo o degradado.
             switch (d.kind) {
-                case ShapeDraw::Kind::Fill: {
-                    Value fl = Value::makeObj();
-                    fl.set("ty", Value::makeStr("fl"));
-                    fl.set("c", lottieColor(d.color));
-                    fl.set("o", lottieNum(d.opacity * 100.0));
-                    styles.push(std::move(fl));
+                case ShapeDraw::Kind::Fill:
+                case ShapeDraw::Kind::GradientFill:
+                    styles.push(lottieFillStyle(d));
                     break;
-                }
-                case ShapeDraw::Kind::Stroke: {
-                    Value st = Value::makeObj();
-                    st.set("ty", Value::makeStr("st"));
-                    st.set("c", lottieColor(d.color));
-                    st.set("o", lottieNum(d.opacity * 100.0));
-                    st.set("w", lottieNum(d.strokeWidth));
-                    styles.push(std::move(st));
+                case ShapeDraw::Kind::Stroke:
+                case ShapeDraw::Kind::GradientStroke:
+                    styles.push(lottieStrokeStyle(d));
                     break;
-                }
-                default: {
-                    Value gf = Value::makeObj();
-                    gf.set("ty", Value::makeStr(d.kind == ShapeDraw::Kind::GradientFill ? "gf" : "gs"));
-                    gf.set("o", lottieNum(d.opacity * 100.0));
-                    if (d.kind == ShapeDraw::Kind::GradientStroke) gf.set("w", lottieNum(d.strokeWidth));
-                    Value g = Value::makeObj();
-                    Value stops = Value::makeArr();
-                    for (const GradientStop& st : d.gradient.stops) {
-                        stops.push(Value::makeNum(st.pos));
-                        stops.push(Value::makeNum(double((st.color >> 16) & 0xFF) / 255.0));
-                        stops.push(Value::makeNum(double((st.color >> 8) & 0xFF) / 255.0));
-                        stops.push(Value::makeNum(double(st.color & 0xFF) / 255.0));
-                    }
-                    Value gk = Value::makeObj();
-                    gk.set("a", Value::makeNum(0));
-                    gk.set("k", std::move(stops));
-                    g.set("p", Value::makeNum(double(d.gradient.stops.size())));
-                    g.set("k", std::move(gk));
-                    gf.set("g", std::move(g));
-                    Value sArr = Value::makeArr();
-                    sArr.push(Value::makeNum(d.gradient.x0));
-                    sArr.push(Value::makeNum(d.gradient.y0));
-                    Value sv = Value::makeObj();
-                    sv.set("k", std::move(sArr));
-                    gf.set("s", std::move(sv));
-                    Value eArr = Value::makeArr();
-                    eArr.push(Value::makeNum(d.gradient.x1));
-                    eArr.push(Value::makeNum(d.gradient.y1));
-                    Value ev = Value::makeObj();
-                    ev.set("k", std::move(eArr));
-                    gf.set("e", std::move(ev));
-                    gf.set("t", Value::makeNum(d.gradient.kind == Gradient::Kind::Radial ? 2 : 1));
-                    styles.push(std::move(gf));
+                default:
                     break;
-                }
             }
         }
         flush();
     }
-    Value gr = Value::makeObj();
-    gr.set("ty", Value::makeStr("gr"));
-    gr.set("it", std::move(it));
+    // Los grupos de ENCIMA (los hijos del árbol ✓).
+    for (const ShapeGroup& child : group.children) {
+        Value gr = Value::makeObj();
+        gr.set("ty", Value::makeStr("gr"));
+        gr.set("it", lottieGroupItems(child));
+        it.push(std::move(gr));
+    }
+    return it;
+}
+
+// El árbol de formas de una capa: UN grupo por cada grupo del editor (el
+// propio nodo y los de sus partes ✓).
+Value lottieShapeTrees(const std::vector<ShapeGroup>& groups) {
     Value shapes = Value::makeArr();
-    shapes.push(std::move(gr));
+    for (const ShapeGroup& group : groups) {
+        Value gr = Value::makeObj();
+        gr.set("ty", Value::makeStr("gr"));
+        gr.set("it", lottieGroupItems(group));
+        shapes.push(std::move(gr));
+    }
     return shapes;
 }
 
@@ -417,11 +493,11 @@ ExportResult exportTimeline(const Timeline& tl, const ExportOptions& opt) {
             // una imagen rasterizada: pesa menos y se puede editar. El clip
             // de una forma es de tipo "video" ✗, así que esto va antes del
             // switch.
-            std::vector<ShapeDraw> shapeDraws;
-            const bool isShape = opt.shape && opt.shape(c, shapeDraws) && !shapeDraws.empty();
+            std::vector<ShapeGroup> shapeGroups;
+            const bool isShape = opt.shape && opt.shape(c, shapeGroups) && !shapeGroups.empty();
             if (isShape) {
                 layer.set("ty", Value::makeNum(4));   // capa de formas
-                layer.set("shapes", lottieShapeTree(shapeDraws));
+                layer.set("shapes", lottieShapeTrees(shapeGroups));
             } else
             switch (c.sourceType) {
                 case SourceType::Text: {

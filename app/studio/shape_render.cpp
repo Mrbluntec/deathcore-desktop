@@ -3,9 +3,11 @@
 #include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLinearGradient>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPolygonF>
+#include <QRadialGradient>
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -42,6 +44,14 @@ QVariantMap ShapeStyle::toMap() const {
                   {"strokeWidth", strokeWidth}, {"draw", draw}, {"drawIn", drawIn}, {"drawOut", drawOut}, {"clipDur", clipDur},
                   {"trim", trim}, {"trimStart", trimStart}, {"trimEnd", trimEnd}, {"trimOffset", trimOffset},
                   {"path", pathToVariant(path)}};
+    // El degradado del relleno y del trazo (solo si lo lleva: los archivos y
+    // los estilos viejos, sin degradado, se leen y se escriben igual ✓).
+    if (fillGradient.kind != dcore::Gradient::Kind::None)
+        m.insert("fillGradient", gradientToVariant(fillGradient));
+    if (strokeGradient.kind != dcore::Gradient::Kind::None)
+        m.insert("strokeGradient", gradientToVariant(strokeGradient));
+    // El booleano del grupo (solo si no es el de siempre ✓).
+    if (merge != QLatin1String("none")) m.insert("merge", merge);
     // Las partes del grupo (vacío = la forma de arriba es la única).
     if (!parts.empty()) {
         QVariantList l;
@@ -70,6 +80,15 @@ ShapeStyle ShapeStyle::fromMap(const QVariantMap& m, const ShapeStyle& b) {
     bo("trim", s.trim); num("trimStart", s.trimStart, 0, 1); num("trimEnd", s.trimEnd, 0, 1);
     num("trimOffset", s.trimOffset, -360, 360);
     if (m.contains("path")) s.path = pathFromVariant(m.value("path"));
+    // El degradado del relleno y del trazo (el tope de paradas lo pone el
+    // lector: las que la GPU lleva ✓).
+    if (m.contains("fillGradient")) s.fillGradient = gradientFromVariant(m.value("fillGradient"));
+    if (m.contains("strokeGradient")) s.strokeGradient = gradientFromVariant(m.value("strokeGradient"));
+    // El booleano del grupo: solo los que se dibujan (los demás valores, al
+    // de siempre ✓).
+    const QString mergeStr = m.value("merge").toString();
+    s.merge = mergeStr == QLatin1String("subtract") || mergeStr == QLatin1String("intersect")
+                  ? mergeStr : QStringLiteral("none");
     // Las partes del grupo (recursivo: una parte puede ser un grupo).
     if (m.contains("parts")) {
         s.parts.clear();
@@ -190,37 +209,118 @@ std::vector<dcore::Path> trimStroke(const dcore::Path& p, double from, double to
     return out;
 }
 
+// El degradado del estilo, llevado al LIENZO (los puntos, como los caminos ✓)
+// y con las paradas ORDENADAS por posición (el shader busca el tramo ✓ y la
+// CPU las quiere crecientes ✓). El alfa del DRAW va aparte (el del color
+// plano ✓: la GPU lo multiplica al degradado entero ✓; la CPU, con la
+// opacidad del pincel ✓).
+dcore::Gradient canvasGradient(const dcore::Gradient& gg, double cx, double cy, double unit) {
+    dcore::Gradient out = gg;
+    out.x0 = float(cx + gg.x0 * unit);
+    out.y0 = float(cy + gg.y0 * unit);
+    out.x1 = float(cx + gg.x1 * unit);
+    out.y1 = float(cy + gg.y1 * unit);
+    // Las paradas, ordenadas: son cuatro o menos, inserción directa ✓.
+    for (size_t i = 1; i < out.stops.size(); ++i) {
+        const dcore::GradientStop st = out.stops[i];
+        size_t j = i;
+        while (j > 0 && out.stops[j - 1].pos > st.pos) { out.stops[j] = out.stops[j - 1]; --j; }
+        out.stops[j] = st;
+    }
+    return out;
+}
+
+// El pincel de un degradado (el de la CPU, el plan B ✓). El radio del radial
+// es la DISTANCIA p0→p1 ✓ (el mismo cálculo que el shader ✓: la GPU y esta
+// CPU salen iguales ✓).
+QBrush gradientBrush(const dcore::Gradient& g) {
+    QGradient* qg = g.kind == dcore::Gradient::Kind::Radial
+        ? static_cast<QGradient*>(new QRadialGradient(QPointF(g.x0, g.y0),
+                                 std::max(0.75, std::hypot(double(g.x1 - g.x0), double(g.y1 - g.y0)))))
+        : static_cast<QGradient*>(new QLinearGradient(QPointF(g.x0, g.y0), QPointF(g.x1, g.y1)));
+    for (const dcore::GradientStop& st : g.stops)
+        qg->setColorAt(std::clamp(st.pos, 0.f, 1.f),
+                       QColor::fromRgbF(double(st.color[0]), double(st.color[1]),
+                                        double(st.color[2]), double(st.color[3])));
+    QBrush b(*qg);
+    delete qg;
+    return b;
+}
+
 // Una forma (la principal o una parte del grupo) con su geometría y su
 // estilo, lista para dibujar.
+//
+// `fillMerge` dice cómo se compone EL RELLENO de este nodo con lo dibujado
+// ANTES en su grupo: lo pone el grupo padre con su `merge` ✓ (la raíz sale
+// encima de siempre ✓). El TRAZO siempre va encima ✓ y cada nodo lleva el
+// suyo: «Dibujar trazo» y el recorte de trazados ya son DE CADA PARTE ✓ (el
+// "tm" de Lottie es un modificador del grupo al que pertenece ✓).
 void collectDraws(const ShapeStyle& s, double t, double cx, double cy, double unit,
-                  bool isPart, std::vector<dcore::ShapeDraw>* out) {
+                  dcore::DrawMerge fillMerge, bool soloTrazo,
+                  std::vector<dcore::ShapeDraw>* out) {
     const ShapeGeom g = shapeGeom(s, cx, cy, unit);
     const bool isLine = s.type == QLatin1String("line") || s.type == QLatin1String("arrow");
     const double k = unit / 1080.0;   // el grosor va sobre el lado corto de 1080 ✓
 
-    // «Dibujar trazo»: el contorno avanza al entrar y se recoge al salir.
-    // Las PARTES del grupo no lo hacen (igual que antes ✓).
-    const DrawRange range = isPart ? DrawRange{} : drawRange(s, t);
+    // «Dibujar trazo»: el contorno avanza al entrar y se recoge al salir ✓
+    // (cada parte lleva el suyo ✓).
+    const DrawRange range = drawRange(s, t);
+
+    // ── El booleano del grupo (fusión por sub-grupo ✓) ────────────────
+    // Con `merge` en "subtract", el relleno de CADA parte BORRA lo dibujado
+    // antes de ella (la resta ✓: el agujero ✓). Con "intersect", lo que
+    // queda es el SOLAPE del nodo con las partes ✓ — ese se calcula con la
+    // geometría, más abajo ✓ (el pintor no puede acotar lo ya pintado ✓).
+    // El trazo de cada parte sigue pintándose encima, con su propio
+    // recorte ✓.
+    const dcore::DrawMerge partMerge =
+        (!s.parts.empty() && s.merge == QLatin1String("subtract"))
+            ? dcore::DrawMerge::Erase : dcore::DrawMerge::Over;
+
+    // El grupo con INTERSECCIÓN: lo que queda es el SOLAPE del nodo con cada
+    // parte que rellena ✓. Se calcula AQUÍ, con la geometría ✓: el pintor no
+    // puede acotar lo ya pintado (no hay ese modo ✓) y así la GPU y la CPU
+    // pintan EXACTAMENTE lo mismo ✓ (y el color es el del grupo ✓, como en
+    // Lottie ✓).
+    std::vector<dcore::Path> rellenos;
+    if (!soloTrazo && s.fill && !isLine && !g.fill.vertices.empty() && range.fillOpacity > 0) {
+        if (s.merge == QLatin1String("intersect") && !s.parts.empty()) {
+            QPainterPath area = painterPath(g.fill);
+            for (const ShapeStyle& part : s.parts) {
+                if (!part.fill) continue;
+                const ShapeGeom pg = shapeGeom(part, cx, cy, unit);
+                if (pg.fill.vertices.empty()) continue;
+                area = area.intersected(painterPath(pg.fill));
+            }
+            rellenos = pathsFromPainterPath(area);
+        } else {
+            rellenos.push_back(g.fill);
+        }
+    }
 
     dcore::ShapeDraw d;
-    // El relleno (no lo tienen la línea ni la flecha ✓).
-    if (s.fill && !isLine && !g.fill.vertices.empty() && range.fillOpacity > 0) {
-        d.fill = g.fill;
+    d.mergeOp = fillMerge;
+    if (!rellenos.empty()) {
+        d.fill = rellenos.front();
         d.fillColor[0] = float(s.fillColor.redF());
         d.fillColor[1] = float(s.fillColor.greenF());
         d.fillColor[2] = float(s.fillColor.blueF());
         d.fillColor[3] = float(s.fillColor.alphaF() * range.fillOpacity);
+        // El DEGRADADO del relleno, si lo lleva (sustituye al color plano ✓;
+        // los puntos al lienzo ✓ y las paradas ordenadas ✓).
+        if (s.fillGradient.kind != dcore::Gradient::Kind::None) {
+            d.fillGrad = canvasGradient(s.fillGradient, cx, cy, unit);
+            if (d.fillGrad.stops.empty()) d.fillGrad.kind = dcore::Gradient::Kind::None;
+        }
     }
     // El trazo: la línea y la flecha siempre lo tienen ✓.
     const bool strokeOn = s.stroke || isLine ||
-                          (!isPart && (s.draw != QLatin1String("none") || s.trim));
+                          s.draw != QLatin1String("none") || s.trim;
     if (strokeOn) {
         std::vector<dcore::Path> strokes;
-        if (isPart) {
-            strokes = g.strokes;
-        } else if (s.trim) {
+        if (s.trim) {
             // El recorte manda sobre el trazo: solo se ve la parte del rango
-            // (en dos trozos si el rango da la vuelta ✓).
+            // (en dos trozos si el rango da la vuelta ✓). DE ESTE NODO ✓.
             double a = std::clamp(s.trimStart, 0.0, 1.0);
             double b = std::clamp(s.trimEnd, 0.0, 1.0);
             if (b < a) std::swap(a, b);
@@ -247,13 +347,35 @@ void collectDraws(const ShapeStyle& s, double t, double cx, double cy, double un
             d.strokeColor[2] = float(c.blueF());
             d.strokeColor[3] = float(c.alphaF());
             d.strokeWidth = float(std::max(1.0, s.strokeWidth * k));
+            // El DEGRADADO del trazo, si lleva el suyo (solo con un trazo
+            // propio: el degradado va con el estilo del trazo ✓).
+            if (s.stroke && s.strokeGradient.kind != dcore::Gradient::Kind::None) {
+                d.strokeGrad = canvasGradient(s.strokeGradient, cx, cy, unit);
+                if (d.strokeGrad.stops.empty()) d.strokeGrad.kind = dcore::Gradient::Kind::None;
+            }
         }
     }
-    out->push_back(std::move(d));
+    if (rellenos.size() <= 1) {
+        out->push_back(std::move(d));
+    } else {
+        // Varias piezas (el corte de una intersección ✓): un draw por pieza ✓
+        // (el trazo, solo en la primera ✓).
+        for (size_t i = 0; i < rellenos.size(); ++i) {
+            dcore::ShapeDraw pieza = d;
+            pieza.fill = rellenos[i];
+            if (i > 0) { pieza.strokes.clear(); pieza.strokeColor[3] = 0.f; }
+            out->push_back(std::move(pieza));
+        }
+    }
     // Las PARTES del grupo, encima de la forma principal (la última, la de
-    // delante ✓). El grupo es recursivo ✓.
+    // delante ✓), CADA UNA con el booleano que las toca ✓. El grupo es
+    // recursivo ✓. En un grupo que INTERSECTA, el relleno de las partes es un
+    // operando (su área ya está en el recorte ✓): de ellas solo sale su
+    // trazo ✓.
+    const bool interseccion = s.merge == QLatin1String("intersect") && !s.parts.empty();
     for (const ShapeStyle& part : s.parts)
-        collectDraws(part, t, cx, cy, unit, true, out);
+        collectDraws(part, t, cx, cy, unit, interseccion ? dcore::DrawMerge::Over : partMerge,
+                     interseccion, out);
 }
 
 } // namespace
@@ -261,7 +383,7 @@ void collectDraws(const ShapeStyle& s, double t, double cx, double cy, double un
 std::vector<dcore::ShapeDraw> shapeDraws(const ShapeStyle& s, double t, int w, int h) {
     std::vector<dcore::ShapeDraw> out;
     if (w <= 0 || h <= 0) return out;
-    collectDraws(s, t, w / 2.0, h / 2.0, std::min(w, h), false, &out);
+    collectDraws(s, t, w / 2.0, h / 2.0, std::min(w, h), dcore::DrawMerge::Over, false, &out);
     return out;
 }
 
@@ -315,9 +437,13 @@ QRectF shapeBounds(const ShapeStyle& s, int w, int h) {
 }
 
 bool shapeDependsOnTime(const ShapeStyle& s) {
-    // renderShapeFrame solo usa t para «Dibujar trazo» de la forma principal;
-    // las partes del grupo se dibujan igual en todo instante (drawParts).
-    return s.draw != QLatin1String("none");
+    // renderShapeFrame usa t para «Dibujar trazo» — ahora DE CADA PARTE ✓ —,
+    // así que la mirada es recursiva (un grupo con una parte que entra
+    // animada depende del tiempo ✓).
+    if (s.draw != QLatin1String("none")) return true;
+    for (const ShapeStyle& part : s.parts)
+        if (shapeDependsOnTime(part)) return true;
+    return false;
 }
 
 bool renderShapeFrame(const ShapeStyle& s, double t, int w, int h, uint8_t* rgba) {
@@ -329,24 +455,223 @@ bool renderShapeFrame(const ShapeStyle& s, double t, int w, int h, uint8_t* rgba
         QPainter p(&img);
         p.setRenderHint(QPainter::Antialiasing, true);
         for (const dcore::ShapeDraw& d : draws) {
+            // La composición del RELLENO con lo que hay (el booleano del
+            // grupo ✓): borrar o dejar solo el solape. El trazo siempre va
+            // encima ✓.
+            // La intersección llega ya recortada (la geometría ✓); aquí solo
+            // está el borrado ✓ (DestinationOut = el destino donde NO se
+            // solapa el fuente ✓, que es justo la resta ✓).
+            const QPainter::CompositionMode fillComp =
+                d.mergeOp == dcore::DrawMerge::Erase ? QPainter::CompositionMode_DestinationOut
+              : QPainter::CompositionMode_SourceOver;
             if (!d.fill.vertices.empty() && d.fillColor[3] > 0.f) {
+                p.setCompositionMode(fillComp);
                 p.setOpacity(d.fillColor[3]);
                 p.setPen(Qt::NoPen);
-                p.setBrush(QColor::fromRgbF(d.fillColor[0], d.fillColor[1], d.fillColor[2]));
+                if (d.fillGrad.kind != dcore::Gradient::Kind::None && !d.fillGrad.stops.empty())
+                    p.setBrush(gradientBrush(d.fillGrad));
+                else
+                    p.setBrush(QColor::fromRgbF(d.fillColor[0], d.fillColor[1], d.fillColor[2]));
                 p.drawPath(painterPath(d.fill));
                 p.setOpacity(1.0);
             }
+            p.setCompositionMode(QPainter::CompositionMode_SourceOver);
             if (!d.strokes.empty() && d.strokeColor[3] > 0.f && d.strokeWidth > 0.f) {
                 p.setOpacity(d.strokeColor[3]);
                 p.setBrush(Qt::NoBrush);
-                p.setPen(QPen(QColor::fromRgbF(d.strokeColor[0], d.strokeColor[1], d.strokeColor[2]),
-                              d.strokeWidth, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                if (d.strokeGrad.kind != dcore::Gradient::Kind::None && !d.strokeGrad.stops.empty())
+                    p.setPen(QPen(gradientBrush(d.strokeGrad), d.strokeWidth, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                else
+                    p.setPen(QPen(QColor::fromRgbF(d.strokeColor[0], d.strokeColor[1], d.strokeColor[2]),
+                                  d.strokeWidth, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
                 for (const dcore::Path& sp : d.strokes) p.drawPath(painterPath(sp));
                 p.setOpacity(1.0);
             }
         }
     }
     return true;
+}
+
+// ── La exportación a Lottie (el grupo entero, como vectores ✓) ─────────
+
+// El camino del núcleo, como el trazado de Lottie (los mismos campos, en el
+// mismo orden ✓).
+static lottie::ShapePath lottieFromDcore(const dcore::Path& p) {
+    lottie::ShapePath out;
+    out.vertices.reserve(p.vertices.size());
+    for (const dcore::PathVertex& v : p.vertices)
+        out.vertices.push_back({v.x, v.y, v.inX, v.inY, v.outX, v.outY, v.closed});
+    return out;
+}
+
+// El degradado del núcleo, como el de Lottie. Los puntos, ESCALADOS al
+// espacio de la capa (el mismo unit que las geometrías ✓ — el origen va en
+// (0,0): la posición la pone la transformada de la capa ✓). El radio del
+// radial se escribe HORIZONTAL (p1 a la derecha de p0, con la DISTANCIA
+// p0→p1 ✓): así los dos convenios del radio (distancia y |x1−x0|) leen y
+// escriben lo mismo ✓.
+static lottie::Gradient lottieGradientOf(const dcore::Gradient& g, double unit) {
+    lottie::Gradient out;
+    out.kind = g.kind == dcore::Gradient::Kind::Radial
+                   ? lottie::Gradient::Kind::Radial : lottie::Gradient::Kind::Linear;
+    out.opacity = 1.f;
+    out.x0 = float(g.x0 * unit); out.y0 = float(g.y0 * unit);
+    out.x1 = float(g.x1 * unit); out.y1 = float(g.y1 * unit);
+    if (out.kind == lottie::Gradient::Kind::Radial) {
+        const double r = std::hypot(double(g.x1 - g.x0), double(g.y1 - g.y0)) * unit;
+        out.x1 = float(out.x0 + r);
+        out.y1 = out.y0;
+    }
+    out.stops.reserve(g.stops.size());
+    const auto byte = [](float v) {
+        return uint32_t(std::clamp(v, 0.f, 1.f) * 255.f + 0.5f);
+    };
+    for (const dcore::GradientStop& st : g.stops)
+        out.stops.push_back({st.pos,
+                             uint32_t((byte(st.color[0]) << 16) | (byte(st.color[1]) << 8) | byte(st.color[2])),
+                             st.color[3]});
+    return out;
+}
+
+namespace {
+
+// El color RGB de Lottie (0xRRGGBB ✓).
+uint32_t lottieRgbOf(const QColor& c) {
+    return uint32_t((c.red() << 16) | (c.green() << 8) | c.blue());
+}
+
+} // namespace
+
+// El recorte "tm" de un nodo, aplicado a la GEOMETRÍA de su trazo (el
+// archivo sale ya recortado: quien importa no tiene que volver a recortar
+// ✓). El relleno NO se recorta ✓ (como en After Effects ✓).
+static std::vector<lottie::ShapePath> shapeLottieStrokesOf(const ShapeStyle& s, const ShapeGeom& g, bool isLine) {
+    std::vector<lottie::ShapePath> strokes;
+    if (!(s.stroke || isLine)) return strokes;
+    if (s.trim) {
+        double a = std::clamp(s.trimStart, 0.0, 1.0);
+        double b = std::clamp(s.trimEnd, 0.0, 1.0);
+        if (b < a) std::swap(a, b);
+        for (const dcore::Path& p : g.strokes)
+            for (const dcore::Path& piece : dcore::trimPath(p, a * 100.0, b * 100.0, s.trimOffset))
+                strokes.push_back(lottieFromDcore(piece));
+    } else {
+        for (const dcore::Path& p : g.strokes) strokes.push_back(lottieFromDcore(p));
+    }
+    return strokes;
+}
+
+namespace {
+
+// El RElleno del nodo como draw de Lottie (el color, o el degradado ✓).
+lottie::ShapeDraw lottieFillOf(const ShapeStyle& s, const dcore::Path& fill, double unit) {
+    lottie::ShapeDraw d;
+    d.kind = lottie::ShapeDraw::Kind::Fill;
+    d.path = lottieFromDcore(fill);
+    d.color = lottieRgbOf(s.fillColor);
+    d.opacity = float(s.fillColor.alphaF());
+    if (s.fillGradient.kind != dcore::Gradient::Kind::None) {
+        d.kind = lottie::ShapeDraw::Kind::GradientFill;
+        d.gradient = lottieGradientOf(s.fillGradient, unit);
+        d.opacity = 1.f;   // el alfa del degradado viaja en sus paradas ✓
+    }
+    return d;
+}
+
+// El nodo (y sus PARTES, debajo de él ✓) como grupo de Lottie (el "gr" ✓):
+// su recorte va aplicado a su trazo ✓, su estilo (relleno con su degradado ✓
+// y trazo con el suyo ✓), su trazado y los grupos de sus partes ✓ — y, si el
+// grupo lleva fusión, SU "mm" con los operandos (los caminos de relleno del
+// propio nodo y de las partes que pintan relleno ✓), con el estilo del propio
+// nodo ✓, tal como lo lee el importador (el modificador, el estilo y después
+// los trazados ✓).
+//
+// Con `operador`, el relleno del nodo ya está DENTRO de la fusión de su
+// padre: de este grupo solo salen su trazo y sus grupos ✓.
+void shapeLottieGroup(const ShapeStyle& s, double unit, bool operador, lottie::ShapeGroup& gr) {
+    const ShapeGeom g = shapeGeom(s, 0.0, 0.0, unit);
+    const bool isLine = s.type == QLatin1String("line") || s.type == QLatin1String("arrow");
+    const float strokeWidth = float(s.strokeWidth * unit / 1080.0);  // sobre 1080 ✓
+    const bool merged = !operador && !s.parts.empty() && s.merge != QLatin1String("none");
+
+    // ── La FUSIÓN del grupo (el "mm" ✓) o el relleno del nodo ✓.
+    if (!operador) {
+        const bool rootFills = s.fill && !isLine && !g.fill.vertices.empty();
+        if (merged) {
+            std::vector<lottie::ShapePath> operands;
+            if (rootFills) operands.push_back(lottieFromDcore(g.fill));
+            for (const ShapeStyle& part : s.parts) {
+                const ShapeGeom pg = shapeGeom(part, 0.0, 0.0, unit);
+                if (!part.fill || pg.fill.vertices.empty()) continue;
+                operands.push_back(lottieFromDcore(pg.fill));
+            }
+            // Con dos operandos o más, la fusión (el resultado lleva el estilo
+            // del propio nodo ✓). Con menos, no hay booleano que escribir: el
+            // relleno del nodo sale solo ✓.
+            if (operands.size() >= 2) {
+                lottie::ShapeDraw m;
+                m.kind = lottie::ShapeDraw::Kind::Merge;
+                m.mergeOp = s.merge == QLatin1String("subtract")
+                                ? lottie::ShapeDraw::MergeOp::Subtract
+                                : lottie::ShapeDraw::MergeOp::Intersect;
+                m.operands = std::move(operands);
+                m.hasFill = rootFills;
+                if (rootFills) {
+                    m.fillColor = lottieRgbOf(s.fillColor);
+                    m.fillOpacity = float(s.fillColor.alphaF());
+                    m.hasGradient = s.fillGradient.kind != dcore::Gradient::Kind::None;
+                    if (m.hasGradient) m.gradient = lottieGradientOf(s.fillGradient, unit);
+                }
+                gr.draws.push_back(std::move(m));
+            } else if (rootFills) {
+                gr.draws.push_back(lottieFillOf(s, g.fill, unit));
+            }
+        } else if (rootFills) {
+            gr.draws.push_back(lottieFillOf(s, g.fill, unit));
+        }
+    }
+
+    // ── El TRAZO del nodo (la línea y la flecha lo llevan SIEMPRE ✓): con su
+    // recorte ya aplicado a la geometría ✓.
+    const std::vector<lottie::ShapePath> strokes = shapeLottieStrokesOf(s, g, isLine);
+    if (!strokes.empty()) {
+        const QColor c = s.stroke ? s.strokeColor : s.fillColor;
+        const bool grad = s.stroke && s.strokeGradient.kind != dcore::Gradient::Kind::None;
+        for (const lottie::ShapePath& p : strokes) {
+            lottie::ShapeDraw d;
+            d.kind = grad ? lottie::ShapeDraw::Kind::GradientStroke : lottie::ShapeDraw::Kind::Stroke;
+            d.path = p;
+            d.color = lottieRgbOf(c);
+            d.opacity = grad ? 1.f : float(c.alphaF());
+            d.strokeWidth = strokeWidth;
+            if (grad) d.gradient = lottieGradientOf(s.strokeGradient, unit);
+            gr.draws.push_back(std::move(d));
+        }
+    }
+
+    // ── Las PARTES del grupo, debajo (los hijos ✓, cada una con su grupo y
+    // su estilo ✓). Bajo una fusión, la parte que pinta relleno es el
+    // OPERANDO: su grupo solo lleva su trazo y sus grupos ✓.
+    for (const ShapeStyle& part : s.parts) {
+        const ShapeGeom pg = shapeGeom(part, 0.0, 0.0, unit);
+        const bool dentroFusion = merged && part.fill && !pg.fill.vertices.empty();
+        lottie::ShapeGroup hijo;
+        shapeLottieGroup(part, unit, dentroFusion, hijo);
+        gr.children.push_back(std::move(hijo));
+    }
+}
+
+} // namespace
+
+// La forma del editor (el grupo entero ✓) como los grupos de Lottie: la
+// capa sale como un grupo con el propio nodo y los de sus partes ✓.
+void shapeStyleToLottieGroups(const ShapeStyle& s, double w, double h,
+                              std::vector<dcore::lottie::ShapeGroup>& groups) {
+    groups.clear();
+    if (w <= 0 || h <= 0) return;
+    lottie::ShapeGroup root;
+    shapeLottieGroup(s, std::min(w, h), false, root);
+    groups.push_back(std::move(root));
 }
 
 } // namespace dcore::studio

@@ -110,6 +110,16 @@ size_t painted(const std::vector<uint8_t>& px) {
     return n;
 }
 
+// El color de un píxel (RGBA ✓). Con el degradado, cada punto tiene su color:
+// la comparación por zonas planas no vale ✓ — se miran puntos concretos ✓.
+void sample(const std::vector<uint8_t>& px, uint32_t w, uint32_t h, int x, int y, int* out) {
+    const size_t i = (size_t(y) * w + size_t(x)) * 4;
+    out[0] = i + 3 < px.size() ? px[i + 0] : 0;
+    out[1] = i + 3 < px.size() ? px[i + 1] : 0;
+    out[2] = i + 3 < px.size() ? px[i + 2] : 0;
+    out[3] = i + 3 < px.size() ? px[i + 3] : 0;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -362,6 +372,193 @@ int main(int argc, char** argv) {
             }
             dr.shutdown();
         }
+    }
+
+    // ── 5) El DEGRADADO en la GPU (lineal y radial ✓) ──────────────────
+    {
+        ShapeStyle s;
+        s.type = QStringLiteral("rect");
+        s.w = 0.6; s.h = 0.4;
+        s.fill = true;
+        s.fillGradient.kind = dcore::Gradient::Kind::Linear;
+        s.fillGradient.x0 = -0.3f; s.fillGradient.x1 = 0.3f;
+        dcore::GradientStop a; a.pos = 0.f; a.color[0] = 1.f; a.color[3] = 1.f;
+        dcore::GradientStop b; b.pos = 1.f; b.color[2] = 1.f; b.color[3] = 1.f;
+        s.fillGradient.stops.push_back(a);
+        s.fillGradient.stops.push_back(b);
+
+        std::vector<uint8_t> cpu(size_t(W) * H * 4, 0);
+        renderShapeFrame(s, 0.0, int(W), int(H), cpu.data());
+        const std::vector<ShapeDraw> draws = shapeDraws(s, 0.0, int(W), int(H));
+        check(draws.size() == 1 && draws[0].fillGrad.kind == dcore::Gradient::Kind::Linear,
+              "el draw lleva el degradado lineal");
+        GpuImage gpu = GpuImage::create(ctx, W, H, VK_FORMAT_R8G8B8A8_UNORM, usage);
+        VkCommandBuffer cmd = ctx.beginOneShot();
+        fr.drawShapes(cmd, draws, gpu, 1);
+        ctx.endOneShot(cmd);
+        std::vector<uint8_t> px;
+        if (desktop::readbackRgba(ctx, gpu, px) && px.size() == cpu.size()) {
+            // La izquierda: del primer color; la derecha: del segundo ✓.
+            int gizq[4], gder[4], cizq[4], cder[4];
+            sample(px, W, H, int(W / 2 - W / 5), int(H / 2), gizq);
+            sample(px, W, H, int(W / 2 + W / 5), int(H / 2), gder);
+            sample(cpu, W, H, int(W / 2 - W / 5), int(H / 2), cizq);
+            sample(cpu, W, H, int(W / 2 + W / 5), int(H / 2), cder);
+            std::printf("  · degradado lineal: GPU %d,%d,%d | %d,%d,%d  ·  CPU %d,%d,%d | %d,%d,%d\n",
+                        gizq[0], gizq[1], gizq[2], gder[0], gder[1], gder[2],
+                        cizq[0], cizq[1], cizq[2], cder[0], cder[1], cder[2]);
+            check(gizq[0] > 180 && gizq[2] < 80, "en la GPU, la izquierda es del primer color");
+            check(gder[2] > 180 && gder[0] < 80, "en la GPU, la derecha es del segundo color");
+            check(std::abs(gizq[0] - cizq[0]) <= 6 && std::abs(gizq[2] - cizq[2]) <= 6,
+                  "el degradado de la GPU coincide con el de la CPU (izquierda ✓)");
+            check(std::abs(gder[2] - cder[2]) <= 6 && std::abs(gder[0] - cder[0]) <= 6,
+                  "el degradado de la GPU coincide con el de la CPU (derecha ✓)");
+        } else {
+            check(false, "la imagen del degradado se puede leer");
+        }
+        gpu.destroy();
+
+        // El RADIAL: el centro es del primer color ✓.
+        ShapeStyle r = s;
+        r.fillGradient.kind = dcore::Gradient::Kind::Radial;
+        r.fillGradient.x0 = 0.f; r.fillGradient.y0 = 0.f;
+        r.fillGradient.x1 = 0.3f; r.fillGradient.y1 = 0.f;
+        std::vector<uint8_t> cpuR(size_t(W) * H * 4, 0);
+        renderShapeFrame(r, 0.0, int(W), int(H), cpuR.data());
+        const std::vector<ShapeDraw> drawsR = shapeDraws(r, 0.0, int(W), int(H));
+        GpuImage gpuR = GpuImage::create(ctx, W, H, VK_FORMAT_R8G8B8A8_UNORM, usage);
+        VkCommandBuffer cmdR = ctx.beginOneShot();
+        fr.drawShapes(cmdR, drawsR, gpuR, 1);
+        ctx.endOneShot(cmdR);
+        std::vector<uint8_t> pxR;
+        if (desktop::readbackRgba(ctx, gpuR, pxR) && pxR.size() == cpuR.size()) {
+            int g[4], c[4];
+            sample(pxR, W, H, int(W / 2), int(H / 2), g);
+            sample(cpuR, W, H, int(W / 2), int(H / 2), c);
+            std::printf("  · degradado radial: GPU %d,%d,%d  ·  CPU %d,%d,%d\n",
+                        g[0], g[1], g[2], c[0], c[1], c[2]);
+            check(g[0] > 180 && g[2] < 80, "en la GPU, el centro del radial es del primer color");
+            check(std::abs(g[0] - c[0]) <= 6 && std::abs(g[2] - c[2]) <= 6,
+                  "el radial de la GPU coincide con el de la CPU ✓");
+        } else {
+            check(false, "la imagen del radial se puede leer");
+        }
+        gpuR.destroy();
+    }
+
+    // ── 6) El RECORTE de una parte y su CAMINO, en la GPU ─────────────
+    {
+        // Una parte con su trazo recortado: se dibuja menos ✓.
+        ShapeStyle g;
+        g.type = QStringLiteral("ellipse");
+        g.w = 0.6; g.h = 0.4;
+        g.fill = false;
+        g.stroke = true; g.strokeColor = QColor(255, 255, 255); g.strokeWidth = 16;
+        ShapeStyle parte;
+        parte.type = QStringLiteral("ellipse");
+        parte.w = 0.6; parte.h = 0.4;
+        parte.fill = false;
+        parte.stroke = true; parte.strokeColor = QColor(255, 60, 60); parte.strokeWidth = 16;
+        g.parts.push_back(parte);
+        ShapeStyle recortada = g;
+        recortada.parts[0].trim = true;
+        recortada.parts[0].trimStart = 0.0;
+        recortada.parts[0].trimEnd = 0.5;
+
+        std::vector<uint8_t> cpu(size_t(W) * H * 4, 0);
+        renderShapeFrame(recortada, 0.0, int(W), int(H), cpu.data());
+        const std::vector<ShapeDraw> draws = shapeDraws(recortada, 0.0, int(W), int(H));
+        check(draws.size() == 2, "el grupo recortado son dos draws");
+        GpuImage gpu = GpuImage::create(ctx, W, H, VK_FORMAT_R8G8B8A8_UNORM, usage);
+        VkCommandBuffer cmd = ctx.beginOneShot();
+        fr.drawShapes(cmd, draws, gpu, 1);
+        ctx.endOneShot(cmd);
+        std::vector<uint8_t> px;
+        if (desktop::readbackRgba(ctx, gpu, px) && px.size() == cpu.size()) {
+            // El trazo ROJO de la parte (recortado ✓): se ve, pero menos
+            // que sin recortar ✓ (el recorte recorta SU trazo ✓).
+            auto rojos = [&](const std::vector<uint8_t>& imagen) {
+                size_t n = 0;
+                for (size_t i = 0; i + 3 < imagen.size(); i += 4)
+                    if (imagen[i] > 150 && imagen[i + 1] < 120 && imagen[i + 3] > 100) ++n;
+                return n;
+            };
+            std::vector<uint8_t> cpuEntera(size_t(W) * H * 4, 0);
+            renderShapeFrame(g, 0.0, int(W), int(H), cpuEntera.data());
+            const size_t rojosRecortados = rojos(px);
+            const size_t rojosEnteros = rojos(cpuEntera);
+            std::printf("  · recorte de la parte: la GPU dibuja %zu px rojos (sin recortar, %zu)\n",
+                        rojosRecortados, rojosEnteros);
+            check(rojosRecortados > 100, "el trazo de la parte recortada se ve en la GPU");
+            check(rojosRecortados < rojosEnteros * 0.75, "y el recorte recorta el trazo de la parte ✓");
+            const Diff d = compare(cpu, px, W, H);
+            check(d.meanAlpha <= 2.0, "el recorte de la parte coincide entre la GPU y la CPU");
+        } else {
+            check(false, "la imagen del recorte de la parte se puede leer");
+        }
+        gpu.destroy();
+
+        // El CAMINO de una parte: la parte es un camino libre ✓ y se dibuja ✓.
+        ShapeStyle c;
+        c.type = QStringLiteral("rect");
+        c.w = 0.4; c.h = 0.4;
+        c.fill = true; c.fillColor = QColor(40, 80, 200);
+        ShapeStyle partePath;
+        partePath.type = QStringLiteral("path");
+        partePath.path = defaultFreePath();
+        partePath.fill = true; partePath.fillColor = QColor(240, 60, 60);
+        c.parts.push_back(partePath);
+        const std::vector<ShapeDraw> drawsPath = shapeDraws(c, 0.0, int(W), int(H));
+        check(drawsPath.size() == 2 && drawsPath[1].fill.vertices.size() == 3,
+              "la parte lleva su propio camino");
+        GpuImage gpuP = GpuImage::create(ctx, W, H, VK_FORMAT_R8G8B8A8_UNORM, usage);
+        VkCommandBuffer cmdP = ctx.beginOneShot();
+        const bool drewP = fr.drawShapes(cmdP, drawsPath, gpuP, 1);
+        ctx.endOneShot(cmdP);
+        std::vector<uint8_t> pxP;
+        if (drewP && desktop::readbackRgba(ctx, gpuP, pxP) && pxP.size() == size_t(W) * H * 4) {
+            // El centro del triángulo de la parte: su color ✓ (la de encima).
+            int g[4];
+            sample(pxP, W, H, int(W / 2), int(H / 2), g);
+            check(g[0] > 180 && g[2] > 40 && g[1] < 120,
+                  "en la GPU, el camino de la parte se dibuja encima");
+        } else {
+            check(false, "la imagen del camino de la parte se puede leer");
+        }
+        gpuP.destroy();
+    }
+
+    // ── 7) La FUSIÓN del grupo en la GPU (la resta ✓) ─────────────────
+    {
+        ShapeStyle g;
+        g.type = QStringLiteral("rect");
+        g.w = 0.6; g.h = 0.4;
+        g.fill = true; g.fillColor = QColor(40, 80, 200);
+        g.merge = QStringLiteral("subtract");
+        ShapeStyle parte;
+        parte.type = QStringLiteral("ellipse");
+        parte.w = 0.2; parte.h = 0.2;
+        parte.fill = true; parte.fillColor = QColor(240, 60, 60);
+        g.parts.push_back(parte);
+
+        const std::vector<ShapeDraw> draws = shapeDraws(g, 0.0, int(W), int(H));
+        check(draws.size() == 2 && draws[1].mergeOp == dcore::DrawMerge::Erase,
+              "la parte borra (la resta ✓)");
+        GpuImage gpu = GpuImage::create(ctx, W, H, VK_FORMAT_R8G8B8A8_UNORM, usage);
+        VkCommandBuffer cmd = ctx.beginOneShot();
+        fr.drawShapes(cmd, draws, gpu, 1);
+        ctx.endOneShot(cmd);
+        std::vector<uint8_t> px;
+        if (desktop::readbackRgba(ctx, gpu, px) && px.size() == size_t(W) * H * 4) {
+            int centro[4], fuera[4];
+            sample(px, W, H, int(W / 2), int(H / 2), centro);
+            sample(px, W, H, int(W / 4), int(H / 2), fuera);
+            check(centro[3] < 20, "en la GPU, la resta deja el agujero ✓");
+            check(fuera[3] > 200, "y el resto del rectángulo sigue ✓");
+        } else {
+            check(false, "la imagen de la fusión se puede leer");
+        }
+        gpu.destroy();
     }
 
     fr.destroy();
