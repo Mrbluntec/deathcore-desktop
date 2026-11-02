@@ -12,33 +12,13 @@
 4. `python3 tools/check_layers.py` (núcleo sin GPU ni plataforma)
 5. Un commit local por frente; sin push salvo orden explícita.
 
-## 1 · Grupos de formas avanzados (2.1)
+## 1 · Grupos de formas avanzados (2.1) — **HECHO** ✓
 
-**Estado real:** el estilo de forma vive en la capa Qt, no en el núcleo.
-- `app/studio/shape_render.h` · `ShapeStyle` (partes recursivas `parts`,
-  `partIndex`, `trim*`, `movePart`). Usa `QColor` y `QVariantMap`.
-- `app/studio/shape_render.cpp` · `collectDraws` (dibuja las partes sin
-  trazo animado; el recorte solo en la principal).
-- `core/graphics/shape.h` · `ShapeDraw` solo tiene colores sólidos.
-- Degradados, recortes y fusiones por sub-grupo solo existen al importar Lottie:
-  `core/interchange/lottie_shapes.h` (`Gradient`, `hasTrim`, `Kind::Merge`).
-
-**Pasos:**
-1. Núcleo: añadir a `core/graphics/shape.h` un `ShapeGradient` (tipo lineal /
-   radial, paradas RGBA, puntos) y un modo de fusión a `ShapeDraw`.
-2. App: añadir a `ShapeStyle` `gradient` (opcional), `mergeOp` y el recorte
-   por parte; serializar en `toMap`/`fromMap` (`shape_render.cpp`).
-3. `collectDraws`: aplicar recorte y degradado también a las partes.
-4. Render: `shaders/` nuevo para el degradado en el camino de `path_renderer`
-   (`render/vk/path_renderer.*`) y su SPIR-V en `assets/shaders/`.
-5. UI: pestaña de forma en `app/studio/InspectorPanel.qml` con el editor de
-   degradado y la selección de parte.
-6. Lienzo: `app/studio/TransformOverlay.qml` para editar el camino de una parte.
-7. Pruebas: `tests/shape_tests.cpp`, `tests/shape_gpu_tests.cpp`, nuevo caso
-   golden `shape_gradient` en `tools/golden.sh`.
-
-**Riesgo:** el golden cambia si el dibujo de formas cambia. Actualizar solo
-con justificación explícita.
+**Estado:** cerrado el 31 de octubre en el commit `0b8c984` (rama
+`claude/agente-grupos-formas` ✓, integrada en `main` ✓). 31 ficheros ✓:
+degradados ✓, recorte y fusión por sub-grupo ✓, y el camino de una parte ✓.
+El golden crece a **90 casos** (los 88 antiguos idénticos ✓ + `scene_shapes` ✓)
+y las pruebas de formas suben ✓. No hay nada que hacer aquí ✓.
 
 ## 2 · Fusión 3D (modos con espacio de cámara)
 
@@ -111,16 +91,33 @@ encuentro sincronización por fences; confirmar antes de empezar con
 1. Ejecutar el job de Windows en CI y corregir errores de Qt + FFmpeg + Vulkan.
 2. Quitar `continue-on-error` solo del job de Windows cuando esté en verde.
 
-## 7 · Onboarding interactivo con recorrido guiado
+## 7 · Onboarding interactivo con recorrido guiado — **HECHO** ✓
 
-**Estado real (corregir ESTADO):** ya existe `app/studio/TourDialog.qml`,
-además de `WelcomeDialog.qml` y la escena de ejemplo. ESTADO dice que no hay
-recorrido guiado; revisar primero si `TourDialog.qml` ya lo cubre.
+**Estado:** cerrado el 30 de octubre (commit `c5582b7` en `main` ✓). El
+recorrido guiado existe: `app/studio/TourDialog.qml` ✓ con seis pantallas y
+una acción por paso ✓, el botón «Recorrido rápido (2 min)» en la bienvenida ✓
+y el acceso en Ayuda › «Recorrido guiado» ✓. No hay nada que hacer aquí ✓.
 
-**Pasos:**
-1. Leer `TourDialog.qml` y decidir qué falta (¿«¿qué es esto?» por panel?).
-2. Completar el recorrido sobre la escena de ejemplo.
-3. Acción de prueba `insptab:<id>` / `seltrack:<índice>` para validarlo.
+## 8 · La cola de render (A2) — **HECHO** ✓
+
+**Estado:** cerrado el 31 de octubre (commit `f71dc79` en `main` ✓). El
+exportador se mueve a un hilo propio (`platform/desktop/export_job.{h,cpp}` ✓)
+con su cola ✓, su progreso ✓ y su cancelación ✓; el visor sigue vivo
+mientras exporta ✓ (el `GpuGate` cede el paso entre fotogramas ✓) y la
+exportación lee el ORIGINAL mientras el visor usa el proxy ✓. Prueba:
+`dcore_export_tests` (27 comprobaciones ✓).
+
+## Lo que sigue abierto de verdad
+
+1. **B1 · la cámara como capa 3D** ✗ (no empezada: la cámara sigue siendo una
+   propiedad de la línea de tiempo ✓).
+2. **Fusión 3D** ✗ (frente 2 de este documento).
+3. **La interfaz del tracker planar y el estabilizador** ✗ (frente 3: la
+   matemática está ✓, la interfaz no ✓).
+4. **Los efectos que faltan** ✗ (animate, partículas, relleno consciente).
+5. **Zero-copy del decodificador** ✗, **preview sin copia a la CPU** ✗ y
+   **fotograma en vuelo** ✗ (frentes 4 y 5).
+6. **La app completa en Windows** ✗ (frente 6).
 
 ## Actualizar al cerrar cada frente
 
