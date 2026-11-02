@@ -115,7 +115,9 @@ exportación lee el ORIGINAL mientras el visor usa el proxy ✓. Prueba:
    `scene_3d_cam_dof` ✓, idénticos a sus contrapartes ✓.
 2. **Fusión 3D** ✗ (frente 2 de este documento).
 3. **La interfaz del tracker planar y el estabilizador** ✗ (frente 3: la
-   matemática está ✓, la interfaz no ✓).
+   matemática está ✓ y la interfaz del seguimiento de UN PUNTO también ✓
+   —incluido el recuadro y el punto en el visor ✓—, pero falta el modo
+   PLANAR en la interfaz ✓).
 4. **Los efectos que faltan** ✗ (animate, partículas, relleno consciente).
 5. **Zero-copy del decodificador** ✗, **preview sin copia a la CPU** ✗ y
    **fotograma en vuelo** ✗ (frentes 4 y 5).

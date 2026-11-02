@@ -85,8 +85,15 @@ graph TD
   número ✓. Casos golden nuevos: `scene_3d_cam` y `scene_3d_cam_dof` ✓,
   cuyos hashes coinciden con sus contrapartes sin capa ✓ (la resolución de
   cámara no movió el dibujo ✓).
-- **B4 · la interfaz del tracker**: está HECHA ✓, pero por otra vía
-  (commit `399c222` en `main` ✓), no por la rama del agente.
+- **B4 · la interfaz del tracker**: está HECHA ✓, por dos vías:
+  - el análisis en hilo, la pestaña «Seguimiento» y las órdenes de IA ✓
+    (commit `399c222` ✓);
+  - el **recuadro y el punto en el visor** ✓ (`0527e28` ✓): el overlay
+    arrastrable (`TrackerOverlay.qml` ✓ + `TrackerState.qml` ✓), tomado de
+    la rama `claude/agente-tracker-ui` ✓; la costura con el motor (NDC ↔
+    porcentaje ✓) vive en `TrackerState.regionPercent()` y
+    `commitRegion()` ✓. Su pestaña y su worker **no** se tomaron: `main` ya
+    tenía versiones más nuevas y verificadas ✓.
 - **D3 · los efectos que faltan** (animate, partículas, relleno consciente):
   NO empezada ✗ (el agente murió por el límite de uso de la API ✗).
 
