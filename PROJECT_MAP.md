@@ -18,7 +18,7 @@ graph TD
     W --> MASKS[GpuMask<br/>por clip, firma por cambio]
     W --> TRKJOB[tracking en hilo aparte<br/>preview_worker_tracks.cpp]
     TRKJOB --> KEYS[claves px/py<br/>Property · removeKeysBetween]
-    IO[resilience/project_io<br/>.dcproj] --> TI
+    IO[core/resilience/project_io<br/>.dcproj] --> TI
 ```
 
 ## Módulos y estado
@@ -36,6 +36,18 @@ graph TD
 | `preview_worker_tracks.cpp` | `trackMotion(mask)`, rama máscara en `trackFinished` (+Δ px de lienzo), `clearTracking` con offsets | jarvis-code | ✓ |
 | `InspTrackTab.qml` | selector «Aplicar a»: posición o máscara K (fichas) | jarvis-code | ✓ |
 | `commands_builtin.cpp` / `commands.cpp` | `track_point(mask:1..n)` ✓; el estado de MCP publica las máscaras con `offset_x/offset_y` (claves como MAPAS `{"t","v","c"}` ✓) | jarvis-code | ✓ |
+
+## Design Tokens activos (`app/studio/Theme.qml`)
+
+- **Superficies:** ink `#0a0b0f` · surface0 `#0d0f14` · surface1 `#111319` · surface2 `#171a22` · surface3 `#1f2330` · line `rgba(1,1,1,.07)` · lineStrong `.12`
+- **Texto:** text1 `#f3f4f8` · text2 `#b4b9c8` · text3 `#8b91a3` · text4 `#5d6275` (solo estados inactivos)
+- **Papeles:** interactive `#34e5a0` (tint `#13241e`) · accent `#8b5cf6` · danger `#ff5a6e` (tint `#2a1218`) · snap `#ffb547` (warnTint `#261f12`)
+- **Pistas (cabecera / relleno de clip):** text `#ffb547` / `#5a3d0e` · layer `#8b5cf6` / `#4a3591` · fx `#ff7ab6` / `#5c1f3e` · audio `#5ab4ff` / `#12304d` · default `#34e5a0` / `#123a2c`
+- **Tipografía:** Manrope (sans), IBM Plex Mono (mono) · escala 30 / 16 / 13 / 12 / 11 px (display / title / base / small / meta)
+- **Espacio:** 4 · 8 · 12 · 16 · 20 (s1–s5)
+- **Radios:** clip 5 · control 6 · botón 8 · tarjeta 12
+- **Movimiento:** 120 / 200 / 280 ms (quick / medium / slow). La edición directa nunca se anima.
+- **Disposición:** barra 48 · biblioteca 300 · inspector 368 · línea de tiempo 360 · estado 24 · cabecera de pista 168
 
 ## Reglas verificadas (no romper)
 
@@ -58,6 +70,6 @@ graph TD
   con firma que solo redibuja al moverse ✓, Plan B CPU ✓, serialización
   condicional ✓. 27/27 suites, golden 88 ✓, capas ✓.
 - **Regla nueva que no romper**: los estados que viajan por QVariant entre el
-  worker, el controller y Maven publican claves como MAPAS (`{"t","v","c"}` ✓);
+  worker, el controller y MCP publican claves como MAPAS (`{"t","v","c"}` ✓);
   una lista de listas SE APLANA (60 claves salían como 180 ceros ✗).
 - **Siguiente decisión**: rotoscopia o planar expuesto en la app.
