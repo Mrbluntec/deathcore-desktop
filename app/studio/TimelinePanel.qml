@@ -427,6 +427,8 @@ Rectangle {
                 IconButton { name: "magnet"; tip: qsTr("Imán (N)"); checked: tl.snapping; onClicked: tl.snapping = !tl.snapping }
                 Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 20; color: Theme.lineStrong; Layout.leftMargin: 6; Layout.rightMargin: 6 }
                 IconButton { name: "text"; tip: qsTr("Añadir título en el cabezal (T)"); onClicked: Studio.addText() }
+                // Fase B1: la cámara como capa (After Effects), a la altura del cabezal.
+                IconButton { name: "camera"; tip: qsTr("Añadir capa de cámara (la cámara se anima y se emparenta como las demás capas)"); onClicked: Studio.addCamera({}) }
                 AbstractButton {
                     id: shapeBtn
                     implicitWidth: 32; implicitHeight: 32

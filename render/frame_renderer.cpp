@@ -262,6 +262,9 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
     for (auto& track : tl.videoTracks()) {            // painter: fondo → frente
         if (track->type() == TrackType::Effects) continue;     // se aplican después, sobre el composite
         if (track->type() == TrackType::ColorAdjust) continue; // idem: canal de ajuste de color
+        // Fase B1: las capas de cámara NO se dibujan (no tienen fuente; el
+        // clip activo ES la cámara y la usa activeCamera3D en la proyección ✓).
+        if (track->type() == TrackType::Camera) continue;
         bool isText = (track->type() == TrackType::Text);
 
         Clip* clip = track->clipAt(t);
@@ -839,13 +842,16 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
         }
 
         // Sombreado 3D (Lambert + Blinn-Phong) cuando la escena tiene luz 3D activa.
+        // La cámara activa es la capa de cámara que cubre el instante (o la
+        // de la línea de tiempo, como siempre ✓).
         float lightShade = 0.f, lightSpec = 0.f;
         if (item.is3D && item.clip->layer3d.acceptLights && tl.light.enabled) {
             const float k = aspect() > 0.f ? aspect() : 1.f;
             const float halfH = 540.f;
             const float halfW = halfH / k;
             const Mat4 model = worldModelMatrix3D(tl, *item.clip, item.evalT, halfW, halfH);
-            layer3DLighting(model, tl.camera, tl.light, item.evalT, halfH, lightShade, lightSpec);
+            layer3DLighting(model, (const Camera3DData&)activeCamera3D(tl, item.evalT, halfW, halfH),
+                            tl.light, item.evalT, halfH, lightShade, lightSpec);
         }
 
         // ESCRITORIO · desenfoque de movimiento: la capa se compone varias veces
@@ -903,7 +909,9 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
         if (li.depthTest) {
             // 1/D: la distancia focal de la cámara en píxeles del mundo (la
             // misma D de projectModelMatrix3D: halfH/tan(fov/2), halfH=540).
-            const float fovY = std::clamp(tl.camera.fov.evaluate(item.evalT), 5.f, 160.f);
+            // El FOV es el de la cámara activa (la capa de cámara B1 ✓; la
+            // de la línea de tiempo en los proyectos anteriores ✓).
+            const float fovY = std::clamp(((const Camera3DData&)activeCamera3D(tl, item.evalT, float(w_) * 0.5f, float(h_) * 0.5f)).fov.evaluate(item.evalT), 5.f, 160.f);
             li.depthInvD = std::tan(fovY * 0.5f * 3.14159265358979f / 180.f) / 540.f;
         }
         targetLayers.push_back(li);

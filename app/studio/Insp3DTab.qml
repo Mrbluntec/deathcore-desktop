@@ -13,9 +13,12 @@ ColumnLayout {
     spacing: 0
     readonly property var cam: Studio.composition && Studio.composition.camera ? Studio.composition.camera : null
     readonly property var light: Studio.composition && Studio.composition.light ? Studio.composition.light : null
+    // Fase B1: la capa elegida ES la cámara de la composición.
+    readonly property bool isCamLayer: !!pane.insp.clipData && pane.insp.clipData.kind === "camera"
 
     InspSection {
         key: "3d.layer"
+        visible: !pane.isCamLayer
         title: qsTr("Capa 3D")
         accent: !!pane.insp.clipData && !!pane.insp.clipData.is3D
         RowLayout {
@@ -295,7 +298,16 @@ ColumnLayout {
     }
 
     Text {
-        visible: !!pane.insp.clipData && !pane.insp.clipData.is3D && ((!!pane.cam && pane.cam.enabled) || (!!pane.light && pane.light.enabled))
+        visible: pane.isCamLayer
+        Layout.fillWidth: true
+        Layout.topMargin: Theme.s3
+        wrapMode: Text.WordWrap
+        text: qsTr("Esta capa ES la cámara: anima sus filas de Cámara y de Profundidad de campo con las herramientas de cualquier capa (◆ para claves, la gráfica, las curvas). Se emparenta con «Seguir a» y entra en las precomposiciones como las demás.")
+        color: Theme.text3
+        font { family: Theme.sans; pixelSize: Theme.fontMeta }
+    }
+    Text {
+        visible: !!pane.insp.clipData && !pane.insp.clipData.is3D && !pane.isCamLayer && ((!!pane.cam && pane.cam.enabled) || (!!pane.light && pane.light.enabled))
         Layout.fillWidth: true
         Layout.topMargin: Theme.s3
         wrapMode: Text.WordWrap

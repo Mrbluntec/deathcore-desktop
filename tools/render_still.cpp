@@ -144,6 +144,11 @@ int main(int argc, char** argv) {
         else if (a == "--scene-3d") opt.scene3D = true;
         else if (a == "--scene-3d-dof") { opt.scene3D = true; opt.sceneDof = true; }
         else if (a == "--scene-3d-cruce") { opt.scene3D = true; opt.sceneCross = true; }
+        // Fase B1: la MISMA escena con la cámara como capa (los hashs de los
+        // píxeles salen idénticos a los de su contraparte sin capa: la
+        // resolución de cámara no movió el dibujo).
+        else if (a == "--scene-3d-cam") { opt.scene3D = true; opt.sceneCam = true; }
+        else if (a == "--scene-3d-cam-dof") { opt.scene3D = true; opt.sceneCam = true; opt.sceneDof = true; }
         else if (a == "--scene-shapes") { opt.sceneShapes = true; }
         else if (a == "--no-validation") validation = false;
         else if (a == "--hash") hashOnly = true;
@@ -215,8 +220,12 @@ int main(int argc, char** argv) {
         // Se imprime el hash de los píxeles crudos: no depende del PNG.
         if (!renderTo(ctx, assets, w, h, opt, t, px, error)) { std::printf("Fallo: %s\n", error.c_str()); rc = 1; }
         else {
+            // Fase B1: con la cámara como capa, el NOMBRE del caso lleva "cam".
+            const bool sceneDof = opt.sceneDof;
+            const bool sceneCam = opt.sceneCam && opt.scene3D && !opt.sceneCross;
             const std::string name = opt.sceneShapes ? std::string("scene_shapes")
-                                   : opt.sceneDof ? std::string("scene_3d_dof")
+                                   : sceneCam ? (sceneDof ? std::string("scene_3d_cam_dof") : std::string("scene_3d_cam"))
+                                   : sceneDof ? std::string("scene_3d_dof")
                                    : opt.sceneCross ? std::string("scene_3d_cruce")
                                    : opt.scene3D ? std::string("scene_3d")
                                    : (opt.effects.empty() ? std::string("base") : opt.effects.front());

@@ -85,13 +85,25 @@ public:
     // profundidad y se ordena por ella ✓ (fase 3).
     void setLayer3D(ClipId clip, bool is3D);
     void setLayerAcceptLights(ClipId clip, bool accept);
-    // La CÁMARA 3D de la composición: encender/apagar y editar sus propiedades
+    // Fase B1: la CAPA DE CÁMARA (After Effects). Crea — o reutiliza — la
+    // pista de cámara de la composición y añade un clip de cámara que cubre
+    // [start, start + dur]; con `withValues` se la da ya configurada (el
+    // PreviewWorker traduce los nombres de set_camera a Camera3DData). UN
+    // paso de deshacer. Devuelve el id (0 si no hubo forma — dur inválida).
+    ClipId addCameraLayer(TimeUs start, TimeUs dur, const Camera3DData* withValues = nullptr);
+    // La CÁMARA de la composición: encender/apagar y editar sus propiedades
     // ("pos_x", "pos_y", "pos_z", "poi_x", "poi_y", "poi_z", "rot_x", "rot_y",
     // "rot_z", "fov"), con soporte de keyframes y reinicio a fábrica ✓.
+    // Edita la CÁMARA ACTIVA (fase B1): la capa de cámara más alta si el
+    // proyecto la tiene (preferida si cubre el cabezal `at`), o la cámara de
+    // la línea de tiempo en los proyectos anteriores ✓. Con capa de cámara,
+    // encender/apagar el interruptor = ocultar/mostrar la capa (lo que ve la
+    // persona).
     // La profundidad de campo de la cámara: encenderla y la forma del iris
     // (0 = disco, 3..10 lados). Un paso de deshacer.
-    bool setCameraDof(bool enabled, int irisSides);
-    void setCameraEnabled(bool enabled);
+    bool setCameraDof(bool enabled, int irisSides, TimeUs at = 0);
+    // Devuelve si cambió algo (ocultó/mostró la capa o encendió/apagó ✓).
+    bool setCameraEnabled(bool enabled, TimeUs at = 0);
     bool setCameraProperty(const std::string& prop, float value, TimeUs at = 0);
     bool toggleCameraKeyframe(const std::string& prop, TimeUs at);
     bool resetCameraProperty(const std::string& prop);
@@ -186,6 +198,10 @@ public:
 private:
     ClipId nextId(const Timeline& tl) const;
     TimeUs sourceDuration(const Clip& c) const;
+    // Fase B1: la resolución nombre→Property de una CAPA DE CÁMARA (los
+    // nombres de la cámara: camera3DPropByName). Vacío si el clip no es una
+    // capa de cámara o el nombre no es de cámara.
+    static std::vector<Property<float>*> resolveAnimPropsC(Clip& c, const std::string& prop);
 
 
     DurationFn duration_;

@@ -2,6 +2,7 @@
 // Compilan contra core/ + render/vk/effect_node_data.cpp + platform/null.
 // Ejecutar:  ./dcore_core_tests   (código de salida 0 = todo correcto)
 #include "../core/timeline/timeline.h"
+#include "../core/timeline/transform_world.h"
 #include "../core/timeline/anim_props.h"
 #include "../core/time/frame_rate.h"
 #include "../core/resilience/timeline_store.h"
@@ -448,9 +449,16 @@ static void test_project_schema_and_unknown_effects() {
 
     // 2. Un proyecto de una versión más nueva se rechaza con un mensaje claro.
     {
+        // El número de esquema se busca por la ETIQUETA, no por su valor: el
+        // formato sube de versión (la capa de cámara lo llevó a la 2 ✓) y una
+        // prueba que buscara un número fijo dejaría de probar nada ✓.
         std::string future = text;
-        const size_t p = future.find("\"schema\": 1");
-        if (p != std::string::npos) future.replace(p, 10, "\"schema\": 99");
+        const size_t p = future.find("\"schema\":");
+        CHECK(p != std::string::npos);
+        if (p != std::string::npos) {
+            const size_t fin = future.find_first_of(",}", p);
+            future.replace(p, fin - p, "\"schema\": 99");
+        }
         bool threw = false;
         std::string msg;
         try { fromJson(future); }
@@ -501,6 +509,59 @@ static void test_project_schema_and_unknown_effects() {
 
 // ESCRITORIO: comportamientos. Sin pila, el clip se dibuja EXACTAMENTE igual;
 // con pila, el valor es determinista y viaja en el proyecto.
+
+static void test_camera_layer_project() {
+    // ── Fase B1: la cámara como CAPA, ida y vuelta del proyecto ──
+    Timeline tl;
+    tl.addVideoTrack();
+    tl.addClip(0, video(0, 10 * S), false, false);
+    tl.addCameraTrack();
+    auto cl = std::make_unique<Clip>();
+    cl->sourceId = 0; cl->sourceType = SourceType::Video;
+    cl->start = 2 * S; cl->duration = 4 * S;          // solo cubre una parte
+    cl->cam = std::make_unique<Camera3DData>();
+    cl->cam->enabled = true;
+    cl->cam->posX.setKey(2 * S, -300.f);
+    cl->cam->fov.setKey(2 * S, 40.f);
+    tl.addClip(tl.videoTracks().size() - 1, std::move(cl), false, false);
+    CHECK(wellFormed(tl));
+
+    // Ida y vuelta: la pista de cámara, el dato y sus claves vuelven.
+    const std::string text = toJson(tl);
+    std::unique_ptr<Timeline> back;
+    try { back = fromJson(text, nullptr); }
+    catch (const std::exception& e) { std::printf("    excepción: %s\n", e.what()); }
+    CHECK(back != nullptr);
+    if (!back) return;
+    CHECK_EQ(back->videoTracks().size(), size_t(2));
+    CHECK(back->videoTracks()[1]->type() == TrackType::Camera);
+    const Clip* camLayer = back->videoTracks()[1]->clips_.front().get();
+    CHECK(camLayer && camLayer->isCameraLayer());
+    CHECK(camLayer->cam != nullptr);
+    CHECK(camLayer->cam->enabled);
+    CHECK(std::fabs(camLayer->cam->posX.evaluate(2 * S) + 300.f) < 1e-4f);
+    CHECK(std::fabs(camLayer->cam->fov.evaluate(2 * S) - 40.f) < 1e-4f);
+    CHECK(std::fabs(camLayer->cam->posZ.evaluate(0) + 1000.f) < 1e-4f);   // el resto, de fábrica
+
+    // La cámara que DIBUJA: dentro del tramo, la capa manda… ✓
+    CHECK(std::fabs(activeCamera3D(*back, 3 * S, 960.f, 540.f).cam->posX.evaluate(3 * S) + 300.f) < 1e-3f);
+    // … y fuera de su tramo, sin legacy encendida: la implícita ✓.
+    CHECK(activeCamera3D(*back, 8 * S, 960.f, 540.f).cam == &back->camera);
+    CHECK(!back->camera.enabled);
+    // Con la legacy encendida: fuera del tramo manda la legacy…
+    back->camera.enabled = true;
+    back->camera.posX.setKey(0, -50.f);
+    CHECK(std::fabs(activeCamera3D(*back, 8 * S, 960.f, 540.f).cam->posX.evaluate(8 * S) + 50.f) < 1e-3f);
+    // … y DENTRO del tramo sigue mandando la capa, aunque haya las dos ✓.
+    CHECK(std::fabs(activeCamera3D(*back, 3 * S, 960.f, 540.f).cam->posX.evaluate(3 * S) + 300.f) < 1e-3f);
+
+    // Las claves de la capa de cámara van con el clip (moveTo ✓).
+    Clip* ml = back->videoTracks()[1]->clips_.front().get();
+    ml->moveTo(4 * S);
+    CHECK_EQ(ml->start, 4 * S);
+    CHECK(std::fabs(ml->cam->posX.evaluate(4 * S) + 300.f) < 1e-4f);
+}
+
 static void test_behaviors() {
     auto c = video(2 * S, 4 * S);
     c->id = 7;
@@ -682,6 +743,7 @@ int main() {
         {"efectos: copia profunda y movimiento", test_effects_clone_and_move},
         {"guardar y abrir proyecto", test_project_roundtrip},
         {"versión del formato y efectos desconocidos", test_project_schema_and_unknown_effects},
+        {"la capa de cámara en el proyecto", test_camera_layer_project},
     };
     for (auto& [name, fn] : tests) {
         g_test = name; int before = g_failed;

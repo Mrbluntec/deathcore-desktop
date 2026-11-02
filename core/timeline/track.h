@@ -26,7 +26,14 @@ enum class TrackType : uint8_t {
     Text,
     Audio,
     Freeform,
-    ColorAdjust  // canal de ajuste de color general (curva/hsl/brillo/etc.)
+    ColorAdjust, // canal de ajuste de color general (curva/hsl/brillo/etc.)
+    // Fase B1: CAPAS DE CÁMARA (como las de After Effects). No tienen fuente
+    // ni dibujo: el compositor salta la pista entera, y el clip que cubre un
+    // instante ES la cámara activa de esa composición (ver activeCamera3D en
+    // transform_world.h y Clip::cam en clip.h). El número lo serializa
+    // project_io (es el formato del proyecto): Camera añade el 7 al final,
+    // los anteriores no cambian.
+    Camera
 };
 
 // La entrada y la salida de la CAPA entera (la pista), por encima de los

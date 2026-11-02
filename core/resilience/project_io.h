@@ -9,7 +9,13 @@ namespace dcore {
 // Versión del formato de proyecto (.dcproj).
 //   1 · primera versión con "schema" explícito. Los proyectos anteriores a
 //       esta versión (sin "schema") se leen como versión 1.
-constexpr int kProjectSchema = 1;
+//   2 · la cámara como CAPA (fase B1): pistas de tipo Camera y clips con
+//       "cam". La cámara de la línea de tiempo ("camera" ✓) sigue
+//       leyéndose igual en la versión 2 — y los proyectos de la versión 1
+//       abren idénticos: es la lectura que manda, no una migración. Una
+//       versión antigua NO puede leer el 2 (desconoce las pistas de
+//       cámara): se rechaza con mensaje claro, como siempre hizo.
+constexpr int kProjectSchema = 2;
 
 // Serialización de proyecto completo (tracks de video, clips, keyframes de
 // properties, timeMap y fx chain) a JSON propio (ver core/serialize/json.h).

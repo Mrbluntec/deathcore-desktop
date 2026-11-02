@@ -122,6 +122,7 @@ qt_add_qml_module(dcore_studio
         icons/zoom-out.svg
         icons/move.svg icons/color.svg icons/anim.svg icons/mask.svg icons/cube.svg
         icons/clock.svg icons/captions.svg icons/shape.svg icons/track.svg icons/chevron-right.svg
+        icons/camera.svg
 )
 
 target_link_libraries(dcore_studio PRIVATE

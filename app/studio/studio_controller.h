@@ -279,6 +279,8 @@ public:
     Q_INVOKABLE void setBehaviors(int clipId, const QVariantList& list);
     Q_INVOKABLE QVariantList behaviorTypes() const;
     Q_INVOKABLE void addTitle(const QVariantMap& opts);
+    // Fase B1: la cámara como capa (los valores van con los nombres de set_camera).
+    Q_INVOKABLE void addCamera(const QVariantMap& opts);
     Q_INVOKABLE void setKeyAt(int clipId, int fxIndex, const QString& prop, double atUs, double value, int mode);
     Q_INVOKABLE void stagger(const QVariantList& clipIds, double stepUs);
     // Valla: devuelve un número; fenceReached(n) llega cuando el motor terminó
@@ -529,6 +531,7 @@ signals:
     void reqCancelExport();
     void reqSetBehaviors(quint32 clipId, const QVariantList& list);
     void reqAddTitle(const QVariantMap& opts);
+    void reqAddCamera(const QVariantMap& opts);
     void reqSetKeyAt(quint32 clipId, int fxIndex, const QString& prop, qint64 atUs, double value, int mode);
     void reqStagger(const QVariantList& clipIds, qint64 stepUs);
     void reqFence(int seq);
