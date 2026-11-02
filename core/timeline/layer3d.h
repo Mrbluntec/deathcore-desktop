@@ -253,6 +253,78 @@ inline void projectModelMatrix3D(const Mat4& model, float halfW, float halfH,
     out[8] =  dot3(P, rFwd)   / D;
 }
 
+// Los coeficientes de 1/Z_cam como función AFÍN de la posición en pantalla.
+//
+// Para un PLANO, 1/Z_cam es afín en las coordenadas de pantalla (aunque no
+// lo sea en las del plano): por eso el z-buffer lleva 1/Z_cam y no Z_cam ✓.
+// Esta función da los tres coeficientes (a, b, c) de esa afín, para que el
+// fragmento pueda saber la profundidad del punto del plano que se ve en cada
+// píxel ✓.
+//
+// De ahí sale la MEZCLA EN EL ESPACIO DE LA CÁMARA (After Effects): una capa
+// 3D con un modo de fusión distinto de Normal se mezcla como la ve la
+// cámara, sin la deformación de la perspectiva ✓.
+//
+// LA FÓRMULA (exacta, no una aproximación por puntos):
+//
+//   El plano de la capa, en el espacio de la cámara, es Z = a·X + b·Y + c ✓.
+//   La proyección da ndc_x = D·X/(halfW·Z) ✓, de donde
+//       1/Z = (1 − a·halfW·ndc_x/D − b·halfH·ndc_y/D) / c ✓
+//   que es AFÍN en la pantalla ✓.
+//
+// El plano se saca de la homografía: sus tres filas dan la posición de
+// cámara de tres puntos del plano (fit = (0,0), (1,0), (0,1) ✓), y el plano
+// es el que pasa por los tres ✓.
+//
+// (Ajustar la afín por tres puntos medidos NO vale: la inversión de la
+// homografía es mal condicionada en los bordes de la pantalla ✗ y el error
+// se nota — la prueba del núcleo lo destapó ✓.)
+inline void cameraSpaceDepthCoeffs(const float homography[9], float depthInvD, float halfW, float halfH,
+                                    float out[3]) {
+    const float hw = halfW > 0.f ? halfW : 1.f;
+    const float hh = halfH > 0.f ? halfH : 1.f;
+    // La profundidad es D·(m[2]·fx + m[5]·fy + m[8]) ✓ (D = 1/depthInvD ✓).
+    const float D = 1.f / (depthInvD > 1e-12f ? depthInvD : 1e-12f);
+
+    // Los tres puntos del plano en el espacio de la cámara ✓ (en unidades del
+    // mundo ✓: X_world = halfW·(m[0]·fx + m[3]·fy + m[6]) ✓).
+    const float p0[3] = {hw * homography[6], -hh * homography[7], D * homography[8]};
+    const float p1[3] = {hw * (homography[0] + homography[6]), -hh * (homography[1] + homography[7]),
+                         D * (homography[2] + homography[8])};
+    const float p2[3] = {hw * (homography[3] + homography[6]), -hh * (homography[4] + homography[7]),
+                         D * (homography[5] + homography[8])};
+
+    // La normal del plano: (p1−p0) × (p2−p0) ✓.
+    const float e1[3] = {p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]};
+    const float e2[3] = {p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]};
+    float n[3] = {e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2],
+                   e1[0] * e2[1] - e1[1] * e2[0]};
+    // El plano: n·P + d = 0 ✓, con d = −n·p0 ✓.
+    const float d = -(n[0] * p0[0] + n[1] * p0[1] + n[2] * p0[2]);
+    if (std::fabs(n[2]) < 1e-9f) {
+        // El plano es paralelo al eje de la cámara (no se puede normalizar):
+        // se deja sin profundidad (la mezcla en cámara no aplica ✓).
+        out[0] = 0.f; out[1] = 0.f; out[2] = 0.f;
+        return;
+    }
+    // Z = a·X + b·Y + c ✓ (con el plano n·P + d = 0 → n.z·Z = −n.x·X − n.y·Y − d ✓).
+    const float a = -n[0] / n[2];
+    const float b = -n[1] / n[2];
+    const float c = -d / n[2];
+    if (std::fabs(c) < 1e-9f) {
+        out[0] = 0.f; out[1] = 0.f; out[2] = 0.f;
+        return;
+    }
+    // 1/Z = 1/c − (a·halfW·depthInvD/c)·ndc_x + (b·halfH·depthInvD/c)·ndc_y ✓.
+    //
+    // OJO con el signo de la Y: la pantalla crece hacia ABAJO y el mundo hacia
+    // ARRIBA ✓, así que Y_world = −ndc_y·halfH·Z/D ✓ y el término sale con
+    // el signo cambiado ✓ (la prueba del núcleo lo destapó ✓).
+    out[0] = 1.f / c;
+    out[1] = -a * hw * depthInvD / c;
+    out[2] = b * hh * depthInvD / c;
+}
+
 // La profundidad de una capa en el espacio de la CÁMARA: cuánto está de
 // lejos. Sirve para ORDENAR las capas 3D (las más lejos, detrás ✓).
 //

@@ -29,6 +29,10 @@ struct DemoOptions {
     bool sceneDof = false;                               // la escena 3D con profundidad de campo (iris hexagonal)
     bool sceneCross = false;                             // dos planos 3D que SE CRUZAN (el z-buffer los recorta)
     bool sceneShapes = false;                            // un grupo de formas con degradados y recortes
+    // La MEZCLA EN EL ESPACIO DE LA CÁMARA (After Effects): la capa 3D de
+    // delante se mezcla con "Multiplicar", así que su patrón se ve como lo ve
+    // la cámara y no con la deformación de la perspectiva ✓.
+    bool scene3DBlend = false;
     // Fase B1: la MISMA escena 3D, pero con la cámara como CAPA DE CÁMARA
     // (pista TrackType::Camera + Clip::cam) y no como propiedad de la línea
     // de tiempo: las claves y los valores son LOS MISMOS, así que el hash
@@ -165,6 +169,13 @@ inline std::string buildDemoScene(DesktopRenderer& r, VulkanContext& ctx, Timeli
             ov->layer3d.is3D = true;
             ov->layer3d.acceptLights = true;
             ov->layer3d.posZ.setKey(0, -180.0f);
+            if (opt.scene3DBlend) {
+                // "Multiplicar": con la capa girada, la mezcla se ve en el
+                // espacio de la cámara (After Effects ✓) — el patrón no
+                // aparece deformado por la perspectiva ✓.
+                ov->blend = BlendMode::Multiply;
+                ov->opacity.setKey(0, 1.0f);
+            }
             ov->layer3d.rotX.setKey(0, 18.0f);
             ov->layer3d.rotY.setKey(0, -28.0f, Interp::EaseInOut);
             ov->layer3d.rotY.setKey(dur / 2, 28.0f, Interp::EaseInOut);

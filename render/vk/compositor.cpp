@@ -10,13 +10,17 @@ namespace dcore {
 bool Compositor::init(VulkanContext& ctx, VkFormat outFormat,
                       const uint32_t* vsSpv, size_t vsSize,
                       const uint32_t* fsSpv, size_t fsSize,
-                      uint32_t width, uint32_t height) {
+                      uint32_t width, uint32_t height,
+                      const uint32_t* camFsSpv, size_t camFsSize) {
     ctx_ = &ctx;
     outFormat_ = outFormat;
     if (vsSpv && fsSpv) {
         vs_.assign(vsSpv, vsSpv + vsSize / 4);
         fs_.assign(fsSpv, fsSpv + fsSize / 4);
     }
+    // El shader de la mezcla en el ESPACIO DE LA CÁMARA ✓ (opcional ✓: sin
+    // él, las capas 3D con fusión se dibujan en el espacio de la pantalla ✓).
+    if (camFsSpv && camFsSize) camFs_.assign(camFsSpv, camFsSpv + camFsSize / 4);
 
     // El Z-BUFFER del 3D: la imagen de profundidad del compositor. Sin
     // tamaño (el motor de Android) no hay z-buffer y todo sigue igual.
@@ -118,6 +122,15 @@ Compositor::Program& Compositor::programFor(VkSampler sampler) {
                 vkDestroyPipelineLayout(ctx_->device(), p.layout, nullptr);
                 vkDestroyDescriptorSetLayout(ctx_->device(), p.dsl, nullptr);
                 return nullProgram_;
+            }
+            // El MISMO pipeline con el shader de la MEZCLA EN EL ESPACIO DE LA
+            // CÁMARA ✓ (la capa 3D con fusión ✓): el fragmento muestrea la
+            // capa con la UV de la cámara ✓.
+            if (!camFs_.empty()) {
+                p.camPipes[m] = buildFullscreenPipeline(*ctx_, vs_.data(), vs_.size() * 4,
+                                                        camFs_.data(), camFs_.size() * 4,
+                                                        p.layout, outFormat_, &att, isAdvanced,
+                                                        depthFormat_, true);
             }
         }
     }
@@ -286,8 +299,13 @@ void Compositor::composite(VkCommandBuffer cmd, std::span<const LayerInput> laye
         push.depthInvD = l.depthInvD;
         push.depthAlpha = l.depthAlpha;
         push.depthBeta = l.depthBeta;
+        push.cameraSpace = l.cameraSpace ? 1.f : 0.f;
+        push.invZA = l.invZA;
+        push.invZB = l.invZB;
+        push.invZC = l.invZC;
 
-        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p.pipeFor(uint32_t(l.mode), useDepth));
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                          p.pipeFor(uint32_t(l.mode), useDepth, l.cameraSpace));
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p.layout,
                                 0, 1, &set, 0, nullptr);
         vkCmdPushConstants(cmd, p.layout,
@@ -325,6 +343,8 @@ void Compositor::releaseProgram(VkSampler sampler) {
 void Compositor::destroyProgram(Program& p) {
     if (!ctx_) return;
     for (auto pipe : p.pipes)
+        if (pipe) vkDestroyPipeline(ctx_->device(), pipe, nullptr);
+    for (auto pipe : p.camPipes)
         if (pipe) vkDestroyPipeline(ctx_->device(), pipe, nullptr);
     for (auto pipe : p.depthPipes)
         if (pipe) vkDestroyPipeline(ctx_->device(), pipe, nullptr);

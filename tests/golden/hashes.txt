@@ -66,6 +66,8 @@ roughen 0.500 bde6bed902f5600b
 roughen 1.500 687bda132c273cc2
 scene_3d 0.500 fa6437aa34c5e7d2
 scene_3d 1.500 fbeeca3a7ee2bbec
+scene_3d_blend 0.500 5af4b34856ae5443
+scene_3d_blend 1.500 8f50445e60ba2396
 scene_3d_cam 0.500 fa6437aa34c5e7d2
 scene_3d_cam 1.500 fbeeca3a7ee2bbec
 scene_3d_cam_dof 0.500 5a84fd24f0daaf19

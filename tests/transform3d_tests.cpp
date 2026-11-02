@@ -45,6 +45,28 @@ void near(double got, double want, double tol, const char* what) {
 constexpr double kPi = 3.14159265358979;
 } // namespace
 
+// La profundidad EXACTA de un punto de la pantalla: se invierte la
+// homografía (de la pantalla al plano) y se lee su tercera fila.
+//
+// El sistema (con kx, ky los factores de "contain" del quad):
+//     ndc_x·(h2·fx + h5·fy + h8) = h0·fx + h3·fy + h6
+//     ndc_y·(h2·fx + h5·fy + h8) = h1·fx + h4·fy + h7
+// → un 2×2 en (fx, fy) ✓.
+static double exactInvZ(const float h[9], float ndcX, float ndcY, float depthInvD) {
+    const float a0 = h[0] - ndcX * h[2];
+    const float a1 = h[3] - ndcX * h[5];
+    const float b0 = h[1] - ndcY * h[2];
+    const float b1 = h[4] - ndcY * h[5];
+    const float c0 = ndcX * h[8] - h[6];
+    const float c1 = ndcY * h[8] - h[7];
+    const float det = a0 * b1 - a1 * b0;
+    if (std::fabs(det) < 1e-9) return 0.0;
+    const float fx = (c0 * b1 - a1 * c1) / det;
+    const float fy = (a0 * c1 - c0 * b0) / det;
+    const float tz = h[2] * fx + h[5] * fy + h[8];
+    return depthInvD / tz;   // 1/Z_cam ✓
+}
+
 int main() {
     // ── la identidad y el producto ─────────────────────────────────────
     {
@@ -601,6 +623,60 @@ int main() {
                 const ActiveCamera3D fc = activeCamera3D(tl, 4'000'000, halfH, halfH);
                 near(fc.cam->posX.evaluate(4'000'000), 0.f, 1e-6,
                      "sin «seguir a», la cámara está en su posición local");
+            }
+        }
+    }
+
+    // ── La mezcla en el espacio de la cámara (B2) ─────────────────────────
+    //
+    // La afín que calcula cameraSpaceDepthCoeffs tiene que ser EXACTAMENTE el
+    // 1/Z_cam del punto del plano que se ve en cada píxel: si no, el patrón se
+    // mezcla en un sitio que no es el de la cámara y el efecto sale movido ✓.
+    {
+        const float halfW = 960.f, halfH = 540.f;
+        Camera3DData cam;
+        cam.enabled = true;
+        cam.posX.setKey(0, 0.f);
+        cam.posY.setKey(0, 0.f);
+        cam.posZ.setKey(0, -1000.f);
+        cam.poiX.setKey(0, 0.f);
+        cam.poiY.setKey(0, 0.f);
+        cam.poiZ.setKey(0, 0.f);
+
+        const float fovY = 50.f;
+        const float depthInvD = std::tan(fovY * 0.5f * 3.14159265358979f / 180.f) / halfH;
+        // Un plano de frente y otro girado (la escena de la insignia ✓).
+        for (int tilt = 0; tilt < 2; ++tilt) {
+            Mat4 model = mat4Mul(mat4Translation(0.f, 0.f, 180.f),
+                                 mat4Mul(mat4RotY(tilt ? 35.f : 0.f), mat4RotX(tilt ? 18.f : 0.f)));
+            float h[9];
+            projectModelMatrix3D(model, halfW, halfH, cam, 0, h);
+
+            float coeff[3];
+            cameraSpaceDepthCoeffs(h, depthInvD, halfW, halfH, coeff);
+
+            // La afín tiene que coincidir con el 1/Z_cam exacto en varios
+            // puntos de la pantalla ✓.
+            const float puntos[5][2] = {{0.f, 0.f}, {0.6f, 0.f}, {-0.7f, 0.4f},
+                                         {0.3f, -0.8f}, {-0.4f, -0.3f}};
+            double worst = 0;
+            for (const auto& pt : puntos) {
+                const double exacto = exactInvZ(h, pt[0], pt[1], depthInvD);
+                const double afin = coeff[0] + coeff[1] * pt[0] + coeff[2] * pt[1];
+                worst = std::max(worst, std::fabs(exacto - afin));
+            }
+            check(worst < 1e-6, "la afín de 1/Z_cam coincide con la profundidad exacta");
+            if (worst >= 1e-6) std::printf("       error máximo: %.8f\n", worst);
+
+            // Un plano DE FRENTE tiene la profundidad constante: los
+            // coeficientes de la pendiente son cero ✓ (y la mezcla en cámara
+            // no cambia nada ✓).
+            if (!tilt) {
+                near(coeff[1], 0.0, 1e-9, "un plano de frente no tiene pendiente en X");
+                near(coeff[2], 0.0, 1e-9, "un plano de frente no tiene pendiente en Y");
+            } else {
+                check(std::fabs(coeff[1]) > 1e-9 || std::fabs(coeff[2]) > 1e-9,
+                      "un plano girado SÍ tiene pendiente (la perspectiva varía)");
             }
         }
     }

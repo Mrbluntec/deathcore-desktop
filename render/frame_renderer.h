@@ -68,7 +68,11 @@ public:
               // el renderizador de caminos no se crea y las máscaras
               // vectoriales se siguen rasterizando en CPU (el plan B).
               const uint32_t* pathVs = nullptr, size_t pathVsSize = 0,
-              const uint32_t* pathFs = nullptr, size_t pathFsSize = 0);
+              const uint32_t* pathFs = nullptr, size_t pathFsSize = 0,
+              // El shader de la MEZCLA EN EL ESPACIO DE LA CÁMARA
+              // (copy_camera.frag ✓): sin él, las capas 3D con fusión se
+              // dibujan en el espacio de la pantalla ✓.
+              const uint32_t* camFs = nullptr, size_t camFsSize = 0);
     void destroy();
 
     // Nombre de la GPU con la que se está dibujando (lo elige el motor: la

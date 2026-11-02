@@ -121,7 +121,8 @@ bool FrameRenderer::init(VulkanContext& ctx, uint32_t w, uint32_t h,
                          const uint32_t* compVs, size_t compVsSize,
                          const uint32_t* compFs, size_t compFsSize,
                          const uint32_t* pathVs, size_t pathVsSize,
-                         const uint32_t* pathFs, size_t pathFsSize) {
+                         const uint32_t* pathFs, size_t pathFsSize,
+                         const uint32_t* camFs, size_t camFsSize) {
     ctx_ = &ctx; w_ = w; h_ = h;
     // El contexto sabe el formato del lienzo: los pipelines de los efectos
     // se compilan para él (el compositor y los efectos usan el mismo).
@@ -199,7 +200,8 @@ bool FrameRenderer::init(VulkanContext& ctx, uint32_t w, uint32_t h,
            // Z-BUFFER (la imagen de profundidad donde se recortan los planos
            // 3D que se cruzan).
            compositor_.init(ctx, ws,
-                            compVs, compVsSize, compFs, compFsSize, w, h);
+                            compVs, compVsSize, compFs, compFsSize, w, h,
+                            camFs, camFsSize);
 }
 
 VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
@@ -906,13 +908,30 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
         // de la homografía. En esos casos se dibuja como antes (orden de
         // pintor).
         li.depthTest = item.is3D && !item.isText && !matteApplied && !mbApplied && dofPad == 1.f;
-        if (li.depthTest) {
-            // 1/D: la distancia focal de la cámara en píxeles del mundo (la
-            // misma D de projectModelMatrix3D: halfH/tan(fov/2), halfH=540).
-            // El FOV es el de la cámara activa (la capa de cámara B1 ✓; la
-            // de la línea de tiempo en los proyectos anteriores ✓).
-            const float fovY = std::clamp(((const Camera3DData&)activeCamera3D(tl, item.evalT, float(w_) * 0.5f, float(h_) * 0.5f)).fov.evaluate(item.evalT), 5.f, 160.f);
-            li.depthInvD = std::tan(fovY * 0.5f * 3.14159265358979f / 180.f) / 540.f;
+        // 1/D: la distancia focal de la cámara en píxeles del mundo (la misma
+        // D de projectModelMatrix3D: halfH/tan(fov/2), halfH=540). El FOV es
+        // el de la cámara activa (la capa de cámara B1 ✓; la de la línea de
+        // tiempo en los proyectos anteriores ✓).
+        const float fovY = std::clamp(((const Camera3DData&)activeCamera3D(tl, item.evalT, float(w_) * 0.5f, float(h_) * 0.5f)).fov.evaluate(item.evalT), 5.f, 160.f);
+        const float invD = std::tan(fovY * 0.5f * 3.14159265358979f / 180.f) / 540.f;
+        if (li.depthTest) li.depthInvD = invD;
+
+        // La MEZCLA EN EL ESPACIO DE LA CÁMARA (After Effects ✓): una capa 3D
+        // con un modo de fusión distinto de Normal se mezcla como la ve la
+        // cámara, no con la deformación de la perspectiva ✓.
+        //
+        // Solo cuando la transformación de la capa sigue siendo la homografía
+        // de la proyección ✓ (con un mate o un desenfoque de movimiento la
+        // capa ya viene compuesta en el lienzo y no hay información de
+        // profundidad ✓).
+        if (item.is3D && !item.isText && item.req.blend != BlendMode::Normal &&
+            !matteApplied && !mbApplied && dofPad == 1.f) {
+            // Los medios-tamaños con los que se construyó la homografía ✓
+            // (projectModelMatrix3D: halfH = 540, halfW = 540/aspect ✓).
+            const float asp = aspect();
+            cameraSpaceDepthCoeffs(item.req.transform.m, invD, 540.f / (asp > 0.f ? asp : 1.f), 540.f,
+                                   &li.invZA);
+            li.cameraSpace = true;
         }
         targetLayers.push_back(li);
     }

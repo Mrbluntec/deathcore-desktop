@@ -35,7 +35,7 @@ Convención: ✓ está, ✗ falta.
 | 0 | Cimientos: 10 bits y espacio flotante | **Hecha** | la copia cero del decodificador a la GPU |
 | 1 | Máscara vectorial por capa | **Hecha** | — |
 | 2 | Sistema de formas completo | **Hecha** | — (los degradados, el recorte y la fusión por sub-grupo, y el camino de una parte: 31 de octubre ✓) |
-| 3 | 3D (capas, cámaras, luces, fusión) | **Casi hecha** | la fusión 3D |
+| 3 | 3D (capas, cámaras, luces, fusión) | **Hecha** | — (la fusión 3D, en el espacio de la cámara, el 31 de octubre ✓) |
 | 4 | Rotoscopia y trackers | **A medias** | la máscara que sigue un tracker, el planar con interfaz y la rotoscopia (punto y estabilizador con interfaz ✓) |
 | 5 | Texto fino | **Hecha** | — |
 | 6 | Familias de efectos | **Continua** | *animate*, las partículas, el relleno consciente del contenido, los CC de pago |
@@ -238,8 +238,15 @@ Effects ✓.
 ✗ El **z-buffer**: no hay oclusión entre planos 3D que se intersectan (la
 profundidad ordena las capas, no las oculta ✗; no hay nada de depth en
 `render/` ✗).
-✗ La **fusión 3D**: los modos que en AE se rompen con la cámara (los que
-usan el espacio de la cámara ✗) no se calculan en ese espacio ✗.
+✓ La **fusión 3D**: una capa 3D con un modo de fusión distinto de Normal se
+mezcla en el **espacio de la cámara** (After Effects ✓): el patrón es el que ve
+la cámara, sin la deformación de la perspectiva ✓, y la silueta sigue en
+perspectiva ✓. Va en un shader aparte (`shaders/copy_camera.frag` ✓) para que
+`copy.frag` —el camino de todas las capas ✓— no cambie ni un píxel ✓ (el
+golden es de hash bit-exacto ✓). La profundidad del punto del plano que se ve
+en cada píxel sale de la afín de 1/Z_cam en la pantalla ✓
+(`cameraSpaceDepthCoeffs` ✓, en `core/timeline/layer3d.h` ✓; la afín es
+EXACTA ✓, no una aproximación por puntos ✓). Caso golden `scene_3d_blend` ✓.
 ✓ Al pasar un clip a 2D, sus valores 3D (profundidad, orientación y ancla)
 **se siguen guardando** ✓ (`project_io` ✓ los escribe siempre ✓), así que el
 3D→2D→3D no los pierde ✗.
@@ -481,7 +488,8 @@ y `download_voice_model` ✓.
 
 1. **Los grupos de formas en el editor** (2.1): degradados, recortes y fusiones
    por sub-grupo ✗ y editar el camino de una parte ✗.
-2. **La fusión 3D** ✗: los modos que en AE se rompen con la cámara.
+2. ~~**La fusión 3D**~~ ✓ (hecho el 31 de octubre ✓: la mezcla en el espacio
+   de la cámara ✓, en su propio shader ✓).
 3. **La interfaz del tracker planar y del estabilizador** ✗ (la matemática
    es núcleo ✓; y la rotoscopia ✗).
 4. **La copia cero del decodificador a la GPU** ✗ y el preview sin copia a la

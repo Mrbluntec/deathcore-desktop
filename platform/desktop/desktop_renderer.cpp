@@ -82,6 +82,10 @@ bool DesktopRenderer::initCommon(VulkanContext& ctx, const std::string& assetsDi
 
     auto vs = loadSpv(&assets_, "shaders/compositor.vert.spv");
     auto fs = loadSpv(&assets_, "shaders/copy.frag.spv");
+    // El shader de la MEZCLA EN EL ESPACIO DE LA CÁMARA (After Effects ✓):
+    // sin él, las capas 3D con fusión se dibujan en el espacio de la
+    // pantalla ✓ (que es como se venían dibujando ✓).
+    auto camFs = loadSpv(&assets_, "shaders/copy_camera.frag.spv");
     if (vs.empty() || fs.empty()) { LOGE("no se encontraron los shaders en %s/shaders", assetsDir.c_str()); return false; }
     // Los shaders del CAMINO (las máscaras vectoriales en la GPU). Si no
     // están, el renderizador de caminos no se crea y las máscaras se
@@ -95,7 +99,8 @@ bool DesktopRenderer::initCommon(VulkanContext& ctx, const std::string& assetsDi
     if (std::getenv("DCORE_FLOAT_WORKSPACE") != nullptr)
         renderer_.setFloatWorkspace(true);
     if (!renderer_.init(ctx, w, h, vs.data(), vs.size() * 4, fs.data(), fs.size() * 4,
-                        pathVs.data(), pathVs.size() * 4, pathFs.data(), pathFs.size() * 4)) {
+                        pathVs.data(), pathVs.size() * 4, pathFs.data(), pathFs.size() * 4,
+                        camFs.empty() ? nullptr : camFs.data(), camFs.size() * 4)) {
         LOGE("FrameRenderer falló (%ux%u)", w, h);
         return false;
     }
@@ -546,7 +551,10 @@ bool DesktopRenderer::recreate(uint32_t w, uint32_t h) {
     renderer_.destroy();
     auto vs = loadSpv(&assets_, "shaders/compositor.vert.spv");
     auto fs = loadSpv(&assets_, "shaders/copy.frag.spv");
-    if (!renderer_.init(*ctx_, w, h, vs.data(), vs.size() * 4, fs.data(), fs.size() * 4)) {
+    auto camFs = loadSpv(&assets_, "shaders/copy_camera.frag.spv");
+    if (!renderer_.init(*ctx_, w, h, vs.data(), vs.size() * 4, fs.data(), fs.size() * 4,
+                        nullptr, 0, nullptr, 0,
+                        camFs.empty() ? nullptr : camFs.data(), camFs.size() * 4)) {
         LOGE("FrameRenderer falló al cambiar a %ux%u", w, h);
         ready_ = false;
         return false;

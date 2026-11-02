@@ -150,6 +150,9 @@ int main(int argc, char** argv) {
         else if (a == "--scene-3d-cam") { opt.scene3D = true; opt.sceneCam = true; }
         else if (a == "--scene-3d-cam-dof") { opt.scene3D = true; opt.sceneCam = true; opt.sceneDof = true; }
         else if (a == "--scene-shapes") { opt.sceneShapes = true; }
+        // La mezcla en el espacio de la cámara (After Effects ✓): la misma
+        // escena 3D con la capa de delante en "Multiplicar" ✓.
+        else if (a == "--scene-3d-blend") { opt.scene3D = true; opt.scene3DBlend = true; }
         else if (a == "--no-validation") validation = false;
         else if (a == "--hash") hashOnly = true;
         else if (a == "--list-effects") listOnly = true;
@@ -223,7 +226,8 @@ int main(int argc, char** argv) {
             // Fase B1: con la cámara como capa, el NOMBRE del caso lleva "cam".
             const bool sceneDof = opt.sceneDof;
             const bool sceneCam = opt.sceneCam && opt.scene3D && !opt.sceneCross;
-            const std::string name = opt.sceneShapes ? std::string("scene_shapes")
+            const std::string name = opt.scene3DBlend ? std::string("scene_3d_blend")
+                                   : opt.sceneShapes ? std::string("scene_shapes")
                                    : sceneCam ? (sceneDof ? std::string("scene_3d_cam_dof") : std::string("scene_3d_cam"))
                                    : sceneDof ? std::string("scene_3d_dof")
                                    : opt.sceneCross ? std::string("scene_3d_cruce")

@@ -111,6 +111,15 @@ Jerarquía estricta de dependencias: `core` → `engine` → `render`/`platform`
      - Cámara 3D de 1/2 nodos (`Camera3D` en `core/timeline/layer3d.h`) y Luz puntual 3D (`Light3DData`: sombreado Lambertiano + especular Blinn-Phong de doble cara evaluado en `layer3DLighting` y aplicado en `shaders/copy.frag` via `Push::lightMult` / `Push::lightAdd`), animables con keyframes en `InspectorPanel.qml` (`fxIndex: -2` cámara, `fxIndex: -3` luz) y órdenes `set_layer_3d`, `set_camera`, `set_light`.
      - Profundidad de campo de la cámara 3D (foco, apertura, iris y su giro; el radio sale por texel del plano de profundidad, `shaders/dof_bokeh.frag`, golden `scene_3d_dof`) y luz puntual 3D con sombreado Lambertiano + Blinn-Phong (`Light3DData`, `layer3DLighting`, aplicado en `shaders/copy.frag`).
      - Caso golden `scene_3d` y suite `dcore_transform3d_tests`.
+     - **La mezcla en el espacio de la cámara** (31 de octubre ✓): una capa 3D
+       con un modo de fusión distinto de Normal se mezcla como la ve la cámara
+       (After Effects ✓) — el patrón sin la deformación de la perspectiva ✓ y
+       la silueta en perspectiva ✓. Va en un shader APARTE
+       (`shaders/copy_camera.frag` ✓) para que `copy.frag` no cambie ni un
+       píxel (el golden es de hash bit-exacto ✓). La profundidad por píxel sale
+       de la afín de 1/Z_cam en la pantalla (`cameraSpaceDepthCoeffs` ✓, en
+       `core/timeline/layer3d.h` ✓; la afín es EXACTA ✓, no una aproximación
+       por puntos ✓). Caso golden `scene_3d_blend` ✓.
   2. **Las máscaras vectoriales, todas en la GPU**: el camino se rasteriza en
      la GPU (`render/vk/path_renderer.*`, con MSAA 4× y stencil ✓) y el
      refinado (difuminado, engorde, inversión, opacidad) también

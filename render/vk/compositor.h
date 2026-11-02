@@ -43,6 +43,17 @@ struct LayerInput {
     float depthInvD = 0.f;    // 1/D (D = distancia focal de la cámara, px del mundo)
     float depthAlpha = 0.f;
     float depthBeta = 0.f;
+
+    // La MEZCLA EN EL ESPACIO DE LA CÁMARA (After Effects): la capa se
+    // muestrea como la ve la cámara, no con la deformación de la perspectiva
+    // ✓. Con esto la mezcla (sea nativa o por shader) ocurre en el espacio de
+    // la cámara ✓, que es lo que hace AE con las capas 3D ✓.
+    //
+    // Los tres coeficientes son la afín de 1/Z_cam en la pantalla
+    // (invZA + invZB·x + invZC·y ✓): con ellos el fragmento sabe la
+    // profundidad del punto del plano que ve en cada píxel ✓.
+    bool cameraSpace = false;
+    float invZA = 0.f, invZB = 0.f, invZC = 0.f;
 };
 
 // Mezcla final de N capas con blend modes. Push: mat3 std430 (48B) + opacity (52B).
@@ -57,10 +68,14 @@ public:
     // su Z-BUFFER (la imagen de profundidad del 3D) y todas sus validaciones
     // llevan el attachment de profundidad. Si son 0, el compositor funciona
     // como antes (sin z-buffer) — es lo que hace el motor de Android.
+    // `camFsSpv` es el shader de la MEZCLA EN EL ESPACIO DE LA CÁMARA
+    // (shaders/copy_camera.frag ✓): sin él, las capas 3D con fusión se
+    // dibujan como siempre (en el espacio de la pantalla ✓).
     bool init(VulkanContext& ctx, VkFormat outFormat,
               const uint32_t* vsSpv, size_t vsSize,
               const uint32_t* fsSpv, size_t fsSize,
-              uint32_t width = 0, uint32_t height = 0);
+              uint32_t width = 0, uint32_t height = 0,
+              const uint32_t* camFsSpv = nullptr, size_t camFsSize = 0);
     void destroy();
 
     // Pone el z-buffer a 1.0 (lejos): lo llama el dibujante UNA vez por
@@ -120,12 +135,23 @@ private:
         float depthInvD;   // 100B (1/D)
         float depthAlpha;  // 104B (z = alpha + beta·(1/Z_cam))
         float depthBeta;   // 108B
+        // La mezcla en el espacio de la cámara (After Effects ✓): el flag y los
+        // tres coeficientes de la afín de 1/Z_cam en la pantalla ✓.
+        // 112B..127B → 128 bytes en total, el MÍNIMO que garantiza Vulkan ✓
+        // (en esta máquina hay 4096 ✓).
+        float cameraSpace; // 112B (0/1)
+        float invZA;       // 116B
+        float invZB;       // 120B
+        float invZC;       // 124B
     };
 
     struct Program {
         VkDescriptorSetLayout dsl = VK_NULL_HANDLE;
         VkPipelineLayout layout = VK_NULL_HANDLE;
         VkPipeline pipes[uint32_t(BlendMode::COUNT)] = {};
+        // Los de la mezcla en el ESPACIO DE LA CÁMARA ✓ (con la prueba de
+        // profundidad ✓: solo las capas 3D los usan ✓).
+        VkPipeline camPipes[uint32_t(BlendMode::COUNT)] = {};
         // Los mismos pipelines con la PRUEBA DE PROFUNDIDAD encendida: son los
         // que dibujan las capas 3D en el z-buffer. Sin z-buffer quedan vacíos.
         VkPipeline depthPipes[uint32_t(BlendMode::COUNT)] = {};
@@ -134,7 +160,8 @@ private:
         // nativa de Vulkan no cubre (y los no separables) se resuelven por
         // shader en otro sitio (FrameRenderer::compositeVideoLayers): aquí
         // caen al pipeline Normal en vez de omitir la capa.
-        VkPipeline pipeFor(uint32_t mode, bool depth) const {
+        VkPipeline pipeFor(uint32_t mode, bool depth, bool cameraSpace = false) const {
+            if (cameraSpace && camPipes[mode]) return camPipes[mode];
             const VkPipeline* p = depth ? depthPipes : pipes;
             if (mode < uint32_t(BlendMode::COUNT) && p[mode]) return p[mode];
             return pipes[uint32_t(BlendMode::Normal)];
@@ -153,7 +180,7 @@ private:
     VulkanContext* ctx_ = nullptr;
     VkFormat outFormat_ = VK_FORMAT_UNDEFINED;
     VkSampler regularSampler_ = VK_NULL_HANDLE;
-    std::vector<uint32_t> vs_, fs_; // SPIR-V retenidos para programas diferidos
+    std::vector<uint32_t> vs_, fs_, camFs_; // SPIR-V retenidos para programas diferidos
     std::unordered_map<VkSampler, Program> programs_;
 
     // El Z-BUFFER del 3D: la imagen de profundidad del compositor (el tamaño
