@@ -207,6 +207,23 @@ inline Mat4 worldModelMatrix3D(const Timeline& tl, const Clip& c, TimeUs t,
     return mat4Mul(worldModelMatrix3D(tl, *p, t, halfW, halfH, depth + 1), local);
 }
 
+// El PLANO PROPIO de una máscara (fase 4 · máscaras 3D): una máscara puede
+// estar en un plano distinto del de su capa (más cerca, más lejos o girada ✓).
+//
+// Se compone el modelo de la CAPA con la transformación local de la máscara
+// (rotación en X e Y, y desplazamiento en Z ✓) y se proyecta con la cámara ✓:
+// de ahí sale la homografía del plano de la máscara ✓.
+//
+// La transformación local de la máscara va en el mismo sistema que la de la
+// capa ✓ (posiciones en píxeles del lienzo ✓, giros en grados ✓).
+inline Mat4 maskModelMatrix3D(const Mask& mask, TimeUs t) {
+    // El desplazamiento en Z va PRIMERO (en el sistema local ✓) y los giros
+    // después ✓: así la máscara se separa de la capa y luego se inclina ✓.
+    return mat4Mul(mat4RotX(mask.rotX.evaluate(t) * 3.14159265358979f / 180.f),
+                    mat4Mul(mat4RotY(mask.rotY.evaluate(t) * 3.14159265358979f / 180.f),
+                            mat4Translation(0.f, 0.f, mask.posZ.evaluate(t))));
+}
+
 // ¿La capa (o alguno de sus padres) está en 3D?
 inline bool isChain3D(const Timeline& tl, const Clip& c, int depth = 0) {
     if (c.layer3d.is3D) return true;

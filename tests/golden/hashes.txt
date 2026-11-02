@@ -76,6 +76,8 @@ scene_3d_cruce 0.500 80b8f7a86d4dd228
 scene_3d_cruce 1.500 e73ce80efe6de8de
 scene_3d_dof 0.500 5a84fd24f0daaf19
 scene_3d_dof 1.500 620c8b2a24b21265
+scene_3d_mask 0.500 0785f7ab45d59088
+scene_3d_mask 1.500 8477cc6d2a386e4a
 scene_shapes 0.500 5dc9530ba9fcf84f
 scene_shapes 1.500 d23a3495fc06af92
 sepia 0.500 a1bba172652147db

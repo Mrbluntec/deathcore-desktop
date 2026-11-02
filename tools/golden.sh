@@ -42,7 +42,7 @@ fi
 # MISMA escena con la cámara como capa de cámara (TrackType::Camera): los
 # hashes 3D tienen que seguir idénticos con la cámara actual ✓ (y los de la
 # capa de cámara coinciden con sus contrapartes ✓).
-EFFECTS=(base scene_3d scene_3d_dof scene_3d_cruce scene_3d_cam scene_3d_cam_dof scene_3d_blend scene_shapes vignette sepia gaussian_blur glow chromatic_shift rgb_split
+EFFECTS=(base scene_3d scene_3d_dof scene_3d_cruce scene_3d_cam scene_3d_cam_dof scene_3d_blend scene_3d_mask scene_shapes vignette sepia gaussian_blur glow chromatic_shift rgb_split
          pixelate heat_haze old_film film_grain channel_grain crt_tv color_grade
          look_copper fx_halftone lut curves hsl mirror edge_detect
          sharpen glitch_vhs cinematic filter_film_portra color_wheels
@@ -72,6 +72,8 @@ run_case() {
         cmd="$cmd --scene-3d-cam-dof"
     elif [[ "$fx" == "scene_3d_blend" ]]; then
         cmd="$cmd --scene-3d-blend"
+    elif [[ "$fx" == "scene_3d_mask" ]]; then
+        cmd="$cmd --scene-3d-mask"
     elif [[ "$fx" == "scene_shapes" ]]; then
         cmd="$cmd --scene-shapes"
 

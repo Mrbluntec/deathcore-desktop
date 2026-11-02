@@ -1,6 +1,9 @@
 #include "frame_renderer.h"
 #include "effects/mask_refine.h"
 #include "effects/dof_bokeh.h"
+// La homografía (la transformación proyectiva de un plano): la usan las
+// máscaras 3D, para proyectar su camino con su plano propio ✓.
+#include "../core/tracking/planar_tracker.h"
 #include <android/log.h>
 #include <atomic>
 #include <algorithm>
@@ -8,6 +11,68 @@
 #include <future>
 
 namespace dcore {
+
+// El camino de una máscara 3D, proyectado con su PLANO PROPIO.
+//
+// La máscara se 作者 en el espacio del LIENZO ✓ (como todas ✓), así que para
+// darle un plano propio hay que:
+//   1. deshacer la proyección de la CAPA (la cámara) → el espacio local ✓;
+//   2. aplicar la transformación local de la máscara (su Z y sus giros ✓) →
+//      su plano ✓;
+//   3. volver a proyectar (la capa y la cámara ✓) → el lienzo ✓.
+//
+// Los vértices se proyectan uno a uno ✓: un polígono con lados rectos se
+// proyecta en otro polígono con lados rectos ✓ (exacto ✓), y las curvas se
+// aproximan por sus vértices ✓.
+static Path projectMaskPath3D(const Path& path, const GpuMask& mp, const Homography& layerHomography,
+                              const Mat4& layerModel, const Camera3DData& cam, TimeUs t, float halfW,
+                              float halfH) {
+    Path out = path;
+
+    // La inversa de la homografía de la capa: el lienzo → el espacio local ✓.
+    Homography inv;
+    if (!layerHomography.invert(inv)) return out;
+
+    // El modelo de la máscara: el de la capa con su transformación local ✓.
+    Mask fake;
+    fake.posZ.setKey(t, mp.posZ);
+    fake.rotX.setKey(t, mp.rotXDeg);
+    fake.rotY.setKey(t, mp.rotYDeg);
+    const Mat4 maskModel = mat4Mul(layerModel, maskModelMatrix3D(fake, t));
+
+    // Y su homografía (la misma proyección que usa la capa ✓). La del
+    // compositor va en COLUMNAS (GLSL ✓) y la de Homography en FILAS ✓: se
+    // transpone ✓.
+    Mat3 maskHomography;
+    projectModelMatrix3D(maskModel, halfW, halfH, cam, t, maskHomography.m);
+    Homography maskH;
+    for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < 3; ++c) maskH.h[r * 3 + c] = maskHomography.m[c * 3 + r];
+
+    const float invW = 1.f / float(std::max(1, mp.compW));
+    const float invH = 1.f / float(std::max(1, mp.compH));
+    for (PathVertex& v : out.vertices) {
+        // El lienzo → NDC → el espacio local (deshaciendo la proyección ✓).
+        const float nx = float(v.x) * invW * 2.f - 1.f;
+        const float ny = float(v.y) * invH * 2.f - 1.f;
+        double fx, fy;
+        if (!inv.apply(nx, ny, fx, fy)) continue;
+        // El espacio local → el lienzo, con la proyección de la máscara ✓.
+        double tx, ty;
+        if (!maskH.apply(fx, fy, tx, ty)) continue;
+        // El NDC del compositor crece HACIA ABAJO (como el lienzo ✓), así que
+        // no hay que dar la vuelta a la Y ✓.
+        const float px = (tx + 1.f) * 0.5f * float(mp.compW);
+        const float py = (ty + 1.f) * 0.5f * float(mp.compH);
+        const float ddx = px - v.x;
+        const float ddy = py - v.y;
+        v.x = px;
+        v.y = py;
+        v.inX += ddx; v.inY += ddy;
+        v.outX += ddx; v.outY += ddy;
+    }
+    return out;
+}
 
 namespace {
 // Un aviso que se repetiría en cada fotograma se da una sola vez.
@@ -546,6 +611,9 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
             }
         }
 
+        // ¿La capa quedó ya proyectada por una máscara 3D? (entonces su
+        // transformación es la identidad ✓)
+        bool maskProjected = false;
         // Máscaras vectoriales de la capa (After Effects ✓) DIBUJADAS EN LA
         // GPU, todas: cada camino se rasteriza aquí (MSAA ✓ y stencil ✓) a la
         // resolución de este lienzo, se refina (difuminado, engorde, inversión,
@@ -559,8 +627,38 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
             const bool canRefine = refine && refine->isValid() && maskRefined_.image && maskAccum2_.image;
             GpuImage* accum[2] = {&maskRefined_, &maskAccum2_};
             GpuImage* maskTex = nullptr;
+            // ¿Alguna de las máscaras tiene plano propio? (entonces el recorte
+            // va después de la proyección ✓)
+            bool masksHaveOwnPlane = false;
+            for (const GpuMask& mp : masks)
+                if (mp.hasOwnPlane) masksHaveOwnPlane = true;
+            // Las máscaras 3D (con PLANO PROPIO ✓): su camino se proyecta con
+            // ese plano antes de rasterizarse ✓.
+            Mat4 layerModel = Mat4::identity();
+            Camera3DData cam3d{};
+            bool havePlane = false;
+            if (item.is3D) {
+                const float k = aspect() > 0.f ? aspect() : 1.f;
+                const float halfH = 540.f;
+                const float halfW = halfH / k;
+                layerModel = worldModelMatrix3D(tl, *item.clip, item.evalT, halfW, halfH);
+                cam3d = (const Camera3DData&)activeCamera3D(tl, item.evalT, halfW, halfH);
+                havePlane = true;
+            }
             for (size_t k = 0; k < masks.size(); ++k) {
                 const GpuMask& mp = masks[k];
+                // El camino de esta máscara: el de la capa, o el proyectado
+                // con su plano propio (máscaras 3D ✓).
+                Path path = mp.path;
+                if (havePlane && mp.hasOwnPlane) {
+                    const float k = aspect() > 0.f ? aspect() : 1.f;
+                    // La homografía de la capa, en filas (la de Homography ✓).
+                    Homography layerH;
+                    for (int r = 0; r < 3; ++r)
+                        for (int c = 0; c < 3; ++c) layerH.h[r * 3 + c] = item.req.transform.m[c * 3 + r];
+                    path = projectMaskPath3D(path, mp, layerH, layerModel, cam3d, item.evalT,
+                                             540.f / k, 540.f);
+                }
                 // Una malla por (clip, máscara), con su firma: solo se vuelve
                 // a subir cuando cambia el camino.
                 const uint64_t key = (uint64_t(item.clip->id) << 16) | uint64_t(k & 0xffff);
@@ -568,8 +666,8 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
                 auto feed = [&](uint64_t v) { sig ^= v; sig *= 1099511628211ull; };
                 feed(uint64_t(mp.compW)); feed(uint64_t(mp.compH));
                 feed(std::bit_cast<uint32_t>(mp.offX)); feed(std::bit_cast<uint32_t>(mp.offY));
-                feed(uint64_t(mp.path.vertices.size()));
-                for (const PathVertex& v : mp.path.vertices) {
+                feed(uint64_t(path.vertices.size()));
+                for (const PathVertex& v : path.vertices) {
                     feed(std::bit_cast<uint32_t>(v.x)); feed(std::bit_cast<uint32_t>(v.y));
                     feed(std::bit_cast<uint32_t>(v.inX)); feed(std::bit_cast<uint32_t>(v.inY));
                     feed(std::bit_cast<uint32_t>(v.outX)); feed(std::bit_cast<uint32_t>(v.outY));
@@ -582,7 +680,7 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
                     // El desplazamiento del seguimiento va PRIMERO (en el
                     // espacio de la composición ✓: la conversión se lo
                     // traslada consigo ✓).
-                    Path scaled = mp.path;
+                    Path scaled = path;
                     for (PathVertex& v : scaled.vertices) {
                         v.x += mp.offX;
                         v.y += mp.offY;
@@ -665,6 +763,29 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
                 maskTex = out;
             }
             if (maskTex) {
+                // Las máscaras 3D (con plano propio ✓) se recortan DESPUÉS de
+                // la proyección: su camino ya está en el lienzo ✓ (proyectado
+                // con su plano ✓), así que la capa tiene que estar en el
+                // lienzo también ✓.
+                //
+                // Sin eso, la máscara se recortaría en el espacio de la fuente
+                // ✗ y la capa 3D perdería la perspectiva ✗.
+                if (havePlane && masksHaveOwnPlane) {
+                    // La capa, proyectada ✓ (con su transformación ✓).
+                    GpuImage* projected = nextLayerOut();
+                    projected->layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                    LayerInput liProj{layerView, layerSampler, 1.f, BlendMode::Normal,
+                                     item.req.transform,
+                                     layerSrcW, layerSrcH, layerRotationDeg,
+                                     0, 0.f, 0, float(t) / 1'000'000.f};
+                    compositor_.composite(cmd, std::span(&liProj, 1), *projected, pool, true);
+                    projected->transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+                    layerView = projected->view;
+                    layerSampler = compositor_.regularSampler();
+                    layerSrcW = w_; layerSrcH = h_; layerRotationDeg = 0;
+                    item.req.transform = Mat3::identity();   // ya proyectada ✓
+                    maskProjected = true;
+                }
                 // Y el recorte del alfa de la capa, igual que con la imagen ✓.
                 layerNorm_.layout = VK_IMAGE_LAYOUT_UNDEFINED;
                 compositor_.convert(cmd, layerView, layerSampler, layerSrcW, layerSrcH,
@@ -895,7 +1016,12 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
         std::vector<LayerInput>& targetLayers = item.isText ? textLayers_ : layers_;
         LayerInput li{layerView, layerSampler,
                       matteApplied || mbApplied ? 1.f : item.req.opacity * item.opacityMul, item.req.blend,
-                      matteApplied || mbApplied ? Mat3::identity() : item.req.transform,
+                      // La máscara 3D deja la capa YA proyectada ✓ (el recorte
+                      // va después de la proyección ✓): su transformación es
+                      // la identidad ✓. La opacidad NO se toca aquí ✓ (la capa
+                      // proyectada se dibujó con opacidad 1 ✓ y la opacidad
+                      // de la capa se aplica en este paso ✓).
+                      matteApplied || mbApplied || maskProjected ? Mat3::identity() : item.req.transform,
                       layerSrcW, layerSrcH, layerRotationDeg,
                       item.filterType, item.intensity, item.isIncoming, float(t) / 1'000'000.f,
                       mbApplied ? 0.f : lightShade, mbApplied ? 0.f : lightSpec};

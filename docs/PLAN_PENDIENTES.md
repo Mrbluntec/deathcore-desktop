@@ -37,11 +37,15 @@ perspectiva ✓, y la silueta sigue en perspectiva ✓.
 - Pruebas: `dcore_transform3d_tests` ✓ (la afín contra la profundidad exacta ✓)
   y el caso golden `scene_3d_blend` ✓ (los 94 casos antiguos intactos ✓).
 
-**Lo que queda de este frente:** las **máscaras 3D** ✗ (una máscara con plano
-propio ✓, que flote en el espacio ✓). Hoy la máscara se rasteriza en el
-espacio de la COMPOSICIÓN ✓ y se aplica en la pantalla ✓, así que una capa 3D
-con máscara no conserva la perspectiva ✓ (además, al componer la máscara, la
-transformación de la capa se pierde ✗).
+**Las MÁSCARAS 3D también están hechas** ✓ (31 de octubre ✓): una máscara
+puede tener **plano propio** ✓ (`Mask::posZ/rotX/rotY` ✓, relativos a la capa
+✓ y animables ✓). Su camino se proyecta con ese plano ✓ y el recorte va
+**después** de la proyección de la capa ✓ (si no, la máscara se recortaría en
+el espacio de la fuente ✗ y la capa 3D perdería la perspectiva ✗). Caso
+golden `scene_3d_mask` ✓.
+
+**Lo que queda de este frente:** nada ✓ — las máscaras 3D y la fusión 3D están
+hechas ✓.
 
 ## 3 · Interfaz del tracker planar y estabilizador
 

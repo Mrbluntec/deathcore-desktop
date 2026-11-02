@@ -8549,17 +8549,17 @@
         </translation>
     </message>
     <message>
-        <location filename="../preview_worker_masks.cpp" line="243"/>
+        <location filename="../preview_worker_masks.cpp" line="251"/>
         <source>Esta GPU no tiene rasterizador de caminos: de las %1 máscaras de la capa solo se aplica la primera.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker_masks.cpp" line="263"/>
+        <location filename="../preview_worker_masks.cpp" line="271"/>
         <source>Máscara</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker_masks.cpp" line="264"/>
+        <location filename="../preview_worker_masks.cpp" line="272"/>
         <source>%1×%2</source>
         <translation type="unfinished"></translation>
     </message>

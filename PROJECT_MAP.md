@@ -118,7 +118,11 @@ graph TD
   (el golden es de hash bit-exacto ✓). La profundidad por píxel sale de la
   afín de 1/Z_cam en la pantalla ✓ (`cameraSpaceDepthCoeffs` ✓, exacta ✓).
   Golden: 96 casos ✓ (los 94 antiguos idénticos ✓ + `scene_3d_blend` ✓).
-  **Las máscaras 3D siguen SIN hacer ✗** (una máscara con plano propio ✓).
+- **Las MÁSCARAS 3D** ✓ (`31 de octubre` ✓): una máscara puede tener plano
+  propio ✓ (`Mask::posZ/rotX/rotY` ✓, relativos a la capa ✓ y animables ✓);
+  su camino se proyecta con ese plano ✓ y el recorte va DESPUÉS de la
+  proyección de la capa ✓. Caso golden `scene_3d_mask` ✓.
+  Golden: 98 casos ✓ (los 96 anteriores idénticos ✓).
 - **`main` está 13 commits por delante de `origin/main`** (sin push, por orden
   del Señor ✓).
 - **Siguiente decisión**: rotoscopia o planar expuesto en la app.

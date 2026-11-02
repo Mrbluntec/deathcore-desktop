@@ -57,6 +57,15 @@ struct GpuMask {
     // composición ✓): es lo que el seguimiento escribe y el publicador
     // evalúa por cabezal ✓; sin él, 0 (máscara estática ✓).
     float offX = 0.f, offY = 0.f;
+
+    // El PLANO PROPIO de la máscara (fase 4 · máscaras 3D ✓): su
+    // desplazamiento en Z y sus giros, RELATIVOS a la capa ✓. Con los tres a
+    // cero, la máscara está en el plano de la capa ✓ (lo de siempre ✓).
+    //
+    // Los evaluates ya vienen por cabezal ✓ (los publica el worker ✓).
+    float posZ = 0.f, rotXDeg = 0.f, rotYDeg = 0.f;
+    // ¿La máscara tiene plano propio? (Si no, se recorta como siempre ✓.)
+    bool hasOwnPlane = false;
 };
 
 class FrameRenderer {

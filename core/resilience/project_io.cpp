@@ -246,6 +246,11 @@ Value clipToJson(const Clip& c) {
             // quedan idénticos byte a byte ✓).
             if (!m.px.keys().empty()) mv.set("px", propToJson(m.px));
             if (!m.py.keys().empty()) mv.set("py", propToJson(m.py));
+            // El PLANO PROPIO de la máscara (3D ✓): su Z y sus giros ✓. Solo
+            // si tienen claves (los proyectos viejos quedan idénticos ✓).
+            if (!m.posZ.keys().empty()) mv.set("maskPosZ", propToJson(m.posZ));
+            if (!m.rotX.keys().empty()) mv.set("maskRotX", propToJson(m.rotX));
+            if (!m.rotY.keys().empty()) mv.set("maskRotY", propToJson(m.rotY));
             Value verts = Value::makeArr();
             for (const PathVertex& v : m.path.vertices) {
                 Value p = Value::makeArr();
@@ -415,6 +420,10 @@ std::unique_ptr<Clip> clipFromJson(const Value& o) {
             if (auto* v = mv.find("inverted")) m.inverted = v->asNum() != 0;
             jsonToProp(mv.find("px"), m.px);
             jsonToProp(mv.find("py"), m.py);
+            // El plano propio de la máscara (3D ✓).
+            jsonToProp(mv.find("maskPosZ"), m.posZ);
+            jsonToProp(mv.find("maskRotX"), m.rotX);
+            jsonToProp(mv.find("maskRotY"), m.rotY);
             if (auto* verts = mv.find("path"); verts && verts->type == json::Value::Type::Arr) {
                 for (const auto& p : verts->arr) {
                     if (p.type != json::Value::Type::Arr || p.arr.size() < 6) continue;

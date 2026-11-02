@@ -111,6 +111,12 @@ Jerarquía estricta de dependencias: `core` → `engine` → `render`/`platform`
      - Cámara 3D de 1/2 nodos (`Camera3D` en `core/timeline/layer3d.h`) y Luz puntual 3D (`Light3DData`: sombreado Lambertiano + especular Blinn-Phong de doble cara evaluado en `layer3DLighting` y aplicado en `shaders/copy.frag` via `Push::lightMult` / `Push::lightAdd`), animables con keyframes en `InspectorPanel.qml` (`fxIndex: -2` cámara, `fxIndex: -3` luz) y órdenes `set_layer_3d`, `set_camera`, `set_light`.
      - Profundidad de campo de la cámara 3D (foco, apertura, iris y su giro; el radio sale por texel del plano de profundidad, `shaders/dof_bokeh.frag`, golden `scene_3d_dof`) y luz puntual 3D con sombreado Lambertiano + Blinn-Phong (`Light3DData`, `layer3DLighting`, aplicado en `shaders/copy.frag`).
      - Caso golden `scene_3d` y suite `dcore_transform3d_tests`.
+     - **Las MÁSCARAS 3D** (31 de octubre ✓): una máscara puede tener PLANO
+       PROPIO (`Mask::posZ/rotX/rotY` ✓, relativos a la capa ✓ y
+       animables ✓). Su camino se proyecta con ese plano (vértice a vértice ✓)
+       y el recorte va DESPUÉS de la proyección de la capa ✓ (si no, la
+       máscara se recortaría en el espacio de la fuente ✗ y la capa 3D
+       perdería la perspectiva ✗). Caso golden `scene_3d_mask` ✓.
      - **La mezcla en el espacio de la cámara** (31 de octubre ✓): una capa 3D
        con un modo de fusión distinto de Normal se mezcla como la ve la cámara
        (After Effects ✓) — el patrón sin la deformación de la perspectiva ✓ y

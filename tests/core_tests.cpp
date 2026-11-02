@@ -309,6 +309,11 @@ static void test_project_roundtrip() {
         m.path.vertices.push_back({10.f, 20.f, 1.f, 2.f, 3.f, 4.f, true});
         m.path.vertices.push_back({110.f, 20.f, 0, 0, 0, 0, true});
         m.path.vertices.push_back({110.f, 120.f, 0, 0, 0, 0, true});
+        // El PLANO PROPIO de la máscara (3D ✓): su Z y sus giros, relativos a
+        // la capa ✓. También tienen que sobrevivir al guardado ✓.
+        m.posZ.setKey(0, 140.f);
+        m.rotX.setKey(0, 12.f);
+        m.rotY.setKey(0, 38.f);
         a->masks.push_back(std::move(m));
     }
     // El 3D de la capa: la profundidad, la orientación y el ancla se
@@ -422,6 +427,10 @@ static void test_project_roundtrip() {
             CHECK(std::fabs(m.path.vertices[0].outX - 3.f) < 0.01f);
             CHECK(m.path.vertices[0].closed);
         }
+        // El plano propio de la máscara (3D ✓) ✓.
+        CHECK(m.posZ.keys().size() == 1 && std::fabs(m.posZ.evaluate(0) - 140.f) < 0.01f);
+        CHECK(m.rotX.keys().size() == 1 && std::fabs(m.rotX.evaluate(0) - 12.f) < 0.01f);
+        CHECK(m.rotY.keys().size() == 1 && std::fabs(m.rotY.evaluate(0) - 38.f) < 0.01f);
     }
     if (a2 && a2->fxChain.size() == 1) CHECK(a2->fxChain[0]->typeName() == "test_fx");
     CHECK(loadedSources.size() == 2 && loadedSources[3] == "/audio/musica.mp3");

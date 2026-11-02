@@ -204,7 +204,7 @@ plan B ✓, el mismo código de geometría ✓). Prueba:
 `dcore_shape_gpu_tests` (61 comprobaciones ✓: la imagen de la GPU contra la
 de CPU ✓, con la tolerancia declarada ✓).
 
-## Fase 3 · 3D — **casi hecha**
+## Fase 3 · 3D — **hecha**
 
 ✓ La **transformación 3D por capa** (`Layer3D` en `core/timeline/layer3d.h` ✓:
 `is3D`, `acceptLights`, `posZ`, `rotX`, `rotY`, `rotZ`, `anchorZ` ✓), con
@@ -238,6 +238,14 @@ Effects ✓.
 ✗ El **z-buffer**: no hay oclusión entre planos 3D que se intersectan (la
 profundidad ordena las capas, no las oculta ✗; no hay nada de depth en
 `render/` ✗).
+✓ Las **MÁSCARAS 3D**: una máscara puede tener **plano propio** ✓ (su
+profundidad `posZ` ✓ y sus giros `rotX`/`rotY` ✓, relativos a la capa ✓ y
+animables ✓). Su camino se proyecta con ese plano ✓ (vértice a vértice ✓) y el
+recorte va **después** de la proyección de la capa ✓ — si no, la máscara se
+recortaría en el espacio de la fuente ✗ y la capa 3D perdería la perspectiva
+✗. Caso golden `scene_3d_mask` ✓ (y el plano propio se guarda en el proyecto
+✓).
+
 ✓ La **fusión 3D**: una capa 3D con un modo de fusión distinto de Normal se
 mezcla en el **espacio de la cámara** (After Effects ✓): el patrón es el que ve
 la cámara, sin la deformación de la perspectiva ✓, y la silueta sigue en

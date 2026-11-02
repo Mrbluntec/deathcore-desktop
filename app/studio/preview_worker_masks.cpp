@@ -227,9 +227,17 @@ void PreviewWorker::refreshMasks(const Timeline& tl, TimeUs head) {
         if (renderer_->hasPathRenderer()) {
             std::vector<GpuMask> gpu;
             gpu.reserve(masks->size());
-            for (const Mask& m : *masks)
-                gpu.push_back({m.path, compW_, compH_, m.feather, m.expansion, m.opacity, m.inverted, int(m.mode),
-                               m.px.evaluate(head), m.py.evaluate(head)});
+            for (const Mask& m : *masks) {
+                // El plano propio de la máscara (3D ✓): su Z y sus giros,
+                // relativos a la capa ✓.
+                const float posZ = m.posZ.evaluate(head);
+                const float rotX = m.rotX.evaluate(head);
+                const float rotY = m.rotY.evaluate(head);
+                const bool ownPlane = posZ != 0.f || rotX != 0.f || rotY != 0.f;
+                gpu.push_back({m.path, compW_, compH_, m.feather, m.expansion, m.opacity, m.inverted,
+                               int(m.mode), m.px.evaluate(head), m.py.evaluate(head),
+                               posZ, rotX, rotY, ownPlane});
+            }
             renderer_->setClipMaskPaths(clipId, std::move(gpu));
             renderer_->setClipMask(clipId, 0);   // sin la imagen de la máscara
             continue;

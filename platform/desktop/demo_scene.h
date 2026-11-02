@@ -33,6 +33,9 @@ struct DemoOptions {
     // delante se mezcla con "Multiplicar", así que su patrón se ve como lo ve
     // la cámara y no con la deformación de la perspectiva ✓.
     bool scene3DBlend = false;
+    // Las MÁSCARAS 3D: la capa 3D de delante lleva una máscara con PLANO
+    // PROPIO (girada y separada de la capa ✓), que se proyecta con ese plano ✓.
+    bool scene3DMask = false;
     // Fase B1: la MISMA escena 3D, pero con la cámara como CAPA DE CÁMARA
     // (pista TrackType::Camera + Clip::cam) y no como propiedad de la línea
     // de tiempo: las claves y los valores son LOS MISMOS, así que el hash
@@ -89,6 +92,17 @@ inline constexpr TimeUs kDemoDuration = 8'000'000; // duración sin video: 8 s, 
 
 // Devuelve "" si todo fue bien, o el motivo del fallo.
 // *durationOut: duración de la escena (la del video, o kDemoDuration).
+// El rectángulo de la máscara 3D de la escena de prueba (en el espacio del
+// lienzo ✓): un cuarto de la pantalla, abajo a la izquierda ✓.
+inline std::vector<PathVertex> demoMaskRect(uint32_t w, uint32_t h) {
+    const float x0 = float(w) * 0.06f, y0 = float(h) * 0.35f;
+    const float x1 = float(w) * 0.24f, y1 = float(h) * 0.97f;
+    return {PathVertex{x0, y0, 0.f, 0.f, 0.f, 0.f, true},
+            PathVertex{x1, y0, 0.f, 0.f, 0.f, 0.f, true},
+            PathVertex{x1, y1, 0.f, 0.f, 0.f, 0.f, true},
+            PathVertex{x0, y1, 0.f, 0.f, 0.f, 0.f, true}};
+}
+
 inline std::string buildDemoScene(DesktopRenderer& r, VulkanContext& ctx, Timeline& tl,
                                   const DemoOptions& opt, TimeUs* durationOut = nullptr) {
     const uint32_t w = r.width(), h = r.height();
@@ -176,6 +190,19 @@ inline std::string buildDemoScene(DesktopRenderer& r, VulkanContext& ctx, Timeli
                 ov->blend = BlendMode::Multiply;
                 ov->opacity.setKey(0, 1.0f);
             }
+            if (opt.scene3DMask) {
+                // Una MÁSCARA con PLANO PROPIO ✓: un rectángulo (en el espacio
+                // del lienzo ✓) que va girado y separado de la capa ✓. Al
+                // recortarse DESPUÉS de la proyección (After Effects ✓), el
+                // recorte se ve con la perspectiva del plano de la máscara ✓.
+                Mask m;
+                for (const PathVertex& v : demoMaskRect(w, h)) m.path.vertices.push_back(v);
+                // El plano propio: girado en Y y separado de la capa ✓.
+                m.rotY.setKey(0, 38.f);
+                m.rotX.setKey(0, 12.f);
+                m.posZ.setKey(0, 140.f);
+                ov->masks.push_back(std::move(m));
+            }
             ov->layer3d.rotX.setKey(0, 18.0f);
             ov->layer3d.rotY.setKey(0, -28.0f, Interp::EaseInOut);
             ov->layer3d.rotY.setKey(dur / 2, 28.0f, Interp::EaseInOut);
@@ -194,7 +221,21 @@ inline std::string buildDemoScene(DesktopRenderer& r, VulkanContext& ctx, Timeli
                 ov->layer3d.rotY.setKey(0, 40.0f);
             }
         }
-        if (!tl.addClip(layer, std::move(ov))) return "no se pudo insertar la capa superpuesta";
+        Clip* ovAdded = tl.addClip(layer, std::move(ov));
+        if (!ovAdded) return "no se pudo insertar la capa superpuesta";
+        if (opt.scene3DMask) {
+            // La máscara con plano PROPIO, publicada al renderizador ✓ (la
+            // app publica las suyas ✓; aquí, en la escena de prueba ✓).
+            GpuMask gm;
+            for (const PathVertex& v : demoMaskRect(w, h)) gm.path.vertices.push_back(v);
+            gm.compW = int(w);
+            gm.compH = int(h);
+            gm.posZ = 140.f;
+            gm.rotXDeg = 12.f;
+            gm.rotYDeg = 38.f;
+            gm.hasOwnPlane = true;
+            r.setClipMaskPaths(ovAdded->id, {gm});
+        }
         if (opt.scene3D) {
             const TrackId backLayer = tl.addSecondaryTrack();
             auto ovBack = std::make_unique<Clip>();

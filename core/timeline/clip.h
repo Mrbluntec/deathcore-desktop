@@ -132,6 +132,19 @@ struct Mask {
     // rasgo en el lienzo SIN mover el contenido ✓. Sin claves, 0 = estática ✓;
     // las claves van en tiempo de la LÍNEA (la convención de la pos ✓).
     Property<float> px, py;
+
+    // El PLANO PROPIO de la máscara (fase 4 · máscaras 3D): una máscara no
+    // tiene por qué estar en el plano de su capa ✓ — puede estar delante o
+    // detrás (posZ ✓) y girada (rotX, rotY ✓), como una hoja de vidrio
+    // recortada que flota en la escena ✓.
+    //
+    // Es RELATIVO a la capa ✓ (su plano es el de la capa ✓, y esto lo
+    // desplaza dentro de él ✓). Sin claves, todo en 0 = el plano de la capa ✓
+    // (que es lo de siempre ✓).
+    //
+    // Solo tiene efecto si la CAPA es 3D ✓ (en una capa 2D no hay plano
+    // propio: la cámara no la ve en perspectiva ✓).
+    Property<float> posZ, rotX, rotY;
 };
 
 // ESCRITORIO · El seguimiento (After Effects · Fase 4): el recuadro que marca
