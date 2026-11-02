@@ -19,6 +19,29 @@ ColumnLayout {
     readonly property bool usable: clipKind === "video"
     readonly property bool busy: Studio.tracking
     readonly property int maskCount: clip && clip.masks ? clip.masks.length : 0
+
+    // La HERRAMIENTA del visor: el recuadro y el punto se marcan arrastrando
+    // sobre la imagen (como en After Effects ✓). Esta pestaña la enciende y
+    // le pasa el clip; el overlay escribe el recuadro en el motor ✓.
+    function beginTool() {
+        if (!pane.usable) return
+        TrackerState.begin()
+        TrackerState.clipId = pane.clip ? pane.clip.id : -1
+        TrackerState.cw = Studio.frameWidth
+        TrackerState.ch = Studio.frameHeight
+    }
+    // La región que el motor tiene ahora: al abrir la pestaña, el overlay
+    // se pone en su sitio ✓.
+    function syncToolRegion() {
+        if (!pane.usable || !pane.clip) return
+        const t = pane.track
+        TrackerState.ndcX = t.cx * 2 - 1
+        TrackerState.ndcY = 1 - t.cy * 2
+        TrackerState.boxW = Math.max(16, Math.round(t.w * Studio.frameWidth))
+        TrackerState.boxH = Math.max(16, Math.round(t.h * Studio.frameHeight))
+        TrackerState.placed = true
+    }
+    Component.onCompleted: syncToolRegion()
     // A dónde se aplican las claves: -1 = la posición del clip (clavar el
     // rasgo ✓); 0.. = la máscara K de la capa (K desde 1 ✓): la máscara
     // persigue al rasgo sin mover el contenido ✓. Solo «Seguir rasgo» puede
@@ -81,6 +104,18 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: 6
         Text { text: qsTr("Recuadro del rasgo"); color: Theme.text2; font { family: Theme.sans; pixelSize: Theme.fontMeta; bold: true } }
+
+        // Marcar el recuadro EN EL VISOR: se enciende la herramienta y se
+        // arrastra el punto sobre el rasgo (como en After Effects ✓).
+        Button {
+            text: TrackerState.mode ? qsTr("Marcar en el lienzo…") : qsTr("Marcar el recuadro en el lienzo")
+            enabled: !pane.busy
+            Layout.fillWidth: true
+            onClicked: {
+                if (TrackerState.mode) { TrackerState.end(); TrackerState.clipId = -1 }
+                else pane.beginTool()
+            }
+        }
 
         RegionRow { label: qsTr("Centro X"); field: "cx" }
         RegionRow { label: qsTr("Centro Y"); field: "cy" }

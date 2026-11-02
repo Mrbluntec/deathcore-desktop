@@ -102,6 +102,48 @@ int main(int argc, char* argv[]) {
         }
     }
 
+    // ── La herramienta del seguimiento en el visor ──────────────────────
+    // La pestaña de seguimiento enciende el overlay (el recuadro y el punto
+    // sobre el rasgo ✓) y al arrastrar se escribe el recuadro en el motor ✓.
+    // Aquí se comprueba que la herramienta EXISTE y que se enciende sin
+    // romper la app ✓ (que el recuadro llegue al motor lo comprueba la
+    // prueba del núcleo, que ya lo hacía con la orden de IA ✓).
+    {
+        const std::string trkProj = "/tmp/dcore_ui_test_tracker.dcproj";
+        std::filesystem::remove(trkProj);
+        std::string cmd2 = "QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \"" + appPath + "\" "
+                           "--profile TestTracker "
+                           "--action import:" + clipPath + " "
+                           "--action insptab:track "
+                           "--action tracker:on "
+                           "--action save:" + trkProj + " "
+                           "--capture /tmp/dcore_ui_test_tracker.png "
+                           "--capture-after 6000 > /dev/null 2>&1";
+        const int ret2 = std::system(cmd2.c_str());
+        if (ret2 != 0) {
+            std::cerr << "[ERROR] La app con la herramienta de seguimiento terminó con código: " << ret2 << "\n";
+            return 9;
+        }
+        if (!std::filesystem::exists(trkProj)) {
+            std::cerr << "[ERROR] La herramienta del seguimiento rompió la app (no se guardó el proyecto).\n";
+            return 10;
+        }
+        // El proyecto tiene que llevar la región del seguimiento. Las claves
+        // del formato son trackCx/trackCy/trackW/trackH ✓ (no "track": el
+        // nombre del bloque del JSON es otro ✓).
+        {
+            std::ifstream tf(trkProj);
+            const std::string tc((std::istreambuf_iterator<char>(tf)), std::istreambuf_iterator<char>());
+            if (tc.find("trackCx") == std::string::npos || tc.find("trackCy") == std::string::npos ||
+                tc.find("trackW") == std::string::npos || tc.find("trackH") == std::string::npos) {
+                std::cerr << "[ERROR] El proyecto no guardó la región del seguimiento.\n";
+                return 11;
+            }
+        }
+        std::filesystem::remove(trkProj);
+        std::filesystem::remove("/tmp/dcore_ui_test_tracker.png");
+    }
+
     std::filesystem::remove(projOut);
     std::filesystem::remove(captureOut);
     std::filesystem::remove(subsIn);

@@ -13,7 +13,7 @@ qt_add_executable(dcore_studio MACOSX_BUNDLE WIN32
 )
 
 # Theme.qml es un singleton: debe marcarse ANTES de crear el módulo.
-set_source_files_properties(Theme.qml Project.qml InspectorState.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(Theme.qml Project.qml InspectorState.qml TrackerState.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_qml_module(dcore_studio
     URI DeathcoreStudio
@@ -59,6 +59,7 @@ qt_add_qml_module(dcore_studio
         TopBar.qml
         LibraryPanel.qml
         ViewerPanel.qml
+        TrackerOverlay.qml
         InspectorPanel.qml
         TimelinePanel.qml
         TimelineRuler.qml
@@ -96,6 +97,7 @@ qt_add_qml_module(dcore_studio
         AssistantPanel.qml
         InspSection.qml
         InspectorState.qml
+        TrackerState.qml
         LayerInOut.qml
         InspTransformTab.qml
         InspTextTab.qml

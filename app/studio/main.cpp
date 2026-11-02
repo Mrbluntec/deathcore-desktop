@@ -328,6 +328,17 @@ int main(int argc, char* argv[]) {
                     if (auto* i = engine.rootObjects().first()->findChild<QObject*>("inspector"))
                         QMetaObject::invokeMethod(i, "showTab", Q_ARG(QVariant, a.value(1)));
             }
+            else if (op == "tracker") {      // tracker:on|off|region  (la herramienta del seguimiento)
+                // Enciende o apaga la herramienta del seguimiento en el visor
+                // (el recuadro y el punto) ✓, y con «region» escribe un
+                // recuadro en el motor para comprobarlo ✓.
+                if (!engine.rootObjects().isEmpty()) {
+                    if (auto* v = engine.rootObjects().first()->findChild<QObject*>("trackerOverlay")) {
+                        if (a.value(1) == "on") QMetaObject::invokeMethod(v, "beginTool");
+                        else QMetaObject::invokeMethod(v, "endTool");
+                    }
+                }
+            }
             else if (op == "seltrack") {     // seltrack:índice[:a]  elegir la cabecera de una pista
                 if (!engine.rootObjects().isEmpty())
                     QMetaObject::invokeMethod(engine.rootObjects().first(), "selectTrack",

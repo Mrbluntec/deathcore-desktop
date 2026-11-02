@@ -80,6 +80,16 @@ Rectangle {
                 onEditTextRequested: (id) => viewer.editTextRequested(id)
                 onEmptyClicked: Studio.togglePlay()
             }
+            // La herramienta de SEGUIMIENTO (fase B4): el recuadro de la
+            // plantilla y el punto sobre el rasgo. Encima de las manijas de la
+            // transformación, que solo se ven cuando hay una capa elegida ✓.
+            TrackerOverlay {
+                id: trackerOverlay
+                objectName: "trackerOverlay"
+                anchors.fill: parent
+                frame: Qt.rect(preview.x + preview.frameRect.x, preview.y + preview.frameRect.y, preview.frameRect.width, preview.frameRect.height)
+                z: 6
+            }
         }
 
         // transporte
