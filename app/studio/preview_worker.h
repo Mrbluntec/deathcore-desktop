@@ -154,7 +154,7 @@ public slots:
     // El SEGUVIMIENTO (preview_worker_tracks.cpp): el recuadro del rasgo y
     // el análisis (sigue el rasgo «0» o estabiliza la cámara «1») ✓.
     void setTrackerRegion(quint32 clipId, const QVariantMap& region);
-    void trackMotion(quint32 clipId, int kind, bool apply, int maskIndex = -1);
+    void trackMotion(quint32 clipId, int kind, bool apply, int maskIndex = -1, bool planar = false);
     void cancelTracking();
     void clearTracking(quint32 clipId);                              // quitar las claves del rango del clip
     void setClipAnimation(quint32 clipId, const QVariantMap& changes);
@@ -450,7 +450,12 @@ private:
     // El seguimiento en curso (preview_worker_tracks.cpp ✓): el análisis
     // corre en su propio hilo; las claves se escriben SOLO en el hilo del
     // worker (la muestra llega en cola ✓).
-    struct TrackSample { qint64 t; double vx, vy; };
+    struct TrackSample { qint64 t; double vx, vy;
+        // El planar completo añade la corrección de GIRO (rad ✓) y de
+        // ESCALA (1 = nada ✓) sobre las bases de la capa ✓; en los modos
+        // de traslación valen 0 y 1 ✓.
+        double rot = 0, scl = 1;
+    };
     // El resultado del análisis: las muestras (tiempo de la LÍNEA ✓ y el
     // desplazamiento deseado en NDC del contenido, ANTES del factor de la
     // capa ✓) y, si falló, el motivo ✓.
@@ -464,6 +469,9 @@ private:
     struct TrackJob {
         quint32 clipId = 0;
         int kind = 0;                      // 0 seguir rasgo · 1 estabilizar cámara
+        // El estabilizador planar: con la homografía entera (giro+escala ✓)
+        // en vez de solo la traslación ✓. Solo vale con kind==1 ✓.
+        bool planar = false;
         // Dónde se aplican las claves: -1 = la posición de la capa (clavar
         // el rasgo ✓); 0..n = la máscara `n` de la capa (la máscara sigue al
         // rasgo ✓; solo con «seguir rasgo» ✓).
@@ -475,7 +483,7 @@ private:
         TimeMap timeMap;
         TrackerRegion region;
     };
-    void trackJob(const TrackJob& job);
+    void trackJob(TrackJob job);
     void wrapTrack(const TrackJob& job, bool ok, TrackNote note);
     void trackFinished(const TrackJob& job, bool ok, TrackNote note);
     std::thread trackThread_;

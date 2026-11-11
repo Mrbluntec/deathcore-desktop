@@ -2405,32 +2405,62 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspTrackTab.qml" line="172"/>
+        <location filename="../InspTrackTab.qml" line="169"/>
+        <source>Modo de estabilización</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../InspTrackTab.qml" line="174"/>
+        <source>Posición</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../InspTrackTab.qml" line="174"/>
+        <source>solo temblor</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../InspTrackTab.qml" line="179"/>
+        <source>Planar completo</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../InspTrackTab.qml" line="179"/>
+        <source>giro y zoom</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../InspTrackTab.qml" line="188"/>
+        <source>El planar corrige también el giro y el zoom de la cámara; pide un vídeo sin rueda de escaneo y bien texturado (malla de parches ✓).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../InspTrackTab.qml" line="205"/>
         <source>Seguir rasgo</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspTrackTab.qml" line="178"/>
+        <location filename="../InspTrackTab.qml" line="211"/>
         <source>Estabilizar la cámara</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspTrackTab.qml" line="185"/>
+        <location filename="../InspTrackTab.qml" line="218"/>
         <source>Cancelar</source>
         <translation type="unfinished">Cancel</translation>
     </message>
     <message>
-        <location filename="../InspTrackTab.qml" line="199"/>
+        <location filename="../InspTrackTab.qml" line="232"/>
         <source>Progreso del seguimiento</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspTrackTab.qml" line="215"/>
+        <location filename="../InspTrackTab.qml" line="248"/>
         <source>Analizando el movimiento…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../InspTrackTab.qml" line="223"/>
+        <location filename="../InspTrackTab.qml" line="256"/>
         <source>Quitar seguimiento</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5012,54 +5042,54 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1399"/>
+        <location filename="../commands_builtin.cpp" line="1403"/>
         <source>Falta la ruta del archivo Lottie.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1501"/>
+        <location filename="../commands_builtin.cpp" line="1505"/>
         <source>El idioma puede ser «system», «es» o «en».</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1506"/>
+        <location filename="../commands_builtin.cpp" line="1510"/>
         <source>Falta la carpeta de exportación.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1512"/>
+        <location filename="../commands_builtin.cpp" line="1516"/>
         <source>La calidad va de 0 (normal) a 2 (máxima).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1524"/>
-        <location filename="../commands_builtin.cpp" line="1569"/>
+        <location filename="../commands_builtin.cpp" line="1528"/>
+        <location filename="../commands_builtin.cpp" line="1573"/>
         <source>El objetivo de sonoridad va en LUFS negativos (−14, −16, −23).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../commands_builtin.cpp" line="209"/>
-        <location filename="../commands_builtin.cpp" line="1400"/>
+        <location filename="../commands_builtin.cpp" line="1404"/>
         <source>No existe el archivo %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1460"/>
+        <location filename="../commands_builtin.cpp" line="1464"/>
         <source>Tecla desconocida: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1470"/>
+        <location filename="../commands_builtin.cpp" line="1474"/>
         <source>No hay ventana para la tecla.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1533"/>
+        <location filename="../commands_builtin.cpp" line="1537"/>
         <source>Ajuste desconocido: %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../commands_builtin.cpp" line="1547"/>
+        <location filename="../commands_builtin.cpp" line="1551"/>
         <source>Ya hay una exportación en curso.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9017,48 +9047,58 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker_tracks.cpp" line="160"/>
+        <location filename="../preview_worker_tracks.cpp" line="227"/>
         <source>No hay ningún clip que seguir.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker_tracks.cpp" line="162"/>
+        <location filename="../preview_worker_tracks.cpp" line="229"/>
         <source>Solo se puede seguir la imagen de un vídeo.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker_tracks.cpp" line="171"/>
+        <location filename="../preview_worker_tracks.cpp" line="241"/>
         <source>Este clip no viene de un archivo: no se puede seguir.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker_tracks.cpp" line="175"/>
+        <location filename="../preview_worker_tracks.cpp" line="245"/>
         <source>El clip es demasiado corto para el análisis.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker_tracks.cpp" line="220"/>
+        <location filename="../preview_worker_tracks.cpp" line="291"/>
         <source>El vídeo no trae imagen.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker_tracks.cpp" line="256"/>
+        <location filename="../preview_worker_tracks.cpp" line="316"/>
+        <source>El vídeo trae giro de la fuente (%1°): el estabilizador planar completo no lo soporta aún; se estabiliza solo la posición.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../preview_worker_tracks.cpp" line="343"/>
         <source>Análisis cancelado.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker_tracks.cpp" line="323"/>
+        <location filename="../preview_worker_tracks.cpp" line="368"/>
+        <source>El recuadro es demasiado pequeño para la malla planar; se estabiliza solo la posición.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../preview_worker_tracks.cpp" line="446"/>
         <source>No hay fotogramas suficientes para el análisis.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker_tracks.cpp" line="327"/>
+        <location filename="../preview_worker_tracks.cpp" line="450"/>
         <source>El rasgo se perdió en más de la mitad del clip.</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location filename="../preview_worker_tracks.cpp" line="366"/>
-        <location filename="../preview_worker_tracks.cpp" line="442"/>
+        <location filename="../preview_worker_tracks.cpp" line="510"/>
+        <location filename="../preview_worker_tracks.cpp" line="608"/>
         <source>%n muestras del seguimiento</source>
         <translation type="unfinished">
             <numerusform></numerusform>
@@ -9066,17 +9106,22 @@
         </translation>
     </message>
     <message>
-        <location filename="../preview_worker_tracks.cpp" line="436"/>
+        <location filename="../preview_worker_tracks.cpp" line="600"/>
         <source>la máscara %1 persigue al rasgo</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker_tracks.cpp" line="437"/>
+        <location filename="../preview_worker_tracks.cpp" line="602"/>
         <source>cámara estabilizada</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker_tracks.cpp" line="437"/>
+        <location filename="../preview_worker_tracks.cpp" line="602"/>
+        <source>cámara estabilizada (planar)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../preview_worker_tracks.cpp" line="603"/>
         <source>rasgo clavado</source>
         <translation type="unfinished"></translation>
     </message>

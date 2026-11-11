@@ -127,6 +127,73 @@ struct RotMap {
     }
 };
 
+// ── la malla de parches del estabilizador PLANAR ────────────────────────────
+//
+// El movimiento de la CÁMARA no es el desplazamiento de un punto: es una
+// transformación de un plano (giro, zoom, traslación…). Se mide con una malla
+// de parches de NCC (el mismo bloque de correlación del tracker de un punto
+// ✓): cada parche se busca en el fotograma siguiente alrededor de donde estaba
+// ✓, los pares van a la homografía RANSAC (`planar_tracker.h` ✓) y de ahí al
+// estabilizador, que suaviza la trayectoria en el espacio de la SIMILITUD ✓
+// (escala+giro+traslación ✓). Los nodos siguen al contenido: cada acierto
+// mueve su posición (la malla viaja con el plano ✓); un parche que pierde su
+// casamiento se retira de los pares ESE fotograma (el RANSAC tolera los
+// mentirosos, pero no hace falta regalarle ruido ✓).
+struct PatchMesh {
+    struct Node { double x, y; };
+    int patch = 16;                      // lado del parche (px ANALIZADOS ✓)
+    int radius = 8;                      // búsqueda fotograma a fotograma ✓
+    std::vector<Node> nodes;
+
+    // Coloca la malla dentro de la caja del recuadro (px ANALIZADOS ✓).
+    // Devuelve false si la caja no da para la malla (cae al estabilizador de
+    // traslación ✓).
+    bool layout(const GrayImage& g, double bx, double by, double bw, double bh) {
+        nodes.clear();
+        const int cols = std::clamp(int(bw / 60.0), 2, 6);
+        const int rows = std::clamp(int(bh / 60.0), 2, 6);
+        if (bw < patch || bh < patch || g.width < patch || g.height < patch) return false;
+        for (int r = 0; r < rows; ++r)
+            for (int c = 0; c < cols; ++c) {
+                const double x = bx + bw * (c + 1) / (cols + 1);
+                const double y = by + bh * (r + 1) / (rows + 1);
+                nodes.push_back({x, y});
+            }
+        return !nodes.empty();
+    }
+
+    // El recorte del parche (la plantilla de la NCC es la imagen ENTERA ✓:
+    // hay que darla ya recortada ✓).
+    GrayImage crop(const GrayImage& g, const Node& n) const {
+        const int h = patch / 2;
+        const int x0 = std::clamp(int(n.x) - h, 0, g.width - patch);
+        const int y0 = std::clamp(int(n.y) - h, 0, g.height - patch);
+        GrayImage out(patch, patch);
+        for (int y = 0; y < patch; ++y)
+            std::copy_n(&g.pixels[size_t(y0 + y) * size_t(g.width) + size_t(x0)], size_t(patch),
+                        &out.pixels[size_t(y) * size_t(patch)]);
+        return out;
+    }
+
+    // Los casamientos del fotograma `from` al `to`: los pares (RANSAC ✓) y
+    // cuántos parches sobrevivieron ✓.
+    size_t follow(const GrayImage& from, const GrayImage& to, std::vector<PointPair>& pairs) {
+        pairs.clear();
+        CorrelationBlock block;
+        for (Node& n : nodes) {
+            block.build(crop(from, n));     // la plantilla vive en el ANTERIOR ✓
+            const CorrelationPeak pk = block.findPeak(to, int(n.x) - patch / 2, int(n.y) - patch / 2, radius);
+            // La NCC vale [−1,1] ✓: por debajo de 0.45 el parche no casó con
+            // nada decente (luz cambiada, oclusión ✓): sin par este fotograma ✓.
+            if (!pk.valid || pk.score < 0.45) continue;
+            const double nx = pk.x + patch / 2.0, ny = pk.y + patch / 2.0;
+            pairs.push_back({n.x, n.y, nx, ny});
+            n.x = nx; n.y = ny;             // la malla viaja con el plano ✓
+        }
+        return pairs.size();
+    }
+};
+
 } // namespace
 
 // ── el recuadro del rasgo a seguir ──────────────────────────────────────────
@@ -152,7 +219,7 @@ void PreviewWorker::setTrackerRegion(quint32 clipId, const QVariantMap& region) 
 }
 
 // ── arrancar el análisis (sigue el rasgo «0» o estabiliza la cámara «1») ────
-void PreviewWorker::trackMotion(quint32 clipId, int kind, bool apply, int maskIndex) {
+void PreviewWorker::trackMotion(quint32 clipId, int kind, bool apply, int maskIndex, bool planar) {
     if (!session_ || trackRunning_) return;
     auto snap = session_->snapshot();
     if (!snap) return;
@@ -162,6 +229,9 @@ void PreviewWorker::trackMotion(quint32 clipId, int kind, bool apply, int maskIn
         emit notice(tr("Solo se puede seguir la imagen de un vídeo."), true);
         return;
     }
+    // El planar completo solo en el estabilizador (con «seguir rasgo» no pinta
+    // nada ✓): sin él, cae al modo que venga ✓.
+    if (planar && kind != 1) planar = false;
     // El destino máscara: índice válido y solo con «seguir rasgo» (el
     // estabilizador mueve el CONTENTIDO entero; una máscara que persigue un
     // rasgo dentro de un contenido estabilizado no tiene respuesta sólida ✓).
@@ -179,6 +249,7 @@ void PreviewWorker::trackMotion(quint32 clipId, int kind, bool apply, int maskIn
     TrackJob job;
     job.clipId = clipId;
     job.kind = kind == 1 ? 1 : 0;
+    job.planar = planar && job.kind == 1;
     job.maskIndex = maskIndex;
     job.apply = apply;
     job.path = it->second.path;          // el ORIGINAL (el proxy es para la vista ✓)
@@ -202,7 +273,7 @@ void PreviewWorker::cancelTracking() {
 }
 
 // ── el trabajo pesado (hilo aparte: nada de la sesión ni del motor aquí) ────
-void PreviewWorker::trackJob(const TrackJob& job) {
+void PreviewWorker::trackJob(TrackJob job) {
     VideoSource source;
     std::string err;
     source.setYuvOutput(true);           // Nv12: la luminancia en el plano 0 ✓
@@ -237,6 +308,22 @@ void PreviewWorker::trackJob(const TrackJob& job) {
     CameraStabilizer stabilizer;
     CameraStabilizer::Settings stab;     // ventana 15 · suavizado 0,85 ✓
 
+    // El planar completo pide fotograma SIN giro de la fuente (la rotación
+    // del móvil cambia el eje del giro y la corrección saldría mal ✗): con
+    // giro, cae al estabilizador de traslación con aviso ✓.
+    if (job.planar && job.kind == 1 && rot.deg != 0) {
+        AppLog::post(AppLog::Warning, QStringLiteral("Seguimiento"),
+                     tr("El vídeo trae giro de la fuente (%1°): el estabilizador planar completo no lo soporta aún; se estabiliza solo la posición.").arg(rot.deg));
+        job.planar = false;
+    }
+
+    // La malla de parches del planar (solo con estabilizador completo ✓): se
+    // coloca en el primer fotograma (abajo ✓); si la caja no da para la malla,
+    // cae a la traslación ✓. La estimación RANSAC, con los defectos del núcleo ✓.
+    PatchMesh mesh;
+    PlanarTracker planarEst;
+    PlanarSettings planarSettings;
+
     // Las muestras: `pts` son los instantes de la FUENTE de cada fotograma
     // analizado; el fotograma 0 es el origen (offset 0 ✓). Para «estabilizar»,
     // `corr[j]` es la corrección del fotograma j+1 (el índice interno j del
@@ -268,7 +355,43 @@ void PreviewWorker::trackJob(const TrackJob& job) {
         GrayImage g = toGray(f, rawW, rawH, f1);
         factor = f1;
 
-        if (!tracker.hasTemplate()) {
+        if (job.planar) {
+            // ── planar completo: malla de parches → homografía RANSAC ──
+            if (mesh.nodes.empty()) {
+                // El primer fotograma: se coloca la malla ✓ (la caja del
+                // recuadro, en px ANALIZADOS ✓). Sin malla (caja pequeña ✓):
+                // cae a la traslación con aviso ✓.
+                double rx, ry, rw, rh;
+                rot.regionRaw(job.region, rx, ry, rw, rh);
+                if (!mesh.layout(g, rx / factor, ry / factor, rw / factor, rh / factor)) {
+                    AppLog::post(AppLog::Warning, QStringLiteral("Seguimiento"),
+                                 tr("El recuadro es demasiado pequeño para la malla planar; se estabiliza solo la posición."));
+                    job.planar = false;
+                }
+                pts.push_back(t);
+                accX.push_back(0.0);
+                accY.push_back(0.0);
+            } else {
+                std::vector<PointPair> pairs;
+                const size_t good = mesh.follow(prev, g, pairs);
+                Homography motion;
+                if (good >= size_t(planarSettings.minPoints)) {
+                    const PlanarResult pr = planarEst.estimate(pairs, planarSettings);
+                    // Confianza baja o RANSAC vencido: el fotograma no mide
+                    // nada fiable (identidad: la trayectoria no avanza ✓).
+                    if (pr.tracked && pr.confidence >= 0.5) motion = pr.transform;
+                    else ++lost;
+                } else {
+                    ++lost;
+                }
+                Homography correction;
+                const int delivered = stabilizer.addAndCorrect(motion, correction, stab);
+                if (delivered >= 0) corr.push_back(correction);
+                pts.push_back(t);
+                accX.push_back(0.0);
+                accY.push_back(0.0);          // kind==1 no usa el acumulado ✓
+            }
+        } else if (!tracker.hasTemplate()) {
             double rx, ry, rw, rh;
             rot.regionRaw(job.region, rx, ry, rw, rh);
             // Se trabaja en píxeles ANALIZADOS (con la reducción ✓); el
@@ -338,6 +461,11 @@ void PreviewWorker::trackJob(const TrackJob& job) {
     note.apply = job.apply;
     note.samples.reserve(pts.size());
     for (size_t i = 0; i < pts.size(); ++i) {
+        // El tiempo de la clave: el timeMap trabaja en coordenadas de CLIP
+        // (local ✓, ver clip.h: sourceAt = in + toSource(t − start) ✓): la
+        // clave va en tiempo ABSOLUTO de la línea ✓.
+        const auto tlT = job.timeMap.timelineForSource(pts[i] - job.clipIn);
+        if (!tlT) continue;                   // velocidad inversa/congelada: sin clave ✓
         double ddx = 0.0, ddy = 0.0;
         if (note.kind == 0) {
             rot.deltaDisplay(accX[i], accY[i], ddx, ddy);
@@ -346,15 +474,31 @@ void PreviewWorker::trackJob(const TrackJob& job) {
         } else if (i == 0) {
             // el fotograma 0 va con offset 0 ✓
         } else if (i - 1 < corr.size()) {
-            rot.deltaDisplay(factor * corr[i - 1].h[2], factor * corr[i - 1].h[5], ddx, ddy);
+            const Homography& C = corr[i - 1];
+            double rotRad = 0.0, scl = 1.0;
+            if (job.planar) {
+                // La corrección del estabilizador es una SIMILITUD (la
+                // trayectoria se suaviza en ese espacio ✓): el 2×2 de la
+                // homografía la da (giro atan2 ✓, escala la norma ✓).
+                rotRad = std::atan2(C.h[3], C.h[0]);
+                scl = std::sqrt(C.h[0] * C.h[0] + C.h[3] * C.h[3]);
+                // La corrección actúa sobre el fotograma con ORIGEN en la
+                // esquina ✓; el transform de la capa gira en el CENTRO del
+                // lienzo ✓: re-anclar: T'' = (D−I)·centro + C.t (px analizados ✓).
+                // Con D = I queda C.t ✓ (la regla verificada de la traslación ✓).
+                const double cx = double(rawW) / (2.0 * factor), cy = double(rawH) / (2.0 * factor);
+                const double co = std::cos(rotRad), si = std::sin(rotRad);
+                const double Tx = scl * (co * cx - si * cy) - cx + C.h[2] * factor;
+                const double Ty = scl * (si * cx + co * cy) - cy + C.h[5] * factor;
+                rot.deltaDisplay(Tx, Ty, ddx, ddy);
+                note.samples.push_back({job.timelineStart + *tlT, 2.0 * ddx / double(rot.dispW),
+                                        2.0 * ddy / double(rot.dispH), rotRad, scl});
+                continue;
+            }
+            rot.deltaDisplay(factor * C.h[2], factor * C.h[5], ddx, ddy);
         } else {
             continue;                         // sin corrección: no debería pasar ✓
         }
-        const auto tlT = job.timeMap.timelineForSource(pts[i] - job.clipIn);
-        if (!tlT) continue;                   // velocidad inversa/congelada: sin clave ✓
-        // El timeMap trabaja en coordenadas de CLIP (local ✓, ver clip.h:
-        // sourceAt = in + toSource(t − start) ✓): la clave va en tiempo
-        // ABSOLUTO de la línea ✓.
         note.samples.push_back({job.timelineStart + *tlT, 2.0 * ddx / double(rot.dispW), 2.0 * ddy / double(rot.dispH)});
     }
     wrapTrack(job, true, note);
@@ -413,10 +557,23 @@ void PreviewWorker::trackFinished(const TrackJob& job, bool ok, TrackNote note) 
             // El arraigo (la posición base del clip, en el arranque ✓): las
             // claves de seguimiento son DELTAS; si el usuario tenía offset se
             // conserva ✓ (una clave constante en t=0 sobrevive al borrado por
-            // rango ✓).
+            // rango ✓). El planar añade giro y escala: también ARRIBA de sus
+            // bases evaluadas en el arranque ✓.
             const float baseX = c->px.evaluate(c->start), baseY = c->py.evaluate(c->start);
             c->px.removeKeysBetween(c->start, c->end());
             c->py.removeKeysBetween(c->start, c->end());
+            // El planar completo: el giro y la escala de la capa entran al
+            // rango del gesto (un deshacer lo quita todo ✓). Las bases del
+            // clip en el ARRANQUE ✓ (offset del usuario conservado ✓).
+            const bool planar = job.planar && job.kind == 1;
+            const float baseRot = planar ? c->rot.evaluate(c->start) : 0.f;
+            const float baseSx = planar ? c->sx.evaluate(c->start) : 0.f;
+            const float baseSy = planar ? c->sy.evaluate(c->start) : 0.f;
+            if (planar) {
+                c->rot.removeKeysBetween(c->start, c->end());
+                c->sx.removeKeysBetween(c->start, c->end());
+                c->sy.removeKeysBetween(c->start, c->end());
+            }
             int added = 0;
             for (const auto& s : note.samples) {
                 if (s.t < c->start || s.t >= c->end()) continue;   // dentro del clip ✓
@@ -424,6 +581,13 @@ void PreviewWorker::trackFinished(const TrackJob& job, bool ok, TrackNote note) 
                 // tiempo de la clave (la regla del signo, arriba ✓).
                 c->px.setKey(s.t, baseX + float(c->sx.evaluate(s.t) * s.vx), Interp::Linear);
                 c->py.setKey(s.t, baseY + float(c->sy.evaluate(s.t) * s.vy), Interp::Linear);
+                if (planar) {
+                    // La clave del giro: la CÁMARA giró θ ⇒ el contenido
+                    // dentro giró ∓θ (a verificar con el vídeo sintético ✓).
+                    c->rot.setKey(s.t, baseRot - float(s.rot), Interp::Linear);
+                    c->sx.setKey(s.t, baseSx * float(s.scl), Interp::Linear);
+                    c->sy.setKey(s.t, baseSy * float(s.scl), Interp::Linear);
+                }
                 ++added;
             }
             changed = added > 0;
@@ -434,7 +598,9 @@ void PreviewWorker::trackFinished(const TrackJob& job, bool ok, TrackNote note) 
                         .arg(clipLabel(job.clipId),
                              job.maskIndex >= 0
                                  ? tr("la máscara %1 persigue al rasgo").arg(job.maskIndex + 1)
-                                 : (job.kind == 1 ? tr("cámara estabilizada") : tr("rasgo clavado")),
+                                 : (job.kind == 1
+                                        ? (job.planar ? tr("cámara estabilizada (planar)") : tr("cámara estabilizada"))
+                                        : tr("rasgo clavado")),
                              QString::number(note.samples.size())));
             publish();
         }
@@ -453,7 +619,10 @@ void PreviewWorker::clearTracking(quint32 clipId) {
         // t=0 ✓) o de otra parte del tiempo se conserva ✓. Las máscaras con
         // seguimiento también (los offsets que escribió el tracker ✓).
         size_t n = c->px.removeKeysBetween(c->start, c->end())
-                 + c->py.removeKeysBetween(c->start, c->end());
+                 + c->py.removeKeysBetween(c->start, c->end())
+                 + c->rot.removeKeysBetween(c->start, c->end())
+                 + c->sx.removeKeysBetween(c->start, c->end())
+                 + c->sy.removeKeysBetween(c->start, c->end());
         for (Mask& m : c->masks)
             n += m.px.removeKeysBetween(c->start, c->end())
                + m.py.removeKeysBetween(c->start, c->end());

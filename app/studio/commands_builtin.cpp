@@ -1285,13 +1285,16 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                return Commands::ok();
            }});
     R.add({"stabilize_motion", "Estabilizar la cámara", "Seguimiento",
-           "Estabiliza el temblor de la cámara en un clip (como «Warp Stabilizer» de After Effects, en su modo de "
-           "posición ✓): sigue el contenido entero del recuadro, SUAVIZA la trayectoria (ventana de 15 fotogramas ✓) "
-           "y escribe las claves de posición que deshacen el temblor. Cada fotograma corre con la ventana centrada "
-           "(con retraso, como los estabilizadores de verdad ✓). El análisis corre aparte; el resultado llega con el "
-           "mensaje del estado ✓. La región opcional (cx, cy, w, h en %) marca de dónde toma la referencia ✓.",
+           "Estabiliza el temblor de la cámara en un clip (como «Warp Stabilizer» de After Effects ✓): sigue el "
+           "contenido entero del recuadro, SUAVIZA la trayectoria (ventana de 15 fotogramas ✓) y escribe las claves "
+           "que deshacen el temblor. Cada fotograma corre con la ventana centrada (con retraso, como los "
+           "estabilizadores de verdad ✓). El análisis corre aparte; el resultado llega con el mensaje del estado ✓. "
+           "La región opcional (cx, cy, w, h en %) marca de dónde toma la referencia ✓. Con `planar` a true "
+           "(planar completo ✓) corrige además el GIRO y el ZOOM de la cámara (homografía por malla de parches ✓); "
+           "pide un vídeo sin giro de la fuente y sin rueda de escaneo, o cae al modo de posición ✓.",
            {clipP(), P("cx", "number", "centro X en % (opcional; 0-100)"), P("cy", "number", "centro Y en % (opcional; 0-100)"),
-            P("w", "number", "ancho en % (opcional; 0-100)"), P("h", "number", "alto en % (opcional; 0-100)")},
+            P("w", "number", "ancho en % (opcional; 0-100)"), P("h", "number", "alto en % (opcional; 0-100)"),
+            P("planar", "boolean", "planar completo: además giro y zoom (opcional; defecto false)")},
            Mutating | Ai | NeedsClip,
            [s](const QVariantMap& a) {
                if (a.contains("cx") || a.contains("cy") || a.contains("w") || a.contains("h")) {
@@ -1301,12 +1304,13 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                        if (a.contains(k)) r[k] = std::clamp(a.value(k).toDouble(), 0.0, 100.0) / 100.0;
                    s->setTrackerRegion(a.value("clip").toInt(), r);
                }
-               s->stabilizeMotion(a.value("clip").toInt());
+               s->stabilizeMotion(a.value("clip").toInt(), a.value("planar").toBool());
                return Commands::ok();
            }});
     R.add({"clear_tracking", "Quitar el seguimiento", "Seguimiento",
-           "Borra las claves de posición (x, y ✓) dentro del rango del clip (lo que escribieron track_point o "
-           "stabilize_motion ✓). Lo demás (una base constante u otras claves fuera del clip ✓) se conserva ✓.",
+           "Borra las claves del seguimiento dentro del rango del clip (posición x, y ✓, y con el planar: giro, "
+           "escala x e y ✓; lo que escribieron track_point o stabilize_motion ✓). Lo demás (una base constante u "
+           "otras claves fuera del clip ✓) se conserva ✓.",
            {clipP()}, Mutating | Ai | NeedsClip,
            [s](const QVariantMap& a) {
                s->clearTracking(a.value("clip").toInt());

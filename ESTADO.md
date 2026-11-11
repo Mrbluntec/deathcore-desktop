@@ -36,7 +36,7 @@ Convención: ✓ está, ✗ falta.
 | 1 | Máscara vectorial por capa | **Hecha** | — |
 | 2 | Sistema de formas completo | **Hecha** | — (los degradados, el recorte y la fusión por sub-grupo, y el camino de una parte: 31 de octubre ✓) |
 | 3 | 3D (capas, cámaras, luces, fusión) | **Hecha** | — (la fusión 3D, en el espacio de la cámara, el 31 de octubre ✓) |
-| 4 | Rotoscopia y trackers | **A medias** | la máscara que sigue un tracker, el planar con interfaz y la rotoscopia (punto y estabilizador con interfaz ✓) |
+| 4 | Rotoscopia y trackers | **A medias** | la rotoscopia (máscara perseguidora ✓, estabilizador de posición ✓ y planar completo ✓ en interfaz) |
 | 5 | Texto fino | **Hecha** | — |
 | 6 | Familias de efectos | **Continua** | *animate*, las partículas, el relleno consciente del contenido, los CC de pago |
 | 7 | Audio fino | **Hecha** | el audio anidado en las precomposiciones sin aplanar |
@@ -372,10 +372,27 @@ MAPAS por clave (`{"t","v","c"}` ✓, tiempo en SEGUNDOS, nombre
 QVariant NO pueden ser listas de listas (se aplana en la cadena ✓): lista
 de MAPAS por clave ✓ (como los puntos del camino ✓).
 
+✓ **El estabilizador PLANAR en la interfaz** (nuevo, 10 de noviembre ✓): la
+pestaña gana las fichas **«Posición» / «Planar completo»** ✓ y la orden IA
+`stabilize_motion` el parámetro **`planar`** ✓. El camino planar (`job.planar` ✓,
+solo con estabilizador ✓): malla de parches NCC que VIAJA con el plano
+(≤36 nodos, `cols/rows = clamp(caja/60, 2, 6)` ✓; plantilla del fotograma
+ANTERIOR ✓, umbral NCC 0,45 ✓; un parche que pierde su casamiento sale de los
+pares ESE fotograma ✓) → `PlanarTracker::estimate` (RANSAC ✓) →
+`CameraStabilizer::addAndCorrect` ✓ → la corrección se DESCOMPONE (giro
+`atan2(C.h[3], C.h[0])` ✓, escala la norma del 2×2 ✓) y escribe claves
+`rot/sx/sy` ARRIBA de las bases evaluadas en el arranque ✓. La traslación va
+RE-ANCLADA al centro (`T'' = (D−I)·centro + C.t` en px analizados ✓).
+`TrackSample` gana `rot` (rad ✓)/`scl` (1 = nada ✓); en los modos de
+traslación valen 0/1 ✓. **Guardas**: giro de la fuente o recuadro pequeño →
+cae a traslación con aviso ✓; RANSAC sin confianza o <4 pares → fotograma
+con identidad ✓. `clear_tracking` también borra giro/escala del rango ✓.
+**Verificado con vídeo sintético** (ruido + cuadrícula, rampa + temblor
+blanco): giro err σ 0,41°, escala err σ 0,015, la cuadrícula del render
+estática ✓; el signo del giro fijado empíricamente ✓ (`rot = baseRot − θ_C` ✓).
+
 ✗ Falta lo demás de la fase: la **rotoscopia** ✗ (lo único que hay es
-el «shake» como comportamiento ✓) y el **planar** expuesto en la app ✗ (el
-estabilizador usa el seguimiento entero del recuadro; el homografías del
-núcleo espera interfaz ✓).
+el «shake» como comportamiento ✓).
 
 ## Fase 5 · Texto fino — **hecha**
 
@@ -498,8 +515,9 @@ y `download_voice_model` ✓.
    por sub-grupo ✗ y editar el camino de una parte ✗.
 2. ~~**La fusión 3D**~~ ✓ (hecho el 31 de octubre ✓: la mezcla en el espacio
    de la cámara ✓, en su propio shader ✓).
-3. **La interfaz del tracker planar y del estabilizador** ✗ (la matemática
-   es núcleo ✓; y la rotoscopia ✗).
+3. ~~**La interfaz del tracker planar y del estabilizador**~~ ✓ (hecho el 10
+   de noviembre ✓: el planar completo —giro+escala— en la pestaña y en la
+   orden `stabilize_motion planar` ✓; falta la rotoscopia ✗).
 4. **La copia cero del decodificador a la GPU** ✗ y el preview sin copia a la
    CPU ✗ (33 MB por fotograma a 4K ✗).
 5. **El fotograma en vuelo** ✗ (el pipeline de render es síncrono ✗).
@@ -510,8 +528,8 @@ y `download_voice_model` ✓.
 8. ~~El onboarding interactivo~~ ✓ (hecho el 30 de octubre ✓: la
    bienvenida ✓, la escena de ejemplo ✓ y el **recorrido guiado** ✓ — seis
    pantallas con una acción por paso ✓, en Ayuda › «Recorrido guiado» ✓).
-9. **La interfaz del tracker** ✗: el recuadro, el punto y la curva de
-   movimiento están en el núcleo ✓ pero no en la app ✗.
+9. ~~**La interfaz del tracker**~~ ✓ (hecho en tandas previas ✓: el recuadro,
+   el punto, la máscara perseguidora y el estabilizador planar completo ✓).
 10. *(detalles, ya hechos ✓)* El z-buffer del 3D ✓, las formas en la GPU ✓, el
     tracker de un punto ✓, el sistema de proxies ✓ y el guardado de los valores
     3D en 2D ✓.

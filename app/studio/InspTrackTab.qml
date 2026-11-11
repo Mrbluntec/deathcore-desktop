@@ -158,6 +158,39 @@ ColumnLayout {
         }
     }
 
+    // ── el modo del estabilizador (solo vídeos ✓) ────────────────────────
+    // Posición (como Warp Stabilizer básico ✓) o planar completo (homografía:
+    // además el giro y el zoom de la cámara ✓). Un ChoiceChip por modo ✓.
+    property bool planarMode: false
+    ColumnLayout {
+        visible: pane.usable
+        Layout.fillWidth: true
+        spacing: 4
+        Text { text: qsTr("Modo de estabilización"); color: Theme.text2; font { family: Theme.sans; pixelSize: Theme.fontMeta; bold: true } }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 4
+            ChoiceChip {
+                text: qsTr("Posición"); sub: qsTr("solo temblor")
+                current: !pane.planarMode
+                onClicked: pane.planarMode = false
+            }
+            ChoiceChip {
+                text: qsTr("Planar completo"); sub: qsTr("giro y zoom")
+                current: pane.planarMode
+                onClicked: pane.planarMode = true
+            }
+        }
+        Text {
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            visible: pane.planarMode
+            text: qsTr("El planar corrige también el giro y el zoom de la cámara; pide un vídeo sin rueda de escaneo y bien texturado (malla de parches ✓).")
+            color: Theme.text3
+            font { family: Theme.sans; pixelSize: Theme.fontMeta }
+        }
+    }
+
     // ── los botones del análisis ─────────────────────────────────────────
     ColumnLayout {
         visible: pane.usable
@@ -176,7 +209,7 @@ ColumnLayout {
             TextButton {
                 enabled: !pane.busy
                 text: qsTr("Estabilizar la cámara")
-                onClicked: Studio.stabilizeMotion(pane.insp.clipId)
+                onClicked: Studio.stabilizeMotion(pane.insp.clipId, pane.planarMode)
                 Accessible.name: text
             }
             Item { Layout.fillWidth: true }
