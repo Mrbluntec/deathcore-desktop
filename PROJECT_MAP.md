@@ -100,7 +100,7 @@ graph TD
 - **Verificado en el Mac**: `28/28` suites con `DCORE_REQUIRE_GPU=1` ✓,
   golden `98` casos idénticos ✓ (los 96 antiguos sin tocar ✓), `capas: ok` ✓,
   traducciones al día ✓, `.spv` commiteados = los compilados ✓.
-- **`main` está 24 commits por delante de `origin/main`** (sin push, por orden
+- **`main` está 25 commits por delante de `origin/main`** (sin push, por orden
   del Señor ✓).
 
 ### Cerrado en esta tanda
