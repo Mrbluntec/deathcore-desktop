@@ -1,6 +1,6 @@
 # PROJECT_MAP · Deathcore Studio
 
-> Índice ligero (< 150 líneas). El detalle completo vive en `ESTADO.md` y
+> Índice ligero (≤ 150 líneas). El detalle vive en `ESTADO.md` y
 > `CLAUDE.md` (doc del repo). Reglas: núcleo sin GPU ni plataforma; un gesto
 > = un paso de deshacer; tests en verde antes de commit; commits locales,
 > sin push salvo orden explícita; golden solo al añadir efectos.
@@ -27,9 +27,10 @@ graph TD
 | Módulo | Función | Agente | Estado |
 |---|---|---|---|
 | `core/tracking/planar_tracker.*` | homografía 3×3 + RANSAC + `CameraStabilizer` | jarvis-code | ✓ (`ef7b4b2`) |
-| `core/timeline/layer3d.h` | `cameraSpaceDepthCoeffs`: la afín de 1/Z_cam en la pantalla (exacta) | jarvis-code | ✓ (`04830ea`) |
-| `shaders/copy_camera.frag` | la capa 3D con fusión, muestreada en el espacio de la cámara | jarvis-code | ✓ (`04830ea`) |
+| `core/timeline/layer3d.h` + `shaders/copy_camera.frag` | la afín de 1/Z_cam y la capa 3D con fusión, en el espacio de la cámara | jarvis-code | ✓ (`04830ea`) |
 | `render/vk/compositor.*` | los pipelines de la cámara (aparte de los de `copy.frag`) | jarvis-code | ✓ |
+| `core/effects/particles.*` | la SIMULACIÓN de partículas (función pura de t, sin GPU) | jarvis-code | ✓ (`c17d6fd`) |
+| `render/effects/particles.cpp` + `shaders/particles.*` | los sprites instanciados (SSBO + mezcla premultiplicada) | jarvis-code | ✓ (`c17d6fd`) |
 | `core/timeline/clip.h` · Mask | el PLANO PROPIO de la máscara: `posZ`/`rotX`/`rotY` | jarvis-code | ✓ (`ba915be`) |
 | `render/frame_renderer.cpp` | proyecta el camino de la máscara con su plano; recorta DESPUÉS de la proyección | jarvis-code | ✓ |
 | `app/studio/InspMasksTab.qml` | los tres deslizadores del plano (solo en capas 3D) | jarvis-code | ✓ (`70d5d82`) |
@@ -101,18 +102,17 @@ graph TD
 
 ### Cerrado en esta tanda
 
-- **Las partículas (primera rebanada)** ✓: simulación FUNCIÓN PURA en el
+- **Las partículas (1.ª rebanada)** ✓: simulación FUNCIÓN PURA en el
   núcleo (`core/effects/particles.*` ✓ — balística cerrada, turbulencia por
   octavas, hash entero splitmix64, rastrillado al tope ✓);
   `dcore_particle_tests` 30 ✓ con determinismo bit a bit ✓. GPU: sprites
-  instanciados (`render/effects/particles.cpp` ✓ + `shaders/particles.*` ✓
-  con `.spv` commiteados ✓): quad de 6 vértices desde `gl_VertexIndex` ✓,
+  instanciados (`render/effects/particles.cpp` + `shaders/particles.*` con
+  `.spv` commiteados ✓): quad de 6 vértices desde `gl_VertexIndex` ✓,
   SSBO host-visible por instancia (lazy ✓), mezcla premultiplicada ✓,
-  programa al caché compartido (`programCache()` a protegido ✓),
-  `DescriptorPool` con hueco para STORAGE_BUFFER ✓. Golden `particles`
-  0,5/1,5 s ✓ (100 casos ✓). Lecciones: en Vulkan NDC Y crece hacia ABAJO
-  (sin flip); un helper que devuelve `VkRenderingInfo` por valor cuelga
-  `pColorAttachments` (lo destapó la validación ✓).
+  programa al caché compartido, pool con STORAGE_BUFFER ✓. Golden
+  `particles` 0,5/1,5 s ✓ (100 ✓). Lecciones: en Vulkan NDC Y crece hacia
+  ABAJO (sin flip); un helper que devuelve `VkRenderingInfo` por valor
+  cuelga `pColorAttachments` (lo destapó la validación ✓).
 - **El estabilizador PLANAR en la interfaz** ✓ (homografía completa:
   posición+giro+escala ✓): malla de parches NCC que viaja con el plano
   (≤36 nodos, umbral 0,45 ✓) → RANSAC ✓ → `addAndCorrect` (ventana
@@ -138,15 +138,13 @@ graph TD
   `scene_3d_mask` ✓; interfaz `InspMasksTab.qml` + `set_mask` (MCP ✓).
 - **El recorrido guiado** ✓ (`c5582b7`) y **la CI con GPU** ✓ (`397458b`:
   `tools/ci_gpu.sh` + `ci_gpu.yml`, runner propio etiquetado `gpu` ✓).
-
 ### Lo que sigue abierto
 
 1. **D3 · los efectos que faltan** ✗: *animate* ✗ y el relleno consciente
-   del contenido ✗ (las partículas: primera rebanada ✓ — pulido posterior:
-   más formas de sprite, herencia del color de la capa, tiempo del clip).
-2. **El bloque de rendimiento** ✗: la copia cero del decodificador ✗, el
-   preview sin copia a la CPU ✗ y el fotograma en vuelo ✗. (Medido el
-   10 de noviembre: 3,1 ms/f a 1080p con fuente 4K — beneficio marginal,
-   cirugía profunda.)
-3. **La app completa en Windows** ✗ y **la CI** ✗ (bloqueada por el límite
-   de gasto de la cuenta ✓; hace falta el runner propio ✓).
+   del contenido ✗ (partículas: 1.ª rebanada ✓ — falta pulido: más formas
+   de sprite, herencia del color de la capa, tiempo del clip).
+2. **El bloque de rendimiento** ✗: copia cero del decodificador ✗, preview
+   sin copia a la CPU ✗, fotograma en vuelo ✗. (Medido 10-nov: 3,1 ms/f a
+   1080p con fuente 4K — beneficio marginal.)
+3. **La app completa en Windows** ✗ y **la CI** ✗ (bloqueada por gasto de
+   cuenta ✓; hace falta el runner propio ✓).
