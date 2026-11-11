@@ -56,26 +56,23 @@ graph TD
 ## Reglas verificadas (no romper)
 
 - **El NDC del compositor crece HACIA ABAJO** ✓ (como el lienzo ✓): al volver
-  del NDC a los píxeles no se invierte la Y ✓ (darlo la vuelta dejó una
-  máscara triangular diminuta en vez de un cuadrilátero ✓).
-- **El mundo va al revés que la pantalla en la Y** ✓: al proyectar un camino de
-  máscara al espacio de cámara, el término de la Y sale con el signo CAMBIADO
-  ✓ (`Y_world = −ndc_y·halfH·Z/D` ✓).
+  del NDC a los píxeles no se invierte la Y ✓.
+- **El mundo va al revés que la pantalla en la Y** ✓: al proyectar un camino
+  de máscara al espacio de cámara, la Y sale con el signo CAMBIADO ✓
+  (`Y_world = −ndc_y·halfH·Z/D` ✓).
 - **El golden es de hash bit-exacto** ✓: cualquier retoque de `copy.frag`
-  mueve los 94 casos antiguos ✓. Por eso la mezcla en cámara va en un shader
-  APARTE ✓ (`copy_camera.frag` ✓) y `copy.frag` no se toca ✓.
-- **`1/Z_cam` es afín en la pantalla para un plano** ✓ (aunque no lo sea en
-  las coordenadas del plano ✓): por eso el z-buffer lleva `1/Z_cam` y no
-  `Z_cam` ✓. La afín se calcula ANALÍTICAMENTE ✓; ajustarla por tres puntos
-  medidos sale mal condicionada en los bordes ✗.
+  mueve los 94 casos antiguos ✓. Por eso la mezcla en cámara va en un
+  shader APARTE ✓ (`copy_camera.frag` ✓) y `copy.frag` no se toca ✓.
+- **`1/Z_cam` es afín en la pantalla para un plano** ✓: por eso el z-buffer
+  lleva `1/Z_cam` ✓. La afín va ANALÍTICA ✓; ajustarla por puntos medidos
+  sale mal condicionada en los bordes ✗.
 - **Signo del seguimiento**: «seguir rasgo» clava el rasgo → claves **−Δ**
   (−0,0250/f con +8 px/f, escala 1 ✓); «estabilizar» → corrección contra el
   temblor (jitter ±20 px → ±0,06 NDC ✓; paneo constante → casi nulo ✓).
 - **Tiempo de claves**: ABSOLUTO de la línea; el mapeo del clip es LOCAL:
   `timelineForSource(pts − clipIn) + start`.
 - **Cota del ajuste fino** en `point_tracker.cpp`: pico de correlación ±
-  2·radio de búsqueda; si Gauss-Newton se sale, gana el pico (los saltos de
-  345 px del ruido quedaban claves a ±0,49 NDC).
+  2·radio de búsqueda; si Gauss-Newton se sale, gana el pico ✓.
 - **Los estados que viajan por QVariant** entre el worker, el controller y
   MCP publican las claves como MAPAS (`{"t","v","c"}` ✓); una lista de
   listas SE APLANA (60 claves salían como 180 ceros ✗).
