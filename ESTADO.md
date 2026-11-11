@@ -38,7 +38,7 @@ Convención: ✓ está, ✗ falta.
 | 3 | 3D (capas, cámaras, luces, fusión) | **Hecha** | — (la fusión 3D, en el espacio de la cámara, el 31 de octubre ✓) |
 | 4 | Rotoscopia y trackers | **A medias** | la rotoscopia (máscara perseguidora ✓, estabilizador de posición ✓ y planar completo ✓ en interfaz) |
 | 5 | Texto fino | **Hecha** | — |
-| 6 | Familias de efectos | **Continua** | *animate*, las partículas, el relleno consciente del contenido, los CC de pago |
+| 6 | Familias de efectos | **Continua** | *animate* ✗, las partículas (1.ª rebanada ✓), el relleno consciente del contenido ✗, los CC de pago ✗ |
 | 7 | Audio fino | **Hecha** | el audio anidado en las precomposiciones sin aplanar |
 | 8 | El programa como programa | **Casi hecha** | la app en Windows y el onboarding con proyecto de ejemplo |
 
@@ -415,8 +415,22 @@ operadores de AE ✓), *time difference* ✓ y el grano por canal ✓. También
 *twirl* ✓, *bulge* ✓, *roughen* ✓, *turbulent displace* ✓, *mesh warp* ✓,
 *channel mixer* ✓ y *channel shuffle* ✓.
 
-✗ *animate* ✗. ✗ Las **partículas** (el sistema de AE ✗, requiere motor de
-física ✗). ✗ El **relleno consciente del contenido** ✗ (requiere IA ✗).
+✗ *animate* ✗. ✓ **Las partículas, primera rebanada** ✓: la simulación es
+FUNCIÓN PURA del instante en el núcleo (`core/effects/particles.h` ✓, sin
+GPU, sin motor de física: balística cerrada con gravedad y rozamiento ✓ +
+turbulencia como desplazamiento por octavas ✓ + hash entero splitmix64 ✓,
+determinismo bit a bit ✓ en `dcore_particle_tests` ✓, 30 comprobaciones ✓).
+La GPU pinta sprites instanciados (`render/effects/particles.cpp` ✓,
+`shaders/particles.vert/.frag` ✓): quad de 6 vértices desde
+`gl_VertexIndex` ✓ (sin vertex buffers ✓), datos por partícula en un
+STORAGE_BUFFER escrito por CPU cada fotograma ✓ (buffer host-visible
+mapeado, por instancia ✓ — el clone nace sin buffer y lo pide con pereza ✓),
+mezcla premultiplicada sobre la copia de la capa ✓, programa al caché
+compartido de `GpuEffectNode` (clave `particles#formato` ✓ —
+`programCache()` pasó a protegido ✓). El `DescriptorPool` ahora reserva
+hueco para STORAGE_BUFFER ✓. Casos golden `particles` a 0,5 s y 1,5 s ✓.
+El ritmo animable re-emuestrea la historia (documentado en el efecto ✓).
+✗ El **relleno consciente del contenido** ✗ (requiere IA ✗).
 ✗ Los **CC de pago** ✗ (no son un diferencial ✗).
 
 ## Fase 7 · Audio fino — **hecha**
@@ -523,8 +537,10 @@ y `download_voice_model` ✓.
 5. **El fotograma en vuelo** ✗ (el pipeline de render es síncrono ✗).
 6. **La app en Windows** ✗: el núcleo ya compila y se prueba en el CI ✓, pero
    la app completa no está verificada ✗ y su job va en `continue-on-error` ✗.
-7. **Los efectos que faltan**: *animate* ✗, las partículas ✗ y el relleno
-   consciente del contenido ✗.
+7. **Los efectos que faltan**: *animate* ✗ y el relleno consciente del
+   contenido ✗ (las partículas: primera rebanada ✓ — falta el pulido:
+   más formas de sprite, herencia del color de la capa, el tiempo del clip
+   en vez de la línea).
 8. ~~El onboarding interactivo~~ ✓ (hecho el 30 de octubre ✓: la
    bienvenida ✓, la escena de ejemplo ✓ y el **recorrido guiado** ✓ — seis
    pantallas con una acción por paso ✓, en Ayuda › «Recorrido guiado» ✓).

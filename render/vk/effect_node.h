@@ -146,6 +146,12 @@ private:
     // node-based (unordered_map): insertar nuevas entradas NO invalida
     // punteros/referencias a entries existentes → prog_ sigue siendo válido
     // aunque se registren más tipos de efecto después.
+    //
+    // PROTEGIDO: los efectos con pipeline a medida (las partículas, cuyo
+    // DSL lleva un storage buffer que init() no sabe crear) meten su
+    // programa en ESTE caché — misma clave "tipo#formato", misma limpieza
+    // central en destroySharedPrograms().
+protected:
     static std::unordered_map<std::string, GpuProgram>& programCache();
 };
 

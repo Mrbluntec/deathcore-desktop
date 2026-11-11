@@ -101,49 +101,52 @@ graph TD
 
 ### Cerrado en esta tanda
 
+- **Las partículas (primera rebanada)** ✓: simulación FUNCIÓN PURA en el
+  núcleo (`core/effects/particles.*` ✓ — balística cerrada, turbulencia por
+  octavas, hash entero splitmix64, rastrillado al tope ✓);
+  `dcore_particle_tests` 30 ✓ con determinismo bit a bit ✓. GPU: sprites
+  instanciados (`render/effects/particles.cpp` ✓ + `shaders/particles.*` ✓
+  con `.spv` commiteados ✓): quad de 6 vértices desde `gl_VertexIndex` ✓,
+  SSBO host-visible por instancia (lazy ✓), mezcla premultiplicada ✓,
+  programa al caché compartido (`programCache()` a protegido ✓),
+  `DescriptorPool` con hueco para STORAGE_BUFFER ✓. Golden `particles`
+  0,5/1,5 s ✓ (100 casos ✓). Lecciones: en Vulkan NDC Y crece hacia ABAJO
+  (sin flip); un helper que devuelve `VkRenderingInfo` por valor cuelga
+  `pColorAttachments` (lo destapó la validación ✓).
 - **El estabilizador PLANAR en la interfaz** ✓ (homografía completa:
   posición+giro+escala ✓): malla de parches NCC que viaja con el plano
   (≤36 nodos, umbral 0,45 ✓) → RANSAC ✓ → `addAndCorrect` (ventana
   centrada ✓) → descomposición de la corrección (giro `atan2`, escala la
   norma del 2×2 ✓) → claves `rot/sx/sy` ARRIBA de las bases del arranque ✓.
-  `TrackSample` gana `rot`/`scl` ✓; `TrackJob.planar` solo con kind==1 ✓.
-  Fichas «Posición» / «Planar completo» ✓; orden IA `stabilize_motion`
-  con `planar` ✓; `clear_tracking` también borra giro/escala ✓.
-  **Verificado** con vídeo sintético (rampa + temblor blanco): giro err
-  σ 0,41° (temblor σ 0,8° ✓), escala err σ 0,015 (temblor 0,012 ✓),
-  residuo RMS 9,6 → 5,1 px ✓, cuadrícula del render estática ✓.
-- **La cola de render** ✓ (`f71dc79`): el exportador va a un hilo propio ✓
-  con su cola, su progreso y su cancelación ✓; el visor sigue vivo durante
-  la exportación ✓ y la exportación lee el ORIGINAL mientras el visor usa el
-  proxy ✓ (cada uno con su tubería de decodificación ✓). Prueba:
-  `dcore_export_tests` (27 comprobaciones ✓).
+  `TrackSample` gana `rot`/`scl` ✓; fichas «Posición» / «Planar completo» ✓;
+  orden IA `stabilize_motion` con `planar` ✓. **Verificado** con vídeo
+  sintético: giro err σ 0,41°, escala err σ 0,015, residuo RMS 9,6 → 5,1 px ✓.
+- **La cola de render** ✓ (`f71dc79`): el exportador en hilo propio ✓ con su
+  cola, progreso y cancelación ✓; el visor sigue vivo ✓ y la exportación lee
+  el ORIGINAL mientras el visor usa el proxy ✓. Prueba: `dcore_export_tests` ✓.
 - **Los degradados y las formas por sub-grupo** ✓ (`0b8c984`): degradados,
-  recorte y fusión por sub-grupo, y el camino de una parte ✓. Caso golden
-  `scene_shapes` ✓.
-- **La cámara como capa 3D** ✓ (`a095542`): la cámara es una CAPA ✓ (pista
-  `TrackType::Camera` ✓ + `Clip::cam` ✓). El formato del proyecto sube a la
-  versión 2 ✓. Casos golden `scene_3d_cam` y `scene_3d_cam_dof` ✓, con hashes
-  idénticos a sus contrapartes sin capa ✓.
-- **El recuadro y el punto del seguimiento** ✓ (`0527e28`): el overlay
-  arrastrable en el visor ✓; la costura con el motor (NDC ↔ porcentaje ✓) en
-  `TrackerState.regionPercent()` y `commitRegion()` ✓.
-- **La mezcla 3D en el espacio de la cámara** ✓ (`04830ea`): una capa 3D con
-  fusión distinta de Normal se mezcla como la ve la cámara ✓. Caso golden
-  `scene_3d_blend` ✓.
-- **Las MÁSCARAS 3D** ✓ (`ba915be` + `70d5d82`): una máscara con plano propio
-  ✓ (`Mask::posZ/rotX/rotY` ✓, animables ✓); su camino se proyecta con ese
-  plano ✓ y el recorte va DESPUÉS de la proyección de la capa ✓. Caso golden
-  `scene_3d_mask` ✓. Interfaz en `InspMasksTab.qml` ✓ y en la orden
-  `set_mask` ✓ (también por MCP ✓).
-- **El recorrido guiado** ✓ (`c5582b7`) y **la CI con GPU** ✓
-  (`397458b`: `tools/ci_gpu.sh` ✓ + `ci_gpu.yml` ✓, para un runner propio
-  etiquetado `gpu` ✓).
+  recorte y fusión por sub-grupo ✓. Caso golden `scene_shapes` ✓.
+- **La cámara como capa 3D** ✓ (`a095542`): pista `TrackType::Camera` ✓ +
+  `Clip::cam` ✓; proyecto v2 ✓. Golden `scene_3d_cam` / `scene_3d_cam_dof` ✓
+  (hashes idénticos a sus contrapartes ✓).
+- **El recuadro y el punto del seguimiento** ✓ (`0527e28`): overlay
+  arrastrable ✓; NDC ↔ porcentaje en `TrackerState` ✓.
+- **La mezcla 3D en el espacio de la cámara** ✓ (`04830ea`): fusión ≠ Normal
+  se mezcla como la ve la cámara ✓. Golden `scene_3d_blend` ✓.
+- **Las MÁSCARAS 3D** ✓ (`ba915be` + `70d5d82`): plano propio
+  `Mask::posZ/rotX/rotY` ✓; recorte DESPUÉS de la proyección ✓. Golden
+  `scene_3d_mask` ✓; interfaz `InspMasksTab.qml` + `set_mask` (MCP ✓).
+- **El recorrido guiado** ✓ (`c5582b7`) y **la CI con GPU** ✓ (`397458b`:
+  `tools/ci_gpu.sh` + `ci_gpu.yml`, runner propio etiquetado `gpu` ✓).
 
 ### Lo que sigue abierto
 
-1. **D3 · los efectos que faltan** ✗: *animate* ✗, las partículas ✗ y el
-   relleno consciente del contenido ✗.
+1. **D3 · los efectos que faltan** ✗: *animate* ✗ y el relleno consciente
+   del contenido ✗ (las partículas: primera rebanada ✓ — pulido posterior:
+   más formas de sprite, herencia del color de la capa, tiempo del clip).
 2. **El bloque de rendimiento** ✗: la copia cero del decodificador ✗, el
-   preview sin copia a la CPU ✗ y el fotograma en vuelo ✗.
+   preview sin copia a la CPU ✗ y el fotograma en vuelo ✗. (Medido el
+   10 de noviembre: 3,1 ms/f a 1080p con fuente 4K — beneficio marginal,
+   cirugía profunda.)
 3. **La app completa en Windows** ✗ y **la CI** ✗ (bloqueada por el límite
    de gasto de la cuenta ✓; hace falta el runner propio ✓).

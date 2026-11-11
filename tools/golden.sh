@@ -48,7 +48,7 @@ EFFECTS=(base scene_3d scene_3d_dof scene_3d_cruce scene_3d_cam scene_3d_cam_dof
          sharpen glitch_vhs cinematic filter_film_portra color_wheels
          ascii_art neon_outline uv_warp ripple kaleidoscope
          twirl bulge roughen channel_mixer mesh_warp channel_shuffle
-         turbulent_displace time_warp echo time_difference)
+         turbulent_displace time_warp echo time_difference particles)
 TIMES=(0.500 1.500)
 
 # Los efectos que dependen del reloj o de la aleatoriedad se comparan con

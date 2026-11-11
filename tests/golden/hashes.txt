@@ -56,6 +56,8 @@ neon_outline 0.500 3f8d47205b7e4208
 neon_outline 1.500 856864b6fd3d1e66
 old_film 0.500 023c1e8559429d4c
 old_film 1.500 22c41baa906c6591
+particles 0.500 4f7ebbbed41d4d21
+particles 1.500 45ccd56f681f4da2
 pixelate 0.500 cb1bb3ef9d8cbb3e
 pixelate 1.500 780322a74e8c83e0
 rgb_split 0.500 152f0dd6f8e2dca9

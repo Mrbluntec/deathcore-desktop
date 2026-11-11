@@ -14,12 +14,19 @@ bool DescriptorPool::init(VulkanContext& ctx, uint32_t framesInFlight,
     // agotando el pool antes de llegar a setsPerFrame sets reales.
     // maxSets se deja en setsPerFrame (eso sí es "cuántos sets", no
     // descriptores); solo el pool size de descriptores se dobla.
-    VkDescriptorPoolSize sz{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, setsPerFrame * 2};
+    //
+    // Las partículas (fase 6): su DSL lleva UN STORAGE_BUFFER por set (el
+    // SSBO del cielo). Sin hueco aquí, vkAllocateDescriptorSets fallaba
+    // siempre y el efecto caía a fallbackCopy sin decir por qué.
+    VkDescriptorPoolSize sizes[2]{
+        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, setsPerFrame * 2},
+        {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, setsPerFrame},
+    };
     for (uint32_t i = 0; i < framesInFlight; ++i) {
         VkDescriptorPoolCreateInfo ci{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
         ci.maxSets = setsPerFrame;
-        ci.poolSizeCount = 1;
-        ci.pPoolSizes = &sz;
+        ci.poolSizeCount = 2;
+        ci.pPoolSizes = sizes;
         VkDescriptorPool p;
         if (vkCreateDescriptorPool(ctx.device(), &ci, nullptr, &p) != VK_SUCCESS)
             return false;

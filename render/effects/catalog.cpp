@@ -2147,10 +2147,12 @@ private:
 
 void registerProPack();
 void registerGradePack();
+void registerParticles();
 
 void registerCatalog([[maybe_unused]] VulkanContext& ctx) {
     registerProPack();
     registerGradePack();
+    registerParticles();
     EffectRegistry::reg("color_grade",   [](VulkanContext& c){ return std::make_unique<ColorGradeEffect>(c); });
     EffectRegistry::reg("vignette",      [](VulkanContext& c){ return std::make_unique<VignetteEffect>(c); });
     EffectRegistry::reg("chroma_key",    [](VulkanContext& c){ return std::make_unique<ChromaKeyEffect>(c); });

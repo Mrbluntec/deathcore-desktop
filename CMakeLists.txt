@@ -62,6 +62,7 @@ add_library(dcore_core STATIC
     core/audio/audio_mixer.cpp           # el mezclador (no depende de la plataforma: solo del contrato)
     core/audio/loudness.cpp              # sonoridad EBU R128 (medidor + normalización)
     core/graphics/path.cpp               # caminos vectoriales (Bézier) del núcleo
+    core/effects/particles.cpp           # la simulación de partículas (fase 6, sin GPU)
     core/tracking/image_pyramid.cpp      # la imagen en gris y su pirámide (Fase 4)
     core/tracking/correlation.cpp         # la correlación normalizada (Fase 4)
     core/tracking/point_tracker.cpp       # el tracker de un punto (Fase 4)
@@ -135,6 +136,7 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
         render/vk/effect_node_data.cpp    # cache de pipelines y clonado
         render/vk/preview_surface.cpp
         render/effects/catalog.cpp
+        render/effects/particles.cpp        # el efecto de partículas (fase 6)
         render/effects/mask_refine.cpp
         render/effects/dof_bokeh.cpp
         render/effects/pro_pack.cpp
@@ -390,6 +392,13 @@ if(DCORE_BUILD_TESTS)
     target_link_libraries(dcore_frame_history_tests PRIVATE dcore_core)
     dcore_warnings(dcore_frame_history_tests)
     add_test(NAME dcore_frame_history_tests COMMAND dcore_frame_history_tests)
+
+    # La simulación de partículas (fase 6, primera rebanada): función pura
+    # del instante, sin GPU. El determinismo se prueba bit a bit.
+    add_executable(dcore_particle_tests tests/particle_tests.cpp)
+    target_link_libraries(dcore_particle_tests PRIVATE dcore_core)
+    dcore_warnings(dcore_particle_tests)
+    add_test(NAME dcore_particle_tests COMMAND dcore_particle_tests)
 
     # La matemática 3D del compositor (Fase 3): matrices 4×4, cuaterniones y
     # la cámara. Es el cimiento del 3D (las fórmulas son estándar; lo nuestro
