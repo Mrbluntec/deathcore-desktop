@@ -42,11 +42,11 @@ SHADERS_SRC="$ROOT/assets/shaders"
 if [[ -d "$BUILD/assets/shaders" ]] && [[ -n "$(ls -A "$BUILD/assets/shaders" 2>/dev/null)" ]]; then
     SHADERS_SRC="$BUILD/assets/shaders"
 fi
-rsync -a --exclude .DS_Store $SHADERS_SRC/ $APP/Contents/Resources/shaders/
+rsync -a --exclude .DS_Store --exclude '._*' $SHADERS_SRC/ $APP/Contents/Resources/shaders/
 
 # Licencias y avisos de terceros: obligatorios (LGPL de FFmpeg, LGPLv3 de Qt).
 mkdir -p $APP/Contents/Resources/licenses
-rsync -a --exclude .DS_Store $ROOT/licenses/ $APP/Contents/Resources/licenses/
+rsync -a --exclude .DS_Store --exclude '._*' $ROOT/licenses/ $APP/Contents/Resources/licenses/
 echo "      licencias incluidas: $(ls $APP/Contents/Resources/licenses | tr '\n' ' ')"
 
 echo "[4/8] MoltenVK + manifiesto ICD"
@@ -135,6 +135,11 @@ for req in COPYING.LGPLv2.1 THIRD_PARTY_NOTICES.md SOURCE_OFFER.md; do
     fi
 done
 echo "  ✓ licencias incluidas"
+# El repositorio vive en exFAT y deja ficheros AppleDouble (._*): si se sellan
+# en la firma, al copiar el .app a APFS Finder/ditto los absorbe como xattr y
+# rompe codesign ("a sealed resource is missing or invalid"). Se barren antes.
+find "$APP" -name '._*' -delete
+xattr -cr "$APP" 2>/dev/null || true
 codesign --force --deep --sign - $APP
 codesign --verify --deep --strict $APP
 
