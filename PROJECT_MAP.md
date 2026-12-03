@@ -92,6 +92,11 @@ graph TD
 - **La CI está VERDE** ✓ (3-dic, los cuatro jobs): llevaba en rojo desde el 31 de
   octubre sin que nadie lo viera ✓. Los jobs con **GPU** siguen sin poder correr.
 - **`main` está SUBIDO y sincronizado con `origin/main`** (`ef7b4b2..22b2802`, por orden del Señor ✓). Una sola rama: se limpiaron las `21` ramas de sesiones viejas, con su trabajo ya en `main` ✓.
+- **Instalador de macOS** ✓ (3-dic): `tools/package_macos.sh --dmg` deja
+  `dist/DeathcoreStudio-0.1.0.dmg` (app + Qt + MoltenVK + shaders, firmado
+  *ad-hoc*, sin notarizar ✓). El script acepta `BUILD` para empaquetar un
+  árbol concreto ✓ — el `build/` de este repo es un fantasma de la ruta
+  anterior ✗ (su `CMakeCache.txt` apunta a `/Users/godfilms/…` ✗).
 
 ### Cerrado el 3 de diciembre (seis frentes; correcciones de auditoría en curso)
 
