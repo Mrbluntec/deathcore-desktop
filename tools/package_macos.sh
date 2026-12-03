@@ -16,7 +16,12 @@ ROOT=${0:A:h:h}
 # significa entregar un binario de otro código — el mismo motivo por el que
 # tools/golden.sh se niega a comparar si el build no es el de este árbol.
 BUILD=${BUILD:-$ROOT/build}
-DIST=$ROOT/dist
+# DIST también admite el entorno, y en este repositorio conviene: el volumen
+# del repo es exFAT, donde install_name_tool NO puede renombrar un fichero
+# para sustituirlo ("cannot rename … to ….XXXXXX") y donde macdeployqt tarda
+# una hora. Empaquetando en el disco interno (APFS) el paquete sale en minutos
+# y sin fallos.
+DIST=${DIST:-$ROOT/dist}
 APP_NAME="Deathcore Studio.app"
 SRC_APP=$BUILD/app/studio/$APP_NAME
 APP=$DIST/$APP_NAME
