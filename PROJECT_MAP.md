@@ -41,6 +41,7 @@ graph TD
 | `tools/ci_gpu.sh` + `ci_gpu.yml` | la parte de la CI que necesita GPU (runner propio) | jarvis-code | ✓ (`397458b`) |
 | `core/timeline/track.h` + `Clip::cam` | la cámara como CAPA (pista `TrackType::Camera`) | jarvis-code | ✓ (`a095542`) |
 | `app/studio/preview_worker_tracks.cpp` | el análisis en hilo aparte, Nv12→Gray, las claves | jarvis-code | ✓ (`399c222`) |
+| `core/effects/saber.*` + `render/effects/saber.*` + `shaders/saber.frag` | Sable de luz (Saber de VideoCopilot): el trazo de la capa engordado hasta la hoja, con núcleo blanco, filo de calor y resplandor | jarvis-code | ✓ (`dcore_saber_tests` 86/86 · 36/36 suites · golden) |
 
 ## Design Tokens activos (`app/studio/Theme.qml`)
 
@@ -101,6 +102,14 @@ graph TD
   del Señor ✓).
 
 ### Cerrado en esta tanda
+- **El sable de luz (Saber de VideoCopilot)** ✓: la matemática pura en el
+  núcleo (`core/effects/saber.*`: los puntos del trazo con esquinas redondeadas,
+  la intersección de rectas, el núcleo de caja submuestreado, la dilatación y la
+  curva de calor ✓) y el dibujo en la GPU (`render/effects/saber.*` +
+  `shaders/saber.frag` ✓, tres pasadas como Deep Glow 2). La hoja se engorda por
+  DILATACIÓN (el máximo separable), que es el equivalente raster de desplazar el
+  trazo. `dcore_saber_tests` 86/86 ✓; `36/36` suites ✓; golden `118` casos
+  idénticos ✓; `.spv` commiteado ✓.
 
 - **Las partículas (1.ª rebanada)** ✓: simulación FUNCIÓN PURA en el
   núcleo (`core/effects/particles.*` ✓ — balística cerrada, turbulencia por

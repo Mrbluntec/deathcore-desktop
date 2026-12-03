@@ -63,7 +63,8 @@ QtObject {
             "channel_grain": qsTr("Grano por canal"), "film_grain": qsTr("Grano de película"),
             "turbulent_displace": qsTr("Desplazamiento turbulento"), "channel_shuffle": qsTr("Permutar canales"),
             "channel_mixer": qsTr("Mezclador de canales"), "mesh_warp": qsTr("Malla elástica"),
-            "twirl": qsTr("Remolino"), "bulge": qsTr("Abombar"), "roughen": qsTr("Bordes ásperos")
+            "twirl": qsTr("Remolino"), "bulge": qsTr("Abombar"), "roughen": qsTr("Bordes ásperos"),
+            "saber": qsTr("Sable de luz")
         }
         if (known[id] !== undefined) return known[id]
         const words = id.replace(/^(fx|filter|look)_/, "").split("_")

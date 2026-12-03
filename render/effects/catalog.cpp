@@ -1,6 +1,7 @@
 #include "catalog.h"
 #include "mask_refine.h"
 #include "dof_bokeh.h"
+#include "saber.h"
 #include "../../core/timeline/effect_factory.h"
 #include "../../core/timeline/curves.h"
 #include <android/log.h>
@@ -2223,6 +2224,8 @@ void registerCatalog([[maybe_unused]] VulkanContext& ctx) {
     // destino (leer el lienzo flotante se cuelga en MoltenVK).
     EffectRegistry::reg("display_transform_wide", [](VulkanContext& c){
         return std::make_unique<DisplayTransformEffect>(c, VK_FORMAT_R16G16B16A16_UNORM, "display_transform_wide"); });
+    // El sable de luz (Saber de VideoCopilot): engorda el trazo de la capa.
+    EffectRegistry::reg("saber", [](VulkanContext& c){ return std::make_unique<SaberEffect>(c); });
 }
 
 // La fábrica que ve el núcleo: crea el efecto con GPU a partir de su tipo.
