@@ -4,14 +4,14 @@ import QtQuick
 // Tokens de diseño de Deathcore Studio (lienzo "Sistema"). Ningún componente
 // usa valores sueltos: color, tipo, espacio, radio y tiempo salen de aquí.
 QtObject {
-    // superficies
-    readonly property color ink: "#0a0b0f"
-    readonly property color surface0: "#0d0f14"
-    readonly property color surface1: "#111319"
-    readonly property color surface2: "#171a22"
-    readonly property color surface3: "#1f2330"
-    readonly property color line: Qt.rgba(1, 1, 1, 0.07)
-    readonly property color lineStrong: Qt.rgba(1, 1, 1, 0.12)
+    // superficies (obsidian navy exacto de las referencias)
+    readonly property color ink: "#06090f"
+    readonly property color surface0: "#0b0e17"
+    readonly property color surface1: "#101520"
+    readonly property color surface2: "#161d2b"
+    readonly property color surface3: "#1e2738"
+    readonly property color line: Qt.rgba(148 / 255, 180 / 255, 235 / 255, 0.08)
+    readonly property color lineStrong: Qt.rgba(165 / 255, 195 / 255, 248 / 255, 0.16)
 
     // texto (contraste sobre surface0: 17,4 · 9,8 · 6,1 · 3,2)
     readonly property color text1: "#f3f4f8"
@@ -19,34 +19,36 @@ QtObject {
     readonly property color text3: "#8b91a3"
     readonly property color text4: "#5d6275"     // solo estados inactivos
 
-    // papeles
-    readonly property color interactive: "#34e5a0"
-    readonly property color interactiveTint: "#13241e"
+    // papeles (violeta para controles activos · esmeralda solo para Play / Export / Timecode / Audio)
+    readonly property color interactive: "#06d6a0"
+    readonly property color interactiveTint: "#0b2922"
     readonly property color accent: "#8b5cf6"
+    readonly property color accentLight: "#b9a0ff"
+    readonly property color accentTint: "#241b40"
     readonly property color danger: "#ff5a6e"
     readonly property color dangerTint: "#2a1218"
     readonly property color snap: "#ffb547"
     readonly property color warnTint: "#261f12"
 
-    // pistas: color de cabecera y relleno oscuro de clip (texto blanco ≥ 8,6:1)
+    // pistas: color de cabecera y relleno de clip alineado con las referencias
     function trackColor(kind) {
         switch (kind) {
-        case "text": return "#ffb547"
+        case "text": return "#a855f7"
         case "layer": return "#8b5cf6"
-        case "fx": return "#ff7ab6"
-        case "audio": return "#5ab4ff"
-        case "camera": return "#54d6ff"   // fase B1: las capas de cámara
-        default: return "#34e5a0"
+        case "fx": return "#c084fc"
+        case "audio": return "#06d6a0"
+        case "camera": return "#38bdf8"   // fase B1: las capas de cámara
+        default: return "#38bdf8"
         }
     }
     function clipFill(kind) {
         switch (kind) {
-        case "text": return "#5a3d0e"
-        case "layer": return "#4a3591"
-        case "fx": return "#5c1f3e"
-        case "audio": return "#12304d"
+        case "text": return "#43247a"
+        case "layer": return "#3a216b"
+        case "fx": return "#4a1d6a"
+        case "audio": return "#0b2c25"
         case "camera": return "#0e3a52"   // fase B1: las capas de cámara
-        default: return "#123a2c"
+        default: return "#0e2236"
         }
     }
 
@@ -64,6 +66,12 @@ QtObject {
             "turbulent_displace": qsTr("Desplazamiento turbulento"), "channel_shuffle": qsTr("Permutar canales"),
             "channel_mixer": qsTr("Mezclador de canales"), "mesh_warp": qsTr("Malla elástica"),
             "twirl": qsTr("Remolino"), "bulge": qsTr("Abombar"), "roughen": qsTr("Bordes ásperos"),
+            "particles": qsTr("Partículas"), "motion_tile": qsTr("Mosaico en movimiento"),
+            "brush_strokes": qsTr("Pinceladas animadas"),
+            "light_sweep": qsTr("Barrido de luz"), "directional_blur": qsTr("Desenfoque direccional"),
+            "drop_shadow": qsTr("Sombra paralela"), "linear_wipe": qsTr("Barrido lineal"),
+            "venetian_blinds": qsTr("Persianas venecianas"), "bend_it": qsTr("Curvar capa"),
+            "deep_glow": qsTr("Resplandor profundo (Deep Glow)"),
             "saber": qsTr("Sable de luz")
         }
         if (known[id] !== undefined) return known[id]
@@ -96,7 +104,25 @@ QtObject {
             "operatorMode": qsTr("Operador"), "offsetX": qsTr("Paso X"), "offsetY": qsTr("Paso Y"),
             "absolute": qsTr("Absoluto"), "mixOriginal": qsTr("Mezcla original"),
             "amountR": qsTr("Grano R"), "amountG": qsTr("Grano G"), "amountB": qsTr("Grano B"),
-            "shadowWeight": qsTr("En sombras"), "highlightWeight": qsTr("En altas luces")
+            "shadowWeight": qsTr("En sombras"), "highlightWeight": qsTr("En altas luces"),
+            "rate": qsTr("Partículas / s"), "life": qsTr("Vida"), "lifeVar": qsTr("Var. vida"), "speedVar": qsTr("Var. velocidad"),
+            "spread": qsTr("Apertura"), "gravity": qsTr("Gravedad"), "drag": qsTr("Fricción"), "jitter": qsTr("Dispersión"),
+            "sizeVar": qsTr("Var. tamaño"), "turbulence": qsTr("Turbulencia"), "turbulenceScale": qsTr("Escala turbulencia"),
+            "emitX": qsTr("Emisor X"), "emitY": qsTr("Emisor Y"), "shape": qsTr("Forma"), "inheritColor": qsTr("Color de capa"), "seed": qsTr("Semilla"),
+            "tileCenterX": qsTr("Centro baldosa X"), "tileCenterY": qsTr("Centro baldosa Y"), "tileWidth": qsTr("Ancho baldosa"), "tileHeight": qsTr("Alto baldosa"),
+            "mirrorEdges": qsTr("Bordes en espejo"), "phase": qsTr("Fase"), "horizontalPhase": qsTr("Fase horizontal"),
+            "strokeAngle": qsTr("Ángulo de trazo"), "brushSize": qsTr("Tamaño de pincel"), "strokeLength": qsTr("Longitud de trazo"),
+            "strokeDensity": qsTr("Densidad"), "strokeRandomness": qsTr("Aleatoriedad"), "animateFps": qsTr("Animación FPS"), "blendOriginal": qsTr("Mezcla original"),
+            "width": qsTr("Ancho"), "length": qsTr("Longitud"), "samples": qsTr("Muestras"),
+            "distance": qsTr("Distancia"), "shadowOnly": qsTr("Solo sombra"), "completion": qsTr("Progreso"),
+            "opacity": qsTr("Opacidad"), "edgeIntensity": qsTr("Brillo borde"), "edgeThickness": qsTr("Grosor borde"),
+            "bend": qsTr("Curvatura"), "startX": qsTr("Inicio X"), "startY": qsTr("Inicio Y"),
+            "endX": qsTr("Fin X"), "endY": qsTr("Fin Y"),
+            "colorR": qsTr("Color R"), "colorG": qsTr("Color G"), "colorB": qsTr("Color B"),
+            "thresholdSmooth": qsTr("Suavidad umbral"), "falloff": qsTr("Caída óptica"),
+            "aspectRatio": qsTr("Anamórfico"), "chromaticAb": qsTr("Aberración cromática"),
+            "tintR": qsTr("Tinte R"), "tintG": qsTr("Tinte G"), "tintB": qsTr("Tinte B"),
+            "unmult": qsTr("Solo resplandor")
         }
         return known[id] !== undefined ? known[id] : id
     }
@@ -129,17 +155,17 @@ QtObject {
     readonly property string sans: "Manrope"
     readonly property string mono: "IBM Plex Mono"
     readonly property int fontDisplay: 30
-    readonly property int fontTitle: 16
+    readonly property int fontTitle: 17
     readonly property int fontBase: 13
     readonly property int fontSmall: 12
     readonly property int fontMeta: 11
 
     // espacio (múltiplos de 4) y radios
     readonly property int s1: 4
-    readonly property int s2: 8
-    readonly property int s3: 12
-    readonly property int s4: 16
-    readonly property int s5: 20
+    readonly property int s2: 10
+    readonly property int s3: 14
+    readonly property int s4: 18
+    readonly property int s5: 24
     readonly property int radiusClip: 5
     readonly property int radiusControl: 6
     readonly property int radiusButton: 8
@@ -151,10 +177,10 @@ QtObject {
     readonly property int slow: 280
 
     // tamaños de la disposición
-    readonly property int topBarHeight: 48
-    readonly property int libraryWidth: 300
-    readonly property int inspectorWidth: 368
-    readonly property int timelineHeight: 360
-    readonly property int statusHeight: 24
-    readonly property int trackHeaderWidth: 168
+    readonly property int topBarHeight: 54
+    readonly property int libraryWidth: 328
+    readonly property int inspectorWidth: 400
+    readonly property int timelineHeight: 356
+    readonly property int statusHeight: 28
+    readonly property int trackHeaderWidth: 184
 }

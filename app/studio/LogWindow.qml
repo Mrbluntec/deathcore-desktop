@@ -37,9 +37,9 @@ Window {
         function onFilterChanged() { logWin.selectedRow = -1 }
     }
 
-    Shortcut { sequences: [StandardKey.Copy]; onActivated: logWin.selectedRow >= 0 ? AppLog.copyRow(logWin.selectedRow) : AppLog.copyVisible() }
-    Shortcut { sequences: [StandardKey.Find]; onActivated: search.forceActiveFocus() }
-    Shortcut { sequences: [StandardKey.Close]; onActivated: logWin.close() }
+    Shortcut { sequences: ShortcutRegistry.sequences("log.copy"); onActivated: logWin.selectedRow >= 0 ? AppLog.copyRow(logWin.selectedRow) : AppLog.copyVisible() }
+    Shortcut { sequences: ShortcutRegistry.sequences("log.find"); onActivated: search.forceActiveFocus() }
+    Shortcut { sequences: ShortcutRegistry.sequences("log.close"); onActivated: logWin.close() }
 
     // Botón compacto de la barra: filtro de nivel o interruptor.
     component Chip: AbstractButton {

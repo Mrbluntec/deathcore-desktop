@@ -14,6 +14,9 @@ import DeathcoreStudio
 Rectangle {
     id: tl
     objectName: "timelinePanel"
+    property int workspace: 0
+    property string viewMode: "timeline"      // "timeline" | "graph" | "index" | "markers" | "subs"
+    onWorkspaceChanged: viewMode = "timeline"
     property int selectedClipId: 0
     property var selection: []               // ids con ⇧clic (para precomponer)
     readonly property bool hasAudioTracks: Studio.tracks.some(t => t.isAudio)
@@ -31,9 +34,27 @@ Rectangle {
     // cambia bajo el ratón, píxeles y segundos dejarían de corresponderse.
     property real lockedDurationSec: 0
     readonly property real durationSec: lockedDurationSec > 0 ? lockedDurationSec : Math.max(0.001, Studio.duration / 1e6)
-    readonly property real pps: Math.max(4, (scroller.width - 24) / durationSec * zoom)   // píxeles por segundo
-    readonly property int rowHeight: 72   // alto para ver miniaturas y onda dentro del clip
-    readonly property int rulerHeight: 28
+    readonly property real activeLaneWidth: Math.max(160,
+        Studio.layerMode ? (layerTl.width - layerTl.leftW) : scroller.width)
+    readonly property real pps: Math.max(1, (activeLaneWidth - 44) / durationSec * zoom)   // píxeles por segundo
+    function fitZoom() {
+        zoom = 1.0
+        scroller.contentX = 0
+        if (layerTl) layerTl.resetScroll()
+    }
+    onZoomChanged: {
+        if (zoom <= 1.01) {
+            scroller.contentX = 0
+            if (layerTl) layerTl.resetScroll()
+        } else {
+            Qt.callLater(() => {
+                scroller.contentX = Math.max(0, Math.min(scroller.contentX, Math.max(0, scroller.contentWidth - scroller.width)))
+                if (layerTl) layerTl.clampScroll()
+            })
+        }
+    }
+    readonly property int rowHeight: 76   // alto para ver miniaturas y onda dentro del clip
+    readonly property int rulerHeight: 32
     readonly property var rows: hasAudioTracks ? Studio.tracks
         : Studio.tracks.concat([{ index: -1, label: "A1", name: qsTr("Música y voz"), kind: "audio", isAudio: true, clips: [], placeholder: true }])
 
@@ -50,10 +71,10 @@ Rectangle {
     // Q = recorta borde izquierdo del clip seleccionado hasta el cabezal
     // W = recorta borde derecho del clip seleccionado hasta el cabezal
     function _sel() { const c = Project.find(tl.selectedClipId); return c ? c.clip : null }
-    Shortcut { enabled: !Studio.layerMode && tl.selectedClipId > 0; sequence: "Q"; onActivated: { Studio.beginGesture(); if (tl._sel()) Studio.trimClip(tl.selectedClipId, true, Studio.position); Studio.endGesture(true) } }
-    Shortcut { enabled: !Studio.layerMode && tl.selectedClipId > 0; sequence: "W"; onActivated: { Studio.beginGesture(); if (tl._sel()) Studio.trimClip(tl.selectedClipId, false, Studio.position); Studio.endGesture(true) } }
+    Shortcut { enabled: !Studio.layerMode && tl.selectedClipId > 0; sequences: ShortcutRegistry.sequences("timeline.trimIn"); onActivated: { Studio.beginGesture(); if (tl._sel()) Studio.trimClip(tl.selectedClipId, true, Studio.position); Studio.endGesture(true) } }
+    Shortcut { enabled: !Studio.layerMode && tl.selectedClipId > 0; sequences: ShortcutRegistry.sequences("timeline.trimOut"); onActivated: { Studio.beginGesture(); if (tl._sel()) Studio.trimClip(tl.selectedClipId, false, Studio.position); Studio.endGesture(true) } }
     // Ctrl+B = cortar (split) en la posición del cabezal
-    Shortcut { enabled: !Studio.layerMode; sequence: "Ctrl+B"; onActivated: Studio.split(tl.selectedClipId) }
+    Shortcut { enabled: !Studio.layerMode; sequences: ShortcutRegistry.sequences("timeline.split"); onActivated: Studio.split(tl.selectedClipId) }
 
     // ── pestañas de composición (como After Effects) ─────────────────
     // Cada composición abierta (doble clic en un clip de precomposición) es una
@@ -90,10 +111,10 @@ Rectangle {
     }
 
     function clipColor(kind, trackKind) {
-        if (kind === "text") return "#5a4417"
-        if (kind === "comp") return "#3d2a66"
-        if (kind === "audio") return "#173a5c"
-        if (kind === "shape") return "#0f3d3a"
+        if (kind === "text") return "#43247a"
+        if (kind === "comp") return "#3a216b"
+        if (kind === "audio") return "#0b2c25"
+        if (kind === "shape") return "#311e61"
         return Theme.clipFill(trackKind)
     }
     // diamante de keyframe bajo el puntero (x de contenido), o -1
@@ -289,7 +310,10 @@ Rectangle {
 
     function xOf(us) { return us / 1e6 * pps }
     function usOf(x) { return x / pps * 1e6 }
-    function zoomBy(f) { zoom = Math.max(1, Math.min(64, zoom * f)) }
+    function zoomBy(f) {
+        const next = Math.max(1.0, Math.min(64.0, zoom * f))
+        zoom = next <= 1.02 ? 1.0 : next
+    }
 
     // ── prueba de impacto y gesto (en coordenadas del contenido) ─────────
     readonly property int edgePx: 7
@@ -340,13 +364,14 @@ Rectangle {
 
         // ── pestañas ───────────────────────────────────────────
         Rectangle {
+            id: tlTabBar
             Layout.fillWidth: true
-            Layout.preferredHeight: 32
+            Layout.preferredHeight: 36
             color: Theme.ink
             Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: Theme.line }
             Row {
                 anchors { left: parent.left; leftMargin: Theme.s2; bottom: parent.bottom }
-                spacing: 2
+                spacing: 4
                 Repeater {
                     model: tl.tabs
                     delegate: Rectangle {
@@ -354,8 +379,8 @@ Rectangle {
                         required property var modelData
                         readonly property bool active: modelData.key === tl.activeKey
                         readonly property bool isComp: modelData.key !== ""
-                        height: 28
-                        width: tabRow.implicitWidth + 24
+                        height: 30
+                        width: tabRow.implicitWidth + 28
                         radius: 6
                         color: active ? Theme.surface0 : (tabMa.containsMouse ? Theme.surface1 : "transparent")
                         border { width: active ? 1 : 0; color: Theme.line }
@@ -399,45 +424,122 @@ Rectangle {
                 }
             }
             Text {
-                anchors { right: parent.right; rightMargin: Theme.s3; verticalCenter: parent.verticalCenter }
-                // solo cuando hay alguna precomposición que abrir (si no, es ruido permanente)
-                visible: tl.tabs.length === 1 && Studio.tracks.some(t => t.clips.some(c => c.kind === "comp"))
+                visible: tl.tabs.length === 1 && tlTabBar.viewModes.length <= 2 && Studio.tracks.some(t => t.clips.some(c => c.kind === "comp"))
+                anchors { right: viewPills.left; rightMargin: Theme.s3; verticalCenter: parent.verticalCenter }
                 text: qsTr("Doble clic en una precomposición para abrirla en su pestaña")
                 color: Theme.text4
                 font { family: Theme.sans; pixelSize: Theme.fontMeta }
+            }
+            // Vistas contextuales de la línea de tiempo por espacio de trabajo
+            readonly property var viewModes: {
+                switch (tl.workspace) {
+                case 0: return [
+                    { k: "timeline", t: qsTr("Línea de tiempo") },
+                    { k: "index", t: qsTr("Índice de clips") },
+                    { k: "markers", t: qsTr("Marcadores") }
+                ]
+                case 1: return [
+                    { k: "timeline", t: qsTr("Línea de tiempo") },
+                    { k: "graph", t: qsTr("Gráfico de curvas") },
+                    { k: "layers", t: qsTr("Composición (Capas)") }
+                ]
+                case 2: return [
+                    { k: "timeline", t: qsTr("Línea de tiempo") },
+                    { k: "index", t: qsTr("Índice de clips") }
+                ]
+                case 3: return [
+                    { k: "timeline", t: qsTr("Línea de tiempo") },
+                    { k: "index", t: qsTr("Mezcla y pistas") }
+                ]
+                case 4: return [
+                    { k: "timeline", t: qsTr("Línea de tiempo") },
+                    { k: "subs", t: qsTr("Lista de subtítulos") }
+                ]
+                }
+                return [{ k: "timeline", t: qsTr("Línea de tiempo") }]
+            }
+            Row {
+                id: viewPills
+                anchors { right: parent.right; rightMargin: Theme.s3; verticalCenter: parent.verticalCenter }
+                spacing: 6
+                Repeater {
+                    model: tlTabBar.viewModes
+                    delegate: AbstractButton {
+                        id: vpBtn
+                        required property var modelData
+                        readonly property bool cur: modelData.k === "layers"
+                            ? (tl.viewMode === "timeline" && Studio.layerMode)
+                            : (tl.viewMode === modelData.k && !(modelData.k === "timeline" && tl.workspace === 1 && Studio.layerMode))
+                        implicitHeight: 28; leftPadding: 12; rightPadding: 12
+                        hoverEnabled: true
+                        onClicked: {
+                            if (modelData.k === "layers") {
+                                tl.viewMode = "timeline"
+                                Studio.setLayerMode(!Studio.layerMode)
+                            } else {
+                                tl.viewMode = modelData.k
+                                if (modelData.k === "timeline" && tl.workspace === 1 && Studio.layerMode)
+                                    Studio.setLayerMode(false)
+                            }
+                        }
+                        contentItem: Text {
+                            text: modelData.t
+                            color: vpBtn.cur ? Theme.text1 : Theme.text3
+                            font { family: Theme.sans; pixelSize: 11; weight: vpBtn.cur ? Font.Bold : Font.Normal }
+                        }
+                        background: Rectangle {
+                            radius: 5
+                            color: vpBtn.cur ? "#241c3d" : (vpBtn.hovered ? Theme.surface2 : "transparent")
+                            border.color: vpBtn.cur ? Theme.accent : "transparent"
+                        }
+                    }
+                }
             }
         }
 
         // ── herramientas ───────────────────────────────────────
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 40
+            Layout.preferredHeight: 46
             color: Theme.surface0
             Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: Theme.line }
             RowLayout {
                 anchors { fill: parent; leftMargin: Theme.s3; rightMargin: Theme.s3 }
-                spacing: Theme.s1
+                spacing: Theme.s2
                 IconButton { name: "select"; tip: qsTr("Seleccionar y mover (V)"); checked: tl.tool === "select"; onClicked: tl.tool = "select" }
-                IconButton { name: "cut"; tip: qsTr("Cortar con clic (C)"); checked: tl.tool === "cut"; onClicked: tl.tool = "cut" }
+                IconButton { visible: tl.workspace === 0 || tl.workspace === 3; name: "cut"; tip: qsTr("Cortar con clic (C)"); checked: tl.tool === "cut"; onClicked: tl.tool = "cut" }
                 Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 20; color: Theme.lineStrong; Layout.leftMargin: 6; Layout.rightMargin: 6 }
-                IconButton { name: "split"; tip: qsTr("Dividir en el cabezal (⌘K)"); onClicked: Studio.split(tl.selectedClipId) }
-                IconButton { name: "trash"; tip: qsTr("Eliminar · cerrar hueco (⌫)"); enabled: tl.selectedClipId > 0; onClicked: Studio.removeClip(tl.selectedClipId, true) }
-                IconButton { name: "close-gap"; tip: qsTr("Eliminar SIN cerrar hueco (⇧⌫)"); enabled: tl.selectedClipId > 0; onClicked: Studio.removeClip(tl.selectedClipId, false) }
-                Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 20; color: Theme.lineStrong; Layout.leftMargin: 6; Layout.rightMargin: 6 }
+                IconButton { visible: tl.workspace !== 1; name: "split"; tip: qsTr("Dividir en el cabezal (⌘K)"); onClicked: Studio.split(tl.selectedClipId) }
+                IconButton { visible: tl.workspace !== 2; name: "trash"; tip: qsTr("Eliminar · cerrar hueco (⌫)"); enabled: tl.selectedClipId > 0; onClicked: Studio.removeClip(tl.selectedClipId, true) }
+                IconButton { visible: tl.workspace === 0; name: "close-gap"; tip: qsTr("Eliminar SIN cerrar hueco (⇧⌫)"); enabled: tl.selectedClipId > 0; onClicked: Studio.removeClip(tl.selectedClipId, false) }
+                Rectangle { visible: tl.workspace !== 2; Layout.preferredWidth: 1; Layout.preferredHeight: 20; color: Theme.lineStrong; Layout.leftMargin: 6; Layout.rightMargin: 6 }
                 IconButton { name: "magnet"; tip: qsTr("Imán (N)"); checked: tl.snapping; onClicked: tl.snapping = !tl.snapping }
-                Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 20; color: Theme.lineStrong; Layout.leftMargin: 6; Layout.rightMargin: 6 }
-                IconButton { name: "text"; tip: qsTr("Añadir título en el cabezal (T)"); onClicked: Studio.addText() }
-                // Fase B1: la cámara como capa (After Effects), a la altura del cabezal.
-                IconButton { name: "camera"; tip: qsTr("Añadir capa de cámara (la cámara se anima y se emparenta como las demás capas)"); onClicked: Studio.addCamera({}) }
+                ChoiceChip {
+                    visible: tl.workspace === 0
+                    Layout.fillWidth: false
+                    text: qsTr("+ Marcador")
+                    current: false
+                    onClicked: {
+                        const list = (Studio.markers || []).slice()
+                        list.push({ t: Studio.position, name: qsTr("Marcador %1").arg(list.length + 1) })
+                        Studio.setMarkers(list)
+                    }
+                    ToolTip.text: qsTr("Añadir marcador de tiempo en el cabezal")
+                }
+                Rectangle { visible: tl.workspace === 0 || tl.workspace === 1 || tl.workspace === 4; Layout.preferredWidth: 1; Layout.preferredHeight: 20; color: Theme.lineStrong; Layout.leftMargin: 6; Layout.rightMargin: 6 }
+                IconButton { visible: tl.workspace === 0 || tl.workspace === 1 || tl.workspace === 4; name: "text"; tip: qsTr("Añadir título en el cabezal (T)"); onClicked: Studio.addText() }
+                // Herramientas exclusivas de Animación (Cámara 3D, Formas vectoriales, Precomponer)
+                IconButton { visible: tl.workspace === 1; name: "camera"; tip: qsTr("Añadir capa de cámara (la cámara se anima y se emparenta como las demás capas)"); onClicked: Studio.addCamera({}) }
                 AbstractButton {
                     id: shapeBtn
+                    visible: tl.workspace === 1
                     implicitWidth: 32; implicitHeight: 32
                     focusPolicy: Qt.StrongFocus
                     Accessible.name: qsTr("Añadir forma")
                     ToolTip.visible: hovered; ToolTip.delay: 400; ToolTip.text: qsTr("Añadir forma en el cabezal (rectángulo, elipse, línea, estrella, flecha)")
                     onClicked: shapeMenu.open()
                     contentItem: Text { text: "◆"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: shapeBtn.hovered ? Theme.text1 : Theme.text2; font.pixelSize: 14 }
-                    background: Rectangle { radius: 6; color: shapeBtn.hovered ? Theme.surface3 : "transparent"; border { width: shapeBtn.visualFocus ? 2 : 0; color: Theme.interactive } }
+                    background: Rectangle { radius: 6; color: shapeBtn.hovered ? Theme.surface3 : "transparent"; border { width: shapeBtn.visualFocus ? 2 : 0; color: Theme.accent } }
                     Menu {
                         id: shapeMenu
                         y: shapeBtn.height + 4
@@ -455,6 +557,7 @@ Rectangle {
                     }
                 }
                 IconButton {
+                    visible: tl.workspace === 1
                     name: "film"
                     tip: tl.selection.length > 1 ? qsTr("Precomponer %1 clips (⇧⌘C)").arg(tl.selection.length) : qsTr("Precomponer la selección (⇧⌘C) · ⇧clic para elegir varios")
                     enabled: tl.selectedIds().length > 0
@@ -471,38 +574,30 @@ Rectangle {
                 IconButton { name: "zoom-out"; tip: qsTr("Alejar (⌘−)"); onClicked: tl.zoomBy(1 / 1.5) }
                 Slider {
                     id: zoomSlider
-                    Layout.preferredWidth: 120
+                    Layout.preferredWidth: 110
                     from: 0; to: Math.log(64)
-                    value: Math.log(tl.zoom)
-                    onMoved: tl.zoom = Math.exp(value)
+                    value: Math.log(Math.max(1, tl.zoom))
+                    onMoved: { const z = Math.exp(value); tl.zoom = z <= 1.02 ? 1.0 : z }
                     Accessible.name: qsTr("Zoom de la línea de tiempo")
                     background: Rectangle {
                         x: zoomSlider.leftPadding; y: zoomSlider.topPadding + zoomSlider.availableHeight / 2 - 2
                         width: zoomSlider.availableWidth; height: 4; radius: 2; color: Theme.surface3
-                        Rectangle { width: zoomSlider.visualPosition * parent.width; height: 4; radius: 2; color: Theme.text2 }
+                        Rectangle { width: zoomSlider.visualPosition * parent.width; height: 4; radius: 2; color: Theme.accent }
                     }
                     handle: Rectangle {
                         x: zoomSlider.leftPadding + zoomSlider.visualPosition * (zoomSlider.availableWidth - width)
                         y: zoomSlider.topPadding + zoomSlider.availableHeight / 2 - 7
                         width: 14; height: 14; radius: 7; color: Theme.text1
-                        border { width: zoomSlider.visualFocus ? 2 : 0; color: Theme.interactive }
+                        border { width: zoomSlider.visualFocus ? 2 : 0; color: Theme.accent }
                     }
                 }
                 IconButton { name: "zoom-in"; tip: qsTr("Acercar (⌘+)"); onClicked: tl.zoomBy(1.5) }
-                Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 20; color: Theme.lineStrong; Layout.leftMargin: 6; Layout.rightMargin: 6 }
                 ChoiceChip {
+                    text: qsTr("Ajustar")
+                    current: tl.zoom <= 1.01
                     Layout.fillWidth: false
-                    text: qsTr("Pistas")
-                    current: !Studio.layerMode
-                    onClicked: Studio.setLayerMode(false)
-                    ToolTip.text: qsTr("Modo editor: V1 principal, cierre de huecos, transiciones")
-                }
-                ChoiceChip {
-                    Layout.fillWidth: false
-                    text: qsTr("Capas")
-                    current: Studio.layerMode
-                    onClicked: Studio.setLayerMode(true)
-                    ToolTip.text: qsTr("Modo capas: una PISTA es una CAPA (sus clips son segmentos de la misma fila y se mueven juntos), interruptores, propiedades desplegables y atajos [ ] P S R T U")
+                    onClicked: tl.fitZoom()
+                    ToolTip.text: qsTr("Ver toda la duración (⇧Z)")
                 }
             }
         }
@@ -510,13 +605,16 @@ Rectangle {
         // ── modo capas (After Effects) ──────────────────────────
         LayerTimeline {
             id: layerTl
-            visible: Studio.layerMode
+            visible: tl.viewMode === "timeline" && Studio.layerMode
             snapping: tl.snapping
             selection: tl.selection
             onSetSelection: (ids) => tl.selection = ids
             Layout.fillWidth: true
             Layout.fillHeight: true
             pps: tl.pps
+            zoom: tl.zoom
+            durationSec: tl.durationSec
+            onZoomRequested: (z) => tl.zoom = Math.max(1.0, Math.min(64.0, z <= 1.02 ? 1.0 : z))
             selectedClipId: tl.selectedClipId
             onSelectClip: (id) => tl.selectClip(id)
             onOpenMenu: (c, x, y) => {
@@ -526,8 +624,113 @@ Rectangle {
             }
         }
 
+        // ── vistas contextuales alternativas (Gráfico de curvas / Índice / Marcadores / Subtítulos) ──
+        Rectangle {
+            visible: tl.viewMode !== "timeline"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            color: Theme.ink
+            RowLayout {
+                anchors { fill: parent; margins: Theme.s3 }
+                spacing: Theme.s3
+
+                // Gráfico de curvas integrado (workspace Animar -> Gráfico de curvas)
+                Loader {
+                    active: tl.viewMode === "graph"
+                    visible: active
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    sourceComponent: Item {
+                        GraphEditor {
+                            anchors.fill: parent
+                            visible: !!tl._sel()
+                            clip: tl._sel()
+                        }
+                        Text {
+                            visible: !tl._sel()
+                            anchors.centerIn: parent
+                            text: qsTr("Seleccione un clip en la línea de tiempo para ver y editar su gráfica de curvas.")
+                            color: Theme.text3
+                            font { family: Theme.sans; pixelSize: Theme.fontSmall }
+                        }
+                    }
+                }
+
+                // Tabla contextual: Índice de clips / Marcadores / Lista de subtítulos
+                ListView {
+                    visible: tl.viewMode !== "graph"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+                    spacing: 4
+                    ScrollBar.vertical: ScrollBar {}
+                    model: {
+                        Studio.tracks
+                        if (tl.viewMode === "markers") return Studio.markers || []
+                        const out = []
+                        for (const tr of Studio.tracks) {
+                            for (const c of (tr.clips || [])) {
+                                if (tl.viewMode === "subs" && c.kind !== "text") continue
+                                if (tl.viewMode === "index" && tl.workspace === 3 && !tr.isAudio && c.kind !== "video" && c.kind !== "comp") continue
+                                out.push({ id: c.id, trackLabel: tr.label, name: c.name, kind: c.kind, start: c.start, duration: c.duration })
+                            }
+                        }
+                        out.sort((a, b) => a.start - b.start)
+                        return out
+                    }
+                    delegate: Rectangle {
+                        required property var modelData
+                        width: ListView.view.width
+                        height: 32
+                        radius: 4
+                        readonly property bool sel: tl.viewMode !== "markers" && modelData.id === tl.selectedClipId
+                        color: sel ? "#241c3d" : (tma.containsMouse ? Theme.surface2 : Theme.surface1)
+                        border.color: sel ? Theme.accent : Theme.line
+                        RowLayout {
+                            anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
+                            spacing: 10
+                            Text {
+                                text: tl.viewMode === "markers" ? "◆" : modelData.trackLabel
+                                color: tl.viewMode === "markers" ? Theme.snap : "#b9a0ff"
+                                font { family: Theme.mono; pixelSize: 11; weight: Font.Bold }
+                            }
+                            Text {
+                                Layout.preferredWidth: 110
+                                text: tl.viewMode === "markers" ? Studio.timecode(modelData.t || 0) : Studio.timecode(modelData.start || 0)
+                                color: Theme.text3
+                                font { family: Theme.mono; pixelSize: 11 }
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: modelData.name || qsTr("(sin título)")
+                                elide: Text.ElideRight
+                                color: Theme.text1
+                                font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: sel ? Font.Bold : Font.Normal }
+                            }
+                            Text {
+                                visible: tl.viewMode !== "markers"
+                                text: Studio.timecode(modelData.duration || 0)
+                                color: Theme.text3
+                                font { family: Theme.mono; pixelSize: 11 }
+                            }
+                        }
+                        MouseArea {
+                            id: tma
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (tl.viewMode === "markers") Studio.seek(modelData.t || 0)
+                                else { Studio.seek(modelData.start || 0); tl.selectClip(modelData.id) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         RowLayout {
-            visible: !Studio.layerMode
+            visible: tl.viewMode === "timeline" && !Studio.layerMode
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: 0
@@ -682,7 +885,7 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
-                contentWidth: tl.xOf(Studio.duration) + Math.max(240, width * 0.25)
+                contentWidth: tl.zoom <= 1.01 ? scroller.width : Math.max(scroller.width, tl.xOf(Studio.duration) + 120)
                 contentHeight: Math.max(height, tl.rulerHeight + tl.rows.length * tl.rowHeight + 12)
                 boundsBehavior: Flickable.StopAtBounds
                 interactive: false                       // el desplazamiento va por rueda y barra
@@ -721,14 +924,21 @@ Rectangle {
                     onWheel: (ev) => scroller.scrollBy(-(ev.angleDelta.y || ev.angleDelta.x) / 2 - ev.pixelDelta.y, 0)
                 }
 
-                // mantiene el cabezal visible durante la reproducción
+                // Al llegar el cabezal al borde derecho (con zoom activo), desplaza de forma
+                // continua la parte oculta hacia adelante; si vuelve atrás/buclea, lo sigue.
                 Connections {
                     target: Studio
                     function onPositionChanged() {
-                        if (!Studio.playing) return
+                        if (Studio.layerMode || tl.zoom <= 1.01) return
+                        const maxX = Math.max(0, scroller.contentWidth - scroller.width)
+                        if (maxX <= 0) return
                         const x = tl.xOf(Studio.position)
-                        if (x > scroller.contentX + scroller.width - 40 || x < scroller.contentX)
-                            scroller.contentX = Math.max(0, Math.min(scroller.contentWidth - scroller.width, x - 40))
+                        const margin = Math.min(36, scroller.width * 0.08)
+                        if (x > scroller.contentX + scroller.width - margin) {
+                            scroller.contentX = Math.max(0, Math.min(maxX, x - (scroller.width - margin)))
+                        } else if (x < scroller.contentX) {
+                            scroller.contentX = Math.max(0, Math.min(maxX, x - margin))
+                        }
                     }
                 }
 

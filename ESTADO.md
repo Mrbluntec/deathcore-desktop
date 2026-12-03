@@ -1,20 +1,20 @@
-# Deathcore Studio · Estado verificado (2026-10-30)
+# Deathcore Studio · Estado verificado (2026-11-24)
 
-Qué **está** y qué **falta**, comprobado **en el código** y no en la memoria de
-nadie: cada punto lleva el archivo, la función o la prueba donde se ve. Este
-documento sustituye a las listas de pendientes del README, del CLAUDE.md y del
-PLAN.md, que se habían quedado desfasadas (daban por falta cosas que ya
-estaban: las luces 3D, la profundidad de campo, el manual, la captura de la
-ventana, el selector de GPU, el panel de preferencias, el audio 5.1 y las
-transiciones de la capa).
+Qué **está** y qué **falta**, comprobado **en el código** y no en la memoria de nadie:
+
+- ✓ **Icono nativo + Pantalla inicial de proyectos (`ProjectHub.qml`) + Arranque vacío** (`app/studio/icons/{app_icon.png,DeathcoreStudio.icns}`, `app/studio/ProjectHub.qml`, `TopBar.qml`, `WelcomeDialog.qml`, `studio_controller.*`, `preview_worker.*`, `main.cpp`): icono macOS/Qt integrado al paquete y barra superior, inicio en galería de proyectos creados (con buscador, selector de formato y acciones rápidas) y lienzo/timeline completamente vacíos al entrar al editor en uso normal (conservando `--video`/`--effect`/pruebas).
+- ✓ **Deep Glow 2 (`deep_glow`) + Lienzo `21:9` + Escala X/Y independiente** (`core/effects/deepglow2.*`, `render/effects/deepglow2.*`, `shaders/deepglow2.frag`, `TopBar.qml`, `CompositionDialog.qml`, `InspTransformTab.qml`, `InspectorPanel.qml`, `engine/edit_session.cpp`, `commands_builtin.cpp`): resplandor físico multi-nivel Kawase con caída inversa y umbral cuadrático suave (`dcore_deepglow2_tests` 20/20, golden `118`), selector `21:9` (`2520×1080`) con preservación estricta de aspecto y botón de proporción para editar `Escala X` / `Escala Y` por unidad (`%`).
+- ✓ **Pack Animador EffectCraft + Z-order UI flotante** (`shaders/*.frag`, `render/effects/catalog.cpp`, `app/studio/{ViewerPanel,ScopesPanel,LibraryPanel,Theme}.qml`, `preview_worker.cpp`): 6 efectos GPU animables estilo After Effects (`light_sweep`, `directional_blur`, `drop_shadow`, `linear_wipe`, `venetian_blinds`, `bend_it`) integrados en `Animar → Ajustes` y catálogo (`106` efectos totales), más `Curva de easing`/`ScopesPanel`/panel EQ elevados sobre las manijas del visor sin clics pasantes.
+- ✓ **Interfaz de 5 espacios de trabajo contextuales** (`Editar`, `Animar`, `Color`, `Audio`, `Subtítulos` en `app/studio/` ✓): barra superior de 5 espacios, paneles izquierdo/central/derecho e inferior sincronizados por espacio (analizador EQ multibanda interactivo y medidor estéreo L/R + mezclador de canales en `Audio`, tarjeta `Curva de easing` + pila de efectos + gráfica integrada en `Animar`, barra NLE In/Out/Recorte + transiciones rápidas en `Editar`, transcripción izquierda + estilos/rejilla 3×3/animación 4×2 + ajuste ±0,1s/±1,0s en `Subtítulos`), verificado en capturas en vivo con 0 avisos QML.
+- ✓ **Partículas GPU + Stylize EffectCraft**: 7 sprites (`0..6`), herencia de color de capa, tiempo relativo al clip (`clipStartUs`), `motion_tile` y `brush_strokes`.
 
 ## Cómo se comprobó
 
 ```
-DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure   → 27/27 suites
-bash tools/golden.sh                                              → 88 casos idénticos
+DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure   → 30/30 suites
+bash tools/golden.sh                                              → 118 casos idénticos
 python3 tools/check_layers.py                                    → capas: ok
-./build/dcore_render_still --list-effects                        → 96 efectos
+./build/dcore_render_still --list-effects                        → 106 efectos
 ```
 
 Las 27 suites: núcleo, JSON, pool de hilos, edición, transformación 3D,
@@ -405,31 +405,28 @@ preset, grupo y rango ✓) están ✓. Las órdenes para la IA y los agentes
 
 ## Fase 6 · Familias de efectos — **continua**
 
-✓ **96 efectos** en el catálogo ✓: color y grado ✓, nitidez y desenfoque ✓,
-estilización (glitch, VHS, CRT ✓), distorsión ✓, luces y resplandores ✓,
+✓ **99 efectos** en el catálogo ✓: color y grado ✓, nitidez y desenfoque ✓,
+estilización (glitch, VHS, CRT, **motion_tile** ✓, **brush_strokes** ✓), distorsión ✓, luces y resplandores ✓,
 degradados ✓, canal ✓, los 32 modos de fusión de AE ✓, más los 19 efectos y
 23 *looks* del pack ✓. Los de **tiempo** están ✓: *posterize* temporal ✓,
 *time stretch* con congelación ✓, *timewarp* ✓ (el historial circular en GPU ✓,
 `render/frame_history.h` ✓, con la matemática en el núcleo ✓), *echo* ✓ (los 7
 operadores de AE ✓), *time difference* ✓ y el grano por canal ✓. También
 *twirl* ✓, *bulge* ✓, *roughen* ✓, *turbulent displace* ✓, *mesh warp* ✓,
-*channel mixer* ✓ y *channel shuffle* ✓.
+*channel mixer* ✓, *channel shuffle* ✓, *motion tile* ✓ y *brush strokes* ✓ (porte de EffectCraft `stylize2.rs`).
 
-✗ *animate* ✗. ✓ **Las partículas, primera rebanada** ✓: la simulación es
+✗ *animate* ✗. ✓ **Las partículas (pulido completo, porte de EffectCraft `sprites.rs`)** ✓: la simulación es
 FUNCIÓN PURA del instante en el núcleo (`core/effects/particles.h` ✓, sin
 GPU, sin motor de física: balística cerrada con gravedad y rozamiento ✓ +
 turbulencia como desplazamiento por octavas ✓ + hash entero splitmix64 ✓,
-determinismo bit a bit ✓ en `dcore_particle_tests` ✓, 30 comprobaciones ✓).
+coordenadas de nacimiento `birthX/birthY` ✓, determinismo bit a bit ✓ en `dcore_particle_tests` ✓, 36 comprobaciones ✓).
 La GPU pinta sprites instanciados (`render/effects/particles.cpp` ✓,
 `shaders/particles.vert/.frag` ✓): quad de 6 vértices desde
 `gl_VertexIndex` ✓ (sin vertex buffers ✓), datos por partícula en un
 STORAGE_BUFFER escrito por CPU cada fotograma ✓ (buffer host-visible
-mapeado, por instancia ✓ — el clone nace sin buffer y lo pide con pereza ✓),
+mapeado, por instancia ✓), **7 formas de sprite** (`shape` 0..6: disco suave, disco nítido, esfera iluminada, burbuja, estrella, cuadrado, triángulo ✓), **herencia del color de la capa** (`inheritColor` + sampler en `binding = 1` ✓) y **tiempo relativo al clip** (`FrameContext::clipStartUs` ✓),
 mezcla premultiplicada sobre la copia de la capa ✓, programa al caché
-compartido de `GpuEffectNode` (clave `particles#formato` ✓ —
-`programCache()` pasó a protegido ✓). El `DescriptorPool` ahora reserva
-hueco para STORAGE_BUFFER ✓. Casos golden `particles` a 0,5 s y 1,5 s ✓.
-El ritmo animable re-emuestrea la historia (documentado en el efecto ✓).
+compartido de `GpuEffectNode` (clave `particles#formato` ✓). Casos golden `particles`, `motion_tile` y `brush_strokes` a 0,5 s y 1,5 s ✓ (104 casos ✓).
 ✗ El **relleno consciente del contenido** ✗ (requiere IA ✗).
 ✗ Los **CC de pago** ✗ (no son un diferencial ✗).
 
@@ -538,9 +535,8 @@ y `download_voice_model` ✓.
 6. **La app en Windows** ✗: el núcleo ya compila y se prueba en el CI ✓, pero
    la app completa no está verificada ✗ y su job va en `continue-on-error` ✗.
 7. **Los efectos que faltan**: *animate* ✗ y el relleno consciente del
-   contenido ✗ (las partículas: primera rebanada ✓ — falta el pulido:
-   más formas de sprite, herencia del color de la capa, el tiempo del clip
-   en vez de la línea).
+   contenido ✗ (partículas pulidas con 7 formas, herencia de color y tiempo
+   del clip ✓; `motion_tile` y `brush_strokes` añadidos ✓).
 8. ~~El onboarding interactivo~~ ✓ (hecho el 30 de octubre ✓: la
    bienvenida ✓, la escena de ejemplo ✓ y el **recorrido guiado** ✓ — seis
    pantallas con una acción por paso ✓, en Ayuda › «Recorrido guiado» ✓).

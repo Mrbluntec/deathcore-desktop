@@ -176,6 +176,9 @@ public:
 
     // ── gestos de arrastre ───────────────────────────────────
     bool beginGesture();                 // false si ya había uno abierto
+    // El gesto CON NOMBRE: el paso de deshacer que deja se llama así
+    // ("Transformar", "Cámara"…). Sin nombre, el paso no lo lleva.
+    bool beginGesture(const std::string& label);
     void endGesture(bool commit);        // commit=false restaura el estado de antes
     bool inGesture() const { return gesture_; }
 
@@ -187,6 +190,13 @@ public:
     // avisar cuando se está acercando al presupuesto.
     size_t historyMemoryUsed() const { return store_.memoryUsed(); }
     bool canRedo() const { return store_.canRedo(); }
+    // El nombre de la acción que se va a deshacer ("" si no hay nada que
+    // deshacer) y el de la que se va a rehacer. Lo escribe quien va a
+    // ejecutar la acción (la orden del registro) ANTES de editarla: el
+    // nombre se queda en el paso que esa acción empuja.
+    void setPendingUndoLabel(const std::string& label) { store_.setPendingLabel(label); }
+    std::string undoLabel() const { return store_.undoLabel(); }
+    std::string redoLabel() const { return store_.redoLabel(); }
 
     // Libera todos los estados (con sus efectos y texturas) ANTES de destruir
     // el contexto Vulkan. Ver SnapshotStore::destroy().
@@ -207,6 +217,9 @@ private:
     DurationFn duration_;
     SnapshotStore<Timeline> store_;
     bool gesture_ = false;
+    // El nombre del gesto en curso (el de su paso de deshacer). Vive aparte
+    // del nombre pendiente del almacén: uno y otro no se pisan.
+    std::string gestureLabel_;
 };
 
 } // namespace dcore

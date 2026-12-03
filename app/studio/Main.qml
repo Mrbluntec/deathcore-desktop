@@ -33,9 +33,13 @@ ApplicationWindow {
     // elige el inspector; vuelve a la primera al cambiar de capa).
     property int activeMask: 0
     onSelectedClipIdChanged: { activeMask = 0; if (selectedClipId > 0) selectedTrack = -1 }
+    property bool showHome: !Studio.testMode
     property bool assistantOpen: false
-    // espacio de trabajo de la barra superior: 0 Editar · 1 Color · 2 Audio ·
-    // 3 Subtítulos (TopBar es el dueño del estado; Main lo refleja)
+    // El registro de atajos, para que las pruebas y los agentes puedan leerlo y
+    // cambiarlo desde la línea de órdenes (--action shortcuts:…).
+    readonly property var shortcutRegistry: ShortcutRegistry
+    // espacio de trabajo de la barra superior: 0 Editar · 1 Animar · 2 Color ·
+    // 3 Audio · 4 Subtítulos (TopBar es el dueño del estado; Main lo refleja)
     property int workspace: 0
     // la selección también la ven ⌘K y el asistente (registro de órdenes)
     Binding { target: Commands; property: "currentClip"; value: win.selectedClipId }
@@ -123,6 +127,8 @@ ApplicationWindow {
         Platform.MenuBar {
             Platform.Menu {
                 title: qsTr("Archivo")
+                Platform.MenuItem { text: qsTr("Pantalla de inicio…"); onTriggered: win.showHome = true }
+                Platform.MenuSeparator {}
                 Platform.MenuItem { text: qsTr("Nuevo proyecto"); shortcut: "Ctrl+N"; onTriggered: win.guard("new") }
                 Platform.MenuItem { text: qsTr("Abrir…"); shortcut: "Ctrl+O"; onTriggered: win.guard("open") }
                 Platform.MenuSeparator {}
@@ -143,6 +149,27 @@ ApplicationWindow {
                 Platform.MenuItem { text: qsTr("Encuadre: rellenar el lienzo"); enabled: win.selectedClipId > 0; onTriggered: Studio.setFitMode(win.selectedClipId, 1) }
                 Platform.MenuItem { text: qsTr("Encuadre: ajustar dentro"); enabled: win.selectedClipId > 0; onTriggered: Studio.setFitMode(win.selectedClipId, 0) }
                 Platform.MenuItem { text: qsTr("Suavizar todos los keyframes"); shortcut: "F9"; enabled: win.selectedClipId > 0 || Studio.layerMode; onTriggered: win.easyEase() }
+            }
+            Platform.Menu {
+                title: qsTr("Editar")
+                // El historial CON NOMBRE: el motor sabe QUÉ se va a deshacer
+                // (el registro de órdenes le pone nombre a cada paso) y aquí
+                // se dice, como en After Effects.
+                // El atajo lo lleva el menú nativo en macOS: por eso el
+                // Shortcut de QML se apaga allí (como el de «Importar
+                // medios»), para que ⌘Z no se dispare dos veces.
+                Platform.MenuItem {
+                    text: Commands.undoLabel !== "" ? qsTr("Deshacer «%1»").arg(Commands.undoLabel) : qsTr("Deshacer")
+                    shortcut: "Ctrl+Z"
+                    enabled: Studio.canUndo
+                    onTriggered: Studio.undo()
+                }
+                Platform.MenuItem {
+                    text: Commands.redoLabel !== "" ? qsTr("Rehacer «%1»").arg(Commands.redoLabel) : qsTr("Rehacer")
+                    shortcut: "Ctrl+Shift+Z"
+                    enabled: Studio.canRedo
+                    onTriggered: Studio.redo()
+                }
             }
             Platform.Menu {
                 title: qsTr("Ventana")
@@ -175,7 +202,7 @@ ApplicationWindow {
         // Hay que esperar a que la ventana esté visible: si no, el diálogo
         // modal abriría detrás.
         Qt.callLater(function() {
-            if (!Studio.firstRun) return
+            if (win.showHome || !Studio.firstRun) return
             Studio.markWelcomeSeen()
             welcome.open()
         })
@@ -193,18 +220,23 @@ ApplicationWindow {
             onExportRequested: exportDialog.openSetup()
             onCompositionRequested: compDialog.openSetup()
             onHelpRequested: help.open()
+            onHomeRequested: win.showHome = true
             assistantOpen: win.assistantOpen
             onAssistantRequested: win.assistantOpen = !win.assistantOpen
             onWorkspaceChanged: {
                 win.workspace = topBar.workspace
-                // Cada espacio abre su pestaña del inspector (Editar: la de
-                // trabajo general, si se estaba en Color/Audio/Subtítulos).
-                const want = ["", "color", "audio", "subs"][win.workspace]
+                // Al entrar en Animar (1), la línea de tiempo pasa a Capas automáticamente
+                // (mostrando la pista de edición V1 como una sola capa unificada).
+                if (win.workspace === 1 && !Studio.layerMode) Studio.setLayerMode(true)
+                else if (win.workspace !== 1 && win.workspace !== 2 && Studio.layerMode) Studio.setLayerMode(false)
+                // Cada espacio abre su pestaña del inspector (Editar/Animar: la de
+                // trabajo general si se estaba en Color/Audio/Subtítulos).
+                const want = ["", "", "color", "audio", "subs"][win.workspace]
                 if (want && inspector.current !== want) inspector.showTab(want)
                 else if (!want && ["color", "audio", "subs"].indexOf(inspector.current) >= 0) inspector.showTab("transform")
                 // la página Color abre con los scopes a la vista (convención de
                 // Resolve); el visor recuerda el resto
-                if (win.workspace === 1) viewer.scopesOpen = true
+                if (win.workspace === 2) viewer.scopesOpen = true
             }
         }
 
@@ -213,9 +245,12 @@ ApplicationWindow {
             Layout.fillHeight: true
             spacing: 0
             LibraryPanel {
+                id: libraryPanel
                 Layout.preferredWidth: Theme.libraryWidth
                 Layout.fillHeight: true
+                workspace: win.workspace
                 selectedClipId: win.selectedClipId
+                onSelectClip: (id) => win.select(id)
                 onImportRequested: fileDialog.open()
             }
             ViewerPanel {
@@ -223,27 +258,36 @@ ApplicationWindow {
                 objectName: "viewerPanel"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                workspace: win.workspace
                 selectedClipId: win.selectedClipId
                 activeMask: win.activeMask
                 onSelectClip: (id) => win.select(id)
                 onEditTextRequested: (id) => win.editTextOf(id)
+                onOpenGraphRequested: timeline.viewMode = "graph"
             }
             // ── inspector: todo lo de la selección, en pestañas ─────────
             // Color, Audio y Subtítulos son pestañas suyas; la barra de
-            // arriba solo las abre (ver workspaceTab).
+            // arriba adapta también el conjunto de secciones por espacio.
             InspectorPanel {
                 id: inspector
                 Layout.preferredWidth: Theme.inspectorWidth
                 Layout.fillHeight: true
+                workspace: win.workspace
                 clipId: win.selectedClipId
                 trackIndex: win.selectedTrack
                 trackIsAudio: win.selectedTrackAudio
                 activeMask: win.activeMask
                 onMaskActivated: (index) => win.activeMask = index
                 onSelectClip: (id) => win.select(id)
-                // La pestaña abierta enciende su espacio en la barra de arriba.
+                // La pestaña abierta enciende su espacio en la barra de arriba
+                // sin pisar la elección entre Editar (0) y Animar (1).
                 onCurrentChanged: {
-                    const ws = current === "color" ? 1 : current === "audio" ? 2 : current === "subs" ? 3 : 0
+                    let ws = topBar.workspace
+                    if (current === "color") ws = 2
+                    else if (current === "audio") ws = 3
+                    else if (current === "subs") ws = 4
+                    else if (current === "animation") ws = 1
+                    else if (topBar.workspace >= 2) ws = 0
                     if (topBar.workspace !== ws) topBar.workspace = ws
                 }
             }
@@ -253,6 +297,7 @@ ApplicationWindow {
             id: timeline
             Layout.fillWidth: true
             Layout.preferredHeight: Theme.timelineHeight
+            workspace: win.workspace
             selectedClipId: win.selectedClipId
             selectedTrack: win.selectedTrack
             selectedTrackAudio: win.selectedTrackAudio
@@ -307,7 +352,7 @@ ApplicationWindow {
     // campo de texto, para no impedir escribir.
     Shortcut {
         enabled: !win.isTextEditing()
-        sequences: ["Left", "Right", "Up", "Down"]
+        sequences: ShortcutRegistry.sequences("nav.arrow")
         onActivated: win.arrowKey(sequence.indexOf("Right") >= 0 ? 1 : sequence.indexOf("Left") >= 0 ? -1 : 0,
                                   sequence.indexOf("Down") >= 0 ? 1 : sequence.indexOf("Up") >= 0 ? -1 : 0)
     }
@@ -322,7 +367,7 @@ ApplicationWindow {
             win.afterSave = null
             if (then) win.perform(then)
         }
-        function onProjectOpened(ok, path, message) { if (ok) { win.select(0); win.selectedTrack = -1 } }
+        function onProjectOpened(ok, path, message) { if (ok) { win.select(0); win.selectedTrack = -1; win.showHome = false } }
         function onRecoveryAvailable(path, ms) { recovery.path = path; recovery.when = ms; recovery.open() }
         function onClipCreated(id) {
             win.select(id)
@@ -343,45 +388,80 @@ ApplicationWindow {
     }
 
     // ── atajos (convenciones de Premiere y Final Cut; ⌘ = Ctrl en Windows) ──
-    Shortcut { sequences: ["Space"]; onActivated: Studio.togglePlay() }
-    Shortcut { sequence: "Ctrl+Alt+C"; onActivated: Studio.captureWindow() }   // ⌥⌘C: captura de la ventana
-    Shortcut { sequence: "K"; enabled: !Studio.layerMode; onActivated: Studio.togglePlay() }   // en modo capas K = clave siguiente (AE)
-    Shortcut { sequence: "L"; onActivated: Studio.setPlaying(true) }
-    Shortcut { sequence: "J"; enabled: !Studio.layerMode; onActivated: Studio.setPlaying(false) }
-    Shortcut { sequence: "Left"; onActivated: Studio.stepFrames(-1) }
-    Shortcut { sequence: "Right"; onActivated: Studio.stepFrames(1) }
-    Shortcut { sequence: "Shift+Left"; onActivated: Studio.seek(Studio.position - 1e6) }
-    Shortcut { sequence: "Shift+Right"; onActivated: Studio.seek(Studio.position + 1e6) }
-    Shortcut { sequence: "Home"; onActivated: Studio.seek(0) }
-    Shortcut { sequence: "End"; onActivated: Studio.seek(Studio.duration - 1) }
-    Shortcut { sequence: "Ctrl+I"; enabled: Qt.platform.pluginName !== "cocoa"; onActivated: fileDialog.open() }
-    Shortcut { sequences: [StandardKey.Undo]; onActivated: Studio.undo() }
-    Shortcut { sequences: [StandardKey.Redo]; onActivated: Studio.redo() }   // Redo ya incluye ⇧⌘Z: repetirla la volvía ambigua y no saltaba
-    Shortcut { sequence: "Ctrl+K"; onActivated: Studio.split(win.selectedClipId) }
-    Shortcut { sequence: "Ctrl+D"; enabled: win.selectedClipId > 0; onActivated: Studio.duplicateClip(win.selectedClipId) }
+    Shortcut { sequences: ShortcutRegistry.sequences("play.toggle"); enabled: !win.showHome && !win.isTextEditing(); onActivated: Studio.togglePlay() }
+    Shortcut { sequences: ShortcutRegistry.sequences("capture.window"); onActivated: Studio.captureWindow() }   // ⌥⌘C: captura de la ventana
+    Shortcut { sequences: ShortcutRegistry.sequences("play.toggleKey"); enabled: !Studio.layerMode; onActivated: Studio.togglePlay() }   // en modo capas K = clave siguiente (AE)
+    Shortcut { sequences: ShortcutRegistry.sequences("play.start"); onActivated: Studio.setPlaying(true) }
+    Shortcut { sequences: ShortcutRegistry.sequences("play.stop"); enabled: !Studio.layerMode; onActivated: Studio.setPlaying(false) }
+    Shortcut { sequences: ShortcutRegistry.sequences("play.prevFrame"); onActivated: Studio.stepFrames(-1) }
+    Shortcut { sequences: ShortcutRegistry.sequences("play.nextFrame"); onActivated: Studio.stepFrames(1) }
+    Shortcut { sequences: ShortcutRegistry.sequences("play.prevSecond"); onActivated: Studio.seek(Studio.position - 1e6) }
+    Shortcut { sequences: ShortcutRegistry.sequences("play.nextSecond"); onActivated: Studio.seek(Studio.position + 1e6) }
+    Shortcut { sequences: ShortcutRegistry.sequences("play.goStart"); onActivated: Studio.seek(0) }
+    Shortcut { sequences: ShortcutRegistry.sequences("play.goEnd"); onActivated: Studio.seek(Studio.duration - 1) }
+    Shortcut { sequences: ShortcutRegistry.sequences("media.import"); enabled: Qt.platform.pluginName !== "cocoa"; onActivated: fileDialog.open() }
+    // ⌘Z / ⇧⌘Z los lleva el menú nativo «Editar» en macOS (aquí se apagan
+    // para no disparar la acción dos veces).
+    Shortcut { sequences: ShortcutRegistry.sequences("edit.undo"); enabled: Qt.platform.pluginName !== "cocoa"; onActivated: Studio.undo() }
+    Shortcut { sequences: ShortcutRegistry.sequences("edit.redo"); enabled: Qt.platform.pluginName !== "cocoa"; onActivated: Studio.redo() }   // Redo ya incluye ⇧⌘Z: repetirla la volvía ambigua y no saltaba
+    Shortcut { sequences: ShortcutRegistry.sequences("edit.split"); onActivated: Studio.split(win.selectedClipId) }
+    Shortcut { sequences: ShortcutRegistry.sequences("edit.duplicate"); enabled: win.selectedClipId > 0; onActivated: Studio.duplicateClip(win.selectedClipId) }
     // copiar/pegar clips (en un campo de texto, ⌘C/⌘V siguen siendo los del texto)
-    Shortcut { sequences: [StandardKey.Copy]; enabled: win.selectedClipId > 0 || timeline.selection.length > 0; onActivated: Studio.copyClips(timeline.selection.length > 1 ? timeline.selection : [win.selectedClipId]) }
-    Shortcut { sequences: [StandardKey.Paste]; enabled: Studio.clipboardCount > 0; onActivated: Studio.pasteClips() }
-    Shortcut { sequence: "Ctrl+Alt+V"; enabled: Studio.clipboardCount > 0 && win.selectedClipId > 0; onActivated: Studio.pasteAttributes(win.selectedClipId) }
-    Shortcut { sequences: ["Backspace", "Delete"]; enabled: win.selectedClipId > 0 && !Studio.layerMode; onActivated: Studio.removeClip(win.selectedClipId, false) }
-    Shortcut { sequences: ["Shift+Backspace", "Shift+Delete"]; enabled: win.selectedClipId > 0; onActivated: Studio.removeClip(win.selectedClipId, true) }
-    Shortcut { sequence: "V"; onActivated: timeline.tool = "select" }
-    Shortcut { sequence: "C"; onActivated: timeline.tool = "cut" }
-    Shortcut { sequence: "N"; enabled: !Studio.layerMode; onActivated: timeline.snapping = !timeline.snapping }
-    Shortcut { sequences: ["Ctrl+=", "Ctrl++"]; onActivated: timeline.zoomBy(1.5) }
-    Shortcut { sequence: "Ctrl+-"; onActivated: timeline.zoomBy(1 / 1.5) }
-    Shortcut { sequence: "Shift+Z"; onActivated: timeline.zoom = 1 }
-    Shortcut { sequence: "Escape"; enabled: !Studio.layerMode; onActivated: { if (timeline.selection.length > 0) timeline.selection = []; else if (win.selectedClipId === 0 && Studio.compPath.length > 1) Studio.closeComp(1); else win.select(0) } }
-    Shortcut { sequence: "T"; enabled: !Studio.layerMode; onActivated: Studio.addText() }
-    Shortcut { sequence: "Ctrl+Shift+C"; enabled: Qt.platform.pluginName !== "cocoa"; onActivated: timeline.precomposeSelection() }
-    Shortcut { sequence: "F9"; enabled: Qt.platform.pluginName !== "cocoa" && (win.selectedClipId > 0 || Studio.layerMode); onActivated: win.easyEase() }
-    Shortcut { sequence: "?"; onActivated: help.open() }
-    Shortcut { sequence: "Ctrl+E"; enabled: Qt.platform.pluginName !== "cocoa"; onActivated: exportDialog.openSetup() }
-    Shortcut { sequence: "Ctrl+S"; enabled: Qt.platform.pluginName !== "cocoa"; onActivated: win.save(null) }
-    Shortcut { sequence: "Ctrl+Shift+S"; enabled: Qt.platform.pluginName !== "cocoa"; onActivated: win.saveAs(null) }
-    Shortcut { sequence: "Ctrl+O"; enabled: Qt.platform.pluginName !== "cocoa"; onActivated: win.guard("open") }
-    Shortcut { sequence: "Ctrl+N"; enabled: Qt.platform.pluginName !== "cocoa"; onActivated: win.guard("new") }
-    Shortcut { sequence: "Ctrl+Alt+L"; enabled: Qt.platform.pluginName !== "cocoa"; onActivated: win.showLog() }
+    Shortcut { sequences: ShortcutRegistry.sequences("edit.copy"); enabled: win.selectedClipId > 0 || timeline.selection.length > 0; onActivated: Studio.copyClips(timeline.selection.length > 1 ? timeline.selection : [win.selectedClipId]) }
+    Shortcut { sequences: ShortcutRegistry.sequences("edit.paste"); enabled: Studio.clipboardCount > 0; onActivated: Studio.pasteClips() }
+    Shortcut { sequences: ShortcutRegistry.sequences("edit.pasteAttrs"); enabled: Studio.clipboardCount > 0 && win.selectedClipId > 0; onActivated: Studio.pasteAttributes(win.selectedClipId) }
+    Shortcut {
+        sequences: ShortcutRegistry.sequences("edit.delete")
+        enabled: !win.showHome && !win.isTextEditing() && (
+                     (libraryPanel.mediaFocused && libraryPanel.selectedMediaId > 0)
+                     || win.selectedClipId > 0 || timeline.selection.length > 0 || win.selectedTrack >= 0
+                     || (Studio.layerMode && timeline.layerView && (timeline.layerView.selIds.length > 0 || timeline.layerView.keySel.length > 0)))
+        onActivated: {
+            if (libraryPanel.mediaFocused && libraryPanel.selectedMediaId > 0) {
+                libraryPanel.quitarElegido()
+            } else if (Studio.layerMode && timeline.layerView && timeline.layerView.visible) {
+                if (timeline.layerView.keySel.length > 0 || timeline.layerView.selIds.length > 0)
+                    timeline.layerView.deleteSelection()
+                else if (win.selectedClipId > 0)
+                    Studio.removeClip(win.selectedClipId, false)
+            } else if (timeline.selection.length > 1) {
+                Studio.beginGesture()
+                for (const id of timeline.selection) Studio.removeClip(id, false)
+                Studio.endGesture(true)
+                timeline.selection = []
+            } else if (win.selectedClipId > 0) {
+                Studio.removeClip(win.selectedClipId, false)
+            } else if (win.selectedTrack >= 0) {
+                for (const t of Studio.tracks) {
+                    if (t.index === win.selectedTrack && !!t.isAudio === win.selectedTrackAudio && (t.clips || []).length > 0) {
+                        Studio.beginGesture()
+                        for (const c of t.clips) Studio.removeClip(c.id, false)
+                        Studio.endGesture(true)
+                        break
+                    }
+                }
+                win.selectedTrack = -1
+            }
+        }
+    }
+    Shortcut { sequences: ShortcutRegistry.sequences("edit.deleteRipple"); enabled: !win.showHome && !win.isTextEditing() && win.selectedClipId > 0; onActivated: Studio.removeClip(win.selectedClipId, true) }
+    Shortcut { sequences: ShortcutRegistry.sequences("tool.select"); onActivated: timeline.tool = "select" }
+    Shortcut { sequences: ShortcutRegistry.sequences("tool.cut"); onActivated: timeline.tool = "cut" }
+    Shortcut { sequences: ShortcutRegistry.sequences("edit.snapping"); enabled: !Studio.layerMode; onActivated: timeline.snapping = !timeline.snapping }
+    Shortcut { sequences: ShortcutRegistry.sequences("view.zoomIn"); onActivated: timeline.zoomBy(1.5) }
+    Shortcut { sequences: ShortcutRegistry.sequences("view.zoomOut"); onActivated: timeline.zoomBy(1 / 1.5) }
+    Shortcut { sequences: ShortcutRegistry.sequences("view.zoomFit"); onActivated: timeline.zoom = 1 }
+    Shortcut { sequences: ShortcutRegistry.sequences("edit.deselect"); enabled: !Studio.layerMode; onActivated: { if (timeline.selection.length > 0) timeline.selection = []; else if (win.selectedClipId === 0 && Studio.compPath.length > 1) Studio.closeComp(1); else win.select(0) } }
+    Shortcut { sequences: ShortcutRegistry.sequences("edit.addText"); enabled: !Studio.layerMode; onActivated: Studio.addText() }
+    Shortcut { sequences: ShortcutRegistry.sequences("edit.precompose"); enabled: Qt.platform.pluginName !== "cocoa"; onActivated: timeline.precomposeSelection() }
+    Shortcut { sequences: ShortcutRegistry.sequences("anim.easyEase"); enabled: Qt.platform.pluginName !== "cocoa" && (win.selectedClipId > 0 || Studio.layerMode); onActivated: win.easyEase() }
+    Shortcut { sequences: ShortcutRegistry.sequences("help.shortcuts"); onActivated: help.open() }
+    Shortcut { sequences: ShortcutRegistry.sequences("file.export"); enabled: Qt.platform.pluginName !== "cocoa"; onActivated: exportDialog.openSetup() }
+    Shortcut { sequences: ShortcutRegistry.sequences("file.save"); enabled: Qt.platform.pluginName !== "cocoa"; onActivated: win.save(null) }
+    Shortcut { sequences: ShortcutRegistry.sequences("file.saveAs"); enabled: Qt.platform.pluginName !== "cocoa"; onActivated: win.saveAs(null) }
+    Shortcut { sequences: ShortcutRegistry.sequences("file.open"); enabled: Qt.platform.pluginName !== "cocoa"; onActivated: win.guard("open") }
+    Shortcut { sequences: ShortcutRegistry.sequences("file.new"); enabled: Qt.platform.pluginName !== "cocoa"; onActivated: win.guard("new") }
+    Shortcut { sequences: ShortcutRegistry.sequences("view.log"); enabled: Qt.platform.pluginName !== "cocoa"; onActivated: win.showLog() }
 
     Toast { id: toast }
 
@@ -431,16 +511,33 @@ ApplicationWindow {
             onPositionChanged: (m) => { const gy = mapToItem(null, 0, m.y).y; assistFloat.fh = Math.max(360, assistFloat.height + gy - py); py = gy }
         }
     }
+    ProjectHub {
+        id: projectHub
+        objectName: "projectHub"
+        anchors.fill: parent
+        visible: win.showHome
+        z: 50
+        onNewProjectRequested: (w, h) => {
+            Studio.createNewProject(w, h)
+            win.showHome = false
+        }
+        onOpenProjectDialogRequested: win.guard("open")
+        onOpenRecentRequested: (path) => Studio.openRecentProject(path)
+        onDismissed: win.showHome = false
+        onPreferencesRequested: settings.open()
+        onTourRequested: { win.showHome = false; tour.abrir() }
+    }
+
     CommandPalette { id: palette; onAskAssistant: (t) => win.openAssistant(t) }
-    Shortcut { sequence: "Ctrl+P"; onActivated: palette.open() }   // ⌘K sigue siendo Dividir (como Premiere)
-    Shortcut { sequence: "Ctrl+J"; enabled: Qt.platform.pluginName !== "cocoa"; onActivated: win.assistantOpen = !win.assistantOpen }
+    Shortcut { sequences: ShortcutRegistry.sequences("cmd.palette"); onActivated: palette.open() }   // ⌘K sigue siendo Dividir (como Premiere)
+    Shortcut { sequences: ShortcutRegistry.sequences("ai.assistant"); enabled: Qt.platform.pluginName !== "cocoa"; onActivated: win.assistantOpen = !win.assistantOpen }
     ShortcutsDialog { id: help }
     TransitionDialog { id: transitions }
     LogWindow { id: logWindow }
     ExportDialog { id: exportDialog; objectName: "exportDialog" }
     SettingsDialog { id: settings; objectName: "settingsDialog" }
     ManualDialog { id: manual; objectName: "manualDialog" }
-    Shortcut { sequence: "F1"; onActivated: manual.open() }
+    Shortcut { sequences: ShortcutRegistry.sequences("help.manual"); onActivated: manual.open() }
     WelcomeDialog {
         id: welcome
         objectName: "welcomeDialog"
@@ -483,7 +580,7 @@ ApplicationWindow {
         }
     }
     CompositionDialog { id: compDialog; objectName: "compDialog" }
-    Shortcut { sequence: "Ctrl+Alt+K"; onActivated: compDialog.openSetup() }
+    Shortcut { sequences: ShortcutRegistry.sequences("comp.new"); onActivated: compDialog.openSetup() }
 
     // ¿Guardar los cambios? (antes de nuevo, abrir o salir)
     ConfirmDialog {

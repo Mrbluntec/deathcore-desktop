@@ -30,6 +30,7 @@ namespace dcore {
 //     coordenadas de textura).
 struct FrameContext {
     TimeUs timelineUs = 0;
+    TimeUs clipStartUs = 0;
     TimeUs sourceUs = 0;
     double sourceFps = 0;
     float fraction = 0.f;

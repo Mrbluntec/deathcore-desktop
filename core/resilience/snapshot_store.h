@@ -2,6 +2,8 @@
 #include <memory>
 #include <atomic>
 #include <functional>
+#include <mutex>
+#include <string>
 #include <vector>
 #include <utility>
 
@@ -13,9 +15,23 @@ namespace dcore {
 // desde el engine thread (posted vía Engine::post), así que undo_/redo_ no
 // necesitan sync propio. snapshot() sigue siendo lock-free para lectores
 // concurrentes (UI leyendo playhead/lista de clips sin postear).
+//
+// Cada entrada del historial guarda la INSTANTÁNEA y el NOMBRE de la acción que
+// la produjo ("Transformar", "Cámara"…): sin nombre, la persona y el agente saben
+// que hay algo que deshacer pero no QUÉ. El nombre lo pone quien va a ejecutar la
+// acción (setPendingLabel) y lo consume el paso que esa acción empuja.
+//
+// El nombre NO cuenta para el presupuesto de memoria (sizeOf/budget_/trim miden
+// solo la instantánea): son unos pocos bytes por paso y no descuadran el tope.
 template<typename State>
 class SnapshotStore {
 public:
+    // Una entrada del historial: la instantánea y el nombre de su acción.
+    struct Entry {
+        std::shared_ptr<const State> state;
+        std::string label;              // "" = el paso no tiene nombre
+    };
+
     template<typename Fn>
     void edit(Fn&& mut) { // mutación no trackeada (no entra al historial)
         auto next = std::make_shared<State>(*std::atomic_load(&read_));
@@ -32,12 +48,13 @@ public:
         auto prev = std::atomic_load(&read_);
         auto next = std::make_shared<State>(*prev);
         mut(*next);
-        pushUndo(std::move(prev));
+        pushUndo(std::move(prev), takePendingLabel());
         trim();
         redo_.clear();
         undoCount_.store(undo_.size(), std::memory_order_relaxed);
         redoCount_.store(0, std::memory_order_relaxed);
         publish(std::move(next));
+        syncLabels();
     }
 
     // ESCRITORIO: como editTracked(), pero `mut` devuelve si cambió algo. Si
@@ -50,13 +67,44 @@ public:
         auto next = std::make_shared<State>(*prev);
         if (!mut(*next)) return false;
         if (previewBase_) { previewDirty_ = true; publish(std::move(next)); return true; }
-        pushUndo(std::move(prev));
+        pushUndo(std::move(prev), takePendingLabel());
         trim();
         redo_.clear();
         undoCount_.store(undo_.size(), std::memory_order_relaxed);
         redoCount_.store(0, std::memory_order_relaxed);
         publish(std::move(next));
+        syncLabels();
         return true;
+    }
+
+    // ── el NOMBRE de los pasos ────────────────────────────────────────────
+    // El nombre del próximo paso que entre al historial. Lo pone quien va a
+    // ejecutar la acción (la orden del registro, el gesto) ANTES de editarla.
+    // Vacío = ese paso no lleva nombre.
+    //
+    // protected por su propio mutex: lo escribe el hilo que manda la orden y
+    // lo toma el hilo del motor (el gesto y la edición son pasos distintos, y
+    // el nombre pendiente no puede pisarse entre ambos).
+    void setPendingLabel(std::string label) {
+        std::lock_guard lk(pendingMtx_);
+        pendingLabel_ = std::move(label);
+    }
+    std::string pendingLabel() const {
+        std::lock_guard lk(pendingMtx_);
+        return pendingLabel_;
+    }
+
+    // El nombre de la acción que se va a deshacer ("" si no hay nada que
+    // deshacer) y el de la que se va a rehacer. Se leen desde cualquier hilo:
+    // el nombre se publica junto con el cambio, como los contadores
+    // canUndo/canRedo (que la UI lee sin postear).
+    std::string undoLabel() const {
+        std::lock_guard lk(labelsMtx_);
+        return undoLabel_;
+    }
+    std::string redoLabel() const {
+        std::lock_guard lk(labelsMtx_);
+        return redoLabel_;
     }
 
     // ── tope de memoria del historial ────────────────────────────────
@@ -77,15 +125,25 @@ public:
         previewBase_ = snapshot(); previewDirty_ = false; return true;
     }
     bool finishPreview(bool commit) {
+        return finishPreview(commit, takePendingLabel());
+    }
+    // Como finishPreview(commit), pero el paso del gesto lleva el NOMBRE que
+    // le dio el gesto (no el que quedó pendiente de otra acción): el nombre de
+    // un gesto y el de una orden que corre a la vez no se pisan.
+    bool finishPreview(bool commit, const std::string& label) {
         if (!previewBase_) return false;
         if (commit && previewDirty_) {
-            pushUndo(previewBase_);
+            pushUndo(previewBase_, label);
             trim();
             redo_.clear();
-        } else if (!commit) publish(previewBase_);
+        } else {
+            // El gesto no dejó paso: su nombre no se hereda al siguiente.
+            if (!commit) publish(previewBase_);
+        }
         previewBase_.reset(); previewDirty_ = false;
         undoCount_.store(undo_.size(), std::memory_order_relaxed);
         redoCount_.store(redo_.size(), std::memory_order_relaxed);
+        syncLabels();
         return true;
     }
 
@@ -93,11 +151,15 @@ public:
         if (previewBase_) return false;
         if (undo_.empty()) return false;
         auto cur = std::atomic_load(&read_);
-        redo_.push_back(cur);
-        publish(undo_.back());
-        popUndo();
+        Entry e = std::move(undo_.back());
+        undo_.pop_back();
+        bytes_ -= sizeOf(e.state);
+        // La entrada que se rehace es la misma acción: conserva su nombre.
+        redo_.push_back(Entry{cur, e.label});
+        publish(e.state);
         undoCount_.store(undo_.size(), std::memory_order_relaxed);
         redoCount_.store(redo_.size(), std::memory_order_relaxed);
+        syncLabels();
         return true;
     }
 
@@ -105,11 +167,13 @@ public:
         if (previewBase_) return false;
         if (redo_.empty()) return false;
         auto cur = std::atomic_load(&read_);
-        pushUndo(cur);
-        publish(redo_.back());
+        Entry e = std::move(redo_.back());
         redo_.pop_back();
+        pushUndo(cur, e.label);
+        publish(e.state);
         undoCount_.store(undo_.size(), std::memory_order_relaxed);
         redoCount_.store(redo_.size(), std::memory_order_relaxed);
+        syncLabels();
         return true;
     }
 
@@ -132,6 +196,7 @@ public:
         bytes_ = 0;
         undoCount_.store(0, std::memory_order_relaxed);
         redoCount_.store(0, std::memory_order_relaxed);
+        syncLabels();
     }
 
     std::shared_ptr<const State> snapshot() const {
@@ -155,16 +220,18 @@ public:
         bytes_ = 0;
         undoCount_.store(0, std::memory_order_relaxed);
         redoCount_.store(0, std::memory_order_relaxed);
+        syncLabels();
     }
 
 private:
     size_t sizeOf(const std::shared_ptr<const State>& s) const {
         return (s && sizer_) ? sizer_(*s) : 0;
     }
-    // Meter un estado en el historial: suma su tamaño estimado.
-    void pushUndo(std::shared_ptr<const State> s) {
+    // Meter un estado en el historial: suma su tamaño estimado. El nombre va
+    // aparte: NO cuenta para el presupuesto (ver la nota de la clase).
+    void pushUndo(std::shared_ptr<const State> s, std::string label) {
         bytes_ += sizeOf(s);
-        undo_.push_back(std::move(s));
+        undo_.push_back(Entry{std::move(s), std::move(label)});
     }
     // Echa los pasos MÁS VIEJOS hasta estar por debajo del presupuesto (y
     // nunca más de kMaxHistory pasos).
@@ -175,13 +242,21 @@ private:
     }
     // Saca el más viejo (el primero): es el que se echa al acotar.
     void dropOldest() {
-        bytes_ -= sizeOf(undo_.front());
+        bytes_ -= sizeOf(undo_.front().state);
         undo_.erase(undo_.begin());
     }
-    // Saca el más reciente (el último): es el que consume un "deshacer".
-    void popUndo() {
-        bytes_ -= sizeOf(undo_.back());
-        undo_.pop_back();
+    // El nombre pendiente lo toma el paso que se empuja (y se queda vacío).
+    std::string takePendingLabel() {
+        std::lock_guard lk(pendingMtx_);
+        std::string l;
+        l.swap(pendingLabel_);
+        return l;
+    }
+    // Publica los nombres de las cabeceras de las pilas (engine thread).
+    void syncLabels() {
+        std::lock_guard lk(labelsMtx_);
+        undoLabel_ = undo_.empty() ? std::string{} : undo_.back().label;
+        redoLabel_ = redo_.empty() ? std::string{} : redo_.back().label;
     }
 
     void publish(std::shared_ptr<const State> tl) {
@@ -199,7 +274,11 @@ private:
     size_t budget_ = 0;      // 0 = sin tope de memoria
     size_t bytes_ = 0;       // memoria estimada del historial
     std::shared_ptr<const State> read_ = std::make_shared<const State>();
-    std::vector<std::shared_ptr<const State>> undo_, redo_;
+    std::vector<Entry> undo_, redo_;
+    mutable std::mutex pendingMtx_;                 // guarda el nombre pendiente
+    std::string pendingLabel_;                      // nombre del próximo paso
+    mutable std::mutex labelsMtx_;                  // guarda los dos nombres publicados
+    std::string undoLabel_, redoLabel_;             // copia publicada de las cabeceras
     // contadores espejo para lecturas lock-free desde la UI
     std::atomic<size_t> undoCount_{0}, redoCount_{0};
 };

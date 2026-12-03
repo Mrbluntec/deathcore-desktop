@@ -31,6 +31,8 @@ EffectCraft y FilmCraft no son de código abierto).
 | Servidor MCP sobre el registro de órdenes (`app/studio/mcp_server.*`) | EffectCraft | patrón de `crates/automation` |
 | Regresión golden por hash de píxeles (`tools/golden.sh`) | EffectCraft | `crates/effects/tests/sim_golden.rs` |
 | Matemática 3D del compositor, Timewarp e historial de fotogramas | EffectCraft | `crates/render/src/three_d`, efectos de tiempo |
+| Formas de sprite de partículas (7), herencia de color desde la capa y efectos Stylize (`motion_tile`, `brush_strokes`) | EffectCraft | `crates/effects/src/sim/sprites.rs`, `crates/effects/src/stylize2.rs` |
+| Pack de efectos de animador (`light_sweep`, `directional_blur`, `drop_shadow`, `linear_wipe`, `venetian_blinds`, `bend_it`) | EffectCraft | `crates/effects/src/generate2.rs`, `blur2.rs`, `perspective.rs`, `transition.rs`, `distort2.rs` |
 
 Los portes nuevos se añaden a esta tabla en el mismo commit que los introduce.
 

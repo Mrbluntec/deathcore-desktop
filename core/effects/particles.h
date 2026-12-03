@@ -74,7 +74,9 @@ struct Particle {
     float spin;       // giro por edad, radianes (rot = rot0 + spin*age01... no:
                       // rot ya viene integrado en t — el shader no integra)
     float seedF;      // hash de la partícula en [0,1) (tono/brillo por sprite)
-    float pad0, pad1, pad2;
+    float birthX;     // posición de nacimiento en X, px del lienzo (para herencia de color)
+    float birthY;     // posición de nacimiento en Y, px del lienzo
+    float pad2;
 };
 
 // El estado vivo en el instante t (segundos desde el arranque del clip —

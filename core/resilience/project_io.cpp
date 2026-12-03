@@ -246,6 +246,21 @@ Value clipToJson(const Clip& c) {
             // quedan idénticos byte a byte ✓).
             if (!m.px.keys().empty()) mv.set("px", propToJson(m.px));
             if (!m.py.keys().empty()) mv.set("py", propToJson(m.py));
+            // La ROTOSCOPIA ✓: el interruptor y las muestras medidas (px de
+            // la composición ✓, el tiempo en µs ✓ como las claves ✓). Solo
+            // si hay algo ✓ (los proyectos viejos quedan idénticos ✓).
+            if (m.followsTrack) mv.set("followsTrack", Value::makeNum(1));
+            if (!m.track.empty()) {
+                Value tr = Value::makeArr();
+                for (const TrackSample& s : m.track) {
+                    Value p = Value::makeArr();
+                    p.push(Value::makeNum((double)s.t));
+                    p.push(Value::makeNum((double)s.x));
+                    p.push(Value::makeNum((double)s.y));
+                    tr.push(std::move(p));
+                }
+                mv.set("track", std::move(tr));
+            }
             // El PLANO PROPIO de la máscara (3D ✓): su Z y sus giros ✓. Solo
             // si tienen claves (los proyectos viejos quedan idénticos ✓).
             if (!m.posZ.keys().empty()) mv.set("maskPosZ", propToJson(m.posZ));
@@ -420,6 +435,14 @@ std::unique_ptr<Clip> clipFromJson(const Value& o) {
             if (auto* v = mv.find("inverted")) m.inverted = v->asNum() != 0;
             jsonToProp(mv.find("px"), m.px);
             jsonToProp(mv.find("py"), m.py);
+            // La ROTOSCOPIA ✓: el interruptor y las muestras medidas ✓.
+            if (auto* v = mv.find("followsTrack")) m.followsTrack = v->asNum() != 0;
+            if (auto* tr = mv.find("track"); tr && tr->type == Value::Type::Arr) {
+                for (const auto& p : tr->arr) {
+                    if (p.type != Value::Type::Arr || p.arr.size() < 3) continue;
+                    m.track.push_back({numToUs(&p.arr[0]), float(p.arr[1].asNum()), float(p.arr[2].asNum())});
+                }
+            }
             // El plano propio de la máscara (3D ✓).
             jsonToProp(mv.find("maskPosZ"), m.posZ);
             jsonToProp(mv.find("maskRotX"), m.rotX);

@@ -35,6 +35,8 @@ std::vector<int16_t> decodePcm16kMono(const std::string& path, std::string* erro
     if (swr_alloc_set_opts2(&swr, &mono, AV_SAMPLE_FMT_S16, kVoiceRate,
                             &entrada, AV_SAMPLE_FMT_S16, rate, 0, nullptr) < 0 || swr_init(swr) < 0) {
         if (swr) swr_free(&swr);
+        av_channel_layout_uninit(&mono);
+        av_channel_layout_uninit(&entrada);
         if (error) *error = "No se pudo preparar la conversión del audio.";
         return out;
     }
@@ -48,28 +50,32 @@ std::vector<int16_t> decodePcm16kMono(const std::string& path, std::string* erro
         const bool mas = dec.decodeUpTo(fin > 0 ? fin : (std::numeric_limits<int64_t>::max)() / 2, nativo);
         if (!nativo.empty()) {
             const int muestras = int(nativo.size() / size_t(channels));
-            muestrasTotales += muestras;
-            const uint8_t* in = reinterpret_cast<const uint8_t*>(nativo.data());
-            const int inBytes = int(nativo.size() * sizeof(int16_t));
-            const int outCap = int(av_rescale_rnd(muestras, kVoiceRate, rate, AV_ROUND_UP)) + 64;
-            std::vector<int16_t> buf(size_t(outCap), 0);   // con el valor: sin la declaración más confusa ✗
-            // El remuestreador puede guardar muestras en su búfer (el retraso
-            // del filtro ✓): se vacía hasta que devuelva 0 ✓.
-            int hechos = 0;
-            for (;;) {
-                const int quedan = outCap - hechos;
-                if (quedan <= 0) break;
-                uint8_t* dst = reinterpret_cast<uint8_t*>(buf.data()) + size_t(hechos) * sizeof(int16_t);
-                const int n = swr_convert(swr, &dst, quedan, &in, inBytes);
-                if (n <= 0) break;
-                hechos += n;
+            if (muestras > 0) {
+                muestrasTotales += muestras;
+                const uint8_t* in = reinterpret_cast<const uint8_t*>(nativo.data());
+                const int outCap = std::max(64, swr_get_out_samples(swr, muestras) + 64);
+                std::vector<int16_t> buf(size_t(outCap), 0);
+                uint8_t* dst = reinterpret_cast<uint8_t*>(buf.data());
+                // swr_convert recibe número de muestras por canal (NO bytes).
+                const int n = swr_convert(swr, &dst, outCap, &in, muestras);
+                if (n > 0) out.insert(out.end(), buf.begin(), buf.begin() + n);
             }
-            if (hechos > 0) out.insert(out.end(), buf.begin(), buf.begin() + hechos);
             nativo.clear();
         }
         if (!mas) break;
         if (fin <= 0) break;   // sin duración conocida: un tramo y ya
     }
+    // Vaciar el búfer interno del remuestreador pasando entrada nula.
+    for (;;) {
+        const int flushCap = std::max(64, swr_get_out_samples(swr, 0) + 64);
+        std::vector<int16_t> buf(size_t(flushCap), 0);
+        uint8_t* dst = reinterpret_cast<uint8_t*>(buf.data());
+        const int n = swr_convert(swr, &dst, flushCap, nullptr, 0);
+        if (n <= 0) break;
+        out.insert(out.end(), buf.begin(), buf.begin() + n);
+    }
+    av_channel_layout_uninit(&mono);
+    av_channel_layout_uninit(&entrada);
     swr_free(&swr);
     // El remuestreador deja la COLA de su filtro (unas muestras de más ✓):
     // se recorta al tamaño que corresponde a la duración real ✓.

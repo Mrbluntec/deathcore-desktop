@@ -2,6 +2,11 @@ build/
 build-*/
 .DS_Store
 *.o
+# macOS escribe un fichero AppleDouble (._nombre) junto a cada archivo en los
+# volúmenes exFAT (el repo vive en "/Volumes/Miguel SSD"): son 31.668 ficheros
+# de basura que ensucian el estado y que el GLOB de shaders intentaba
+# compilar como si fueran shaders.
+._*
 # Fuente de FFmpeg (186 MB) y su compilación LGPL: se regeneran con
 # tools/build_ffmpeg_lgpl.sh.
 third_party/src/
@@ -12,3 +17,7 @@ __pycache__/
 
 # Ajustes locales de Claude Code
 .claude/
+
+# Los plugins de After Effects de terceros (246 MB): son material de REFERENCIA
+# para portar efectos, no código nuestro. No van al repositorio.
+efectos de adobe after/

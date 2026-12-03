@@ -2367,12 +2367,14 @@ TrackId Engine::addTrack(TrackType type) {
 }
 
 void Engine::undo() {
-    if (store_.undo()) { previewScrub(playheadUs_.load()); LOGI("undo aplicado"); }
+    const std::string what = store_.undoLabel();
+    if (store_.undo()) { previewScrub(playheadUs_.load()); LOGI("undo aplicado: %s", what.c_str()); }
     else LOGI("undo: historial vacío");
 }
 
 void Engine::redo() {
-    if (store_.redo()) { previewScrub(playheadUs_.load()); LOGI("redo aplicado"); }
+    const std::string what = store_.redoLabel();
+    if (store_.redo()) { previewScrub(playheadUs_.load()); LOGI("redo aplicado: %s", what.c_str()); }
     else LOGI("redo: historial vacío");
 }
 

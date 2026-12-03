@@ -20,6 +20,113 @@ ColumnLayout {
 
     spacing: 10
 
+    // ── mezclador de canales por pista (tiras verticales V1 / A1 / A2) ───
+    ColumnLayout {
+        Layout.fillWidth: true
+        spacing: 6
+        Text {
+            text: qsTr("MEZCLADOR DE AUDIO")
+            color: Theme.text2
+            font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.DemiBold }
+        }
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 158
+            radius: Theme.radiusControl
+            color: Theme.surface1
+            border.color: Theme.line
+            RowLayout {
+                anchors { fill: parent; margins: 8 }
+                spacing: 6
+                Repeater {
+                    model: {
+                        Studio.tracks
+                        return Studio.tracks.filter(t => t.isAudio || t.index === 0).slice(0, 4)
+                    }
+                    delegate: Rectangle {
+                        id: ch
+                        required property var modelData
+                        readonly property var trackClip: {
+                            const clips = modelData.clips || []
+                            for (const c of clips) if (Studio.position >= c.start && Studio.position < c.start + c.duration) return c
+                            return clips.length > 0 ? clips[0] : null
+                        }
+                        readonly property real vol: trackClip && trackClip.props && trackClip.props.volume
+                                                  ? Project.evaluate(trackClip.props.volume, Studio.position) : 1.0
+                        readonly property string dbStr: vol <= 0.001 ? "-∞" : (20 * Math.log(vol) / Math.LN10).toFixed(1) + " dB"
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        radius: 5
+                        color: Theme.ink
+                        border.color: Theme.line
+                        ColumnLayout {
+                            anchors { fill: parent; margins: 5 }
+                            spacing: 4
+                            Text {
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignHCenter
+                                elide: Text.ElideRight
+                                text: ch.modelData.label
+                                color: ch.modelData.isAudio ? "#5ab4ff" : Theme.interactive
+                                font { family: Theme.mono; pixelSize: 10; weight: Font.Bold }
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignHCenter
+                                text: ch.dbStr
+                                color: Theme.text2
+                                font { family: Theme.mono; pixelSize: 9 }
+                            }
+                            Slider {
+                                id: chFader
+                                Layout.alignment: Qt.AlignHCenter
+                                Layout.fillHeight: true
+                                orientation: Qt.Vertical
+                                from: 0; to: 2; value: ch.vol
+                                enabled: !!ch.trackClip
+                                onMoved: if (ch.trackClip) Studio.setProperty(ch.trackClip.id, -1, "volume", value)
+                                background: Rectangle {
+                                    x: chFader.leftPadding + (chFader.availableWidth - width) / 2
+                                    y: chFader.topPadding
+                                    width: 4; height: chFader.availableHeight; radius: 2; color: Theme.surface3
+                                    Rectangle {
+                                        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                                        height: (1 - chFader.visualPosition) * parent.height
+                                        radius: 2; color: ch.modelData.muted ? Theme.text4 : Theme.accent
+                                    }
+                                }
+                                handle: Rectangle {
+                                    x: chFader.leftPadding + (chFader.availableWidth - width) / 2
+                                    y: chFader.topPadding + chFader.visualPosition * (chFader.availableHeight - height)
+                                    width: 16; height: 8; radius: 2
+                                    color: Theme.text1
+                                    border.color: Theme.accent
+                                }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 3
+                                AbstractButton {
+                                    Layout.fillWidth: true; implicitHeight: 18
+                                    onClicked: Studio.setTrackMuted(ch.modelData.index, !!ch.modelData.isAudio, !ch.modelData.muted)
+                                    contentItem: Text { text: "M"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: ch.modelData.muted ? Theme.ink : Theme.text2; font { family: Theme.mono; pixelSize: 9; weight: Font.Bold } }
+                                    background: Rectangle { radius: 3; color: ch.modelData.muted ? Theme.danger : Theme.surface2 }
+                                }
+                                AbstractButton {
+                                    Layout.fillWidth: true; implicitHeight: 18
+                                    onClicked: Studio.setTrackDucked(ch.modelData.index, !!ch.modelData.isAudio, !ch.modelData.ducked)
+                                    contentItem: Text { text: "⇣"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: ch.modelData.ducked ? Theme.ink : Theme.text2; font { family: Theme.mono; pixelSize: 10; weight: Font.Bold } }
+                                    background: Rectangle { radius: 3; color: ch.modelData.ducked ? Theme.snap : Theme.surface2 }
+                                    ToolTip.visible: hovered; ToolTip.text: qsTr("Cede ante voz (Ducking)")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // ── cabecera ────────────────────────────────────────────────────────
     RowLayout {
         Layout.fillWidth: true
@@ -210,17 +317,17 @@ ColumnLayout {
             color: Theme.text3
         }
         Text {
-            x: 8; y: 18
+            x: 8; y: 15
             text: isNaN(Studio.loudnessLufs) ? qsTr("sin señal")
                                               : qsTr("%1 LUFS").arg(Studio.loudnessLufs.toFixed(1))
-            color: Theme.text1
-            font { family: Theme.mono; pixelSize: Theme.fontMeta }
+            color: Theme.interactive
+            font { family: Theme.mono; pixelSize: Theme.fontBase; weight: Font.Bold }
         }
         Text {
-            x: 8; y: 32
+            x: 112; y: 19
             visible: !isNaN(Studio.loudnessIntegrated)
-            text: qsTr("integrada %1").arg(Studio.loudnessIntegrated.toFixed(1))
-            color: Theme.text4
+            text: qsTr("integrada %1 LUFS").arg(Studio.loudnessIntegrated.toFixed(1))
+            color: Theme.text3
             font { family: Theme.mono; pixelSize: 9 }
         }
     }

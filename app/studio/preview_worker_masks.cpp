@@ -167,6 +167,12 @@ void PreviewWorker::setMask(quint32 clipId, int index, const QVariantMap& change
             m.rotY.setKey(c->start, float(changes.value("rotY").toDouble()));
         if (changes.contains("mode"))
             m.mode = (Mask::Mode)std::clamp(changes.value("mode").toInt(), 0, 3);
+        // La ROTOSCOPIA ✓: la máscara pasa a perseguir al rasgo (o deja de
+        // perseguirlo ✓). El ayudante del núcleo limpia las claves clavadas
+        // del seguimiento anterior ✓ (si no, la máscara se quedaría
+        // desplazada ✗ y el desplazamiento se sumaría dos veces ✗).
+        if (changes.contains("followsTrack"))
+            setMaskFollow(m, changes.value("followsTrack").toBool());
         ok = true;
         return true;
     });
@@ -261,7 +267,11 @@ void PreviewWorker::refreshMasks(const Timeline& tl, TimeUs head) {
         const double sx = double(w_) / double(std::max(1, compW_));
         const double sy = double(h_) / double(std::max(1, compH_));
         Path scaled = mask->path;
-        const double ox = mask->px.evaluate(head), oy = mask->py.evaluate(head);
+        // El desplazamiento EFECTIVO ✓: el suyo más, si sigue al rasgo ✓, el
+        // desplazamiento MEDIDO ✓ (el mismo idioma que la GPU ✓).
+        float fx = 0.f, fy = 0.f;
+        maskOffsetAt(*mask, head, fx, fy);
+        const double ox = fx, oy = fy;
         for (PathVertex& v : scaled.vertices) {
             v.x = float(v.x * sx + ox);
             v.y = float(v.y * sy + oy);

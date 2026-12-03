@@ -23,6 +23,7 @@ import DeathcoreStudio
 Rectangle {
     id: ip
     objectName: "inspector"
+    property int workspace: 0
     property int clipId: 0
     // La pista elegida (sin clip): su cabecera en la línea de tiempo.
     property int trackIndex: -1
@@ -36,10 +37,10 @@ Rectangle {
     readonly property var clipData: info && info.clip ? info.clip : null
     readonly property var track: info && info.track ? info.track : null
     readonly property bool trackMode: !clipData && trackIndex >= 0
-    // En la vista de CAPAS, el transform es de la CAPA (la pista): los
-    // valores que se ven y se editan son los de la pista, no los del clip.
+    // En la vista de CAPAS, el transform es de la CAPA (la pista): la pista V1
+    // entera o cualquier pista con varios clips se anima como una sola capa.
     readonly property bool layerEdit: Studio.layerMode && !!clipData && !!track && !track.isAudio
-                                      && (track.clips || []).length > 1
+                                      && (track.index === 0 || (track.clips || []).length > 1)
     // La pista del clip elegido (con las claves de su transform de capa).
     readonly property var layerData: {
         Studio.tracks
@@ -47,10 +48,22 @@ Rectangle {
         for (const t of Studio.tracks) if (t.index === track.index && !t.isAudio) return t
         return null
     }
+    property bool reframeScaleLinked: true
+    onClipIdChanged: Qt.callLater(() => {
+        if (clipId <= 0) { reframeScaleLinked = true; return }
+        const sx = propData("scale_x"), sy = propData("scale_y")
+        reframeScaleLinked = (!sx || !sy) || Math.abs(Project.evaluate(sx, Studio.position) - Project.evaluate(sy, Studio.position)) < 0.005
+    })
     // Los datos de una propiedad: de la capa si toca, del clip si no.
     function propData(name) {
         if (layerEdit && layerData) {
-            const clave = name === "scale" ? "tsx" : (name === "pos_x" ? "tpx" : (name === "pos_y" ? "tpy" : (name === "rotation" ? "trot" : (name === "anchor_x" ? "tax" : (name === "anchor_y" ? "tay" : "topacity")))))
+            const clave = (name === "scale" || name === "scale_x") ? "tsx"
+                        : (name === "scale_y" ? "tsy"
+                        : (name === "pos_x" ? "tpx"
+                        : (name === "pos_y" ? "tpy"
+                        : (name === "rotation" ? "trot"
+                        : (name === "anchor_x" ? "tax"
+                        : (name === "anchor_y" ? "tay" : "topacity"))))))
             return layerData[clave] || null
         }
         // «scale» es la escala uniforme: el motor la publica como scale_x
@@ -74,28 +87,50 @@ Rectangle {
     readonly property bool visual: !!clipData && kind !== "audio"
     readonly property var tabs: {
         const n = (v) => v > 0 ? String(v) : ""
-        if (trackMode) return [
-            { id: "track", icon: "track", label: qsTr("Pista"), sub: qsTr("Estado, capa y clips de la pista") },
-            { id: "subs", icon: "captions", label: qsTr("Subtítulos"), sub: qsTr("Todos los títulos del proyecto") }
-        ]
-        const out = []
-        if (visual) out.push({ id: "transform", icon: "move", label: qsTr("Transformar"), sub: qsTr("Posición, escala, giro y composición") })
-        if (kind === "text") out.push({ id: "text", icon: "text", label: qsTr("Texto"), sub: qsTr("Contenido, tipografía y estilo") })
-        if (kind === "shape") out.push({ id: "text", icon: "shape", label: qsTr("Forma"), sub: qsTr("Geometría, relleno y trazo") })
-        if (kind === "video" || kind === "image" || kind === "comp")
-            out.push({ id: "color", icon: "color", label: qsTr("Color"), sub: qsTr("Ruedas, curvas y LUT") })
-        if (visual) {
-            out.push({ id: "effects", icon: "sparkle", label: qsTr("Efectos"), sub: qsTr("La pila de efectos, en orden"), badge: n(clipData.fx.length) })
-            out.push({ id: "animation", icon: "anim", label: qsTr("Animación"), sub: qsTr("Presets, keyframes y comportamientos"), badge: n(clipData.keyframes.length), accent: "#b9a0ff" })
-            out.push({ id: "masks", icon: "mask", label: qsTr("Máscaras"), sub: qsTr("Caminos que recortan la capa"), badge: n(clipData.masks ? clipData.masks.length : 0) })
-            out.push({ id: "3d", icon: "cube", label: qsTr("3D"), sub: qsTr("Profundidad, cámara, enfoque y luz"), dot: !!clipData.is3D })
+        if (trackMode) {
+            const trk = [{ id: "track", icon: "track", label: qsTr("Pista"), sub: qsTr("Estado, capa y clips de la pista") }]
+            if (ip.workspace === 4)
+                trk.push({ id: "subs", icon: "captions", label: qsTr("Subtítulos"), sub: qsTr("Todos los títulos del proyecto") })
+            return trk
         }
-        if (kind === "video")
-            out.push({ id: "tracking", icon: "target", label: qsTr("Seguimiento"), sub: qsTr("Seguir un rasgo o estabilizar la cámara") })
-        if (kind === "video" || kind === "audio" || kind === "comp")
-            out.push({ id: "audio", icon: "volume", label: qsTr("Audio"), sub: qsTr("Volumen, panorama, efectos y sidechain"), dot: !!clipData.muted })
-        if (clipData) out.push({ id: "clip", icon: "clock", label: qsTr("Clip"), sub: qsTr("Tiempo, velocidad y acciones") })
-        out.push({ id: "subs", icon: "captions", label: qsTr("Subtítulos"), sub: qsTr("Todos los títulos del proyecto") })
+        const out = []
+        const allow = (id) => {
+            if (ip.tab === id && (id === "tracking" || id === "track")) return true
+            switch (ip.workspace) {
+            case 0: return id === "transform" || id === "clip"
+            case 1: return id === "transform" || id === "text" || id === "effects" || id === "animation" || id === "masks" || id === "3d" || id === "tracking"
+            case 2: return id === "color" || id === "effects"
+            case 3: return id === "audio"
+            case 4: return id === "subs" || id === "text"
+            }
+            return true
+        }
+        if (visual && allow("transform"))
+            out.push({ id: "transform", icon: "move", label: ip.workspace === 0 ? qsTr("Edición") : qsTr("Transformar"),
+                       sub: ip.workspace === 0 ? qsTr("Velocidad, reencuadre, estabilización y clip") : qsTr("Posición, escala, giro y composición"),
+                       accent: Theme.accentLight })
+        if (kind === "text" && allow("text"))
+            out.push({ id: "text", icon: "text", label: qsTr("Texto"), sub: qsTr("Contenido, tipografía y estilo"), accent: Theme.accentLight })
+        if (kind === "shape" && allow("text"))
+            out.push({ id: "text", icon: "shape", label: qsTr("Forma"), sub: qsTr("Geometría, relleno y trazo"), accent: Theme.accentLight })
+        if ((kind === "video" || kind === "image" || kind === "comp") && allow("color"))
+            out.push({ id: "color", icon: "color", label: qsTr("Color"), sub: qsTr("Ruedas, curvas y LUT"), accent: Theme.accentLight })
+        if (visual && allow("effects"))
+            out.push({ id: "effects", icon: "sparkle", label: qsTr("Efectos"), sub: qsTr("La pila de efectos, en orden"), badge: n(clipData.fx.length), accent: Theme.accentLight })
+        if (visual && allow("animation"))
+            out.push({ id: "animation", icon: "anim", label: qsTr("Animación"), sub: qsTr("Presets, keyframes y comportamientos"), badge: n(clipData.keyframes.length), accent: Theme.accentLight })
+        if (visual && allow("masks"))
+            out.push({ id: "masks", icon: "mask", label: qsTr("Máscaras"), sub: qsTr("Caminos que recortan la capa"), badge: n(clipData.masks ? clipData.masks.length : 0), accent: Theme.accentLight })
+        if (visual && allow("3d"))
+            out.push({ id: "3d", icon: "cube", label: qsTr("3D"), sub: qsTr("Profundidad, cámara, enfoque y luz"), dot: !!clipData.is3D, accent: Theme.accentLight })
+        if (kind === "video" && allow("tracking"))
+            out.push({ id: "tracking", icon: "target", label: qsTr("Seguimiento"), sub: qsTr("Seguir un rasgo o estabilizar la cámara"), accent: Theme.accentLight })
+        if ((kind === "video" || kind === "audio" || kind === "comp") && allow("audio"))
+            out.push({ id: "audio", icon: "volume", label: qsTr("Audio"), sub: qsTr("Mezclador, EQ, efectos y sonoridad"), dot: !!clipData.muted, accent: Theme.interactive })
+        if (clipData && allow("clip"))
+            out.push({ id: "clip", icon: "clock", label: qsTr("Propiedades"), sub: qsTr("Tiempo, velocidad y acciones"), accent: Theme.accentLight })
+        if (allow("subs"))
+            out.push({ id: "subs", icon: "captions", label: qsTr("Subtítulos"), sub: qsTr("Estilo, posición, animación y SRT"), accent: Theme.accentLight })
         return out
     }
     readonly property var currentTab: {
@@ -150,6 +185,40 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: 0
+
+            // Subpestañas superiores del Inspector filtradas al espacio activo
+            Rectangle {
+                visible: ip.tabs.length > 0
+                Layout.fillWidth: true
+                Layout.preferredHeight: 34
+                color: Theme.surface1
+                Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: Theme.line }
+                Row {
+                    anchors { left: parent.left; leftMargin: Theme.s3; verticalCenter: parent.verticalCenter }
+                    spacing: 4
+                    Repeater {
+                        model: ip.tabs.slice(0, 4)
+                        delegate: AbstractButton {
+                            id: subTabBtn
+                            required property var modelData
+                            readonly property bool on: ip.current === modelData.id
+                            implicitHeight: 26; leftPadding: 10; rightPadding: 10
+                            hoverEnabled: true
+                            onClicked: ip.showTab(modelData.id)
+                            contentItem: Text {
+                                text: modelData.label
+                                color: subTabBtn.on ? Theme.text1 : Theme.text3
+                                font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: subTabBtn.on ? Font.Bold : Font.DemiBold }
+                            }
+                            background: Rectangle {
+                                radius: 5
+                                color: subTabBtn.on ? Theme.accentTint : (subTabBtn.hovered ? Theme.surface2 : "transparent")
+                                border.color: subTabBtn.on ? Theme.accent : "transparent"
+                            }
+                        }
+                    }
+                }
+            }
 
             // Cabecera: qué está elegido
             Item {
@@ -280,6 +349,7 @@ Rectangle {
                 Layout.bottomMargin: Theme.s2
                 sourceComponent: SubtitlesPanel {
                     clipId: ip.clipId
+                    compactWorkspaceMode: ip.workspace === 4
                     onSelectClip: (id) => ip.selectClip(id)
                 }
             }
@@ -305,7 +375,7 @@ Rectangle {
                     active: scroll.visible
                     sourceComponent: {
                         switch (ip.current) {
-                        case "transform": return transformTab
+                        case "transform": return ip.workspace === 0 ? editOverviewTab : (ip.workspace === 1 ? animOverviewTab : transformTab)
                         case "text": return textTab
                         case "color": return colorTab
                         case "effects": return effectsTab
@@ -327,6 +397,7 @@ Rectangle {
 
         // ── riel de pestañas ────────────────────────────────────────
         Rectangle {
+            visible: railModel.count > 1
             Layout.preferredWidth: 48
             Layout.fillHeight: true
             color: Theme.surface1
@@ -413,6 +484,262 @@ Rectangle {
     }
 
     // ── las pestañas (se crean al abrirlas) ──────────────────────────
+    Component {
+        id: editOverviewTab
+        ColumnLayout {
+            spacing: 4
+            InspSection {
+                key: "edit.speed"
+                visible: !!ip.clipData
+                title: qsTr("Velocidad y duración")
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+                    Text { Layout.preferredWidth: 70; text: qsTr("Velocidad"); color: Theme.text2; font { family: Theme.sans; pixelSize: Theme.fontSmall } }
+                    Repeater {
+                        model: [0.5, 1, 1.5, 2, 4]
+                        delegate: ChoiceChip {
+                            required property real modelData
+                            text: modelData + "×"
+                            current: !!ip.clipData && Math.abs(ip.clipData.speed - modelData) < 0.01
+                            onClicked: Studio.setClipSpeed(ip.clipId, modelData)
+                        }
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text { Layout.preferredWidth: 70; text: qsTr("Duración"); color: Theme.text2; font { family: Theme.sans; pixelSize: Theme.fontSmall } }
+                    Text { Layout.fillWidth: true; horizontalAlignment: Text.AlignRight; text: ip.clipData ? Studio.timecode(ip.clipData.duration) : "00:00:00:00"; color: Theme.text1; font { family: Theme.mono; pixelSize: Theme.fontSmall } }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+                    Text { Layout.preferredWidth: 70; text: qsTr("Posterize"); color: Theme.text2; font { family: Theme.sans; pixelSize: Theme.fontSmall } }
+                    Repeater {
+                        model: [{ v: 0, t: qsTr("Auto") }, { v: 12, t: "12 fps" }, { v: 24, t: "24 fps" }]
+                        delegate: ChoiceChip {
+                            required property var modelData
+                            text: modelData.t
+                            current: !!ip.clipData && Math.abs((ip.clipData.posterizeFps || 0) - modelData.v) < 0.1
+                            onClicked: Studio.setPosterizeFps(ip.clipId, modelData.v)
+                        }
+                    }
+                }
+            }
+            InspSection {
+                key: "edit.reframe"
+                title: qsTr("Reencuadre")
+                RowLayout {
+                    visible: !!ip.clipData && !ip.isText && ip.clipData.kind !== "audio"
+                    Layout.fillWidth: true
+                    spacing: 4
+                    Text { Layout.preferredWidth: 70; text: qsTr("Modo"); color: Theme.text2; font { family: Theme.sans; pixelSize: Theme.fontSmall } }
+                    ChoiceChip {
+                        text: qsTr("Ajustar")
+                        current: !!ip.clipData && Math.abs(Project.evaluate(ip.clipData.props.scale_x, Studio.position) - 1) < 0.005
+                        onClicked: Studio.setFitMode(ip.clipId, 0)
+                    }
+                    ChoiceChip {
+                        text: qsTr("Rellenar")
+                        current: !!ip.clipData && Math.abs(Project.evaluate(ip.clipData.props.scale_x, Studio.position) - ip.clipData.fillScale) < 0.005
+                        onClicked: Studio.setFitMode(ip.clipId, 1)
+                    }
+                }
+                PropertyRow { label: qsTr("Posición X"); clipId: ip.clipId; prop: "pos_x"; pdata: ip.propData("pos_x"); min: -2; max: 2; factor: Studio.frameWidth / 2; unit: " px" }
+                PropertyRow { label: qsTr("Posición Y"); clipId: ip.clipId; prop: "pos_y"; pdata: ip.propData("pos_y"); min: -2; max: 2; factor: Studio.frameHeight / 2; unit: " px" }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 0
+                        PropertyRow { visible: ip.reframeScaleLinked; label: qsTr("Escala"); clipId: ip.clipId; prop: "scale"; pdata: ip.propData("scale"); min: 0; max: 4; factor: 100; stepSize: 1; unit: " %" }
+                        PropertyRow { visible: !ip.reframeScaleLinked; label: qsTr("Escala X"); clipId: ip.clipId; prop: "scale_x"; pdata: ip.propData("scale_x"); min: 0; max: 4; factor: 100; stepSize: 1; unit: " %" }
+                        PropertyRow { visible: !ip.reframeScaleLinked; label: qsTr("Escala Y"); clipId: ip.clipId; prop: "scale_y"; pdata: ip.propData("scale_y"); min: 0; max: 4; factor: 100; stepSize: 1; unit: " %" }
+                    }
+                    AbstractButton {
+                        id: reframeScaleLinkBtn
+                        hoverEnabled: true
+                        checkable: true
+                        checked: ip.reframeScaleLinked
+                        Layout.preferredWidth: 28
+                        Layout.preferredHeight: ip.reframeScaleLinked ? 30 : 62
+                        Layout.alignment: Qt.AlignVCenter
+                        focusPolicy: Qt.StrongFocus
+                        Accessible.name: ip.reframeScaleLinked ? qsTr("Desenlazar proporción X/Y") : qsTr("Enlazar proporción X/Y")
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 400
+                        ToolTip.text: ip.reframeScaleLinked ? qsTr("Proporción bloqueada (clic para editar X e Y por unidad)")
+                                                            : qsTr("Proporción libre (clic para enlazar X e Y)")
+                        onClicked: {
+                            const next = !ip.reframeScaleLinked
+                            ip.reframeScaleLinked = next
+                            if (next && ip.clipId > 0) {
+                                const sx = Project.evaluate(ip.propData("scale_x"), Studio.position)
+                                const sy = Project.evaluate(ip.propData("scale_y"), Studio.position)
+                                if (Math.abs(sx - sy) > 0.005) {
+                                    if (ip.layerEdit) Studio.setLayerTransform(ip.clipId, "scale", sx)
+                                    else Studio.setProperty(ip.clipId, -1, "scale", sx)
+                                }
+                            }
+                        }
+                        contentItem: Column {
+                            anchors.centerIn: parent
+                            spacing: 1
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: ip.reframeScaleLinked ? "🔗" : "⛓"
+                                opacity: ip.reframeScaleLinked ? 1.0 : 0.55
+                                font.pixelSize: 12
+                            }
+                            Text {
+                                visible: !ip.reframeScaleLinked
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: "X·Y"
+                                color: Theme.text3
+                                font { family: Theme.mono; pixelSize: 8 }
+                            }
+                        }
+                        background: Rectangle {
+                            radius: Theme.radiusControl
+                            color: ip.reframeScaleLinked ? Theme.accentTint : (reframeScaleLinkBtn.hovered ? Theme.surface2 : Theme.surface1)
+                            border.width: reframeScaleLinkBtn.visualFocus ? 2 : 1
+                            border.color: reframeScaleLinkBtn.visualFocus || ip.reframeScaleLinked ? Theme.accent : Theme.line
+                        }
+                    }
+                }
+                PropertyRow { label: qsTr("Rotación"); clipId: ip.clipId; prop: "rotation"; pdata: ip.propData("rotation"); min: -2 * Math.PI; max: 2 * Math.PI; factor: 180 / Math.PI; unit: " °" }
+            }
+            InspSection {
+                key: "edit.stabilize"
+                visible: !!ip.clipData && ip.clipData.kind === "video"
+                title: qsTr("Estabilización")
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    TextButton {
+                        Layout.fillWidth: true
+                        text: Studio.tracking ? qsTr("Analizando %1%").arg(Studio.trackPercent) : qsTr("Estabilizar cámara")
+                        enabled: !Studio.tracking
+                        onClicked: Studio.stabilizeMotion(ip.clipId, false)
+                    }
+                    TextButton {
+                        Layout.fillWidth: true
+                        text: qsTr("Planar")
+                        enabled: !Studio.tracking
+                        onClicked: Studio.stabilizeMotion(ip.clipId, true)
+                    }
+                }
+            }
+            InspSection {
+                key: "edit.transitions"
+                visible: !!ip.clipData && !!ip.track && !ip.track.isAudio
+                title: qsTr("Transiciones")
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+                    Text { Layout.preferredWidth: 58; text: qsTr("Entrada"); color: Theme.text2; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
+                    Repeater {
+                        model: [{ t: qsTr("No"), v: 0 }, { t: qsTr("Fundido"), v: 1 }, { t: qsTr("Izq."), v: 2 }, { t: qsTr("Zoom"), v: 6 }]
+                        delegate: ChoiceChip {
+                            required property var modelData
+                            text: modelData.t
+                            current: !!ip.track && (ip.track.layerIn || 0) === modelData.v
+                            onClicked: Studio.setLayerTransition(ip.track.index, true, modelData.v, 0.5)
+                        }
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+                    Text { Layout.preferredWidth: 58; text: qsTr("Salida"); color: Theme.text2; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
+                    Repeater {
+                        model: [{ t: qsTr("No"), v: 0 }, { t: qsTr("Fundido"), v: 1 }, { t: qsTr("Der."), v: 3 }, { t: qsTr("Zoom"), v: 6 }]
+                        delegate: ChoiceChip {
+                            required property var modelData
+                            text: modelData.t
+                            current: !!ip.track && (ip.track.layerOut || 0) === modelData.v
+                            onClicked: Studio.setLayerTransition(ip.track.index, false, modelData.v, 0.5)
+                        }
+                    }
+                }
+            }
+            InspSection {
+                key: "edit.props"
+                title: qsTr("Propiedades del clip")
+                PropertyRow { label: qsTr("Opacidad"); clipId: ip.clipId; prop: "opacity"; pdata: ip.propData("opacity"); min: 0; max: 1; factor: 100; unit: " %" }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+                    Text { Layout.preferredWidth: 58; text: qsTr("Fusión"); color: Theme.text2; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
+                    Repeater {
+                        model: [{ t: qsTr("Normal"), v: 0 }, { t: qsTr("Sumar"), v: 1 }, { t: qsTr("Mult."), v: 2 }, { t: qsTr("Pant."), v: 3 }, { t: qsTr("Superp."), v: 6 }]
+                        delegate: ChoiceChip {
+                            required property var modelData
+                            text: modelData.t
+                            current: !!ip.clipData && (ip.clipData.blend || 0) === modelData.v
+                            onClicked: Studio.setBlendMode(ip.clipId, modelData.v)
+                        }
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text { Layout.fillWidth: true; text: qsTr("Visible en lienzo"); color: Theme.text2; font { family: Theme.sans; pixelSize: Theme.fontSmall } }
+                    AppSwitch {
+                        checked: !!ip.clipData && !ip.clipData.hidden
+                        onToggled: Studio.setClipHidden(ip.clipId, !checked)
+                        Accessible.name: qsTr("Clip visible")
+                    }
+                }
+            }
+        }
+    }
+    Component {
+        id: animOverviewTab
+        ColumnLayout {
+            spacing: 4
+            InspTransformTab { insp: ip; Layout.fillWidth: true }
+            InspSection {
+                key: "anim.stackfx"
+                title: qsTr("Efectos apilados")
+                count: ip.clipData && ip.clipData.fx.length > 0 ? String(ip.clipData.fx.length) : ""
+                accent: !!ip.clipData && ip.clipData.fx.length > 0
+                InspEffectsTab { insp: ip; Layout.fillWidth: true }
+            }
+            InspTextTab {
+                insp: ip
+                visible: ip.isText || (!!ip.clipData && ip.clipData.kind === "shape")
+                Layout.fillWidth: true
+            }
+            InspSection {
+                key: "anim.quickkeys"
+                title: qsTr("Fotogramas clave")
+                count: ip.clipData && ip.clipData.keyframes.length > 0 ? String(ip.clipData.keyframes.length) : ""
+                accent: !!ip.clipData && ip.clipData.keyframes.length > 0
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: 4
+                    columnSpacing: 4
+                    rowSpacing: 4
+                    Repeater {
+                        model: [[0, qsTr("Lineal")], [2, qsTr("Suave (F9)")], [3, qsTr("Acelerar")], [4, qsTr("Frenar")]]
+                        CurveChip {
+                            required property var modelData
+                            mode: modelData[0]
+                            text: modelData[1]
+                            current: ip.curve === modelData[0]
+                            onClicked: Studio.setKeyInterp(ip.clipId, -1, "*", modelData[0], true)
+                        }
+                    }
+                }
+                TextButton {
+                    Layout.fillWidth: true
+                    text: qsTr("Abrir presets de entrada, continuo y comportamientos…")
+                    onClicked: ip.showTab("animation")
+                }
+            }
+        }
+    }
     Component { id: transformTab; InspTransformTab { insp: ip } }
     Component { id: textTab; InspTextTab { insp: ip } }
     Component { id: colorTab; ColorPanel { clipId: ip.clipId; showHeader: false } }

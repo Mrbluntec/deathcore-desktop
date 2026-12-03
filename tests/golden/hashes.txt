@@ -2,6 +2,10 @@ ascii_art 0.500 e3472863b7155768
 ascii_art 1.500 ea7a32f0c3b588e1
 base 0.500 23b196fe181427f9
 base 1.500 d2082509be13e180
+bend_it 0.500 60ffce6708f5e293
+bend_it 1.500 d3bc78ef31468a2a
+brush_strokes 0.500 3c1d5e06633dc2f8
+brush_strokes 1.500 77d4a932d82ab7b4
 bulge 0.500 3d59637eccf06f8e
 bulge 1.500 495ffe7a1f615be7
 channel_grain 0.500 1f1c7c798c12e436
@@ -22,6 +26,12 @@ crt_tv 0.500 8657db30d30c881e
 crt_tv 1.500 99e8bfd45d118c23
 curves 0.500 239bb18d70088010
 curves 1.500 68190433121b40bd
+deep_glow 0.500 3c7a2651db9226de
+deep_glow 1.500 9eb4c426e18e93df
+directional_blur 0.500 47fcf47d90dc9fd3
+directional_blur 1.500 08abb6e9502838fc
+drop_shadow 0.500 23b196fe181427f9
+drop_shadow 1.500 d2082509be13e180
 echo 0.500 742e6db9b8f33eac
 echo 1.500 2b033bcf8d1a3569
 edge_detect 0.500 1677c441df5ec516
@@ -44,6 +54,10 @@ hsl 0.500 23b196fe181427f9
 hsl 1.500 d2082509be13e180
 kaleidoscope 0.500 707130315a5a9868
 kaleidoscope 1.500 46257b4a9f99287b
+light_sweep 0.500 9ad220c377bd4eda
+light_sweep 1.500 ea5e60540692ad7e
+linear_wipe 0.500 f8f247403028a2de
+linear_wipe 1.500 372a61672cca8593
 look_copper 0.500 dfcd83e9bd776df5
 look_copper 1.500 0ebeafe1a9a59137
 lut 0.500 23b196fe181427f9
@@ -52,6 +66,8 @@ mesh_warp 0.500 bdd4a49d21e301ac
 mesh_warp 1.500 ac4379843bbd3d6e
 mirror 0.500 588a49981bf524eb
 mirror 1.500 972a32a6e847540d
+motion_tile 0.500 2672129c7d5de855
+motion_tile 1.500 def60e5d2cf0b576
 neon_outline 0.500 3f8d47205b7e4208
 neon_outline 1.500 856864b6fd3d1e66
 old_film 0.500 023c1e8559429d4c
@@ -96,5 +112,7 @@ twirl 0.500 453a9c968915b949
 twirl 1.500 05031cced24e06de
 uv_warp 0.500 0f7ec4b685f0dda7
 uv_warp 1.500 3ef5bb9e3b982f05
+venetian_blinds 0.500 6659bf7c50017c8a
+venetian_blinds 1.500 25637eac8b51e801
 vignette 0.500 a300965658e92bce
 vignette 1.500 b489b32b375388af

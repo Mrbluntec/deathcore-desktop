@@ -29,7 +29,7 @@ Popup {
     readonly property var presets: [
         { n: qsTr("HD 1080 · 16:9"), w: 1920, h: 1080 }, { n: qsTr("HD 720 · 16:9"), w: 1280, h: 720 }, { n: qsTr("4K UHD · 16:9"), w: 3840, h: 2160 },
         { n: qsTr("Vertical 9:16 (Reels, TikTok)"), w: 1080, h: 1920 }, { n: qsTr("Cuadrado 1:1"), w: 1080, h: 1080 },
-        { n: qsTr("Feed 4:5"), w: 1080, h: 1350 }, { n: qsTr("Cine 2.39:1"), w: 2048, h: 858 }, { n: qsTr("Banner 3:1"), w: 1500, h: 500 }
+        { n: qsTr("Feed 4:5"), w: 1080, h: 1350 }, { n: qsTr("Ultrawide 21:9"), w: 2520, h: 1080 }, { n: qsTr("Cine 2.39:1"), w: 2048, h: 858 }, { n: qsTr("Banner 3:1"), w: 1500, h: 500 }
     ]
     readonly property var fpsList: [0, 23.976, 24, 25, 29.97, 30, 50, 59.94, 60]
 

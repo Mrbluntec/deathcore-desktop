@@ -1,6 +1,7 @@
 #include "mcp_server.h"
 #include "app_log.h"
 #include "commands.h"
+#include "perception.h"
 #include "studio_controller.h"
 #include <QCoreApplication>
 #include <QDateTime>
@@ -30,6 +31,31 @@ QJsonObject textContent(const QString& text, bool isError = false) {
     QJsonObject out{{"content", QJsonArray{QJsonObject{{"type", "text"}, {"text", text}}}}};
     if (isError) out["isError"] = true;
     return out;
+}
+QString jsonText(const QJsonObject& o) {
+    return QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact));
+}
+// Un bloque de contenido de texto (el que va dentro de "content").
+QJsonObject textBlock(const QString& text) {
+    return QJsonObject{{"type", "text"}, {"text", text}};
+}
+// El resultado de una orden puede traer una imagen (la hoja de contactos de
+// watch_clip, el fotograma de look_at_viewer). El protocolo MCP la lleva como
+// bloque PROPIO —no dentro del texto— para que el cliente la pueda ver sin
+// herramientas extra; en el texto queda solo la medida (tamaño, bytes).
+QJsonObject toolResult(const QVariantMap& res) {
+    QJsonObject o = QJsonObject::fromVariantMap(res);
+    const QJsonValue img = o.value(QStringLiteral("image"));
+    if (!img.isObject()) return textContent(jsonText(o));
+    QJsonObject im = img.toObject();
+    const QString data = im.value(QStringLiteral("data")).toString();
+    const QString mime = im.value(QStringLiteral("mime")).toString(QStringLiteral("image/png"));
+    im.remove(QStringLiteral("data"));
+    o[QStringLiteral("image")] = im;
+    QJsonArray content;
+    content.append(QJsonObject{{"type", "image"}, {"data", data}, {"mimeType", mime}});
+    content.append(textBlock(jsonText(o)));
+    return QJsonObject{{"content", content}};
 }
 
 // Error JSON-RPC con su código (el de «método desconocido» es -32601, como
@@ -88,6 +114,25 @@ void McpServer::writeLine(const QJsonObject& obj) {
 }
 
 void McpServer::onLine(const QString& line) {
+    // Una orden que espera al motor abre un bucle de eventos, y dentro de él
+    // pueden llegar más líneas del cliente. Se encolan: el servidor atiende
+    // de una en una y el orden de las respuestas se mantiene.
+    if (handling_) {
+        queued_.append(line);
+        return;
+    }
+    handling_ = true;
+    processLine(line);
+    handling_ = false;
+    if (!queued_.isEmpty()) {
+        const QString next = queued_.takeFirst();
+        QMetaObject::invokeMethod(this, "onLine", Qt::QueuedConnection, Q_ARG(QString, next));
+    }
+    // maybeQuit va AQUÍ, no al final de processLine: si hay una petición en
+    // cola, la app no se puede ir antes de responderla.
+    maybeQuit();
+}
+void McpServer::processLine(const QString& line) {
     QJsonParseError err{};
     const QJsonDocument doc = QJsonDocument::fromJson(line.toUtf8(), &err);
     if (err.error != QJsonParseError::NoError || !doc.isObject()) {
@@ -108,7 +153,6 @@ void McpServer::onLine(const QString& line) {
             AppLog::post(AppLog::Info, QStringLiteral("MCP"), QStringLiteral("Cliente inicializado."));
         }
         answered_.fetch_add(1);
-        maybeQuit();
         return;
     }
 
@@ -132,7 +176,6 @@ void McpServer::onLine(const QString& line) {
                               {"error", QJsonObject{{"code", code}, {"message", error}}}});
     }
     answered_.fetch_add(1);
-    maybeQuit();
 }
 
 // Si el cliente ya cerró la entrada y ya se respondió todo lo que se leyó,
@@ -251,6 +294,16 @@ QVariantMap McpServer::callCommand(const QString& name, const QJsonObject& param
             return {};
         }
     }
+    // La puerta de las rutas. Aquí no hay una persona que confirme: un
+    // cliente puede pedir cualquier ruta. Las órdenes con el rasgo FileAccess
+    // solo pueden tocar un archivo que la persona ya importó al proyecto, y
+    // las que escriben, solo dentro de la zona del proyecto. Es la MISMA
+    // comprobación que hace el asistente (por eso vive en perception.*).
+    const PathVerdict gate = checkCommandPath(*cmd, params.toVariantMap());
+    if (!gate.allowed) {
+        *error = gate.reason;
+        return {};
+    }
     const QVariantMap res = C->run(name, params.toVariantMap());
     if (!res.value("ok").toBool()) {
         *error = res.value("error").toString();
@@ -264,9 +317,6 @@ QJsonObject McpServer::toolCall(const QJsonObject& args) {
     const QJsonObject params = args.value("arguments").toObject();
     Commands* C = Commands::instance();
 
-    auto okMap = [](const QVariantMap& m) {
-        return textContent(QString::fromUtf8(QJsonDocument(QJsonObject::fromVariantMap(m)).toJson(QJsonDocument::Compact)));
-    };
     auto okJson = [](const QJsonObject& o) {
         return textContent(QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact)));
     };
@@ -312,7 +362,7 @@ QJsonObject McpServer::toolCall(const QJsonObject& args) {
         QString error;
         const QVariantMap res = callCommand(cmd, params.value("params").toObject(), &error);
         if (!error.isEmpty()) return err(error);
-        return okMap(res);
+        return toolResult(res);
     }
     if (name == QLatin1String("get_project")) return okJson(C->projectState());
     if (name == QLatin1String("get_catalog")) return okJson(C->catalog());
@@ -326,6 +376,12 @@ QJsonObject McpServer::toolCall(const QJsonObject& args) {
     }
     if (name == QLatin1String("screenshot")) {
         QString path = params.value("path").toString();
+        if (!path.isEmpty()) {
+            // Una captura escribe un archivo: la ruta tiene que estar en la
+            // zona del proyecto (la puerta de escritura).
+            const PathVerdict gate = checkWritePath(path);
+            if (!gate.allowed) return err(gate.reason);
+        }
         if (path.isEmpty()) {
             const QString dir = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
             path = QDir(dir.isEmpty() ? QDir::tempPath() : dir).filePath(

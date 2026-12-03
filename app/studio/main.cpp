@@ -28,12 +28,14 @@
 #include <QRegularExpression>
 #include <algorithm>
 #include <QFileInfo>
+#include <QFile>
 #include <QMouseEvent>
 #include <QUrl>
 #include <functional>
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QApplication>
+#include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QQuickWindow>
@@ -78,6 +80,7 @@ int main(int argc, char* argv[]) {
     // QApplication (no solo QGuiApplication): en Windows los menús de clic
     // derecho y la barra de menús de Qt.labs.platform se dibujan con QMenu.
     QApplication app(argc, argv);
+    app.setWindowIcon(QIcon(QStringLiteral(":/qt/qml/DeathcoreStudio/icons/app_icon.png")));
     useBundledVulkanDriver();
     // Perfil aislado: ajustes, registros y autoguardado propios (otra carpeta
     // de datos). "--profile nombre" o DCORE_PROFILE; las capturas automáticas
@@ -205,12 +208,13 @@ int main(int argc, char* argv[]) {
     // los tokens de Theme.qml; Basic es el único que lo permite por completo.
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 
-    dcore::studio::StudioController studio(cli.value(assetsOpt), pw, ph, cli.value(videoOpt), cli.values(effectOpt));
+    const bool isAutomated = cli.isSet(actionOpt) || cli.isSet(captureOpt) || cli.isSet(mcpOpt);
+    const bool loadDemo = isAutomated || !cli.value(videoOpt).isEmpty() || !cli.values(effectOpt).isEmpty();
+    dcore::studio::StudioController studio(cli.value(assetsOpt), pw, ph, cli.value(videoOpt), cli.values(effectOpt), loadDemo);
     // Registro único de órdenes: lo usan ⌘P, el asistente de IA y --action cmd:…
     dcore::studio::registerBuiltinCommands(*dcore::studio::Commands::instance(), studio);
-    // En modo prueba (--action / --capture) no sale la bienvenida: estorba a
-    // las capturas y a las pruebas de interfaz.
-    studio.setTestMode(cli.isSet(actionOpt) || cli.isSet(captureOpt));
+    // En modo prueba (--action / --capture / --mcp) no salen la pantalla de inicio ni la bienvenida.
+    studio.setTestMode(isAutomated);
     if (cli.isSet(seekOpt) || cli.isSet(playOpt)) {
         const double us = cli.value(seekOpt).toDouble() * 1e6;
         const bool play = cli.isSet(playOpt);
@@ -293,6 +297,10 @@ int main(int argc, char* argv[]) {
             else if (op == "settingsdialog") {   // abre Preferencias (para capturas y pruebas de interfaz)
                 if (!engine.rootObjects().isEmpty())
                     if (auto* d = engine.rootObjects().first()->findChild<QObject*>("settingsDialog")) QMetaObject::invokeMethod(d, "open");
+            }
+            else if (op == "shortcutsdialog") {  // abre el registro de atajos (idem)
+                if (!engine.rootObjects().isEmpty())
+                    if (auto* d = engine.rootObjects().first()->findChild<QObject*>("shortcutsDialog")) QMetaObject::invokeMethod(d, "open");
             }
             else if (op == "exportdialog") {
                 if (!engine.rootObjects().isEmpty())
@@ -377,7 +385,13 @@ int main(int argc, char* argv[]) {
                         else if (m.compare(QLatin1String("Ctrl"), Qt::CaseInsensitive) == 0) mods |= Qt::ControlModifier;
                         else if (m.compare(QLatin1String("Alt"), Qt::CaseInsensitive) == 0) mods |= Qt::AltModifier;
                     }
-                    if (QWindow* w = QGuiApplication::focusWindow()) {
+                    // Sin ventana con el foco (una prueba sin pantalla), la
+                    // tecla va a la ventana principal: así llega a quien tenga
+                    // el foco dentro de ella.
+                    QWindow* w = QGuiApplication::focusWindow();
+                    if (!w && !engine.rootObjects().isEmpty())
+                        w = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+                    if (w) {
                         QKeyEvent press(QEvent::KeyPress, code, mods);
                         QKeyEvent release(QEvent::KeyRelease, code, mods);
                         QGuiApplication::sendEvent(w, &press);
@@ -467,6 +481,49 @@ int main(int argc, char* argv[]) {
             }
             else if (op == "log") {
                 if (!engine.rootObjects().isEmpty()) QMetaObject::invokeMethod(engine.rootObjects().first(), "showLog");
+            }
+            else if (op == "shortcuts") {
+                // shortcuts:assign:<id>:<secuencia> | shortcuts:reset:<id> |
+                // shortcuts:resetall | shortcuts:dump:<fichero>
+                // El registro de atajos vive en el QML (ShortcutRegistry): aquí
+                // se lee y se cambia, para las pruebas y para los agentes.
+                if (!engine.rootObjects().isEmpty()) {
+                    QObject* reg = engine.rootObjects().first()->property("shortcutRegistry").value<QObject*>();
+                    if (!reg) qWarning("no hay registro de atajos");
+                    else {
+                        const QString sub = a.value(1);
+                        if (sub == QLatin1String("assign"))
+                            QMetaObject::invokeMethod(reg, "assign", Q_ARG(QVariant, a.value(2)), Q_ARG(QVariant, a.value(3)));
+                        else if (sub == QLatin1String("reset"))
+                            QMetaObject::invokeMethod(reg, "reset", Q_ARG(QVariant, a.value(2)));
+                        else if (sub == QLatin1String("resetall"))
+                            QMetaObject::invokeMethod(reg, "resetAll");
+                        else if (sub == QLatin1String("capture")) {
+                            // Empieza a capturar una tecla para ese atajo (pruebas).
+                            if (auto* d = engine.rootObjects().first()->findChild<QObject*>("shortcutsDialog"))
+                                QMetaObject::invokeMethod(d, "startCapture", Q_ARG(QVariant, a.value(2)));
+                        }
+                        else if (sub == QLatin1String("search")) {
+                            // Busca en el registro de atajos (pruebas y agentes).
+                            if (auto* d = engine.rootObjects().first()->findChild<QObject*>("shortcutsDialog"))
+                                QMetaObject::invokeMethod(d, "search", Q_ARG(QVariant, a.mid(2).join(':')));
+                        }
+                        else if (sub == QLatin1String("dump")) {
+                            QVariant json;
+                            QMetaObject::invokeMethod(reg, "toJson", Q_RETURN_ARG(QVariant, json));
+                            QFile out(a.value(2));
+                            if (out.open(QIODevice::WriteOnly | QIODevice::Truncate))
+                                out.write(json.toString().toUtf8());
+                            else
+                                qWarning("no se pudo escribir el volcado de atajos: %s", qPrintable(a.value(2)));
+                        } else {
+                            qWarning("acción de atajos desconocida: %s", qPrintable(sub));
+                        }
+                    }
+                }
+            }
+            else if (op == "home") {
+                if (!engine.rootObjects().isEmpty()) engine.rootObjects().first()->setProperty("showHome", a.value(1) != QLatin1String("0"));
             }
             else if (op == "logfilter") {
                 AppLog::instance()->setMinLevel(a.value(1).toInt());

@@ -511,6 +511,7 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
                 // guarda en el anillo de la capa, que es el historial.
                 FrameContext fctx;
                 fctx.timelineUs = item.evalT;
+                fctx.clipStartUs = item.clip->start;
                 fctx.sourceUs = item.req.sourcePts;
                 fctx.sourceFps = item.src.fps;
                 fctx.fraction = float(frameFractionAt(item.req.sourcePts, item.src.fps));
@@ -647,6 +648,17 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
             }
             for (size_t k = 0; k < masks.size(); ++k) {
                 const GpuMask& mp = masks[k];
+                // La ROTOSCOPIA ✓: la máscara que PERSIGUE al rasgo se mueve
+                // con el desplazamiento MEDIDO (las muestras del seguimiento
+                // ✓), que se suma al suyo ✓. Sin muestras, no hay cambio ✓
+                // (ni un píxel del golden ✓).
+                float offX = mp.offX, offY = mp.offY;
+                if (k < item.clip->masks.size() && item.clip->masks[k].followsTrack) {
+                    float tx = 0.f, ty = 0.f;
+                    maskTrackOffsetAt(item.clip->masks[k], item.evalT, tx, ty);
+                    offX += tx;
+                    offY += ty;
+                }
                 // El camino de esta máscara: el de la capa, o el proyectado
                 // con su plano propio (máscaras 3D ✓).
                 Path path = mp.path;
@@ -665,7 +677,7 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
                 uint64_t sig = 1469598103934665603ull;
                 auto feed = [&](uint64_t v) { sig ^= v; sig *= 1099511628211ull; };
                 feed(uint64_t(mp.compW)); feed(uint64_t(mp.compH));
-                feed(std::bit_cast<uint32_t>(mp.offX)); feed(std::bit_cast<uint32_t>(mp.offY));
+                feed(std::bit_cast<uint32_t>(offX)); feed(std::bit_cast<uint32_t>(offY));
                 feed(uint64_t(path.vertices.size()));
                 for (const PathVertex& v : path.vertices) {
                     feed(std::bit_cast<uint32_t>(v.x)); feed(std::bit_cast<uint32_t>(v.y));
@@ -682,8 +694,8 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
                     // traslada consigo ✓).
                     Path scaled = path;
                     for (PathVertex& v : scaled.vertices) {
-                        v.x += mp.offX;
-                        v.y += mp.offY;
+                        v.x += offX;
+                        v.y += offY;
                     }
                     const double sx = double(w_) / double(std::max(1, mp.compW));
                     const double sy = double(h_) / double(std::max(1, mp.compH));

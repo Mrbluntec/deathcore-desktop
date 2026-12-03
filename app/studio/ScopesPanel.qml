@@ -18,6 +18,14 @@ Rectangle {
     onVisibleChanged: Studio.setScopesEnabled(visible)
     Component.onDestruction: Studio.setScopesEnabled(false)
 
+    MouseArea {
+        anchors.fill: parent
+        hoverEnabled: true
+        preventStealing: true
+        onPressed: (m) => m.accepted = true
+        onWheel: (w) => w.accepted = true
+    }
+
     ColumnLayout {
         id: col
         anchors { left: parent.left; right: parent.right; top: parent.top; margins: 8 }

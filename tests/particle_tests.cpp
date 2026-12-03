@@ -175,6 +175,29 @@ int main() {
         check(particles::countAlive(one, 0.02) >= 1, "vida acotada abajo (0.05 s): sigue viva al nacer");
     }
 
+    // ── Coordenadas de nacimiento (herencia de color) ─────────────────────
+    {
+        static_assert(sizeof(Particle) == 48, "Particle debe mantener 48 B para std140");
+        Params p;
+        p.rate = 1.f; p.life = 5.f; p.lifeVar = 0.f; p.speed = 180.f; p.speedVar = 0.f;
+        p.angle = -45.f; p.spread = 0.f; p.gravity = 300.f; p.drag = 0.5f;
+        p.turbulence = 40.f; p.jitter = 12.f; p.seed = 21;
+        p.width = 1000.f; p.height = 800.f; p.emitX = 0.3f; p.emitY = 0.4f;
+        const float ex = 300.f, ey = 320.f;
+
+        std::vector<Particle> tEarly(4), tLate(4);
+        check(particles::simulate(p, 0.25, tEarly.data(), tEarly.size()) == 1, "t=0.25: 1 partícula viva");
+        check(particles::simulate(p, 2.50, tLate.data(), tLate.size()) >= 1, "t=2.50: la primera sigue viva");
+        const Particle& a = tEarly[0];
+        const Particle& b = tLate[0];
+        check(std::fabs(a.birthX - ex) <= p.jitter + 1e-4f && std::fabs(a.birthY - ey) <= p.jitter + 1e-4f,
+              "birthX/Y dentro de emit ± jitter");
+        near(a.birthX, b.birthX, 1e-6, "birthX se mantiene constante durante la vida");
+        near(a.birthY, b.birthY, 1e-6, "birthY se mantiene constante durante la vida");
+        check(std::hypot(b.x - b.birthX, b.y - b.birthY) > 10.f,
+              "x/y se desplazan mientras birthX/Y permanecen en el nacimiento");
+    }
+
     if (g_fail == 0) std::printf("partículas: %d comprobaciones ✓\n", g_checks);
     else std::printf("partículas: %d de %d comprobaciones FALLARON\n", g_fail, g_checks);
     return g_fail == 0 ? 0 : 1;

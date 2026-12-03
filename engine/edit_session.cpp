@@ -587,7 +587,8 @@ bool EditSession::setLayerKeyAt(TrackId track, bool isAudio, const std::string& 
         Property<float>* ps[2] = {nullptr, nullptr};
         if (prop == "pos_x") ps[0] = &t.tpx;
         else if (prop == "pos_y") ps[0] = &t.tpy;
-        else if (prop == "scale" || prop == "scale_x") { ps[0] = &t.tsx; ps[1] = &t.tsy; }
+        else if (prop == "scale") { ps[0] = &t.tsx; ps[1] = &t.tsy; }
+        else if (prop == "scale_x") ps[0] = &t.tsx;
         else if (prop == "scale_y") ps[0] = &t.tsy;
         else if (prop == "rotation") ps[0] = &t.trot;
         else if (prop == "opacity") ps[0] = &t.topacity;
@@ -609,24 +610,28 @@ bool EditSession::toggleLayerKeyframe(TrackId track, bool isAudio, const std::st
         auto& tracks = isAudio ? tl.audioTracks() : tl.videoTracks();
         if (track >= tracks.size()) return false;
         Track& t = *tracks[track];
-        Property<float>* p = nullptr;
-        if (prop == "pos_x") p = &t.tpx;
-        else if (prop == "pos_y") p = &t.tpy;
-        else if (prop == "scale" || prop == "scale_x") p = &t.tsx;
-        else if (prop == "scale_y") p = &t.tsy;
-        else if (prop == "rotation") p = &t.trot;
-        else if (prop == "opacity") p = &t.topacity;
-        else if (prop == "anchor_x") p = &t.tax;
-        else if (prop == "anchor_y") p = &t.tay;
-        if (!p) return false;
+        Property<float>* ps[2] = {nullptr, nullptr};
+        if (prop == "pos_x") ps[0] = &t.tpx;
+        else if (prop == "pos_y") ps[0] = &t.tpy;
+        else if (prop == "scale") { ps[0] = &t.tsx; ps[1] = &t.tsy; }
+        else if (prop == "scale_x") ps[0] = &t.tsx;
+        else if (prop == "scale_y") ps[0] = &t.tsy;
+        else if (prop == "rotation") ps[0] = &t.trot;
+        else if (prop == "opacity") ps[0] = &t.topacity;
+        else if (prop == "anchor_x") ps[0] = &t.tax;
+        else if (prop == "anchor_y") ps[0] = &t.tay;
+        if (!ps[0]) return false;
         const TimeUs kt = at == 0 ? 1 : at;
-        const bool removing = isAnimated(*p) && keyAt(*p, at);
-        if (removing) {
-            if (const auto* k = keyAt(*p, at)) p->removeKey(k->t);
-        } else {
-            const float v = p->evaluate(at);
-            if (!isAnimated(*p)) p->setKeys({{kt, v, Interp::Linear}});
-            else p->setKey(kt, v, Interp::Linear);
+        const bool removing = isAnimated(*ps[0]) && keyAt(*ps[0], at);
+        for (auto* p : ps) {
+            if (!p) continue;
+            if (removing) {
+                if (const auto* k = keyAt(*p, at)) p->removeKey(k->t);
+            } else {
+                const float v = p->evaluate(at);
+                if (!isAnimated(*p)) p->setKeys({{kt, v, Interp::Linear}});
+                else p->setKey(kt, v, Interp::Linear);
+            }
         }
         return true;
     });
@@ -640,7 +645,8 @@ bool EditSession::resetLayerProperty(TrackId track, bool isAudio, const std::str
         Track& t = *tracks[track];
         if (prop == "pos_x") t.tpx.setKeys({});
         else if (prop == "pos_y") t.tpy.setKeys({});
-        else if (prop == "scale" || prop == "scale_x") { t.tsx.setKeys({}); t.tsy.setKeys({}); }
+        else if (prop == "scale") { t.tsx.setKeys({}); t.tsy.setKeys({}); }
+        else if (prop == "scale_x") t.tsx.setKeys({});
         else if (prop == "scale_y") t.tsy.setKeys({});
         else if (prop == "rotation") t.trot.setKeys({});
         else if (prop == "opacity") t.topacity.setKeys({});
@@ -1081,13 +1087,25 @@ bool EditSession::resetProperty(ClipId id, int fxIndex, const std::string& prop)
 // ── gestos e historial ────────────────────────────────────────────────
 bool EditSession::beginGesture() {
     if (gesture_) return false;
+    // El gesto lleva su propio nombre: el que estivera pendiente de otra
+    // acción (una orden que va a editar) no se pisa con el del gesto.
+    gestureLabel_.clear();
     gesture_ = store_.beginPreview();
+    return gesture_;
+}
+
+bool EditSession::beginGesture(const std::string& label) {
+    if (gesture_) return false;
+    gestureLabel_ = label;
+    gesture_ = store_.beginPreview();
+    if (!gesture_) gestureLabel_.clear();
     return gesture_;
 }
 
 void EditSession::endGesture(bool commit) {
     if (!gesture_) return;
-    store_.finishPreview(commit);
+    store_.finishPreview(commit, gestureLabel_);
+    gestureLabel_.clear();
     gesture_ = false;
 }
 

@@ -15,7 +15,9 @@ if [[ -z "$APP" || ! -x "$APP" ]]; then
 fi
 
 work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
+# La captura de prueba se escribe en la carpeta de capturas de la app: se
+# borra al terminar para no dejar nada en el disco de la persona.
+trap 'rm -rf "$work"; rm -f "$HOME/Pictures/Deathcore Studio/prueba-puerta.png"' EXIT
 
 req="$work/req.jsonl"
 {
@@ -28,6 +30,17 @@ req="$work/req.jsonl"
   echo '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"set_blend_mode","params":{"clip":1,"mode":"overlay","parametro_inventado":1}}}}'
   echo '{"jsonrpc":"2.0","id":7,"method":"metodo_que_no_existe"}'
   echo '{"jsonrpc":"2.0","id":8,"method":"resources/read","params":{"uri":"deathcore://commands"}}'
+  # Percepción: un agente tiene que poder VER el material, no solo manejarlo.
+  echo '{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"look_at_viewer","params":{"timeout":20}}}}'
+  echo '{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"read_scopes","params":{"timeout":20}}}}'
+  echo '{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"watch_clip","params":{"frames":4,"listen":false,"timeout":40}}}}'
+  # La puerta de las rutas: un cliente MCP no puede ni leer un archivo de
+  # cualquier sitio del disco ni escribir fuera de la zona del proyecto.
+  printf 'archivo de prueba' > "$work/puerta-de-prueba.mp4"
+  echo "{\"jsonrpc\":\"2.0\",\"id\":12,\"method\":\"tools/call\",\"params\":{\"name\":\"execute_command\",\"arguments\":{\"command\":\"capture_window\",\"params\":{\"path\":\"$work/captura-fuera.png\"}}}}"
+  echo "{\"jsonrpc\":\"2.0\",\"id\":13,\"method\":\"tools/call\",\"params\":{\"name\":\"execute_command\",\"arguments\":{\"command\":\"capture_window\",\"params\":{\"path\":\"$HOME/Pictures/Deathcore Studio/prueba-puerta.png\"}}}}"
+  echo "{\"jsonrpc\":\"2.0\",\"id\":14,\"method\":\"tools/call\",\"params\":{\"name\":\"execute_command\",\"arguments\":{\"command\":\"import_media\",\"params\":{\"path\":\"$work/puerta-de-prueba.mp4\"}}}}"
+  echo '{"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"get_project"}}'
 } > "$req"
 
 out="$work/out.jsonl"
@@ -38,10 +51,14 @@ out="$work/out.jsonl"
 run_server() {
     QT_QPA_PLATFORM=offscreen "$APP" --mcp < "$req" > "$out" 2> "$work/err.txt" &
     local pid=$!
-    ( sleep 25; kill -9 "$pid" 2>/dev/null ) &
+    # el watchdog no debe heredar la salida: si la mantiene abierta, quien
+    # lee la salida (un pipe, un test de CTest) espera a que expire el sleep.
+    ( sleep 30; kill -9 "$pid" 2>/dev/null ) >/dev/null 2>&1 &
     local watchdog=$!
     wait "$pid" 2>/dev/null
-    kill "$watchdog" 2>/dev/null
+    # -9 y no -TERM: el subshell está esperando al «sleep» y aplaza la señal
+    # hasta que el watchdog termina, y la prueba se comía medio minuto.
+    kill -9 "$watchdog" 2>/dev/null
     wait "$watchdog" 2>/dev/null
 }
 
@@ -79,6 +96,23 @@ check() {  # check <descripción> <patrón> [id]
     fi
     echo "  ✓ $what"
 }
+checkNot() {  # checkNot <descripción> <patrón que NO debe aparecer> <id>
+    local what="$1" pat="$2" id="$3"
+    local line="$(grep -F "\"id\":$id," "$out" | head -n 1)"
+    if [[ -z "$line" ]]; then
+        echo "  x $what (no llegó respuesta)"
+        fail=$((fail + 1))
+        return
+    fi
+    if [[ "$line" == *"$pat"* ]]; then
+        echo "  x $what"
+        echo "      no debía aparecer: $pat"
+        echo "      obtuvo:   ${line:0:200}"
+        fail=$((fail + 1))
+        return
+    fi
+    echo "  ✓ $what"
+}
 
 echo "mcp_test: protocolo MCP"
 check "initialize responde con la versión del protocolo" '"protocolVersion":"2025-06-18"' 1
@@ -89,6 +123,19 @@ check "un modo inválido se explica" 'no es válido para mode' 5
 check "un parámetro desconocido se rechaza" 'parámetro desconocido' 6
 check "un método desconocido da error JSON-RPC" '"code":-32601' 7
 check "resources/read devuelve el registro" 'set_blend_mode' 8
+# El bloque de texto lleva el JSON escapado (\"mean_luma\"), así que se busca
+# la clave sin comillas; la imagen va como bloque propio del protocolo.
+check "look_at_viewer devuelve una imagen" 'image/png' 9
+check "la imagen va como bloque de contenido" '"type":"image"' 9
+check "read_scopes devuelve las cifras" 'mean_luma' 10
+check "watch_clip devuelve los fotogramas" 'brightness' 11
+check "watch_clip devuelve la hoja de contactos" '"type":"image"' 11
+# La puerta de las rutas (el hallazgo grave de la auditoría): por MCP no se
+# lee un archivo de cualquier sitio del disco ni se escribe fuera de casa.
+check "escribir fuera de la zona del proyecto se rechaza" 'fuera de la zona del proyecto' 12
+checkNot "escribir dentro de la zona del proyecto se permite" 'fuera de la zona del proyecto' 13
+check "importar un archivo de fuera se rechaza" 'biblioteca del proyecto' 14
+checkNot "el archivo rechazado no queda importado" 'puerta-de-prueba' 15
 
 if [[ $fail -gt 0 ]]; then
     echo ""
@@ -98,4 +145,4 @@ if [[ $fail -gt 0 ]]; then
     echo "--- respuestas recibidas: $(wc -l < "$out") ---"
     exit 1
 fi
-echo "mcp_test: 8 comprobaciones, 0 fallos"
+echo "mcp_test: 17 comprobaciones, 0 fallos"

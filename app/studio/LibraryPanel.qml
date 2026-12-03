@@ -2,75 +2,416 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import QtQuick.Controls.impl
+import QtQuick.Dialogs
 import Qt.labs.platform as Platform
 import DeathcoreStudio
 
-// Biblioteca: medios importados y catálogo de efectos del motor.
+// Biblioteca contextual: adapta sus subpestañas y secciones según el espacio
+// de trabajo activo (0 Editar · 1 Animar · 2 Color · 3 Audio · 4 Subtítulos).
 Rectangle {
     id: lib
     signal importRequested()
+    signal selectClip(int id)
+    property int workspace: 0
     property int tab: 0
     property int selectedClipId: 0
-    // Hay miniaturas si hay un clip seleccionado o uno bajo el cabezal.
-    readonly property bool thumbsAvailable: { Studio.tracks; return selectedClipId > 0 || Studio.tracks.some(t => t.clips.some(c => c.start <= Studio.position && Studio.position < c.start + c.duration)) }
+    property int selectedMediaId: 0
+    readonly property bool mediaFocused: mediaGrid.activeFocus || audioMediaList.activeFocus
 
-    // Las miniaturas muestran el efecto sobre el clip seleccionado, en el
-    // instante del cabezal. Se piden de nuevo (con una pausa corta) al cambiar
-    // de clip, de instante o de proyecto, y solo con la pestaña Efectos a la vista.
-    function refreshThumbs() { if (tab === 1 && !Studio.playing) thumbTimer.restart() }
-    // El medio elegido en la lista: el que se quita con Supr/Retroceso.
+    property string mediaCategory: "all"       // all | video | image | audio | comp
+    property string mediaSearch: ""
+    property string fxSearch: ""
+    property string fxCategory: "all"          // all | motion | blur | color | stylize | sim | time
+    property string audioFxSearch: ""
+    property string subSearch: ""
+
+    onWorkspaceChanged: {
+        tab = 0
+        mediaCategory = "all"
+        if (workspace === 1 || workspace === 2) refreshThumbs()
+    }
+
+    readonly property var tabTitles: {
+        switch (workspace) {
+        case 0: return [qsTr("Medios"), qsTr("Transiciones"), qsTr("Títulos"), qsTr("Efectos"), qsTr("Plantillas")]
+        case 1: return [qsTr("Medios"), qsTr("Efectos"), qsTr("Ajustes")]
+        case 2: return [qsTr("Medios"), qsTr("Efectos"), qsTr("Looks")]
+        case 3: return [qsTr("Audio del proyecto"), qsTr("Efectos de audio")]
+        case 4: return [qsTr("Transcripción"), qsTr("Subtítulos"), qsTr("Estilos")]
+        }
+        return [qsTr("Medios"), qsTr("Efectos")]
+    }
+
+    readonly property bool showFullEffectsGrid: (workspace === 0 && tab === 3) || ((workspace === 1 || workspace === 2) && tab === 1)
+
+    // Hay miniaturas si hay un clip seleccionado o uno bajo el cabezal.
+    readonly property bool thumbsAvailable: {
+        Studio.tracks
+        return selectedClipId > 0 || Studio.tracks.some(t => t.clips.some(c => c.start <= Studio.position && Studio.position < c.start + c.duration))
+    }
+
+    function refreshThumbs() {
+        if (showFullEffectsGrid && !Studio.playing) thumbTimer.restart()
+    }
     function elegido() {
-        if (tab !== 0) return null
-        if (mediaList.currentIndex < 0 || mediaList.currentIndex >= Studio.media.length) return null
-        return Studio.media[mediaList.currentIndex]
+        if (selectedMediaId > 0) {
+            for (const m of (Studio.media || [])) if (m.id === selectedMediaId) return m
+        }
+        if (mediaGrid.currentIndex >= 0 && mediaGrid.currentIndex < filteredMedia.length)
+            return filteredMedia[mediaGrid.currentIndex]
+        return null
     }
     function quitarElegido() {
         const m = elegido()
         if (!m) return
-        // El motor decide: si el medio está en uso, avisa y no lo quita.
         Studio.removeMedia(m.id)
+        if (selectedMediaId === m.id) selectedMediaId = 0
     }
+
+    // Aplica una transición rápida al clip seleccionado (a su unión siguiente si existe,
+    // o como entrada de su pista en caso contrario).
+    function applyQuickTransition(transType, layerType) {
+        const targetId = selectedClipId > 0 ? selectedClipId : 0
+        const info = targetId > 0 ? Project.find(targetId) : null
+        if (info && info.track && info.clip) {
+            const clips = info.track.clips || []
+            for (const other of clips) {
+                if (other.id !== info.clip.id && Math.abs(other.start - (info.clip.start + info.clip.duration)) <= 1000) {
+                    Studio.setTransition(info.clip.id, other.id, transType, 500000, -1)
+                    return
+                }
+                if (other.id !== info.clip.id && Math.abs((other.start + other.duration) - info.clip.start) <= 1000) {
+                    Studio.setTransition(other.id, info.clip.id, transType, 500000, -1)
+                    return
+                }
+            }
+            if (!info.track.isAudio) {
+                Studio.setLayerTransition(info.track.index, true, layerType, 0.5)
+                return
+            }
+        }
+        Studio.setLayerTransition(0, true, layerType, 0.5)
+    }
+
+    // Categorización del catálogo real del motor (Studio.effectNames) para la vista Animar/Editar.
+    function effectCategoryOf(id) {
+        if (/blur|glow|vignette|motion/.test(id)) return "blur"
+        if (/color|sepia|black_white|wheel|curve|lut|hsl|day_night|teal|cinematic|invert/.test(id)) return "color"
+        if (/time|echo|posterize/.test(id)) return "time"
+        if (/particles/.test(id)) return "sim"
+        if (/warp|twirl|bulge|displace|transform|tile|fisheye|light_sweep|linear_wipe|venetian_blinds|bend_it/.test(id)) return "motion"
+        return "stylize"
+    }
+
+    readonly property var filteredMedia: {
+        const list = Studio.media || []
+        const q = mediaSearch.trim().toLowerCase()
+        const cat = workspace === 3 ? (mediaCategory === "all" ? "audio_scope" : mediaCategory) : mediaCategory
+        return list.filter(m => {
+            if (cat === "audio_scope") {
+                if (m.kind !== "audio" && m.kind !== "video") return false
+            } else if (cat !== "all" && m.kind !== cat) {
+                return false
+            }
+            if (q.length > 0 && !(m.name || "").toLowerCase().includes(q) && !(m.detail || "").toLowerCase().includes(q))
+                return false
+            return true
+        })
+    }
+
+    readonly property var filteredEffects: {
+        const all = Studio.effectNames || []
+        const q = fxSearch.trim().toLowerCase()
+        const cat = workspace === 2 ? "color" : fxCategory
+        return all.filter(n => {
+            if (cat !== "all" && effectCategoryOf(n) !== cat) return false
+            if (q.length > 0 && !n.toLowerCase().includes(q) && !Theme.effectLabel(n).toLowerCase().includes(q)) return false
+            return true
+        })
+    }
+
+    readonly property var selectedEffects: {
+        Studio.tracks
+        const info = Project.find(selectedClipId)
+        return info && info.clip ? info.clip.effects : []
+    }
+
+    readonly property var selClipInfo: {
+        Studio.tracks
+        return selectedClipId > 0 ? Project.find(selectedClipId) : null
+    }
+    readonly property var selClip: selClipInfo ? selClipInfo.clip : null
+
+    readonly property var subtitleItems: {
+        Studio.tracks
+        const q = subSearch.trim().toLowerCase()
+        const out = []
+        for (const t of Studio.tracks) {
+            for (const c of (t.clips || [])) {
+                if (c.kind === "text") {
+                    const txt = c.text ? (c.text.text || "") : (c.name || "")
+                    if (q.length === 0 || txt.toLowerCase().includes(q))
+                        out.push(c)
+                }
+            }
+        }
+        out.sort((a, b) => a.start - b.start)
+        return out
+    }
+
     onTabChanged: refreshThumbs()
     onSelectedClipIdChanged: refreshThumbs()
     Connections {
         target: Studio
         function onProjectChanged() { lib.refreshThumbs() }
-        // Cada miniatura vuelve a dibujar el visor (y eso emite positionChanged
-        // sin que el cabezal se mueva): solo cuenta un cambio real de instante.
         function onPositionChanged() { if (!Studio.playing && Math.abs(Studio.position - lib.thumbPos) > 1000) lib.refreshThumbs() }
         function onPlayingChanged() { lib.refreshThumbs() }
     }
     property real thumbPos: -1
     Timer { id: thumbTimer; interval: 350; onTriggered: { lib.thumbPos = Studio.position; Studio.requestFxThumbs(lib.selectedClipId) } }
-    readonly property var selectedEffects: {
-        Studio.tracks   // dependencia: se recalcula con cada cambio del proyecto
-        const info = Project.find(selectedClipId)
-        return info && info.clip ? info.clip.effects : []
-    }
 
     color: Theme.surface0
     Rectangle { anchors { right: parent.right; top: parent.top; bottom: parent.bottom } width: 1; color: Theme.line }
 
+    // ── componentes reutilizables internos ─────────────────────────────────
+    component SearchBox: TextField {
+        id: sb
+        Layout.fillWidth: true
+        placeholderTextColor: Theme.text3
+        color: Theme.text1
+        font { family: Theme.sans; pixelSize: Theme.fontMeta }
+        leftPadding: 28
+        rightPadding: 8
+        background: Rectangle {
+            implicitHeight: 32
+            radius: Theme.radiusControl
+            color: Theme.surface1
+            border { width: sb.activeFocus ? 1.5 : 1; color: sb.activeFocus ? Theme.accent : Theme.lineStrong }
+            IconImage {
+                x: 8; anchors.verticalCenter: parent.verticalCenter
+                source: "icons/search.svg"; sourceSize: Qt.size(13, 13); color: Theme.text3
+            }
+        }
+    }
+
+    component CategoryTree: ColumnLayout {
+        id: ctree
+        property var rowsData: []
+        property string currentKey: "all"
+        signal selected(string key)
+        Layout.fillWidth: true
+        spacing: 2
+        Repeater {
+            model: ctree.rowsData
+            delegate: Rectangle {
+                id: crow
+                required property var modelData
+                readonly property bool active: ctree.currentKey === modelData.key
+                Layout.fillWidth: true
+                Layout.preferredHeight: 24
+                radius: 4
+                color: active ? "#1d1933" : (cma.containsMouse ? Theme.surface2 : "transparent")
+                RowLayout {
+                    anchors { fill: parent; leftMargin: 6; rightMargin: 6 }
+                    spacing: 6
+                    Text { text: crow.active ? "▾" : "▸"; color: crow.active ? "#b9a0ff" : Theme.text4; font.pixelSize: 10 }
+                    Text { text: crow.modelData.icon || "📁"; color: crow.active ? "#b9a0ff" : Theme.text3; font.pixelSize: 11 }
+                    Text {
+                        Layout.fillWidth: true
+                        text: crow.modelData.label
+                        elide: Text.ElideRight
+                        color: crow.active ? Theme.text1 : Theme.text2
+                        font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: crow.active ? Font.DemiBold : Font.Normal }
+                    }
+                    Text {
+                        visible: crow.modelData.count !== undefined
+                        text: String(crow.modelData.count)
+                        color: crow.active ? "#b9a0ff" : Theme.text4
+                        font { family: Theme.mono; pixelSize: 10 }
+                    }
+                }
+                MouseArea { id: cma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ctree.selected(crow.modelData.key) }
+            }
+        }
+    }
+
+    component MediaCardGrid: GridView {
+        id: mg
+        property var items: []
+        signal rightClicked(var item)
+        cellWidth: Math.max(100, Math.floor(width / 2))
+        cellHeight: 84
+        clip: true
+        activeFocusOnTab: true
+        keyNavigationEnabled: true
+        model: items
+        Keys.onReturnPressed: if (currentIndex >= 0 && items[currentIndex]) Studio.addSourceToTimeline(items[currentIndex].id)
+        Keys.onShortcutOverride: (e) => { if (e.key === Qt.Key_Delete || e.key === Qt.Key_Backspace) e.accepted = true }
+        Keys.onPressed: (e) => {
+            if (e.key === Qt.Key_Delete || e.key === Qt.Key_Backspace) {
+                lib.quitarElegido()
+                e.accepted = true
+            }
+        }
+        delegate: Item {
+            id: cardWrap
+            required property var modelData
+            required property int index
+            width: GridView.view.cellWidth
+            height: GridView.view.cellHeight
+            readonly property bool selectedCard: modelData.id === lib.selectedMediaId || (GridView.isCurrentItem && mg.activeFocus)
+            Rectangle {
+                anchors { fill: parent; margins: 3 }
+                radius: Theme.radiusControl
+                color: cardWrap.selectedCard ? Theme.surface3 : (hov.containsMouse ? Theme.surface2 : Theme.surface1)
+                border.color: cardWrap.selectedCard ? Theme.accent : (hov.containsMouse ? Theme.lineStrong : Theme.line)
+                ColumnLayout {
+                    anchors { fill: parent; margins: 4 }
+                    spacing: 3
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        radius: 4
+                        readonly property var look: ({
+                            missing: [Theme.dangerTint, "icons/alert.svg", Theme.danger],
+                            video:   ["#123a2c", "icons/film.svg", Theme.interactive],
+                            audio:   ["#123049", "icons/volume.svg", "#5ab4ff"],
+                            comp:    ["#3d2a66", "icons/film.svg", "#c9b2ff"],
+                            image:   ["#2a2350", "icons/image.svg", "#b9a0ff"]
+                        })[cardWrap.modelData.kind] || ["#2a2350", "icons/image.svg", "#b9a0ff"]
+                        color: look[0]
+                        IconImage {
+                            anchors.centerIn: parent
+                            source: parent.look[1]
+                            sourceSize: Qt.size(18, 18)
+                            color: parent.look[2]
+                        }
+                        Rectangle {
+                            visible: !!cardWrap.modelData.inTimeline
+                            anchors { left: parent.left; top: parent.top; margins: 4 }
+                            width: 6; height: 6; radius: 3; color: Theme.interactive
+                        }
+                        Rectangle {
+                            visible: (cardWrap.modelData.detail || "").length > 0
+                            anchors { right: parent.right; bottom: parent.bottom; margins: 3 }
+                            radius: 3; color: Qt.rgba(10/255, 11/255, 15/255, 0.8)
+                            width: Math.min(parent.width - 8, badgeTxt.implicitWidth + 8)
+                            height: 14
+                            Text {
+                                id: badgeTxt
+                                anchors.centerIn: parent
+                                width: parent.width - 4
+                                horizontalAlignment: Text.AlignHCenter
+                                elide: Text.ElideRight
+                                text: cardWrap.modelData.kind === "video" ? qsTr("VIDEO")
+                                    : cardWrap.modelData.kind === "audio" ? qsTr("AUDIO")
+                                    : cardWrap.modelData.kind === "comp" ? qsTr("COMP") : qsTr("IMG")
+                                color: Theme.text1
+                                font { family: Theme.mono; pixelSize: 8; weight: Font.Medium }
+                            }
+                        }
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: cardWrap.modelData.name
+                        elide: Text.ElideMiddle
+                        color: Theme.text1
+                        font { family: Theme.sans; pixelSize: 10; weight: Font.DemiBold }
+                    }
+                }
+                MouseArea {
+                    id: hov
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    onClicked: (m) => {
+                        mg.currentIndex = cardWrap.index
+                        lib.selectedMediaId = cardWrap.modelData.id
+                        mg.forceActiveFocus()
+                        if (m.button === Qt.RightButton) mg.rightClicked(cardWrap.modelData)
+                    }
+                    onDoubleClicked: (m) => { if (m.button === Qt.LeftButton) Studio.addSourceToTimeline(cardWrap.modelData.id) }
+                }
+                IconButton {
+                    visible: hov.containsMouse || cardWrap.selectedCard
+                    anchors { right: parent.right; top: parent.top; margins: 4 }
+                    name: "trash"
+                    size: 20
+                    tint: Theme.danger
+                    tip: qsTr("Eliminar del proyecto (Supr / ⌫)")
+                    onClicked: {
+                        if (lib.selectedMediaId === cardWrap.modelData.id) lib.selectedMediaId = 0
+                        Studio.removeMedia(cardWrap.modelData.id)
+                    }
+                }
+                ToolTip.visible: hov.containsMouse
+                ToolTip.delay: 700
+                ToolTip.text: cardWrap.modelData.name + " · " + cardWrap.modelData.detail + "\n" + qsTr("Doble clic: añadir a la línea de tiempo")
+            }
+        }
+    }
+
+    component QuickTransCard: AbstractButton {
+        id: qtc
+        property string title
+        property int transType: 1
+        property int layerType: 1
+        Layout.fillWidth: true
+        Layout.preferredHeight: 54
+        focusPolicy: Qt.StrongFocus
+        onClicked: lib.applyQuickTransition(transType, layerType)
+        ToolTip.visible: hovered; ToolTip.delay: 500
+        ToolTip.text: qsTr("Aplicar transición «%1» al clip seleccionado").arg(title)
+        background: Rectangle {
+            radius: Theme.radiusControl
+            color: qtc.hovered ? "#271f42" : Theme.surface1
+            border.color: qtc.hovered ? Theme.accent : Theme.line
+        }
+        contentItem: ColumnLayout {
+            spacing: 4
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                radius: 4
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0.0; color: "#2b2048" }
+                    GradientStop { position: 0.5; color: "#4d3580" }
+                    GradientStop { position: 1.0; color: "#191c28" }
+                }
+            }
+            Text {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                text: qtc.title
+                elide: Text.ElideRight
+                color: Theme.text1
+                font { family: Theme.sans; pixelSize: 10; weight: Font.DemiBold }
+            }
+        }
+    }
+
+    // ── cuerpo principal ──────────────────────────────────────────────────
     ColumnLayout {
         anchors { fill: parent; rightMargin: 1 }
         spacing: 0
 
-        // pestañas
+        // Barra superior de pestañas contextuales
         Item {
             Layout.fillWidth: true
-            Layout.preferredHeight: 40
+            Layout.preferredHeight: 38
             Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: Theme.line }
             Row {
-                anchors { left: parent.left; leftMargin: Theme.s2; bottom: parent.bottom }
-                spacing: 2
+                anchors { left: parent.left; leftMargin: 6; bottom: parent.bottom }
+                spacing: 1
                 Repeater {
-                    model: [qsTr("Medios"), qsTr("Efectos")]
+                    model: lib.tabTitles
                     delegate: Item {
                         id: t
                         required property string modelData
                         required property int index
                         readonly property bool current: lib.tab === index
-                        width: tl.implicitWidth + 20
+                        width: tl.implicitWidth + 10
                         height: 36
                         activeFocusOnTab: true
                         Accessible.role: Accessible.PageTab
@@ -81,180 +422,342 @@ Rectangle {
                             anchors.centerIn: parent
                             text: t.modelData
                             color: t.current ? Theme.text1 : Theme.text3
-                            font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: t.current ? Font.Bold : Font.DemiBold }
+                            font { family: Theme.sans; pixelSize: 11; weight: t.current ? Font.Bold : Font.DemiBold }
                         }
-                        Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 2; color: Theme.interactive; visible: t.current }
-                        Rectangle { anchors.fill: parent; color: "transparent"; border { width: 2; color: Theme.interactive } radius: 4; visible: t.activeFocus }
-                        MouseArea { anchors.fill: parent; onClicked: lib.tab = t.index }
+                        Rectangle {
+                            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                            height: 2; color: lib.workspace === 1 || lib.workspace === 4 ? "#b9a0ff" : Theme.interactive
+                            visible: t.current
+                        }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: lib.tab = t.index }
                     }
                 }
             }
         }
 
-        // ── Medios ──────────────────────────────────────────────
+        // ─────────────────────────────────────────────────────────────────
+        // VISTA 1: MEDIOS + CONTEXTO INFERIOR (Editar=Transiciones, Animar/Color=Efectos)
+        // ─────────────────────────────────────────────────────────────────
         ColumnLayout {
-            visible: lib.tab === 0
+            visible: lib.workspace !== 3 && lib.workspace !== 4 && lib.tab === 0
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.margins: Theme.s3
-            spacing: Theme.s3
+            Layout.margins: Theme.s2
+            spacing: Theme.s2
 
-            TextButton {
+            RowLayout {
                 Layout.fillWidth: true
-                kind: "secondary"
-                iconName: "import"
-                text: qsTr("Importar medios…")
-                onClicked: lib.importRequested()
+                spacing: 4
+                SearchBox {
+                    placeholderText: qsTr("Buscar en medios…")
+                    onTextChanged: lib.mediaSearch = text
+                }
+                IconButton {
+                    name: "import"
+                    size: 28
+                    tip: qsTr("Importar medios… (⌘I)")
+                    onClicked: lib.importRequested()
+                }
+                IconButton {
+                    name: "trash"
+                    size: 28
+                    enabled: lib.selectedMediaId > 0
+                    tint: enabled ? Theme.danger : Theme.text4
+                    tip: qsTr("Eliminar elemento seleccionado del proyecto (Supr / ⌫)")
+                    onClicked: lib.quitarElegido()
+                }
             }
 
-            ListView {
-                id: mediaList
+            // Árbol de categorías (Activos del proyecto)
+            CategoryTree {
+                currentKey: lib.mediaCategory
+                onSelected: (k) => lib.mediaCategory = k
+                rowsData: {
+                    const m = Studio.media || []
+                    const count = (k) => k === "all" ? m.length : m.filter(x => x.kind === k).length
+                    return [
+                        { key: "all",   icon: "📂", label: qsTr("Activos del proyecto"), count: count("all") },
+                        { key: "video", icon: "🎞", label: qsTr("Video"), count: count("video") },
+                        { key: "comp",  icon: "◈",  label: qsTr("Gráficos / Composiciones"), count: count("comp") },
+                        { key: "audio", icon: "♫",  label: qsTr("Audio"), count: count("audio") },
+                        { key: "image", icon: "🖼", label: qsTr("Imágenes"), count: count("image") }
+                    ]
+                }
+            }
+
+            // Rejilla de medios (con Drag&Drop integrado)
+            Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                spacing: Theme.s2
-                clip: true
-                model: Studio.media
-                keyNavigationEnabled: true
-                Keys.onReturnPressed: if (currentIndex >= 0) Studio.addSourceToTimeline(Studio.media[currentIndex].id)
-                // Supr (Delete) o Retroceso quitan el medio de la biblioteca,
-                // como en cualquier explorador de archivos.
-                Keys.onDeletePressed: lib.quitarElegido()
-                Keys.onBackPressed: lib.quitarElegido()
-                activeFocusOnTab: true
-                delegate: Rectangle {
-                    id: card
-                    required property var modelData
-                    required property int index
-                    width: ListView.view.width
-                    height: 56
-                    radius: Theme.radiusButton
-                    color: ListView.isCurrentItem && mediaList.activeFocus ? Theme.surface3 : (hov.containsMouse ? Theme.surface2 : Theme.surface1)
-                    border.color: Theme.line
-                    Accessible.role: Accessible.ListItem
-                    Accessible.name: modelData.name + ", " + modelData.detail
-                    RowLayout {
-                        anchors { fill: parent; leftMargin: Theme.s2; rightMargin: Theme.s3 }
-                        spacing: Theme.s3
-                        Rectangle {
-                            Layout.preferredWidth: 64
-                            Layout.preferredHeight: 40
-                            radius: Theme.radiusControl
-                            readonly property var look: ({
-                                missing: [Theme.dangerTint, "icons/alert.svg", Theme.danger],
-                                video:   ["#123a2c", "icons/film.svg", Theme.interactive],
-                                audio:   ["#123049", "icons/volume.svg", "#5ab4ff"],
-                                comp:    ["#3d2a66", "icons/film.svg", "#c9b2ff"],
-                                image:   ["#2a2350", "icons/image.svg", "#b9a0ff"]
-                            })[card.modelData.kind] || ["#2a2350", "icons/image.svg", "#b9a0ff"]
-                            color: look[0]
-                            IconImage {
-                                anchors.centerIn: parent
-                                source: parent.look[1]
-                                sourceSize: Qt.size(18, 18)
-                                color: parent.look[2]
-                            }
-                        }
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 2
-                            Text {
-                                Layout.fillWidth: true
-                                text: card.modelData.name
-                                elide: Text.ElideMiddle
-                                color: Theme.text1
-                                font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: Font.Bold }
-                            }
-                            Text {
-                                Layout.fillWidth: true
-                                text: card.modelData.detail
-                                elide: Text.ElideRight
-                                color: card.modelData.kind === "missing" ? Theme.danger : Theme.text3
-                                font { family: Theme.sans; pixelSize: Theme.fontMeta }
-                            }
-                        }
-                        Rectangle {
-                            visible: card.modelData.inTimeline
-                            Layout.preferredWidth: 6
-                            Layout.preferredHeight: 6
-                            radius: 3
-                            color: Theme.interactive
-                            ToolTip.visible: dotHover.containsMouse
-                            ToolTip.text: qsTr("En la línea de tiempo")
-                            MouseArea { id: dotHover; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true }
-                        }
-                    }
-                    MouseArea {
-                        id: hov
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        acceptedButtons: Qt.LeftButton | Qt.RightButton
-                        onClicked: (m) => {
-                            mediaList.currentIndex = card.index
-                            mediaList.forceActiveFocus()
-                            if (m.button === Qt.RightButton) mediaMenu.openFor(card.modelData)
-                        }
-                        onDoubleClicked: (m) => { if (m.button === Qt.LeftButton) Studio.addSourceToTimeline(card.modelData.id) }
-                    }
-                    Keys.onMenuPressed: mediaMenu.openFor(card.modelData)
-                    ToolTip.visible: hov.containsMouse
-                    ToolTip.delay: 700
-                    ToolTip.text: card.modelData.kind === "video" ? qsTr("Doble clic: añadir al final de la pista principal")
-                                : card.modelData.kind === "audio" ? qsTr("Doble clic: añadir a la pista de música y voz en el cabezal")
-                                : card.modelData.kind === "comp" ? qsTr("Precomposición · doble clic: añadirla como capa desde el cabezal")
-                                : qsTr("Doble clic: añadir como capa desde el cabezal")
+                Layout.preferredHeight: 170
+                MediaCardGrid {
+                    id: mediaGrid
+                    anchors.fill: parent
+                    items: lib.filteredMedia
+                    visible: items.length > 0
+                    onRightClicked: (item) => mediaMenu.openFor(item)
                 }
-            }
-
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 84
-                radius: Theme.radiusButton
-                color: drop.containsDrag ? Theme.interactiveTint : "transparent"
-                border { width: 1; color: drop.containsDrag ? Theme.interactive : Theme.lineStrong }
-                Text {
-                    anchors { fill: parent; margins: Theme.s3 }
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                    wrapMode: Text.WordWrap
-                    text: drop.containsDrag ? qsTr("Suelte para añadirlo al final de la pista principal") : qsTr("Arrastre aquí video, audio o imágenes")
-                    color: drop.containsDrag ? Theme.interactive : Theme.text3
-                    font { family: Theme.sans; pixelSize: Theme.fontSmall }
+                Rectangle {
+                    anchors.fill: parent
+                    visible: mediaGrid.items.length === 0
+                    radius: Theme.radiusButton
+                    color: dropAreaMain.containsDrag ? Theme.interactiveTint : Theme.surface1
+                    border { width: 1; color: dropAreaMain.containsDrag ? Theme.interactive : Theme.lineStrong }
+                    ColumnLayout {
+                        anchors.centerIn: parent
+                        width: parent.width - 24
+                        spacing: 6
+                        IconImage { Layout.alignment: Qt.AlignHCenter; source: "icons/import.svg"; sourceSize: Qt.size(20, 20); color: Theme.text3 }
+                        Text {
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignHCenter
+                            wrapMode: Text.WordWrap
+                            text: dropAreaMain.containsDrag ? qsTr("Suelte los archivos aquí") : qsTr("Arrastre aquí video, audio o imágenes o pulse Importar")
+                            color: Theme.text3
+                            font { family: Theme.sans; pixelSize: Theme.fontMeta }
+                        }
+                    }
                 }
                 DropArea {
-                    id: drop
+                    id: dropAreaMain
                     anchors.fill: parent
                     keys: ["text/uri-list"]
                     onDropped: (ev) => { if (ev.hasUrls) for (const u of ev.urls) Studio.importMedia(u) }
                 }
             }
+
+            Rectangle { Layout.fillWidth: true; height: 1; color: Theme.line }
+
+            // Mitad inferior en EDITAR (0): Galería rápida de Transiciones
+            ColumnLayout {
+                visible: lib.workspace === 0
+                Layout.fillWidth: true
+                spacing: 6
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text { text: qsTr("Transiciones rápidas"); color: Theme.text1; font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: Font.Bold } }
+                    Item { Layout.fillWidth: true }
+                    Text { text: String(Theme.transitions.length); color: Theme.text4; font { family: Theme.mono; pixelSize: 10 } }
+                }
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: 3
+                    columnSpacing: 4
+                    rowSpacing: 4
+                    QuickTransCard { title: qsTr("Disolución"); transType: 1; layerType: 1 }
+                    QuickTransCard { title: qsTr("Barrido"); transType: 103; layerType: 2 }
+                    QuickTransCard { title: qsTr("Zoom"); transType: 104; layerType: 6 }
+                    QuickTransCard { title: qsTr("Empuje"); transType: 113; layerType: 3 }
+                    QuickTransCard { title: qsTr("Desenfoque"); transType: 128; layerType: 1 }
+                    QuickTransCard { title: qsTr("Destello"); transType: 118; layerType: 1 }
+                }
+                AbstractButton {
+                    id: allTrBtn
+                    Layout.fillWidth: true
+                    implicitHeight: 24
+                    hoverEnabled: true
+                    onClicked: lib.tab = 1
+                    contentItem: Text { text: qsTr("Ver las %1 transiciones →").arg(Theme.transitions.length); horizontalAlignment: Text.AlignHCenter; color: "#b9a0ff"; font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.DemiBold } }
+                    background: Rectangle { radius: 4; color: allTrBtn.hovered ? Theme.surface2 : Theme.surface1; border.color: Theme.line }
+                }
+            }
+
+            // Mitad inferior en ANIMAR (1) / COLOR (2): Buscador y árbol rápido de efectos
+            ColumnLayout {
+                visible: lib.workspace === 1 || lib.workspace === 2
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.preferredHeight: 210
+                spacing: 6
+                SearchBox {
+                    placeholderText: lib.workspace === 2 ? qsTr("Buscar efectos de color…") : qsTr("Buscar efectos…")
+                    onTextChanged: lib.fxSearch = text
+                }
+                Row {
+                    visible: lib.workspace === 1
+                    Layout.fillWidth: true
+                    spacing: 3
+                    Repeater {
+                        model: [
+                            { k: "all", t: qsTr("Todos") },
+                            { k: "motion", t: qsTr("Mov.") },
+                            { k: "blur", t: qsTr("Luz/Blur") },
+                            { k: "color", t: qsTr("Color") },
+                            { k: "stylize", t: qsTr("Estilo") },
+                            { k: "sim", t: qsTr("Partíc.") }
+                        ]
+                        delegate: AbstractButton {
+                            required property var modelData
+                            readonly property bool cur: lib.fxCategory === modelData.k
+                            implicitHeight: 20
+                            leftPadding: 6; rightPadding: 6
+                            onClicked: lib.fxCategory = modelData.k
+                            contentItem: Text { text: modelData.t; color: cur ? Theme.text1 : Theme.text3; font { family: Theme.sans; pixelSize: 10; weight: cur ? Font.Bold : Font.Normal } }
+                            background: Rectangle { radius: 4; color: cur ? "#241c3d" : Theme.surface1; border.color: cur ? Theme.accent : Theme.line }
+                        }
+                    }
+                }
+                ListView {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+                    spacing: 2
+                    model: lib.filteredEffects
+                    delegate: Rectangle {
+                        required property string modelData
+                        Layout.fillWidth: true
+                        width: ListView.view.width
+                        height: 26
+                        radius: 4
+                        readonly property bool applied: lib.selectedEffects.includes(modelData)
+                        color: efMa.containsMouse ? Theme.surface2 : (applied ? Theme.interactiveTint : "transparent")
+                        RowLayout {
+                            anchors { fill: parent; leftMargin: 8; rightMargin: 8 }
+                            spacing: 6
+                            Text { text: applied ? "✓" : "✦"; color: applied ? Theme.interactive : "#b9a0ff"; font.pixelSize: 10 }
+                            Text {
+                                Layout.fillWidth: true
+                                text: Theme.effectLabel(modelData)
+                                elide: Text.ElideRight
+                                color: Theme.text1
+                                font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: applied ? Font.Bold : Font.Normal }
+                            }
+                            Text { text: "+"; color: efMa.containsMouse ? Theme.interactive : Theme.text4; font { family: Theme.mono; pixelSize: 12 } }
+                        }
+                        MouseArea {
+                            id: efMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onDoubleClicked: Studio.addEffect(lib.selectedClipId, modelData)
+                            onClicked: Studio.addEffect(lib.selectedClipId, modelData)
+                        }
+                    }
+                }
+            }
         }
 
-        // ── Efectos ─────────────────────────────────────────────
+        // ─────────────────────────────────────────────────────────────────
+        // VISTA 2: TRANSICIONES COMPLETAS (Editar -> tab 1)
+        // ─────────────────────────────────────────────────────────────────
         ColumnLayout {
-            visible: lib.tab === 1
+            visible: lib.workspace === 0 && lib.tab === 1
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.margins: Theme.s2
+            spacing: Theme.s2
+            Text {
+                Layout.fillWidth: true
+                text: qsTr("Haga clic para aplicar la transición al clip o unión elegida.")
+                wrapMode: Text.WordWrap
+                color: Theme.text3
+                font { family: Theme.sans; pixelSize: Theme.fontMeta }
+            }
+            GridView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                cellWidth: Math.max(84, Math.floor(width / 3))
+                cellHeight: 60
+                model: Theme.transitions
+                delegate: Item {
+                    required property var modelData
+                    width: GridView.view.cellWidth
+                    height: GridView.view.cellHeight
+                    QuickTransCard {
+                        anchors { fill: parent; margins: 2 }
+                        title: modelData.name
+                        transType: modelData.type
+                        layerType: modelData.type === 104 ? 6 : (modelData.type === 103 ? 2 : 1)
+                    }
+                }
+            }
+        }
+
+        // ─────────────────────────────────────────────────────────────────
+        // VISTA 3: TÍTULOS Y PLANTILLAS (Editar -> tab 2 o tab 4, Animar/Color -> tab 2)
+        // ─────────────────────────────────────────────────────────────────
+        ColumnLayout {
+            visible: (lib.workspace === 0 && (lib.tab === 2 || lib.tab === 4)) || ((lib.workspace === 1 || lib.workspace === 2) && lib.tab === 2)
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.margins: Theme.s3
-            spacing: Theme.s3
-
-            TextField {
-                id: search
+            spacing: Theme.s2
+            Text {
+                text: lib.workspace === 0 && lib.tab === 2 ? qsTr("TÍTULOS Y GRÁFICOS EN EL CABEZAL")
+                    : lib.workspace === 2 ? qsTr("AJUSTES DE COLOR Y LOOKS")
+                    : qsTr("PLANTILLAS Y AJUSTES RÁPIDOS")
+                color: Theme.text2
+                font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.Bold }
+            }
+            ListView {
                 Layout.fillWidth: true
-                placeholderText: qsTr("Buscar %1 efectos").arg(Studio.effectNames.length)
-                placeholderTextColor: Theme.text3
-                color: Theme.text1
-                font { family: Theme.sans; pixelSize: Theme.fontSmall }
-                leftPadding: 32
-                background: Rectangle {
-                    implicitHeight: 32
-                    radius: Theme.radiusButton
-                    color: Theme.surface1
-                    border { width: search.activeFocus ? 2 : 1; color: search.activeFocus ? Theme.interactive : Theme.lineStrong }
-                    IconImage {
-                        x: 10; anchors.verticalCenter: parent.verticalCenter
-                        source: "icons/search.svg"; sourceSize: Qt.size(14, 14); color: Theme.text3
-                    }
+                Layout.fillHeight: true
+                spacing: 8
+                clip: true
+                model: {
+                    if (lib.workspace === 0 && lib.tab === 2) return [
+                        { title: qsTr("Título principal (Hero)"), desc: qsTr("Tipografía audaz centrada con pop de entrada"), run: () => Studio.addTitle({ text: qsTr("TÍTULO PRINCIPAL"), style: { size: 120, weight: 800, align: 1 } }) },
+                        { title: qsTr("Zócalo / Lower Third"), desc: qsTr("Rótulo inferior con caja oscura translúcida"), run: () => Studio.addTitle({ text: qsTr("Nombre · Cargo"), pos_y: 0.65, style: { size: 54, weight: 700, align: 0, box: true } }) },
+                        { title: qsTr("Llamada de marca"), desc: qsTr("Subtítulo minimalista en la parte baja"), run: () => Studio.addTitle({ text: qsTr("MÁS ALLÁ DEL RENDIMIENTO"), pos_y: 0.72, style: { size: 42, weight: 600, align: 1 } }) },
+                        { title: qsTr("Rectángulo de fondo"), desc: qsTr("Forma vectorial editable en el cabezal"), run: () => Studio.addShape({ type: "rect", style: { w: 0.6, h: 0.2 } }) },
+                        { title: qsTr("Flecha señaladora"), desc: qsTr("Trazo animado para destacar un detalle"), run: () => Studio.addShape({ type: "arrow", style: { w: 0.45, h: 0.12, draw: "in" } }) }
+                    ]
+                    if (lib.workspace === 2) return [
+                        { title: qsTr("Pila de etalonaje completa"), desc: qsTr("Añade ruedas de color + curvas + LUT"), run: () => Studio.ensureColorGrade(lib.selectedClipId) },
+                        { title: qsTr("Teal y naranja (Cinemático)"), desc: qsTr("Contraste frío/cálido para comerciales"), run: () => Studio.addEffect(lib.selectedClipId, "look_teal_orange") },
+                        { title: qsTr("Look Cinemático"), desc: qsTr("Curva fílmica con suaves sombras elevadas"), run: () => Studio.addEffect(lib.selectedClipId, "cinematic") },
+                        { title: qsTr("Grano de película"), desc: qsTr("Textura orgánica de 35 mm"), run: () => Studio.addEffect(lib.selectedClipId, "film_grain") },
+                        { title: qsTr("Viñeta suave"), desc: qsTr("Oscurece las esquinas para centrar la mirada"), run: () => Studio.addEffect(lib.selectedClipId, "vignette") }
+                    ]
+                    return [
+                        { title: qsTr("Suavizar keyframes (Easy Ease · F9)"), desc: qsTr("Curva cúbica natural en las claves del clip"), run: () => { if (lib.selectedClipId > 0) Studio.setKeyInterp(lib.selectedClipId, -1, "*", 2, true) } },
+                        { title: qsTr("Resplandor profundo (Deep Glow 2)"), desc: qsTr("Glow físico multi-nivel con caída óptica y anamórfico"), run: () => Studio.addEffect(lib.selectedClipId, "deep_glow") },
+                        { title: qsTr("Barrido de luz (Light Sweep)"), desc: qsTr("Haz especular animable para logos y rótulos"), run: () => Studio.addEffect(lib.selectedClipId, "light_sweep") },
+                        { title: qsTr("Desenfoque direccional"), desc: qsTr("Motion blur direccional para entradas rápidas"), run: () => Studio.addEffect(lib.selectedClipId, "directional_blur") },
+                        { title: qsTr("Sombra paralela (Drop Shadow)"), desc: qsTr("Sombra suave sobre el canal alfa de la capa"), run: () => Studio.addEffect(lib.selectedClipId, "drop_shadow") },
+                        { title: qsTr("Barrido lineal (Reveal)"), desc: qsTr("Revelado progresivo con borde difuminado"), run: () => Studio.addEffect(lib.selectedClipId, "linear_wipe") },
+                        { title: qsTr("Persianas venecianas"), desc: qsTr("Transición o revelado en lamas paralelas"), run: () => Studio.addEffect(lib.selectedClipId, "venetian_blinds") },
+                        { title: qsTr("Curvar capa (Bend It)"), desc: qsTr("Deformación elástica en arco entre dos anclas"), run: () => Studio.addEffect(lib.selectedClipId, "bend_it") },
+                        { title: qsTr("Añadir capa de cámara 3D"), desc: qsTr("Cámara animable en profundidad y enfoque"), run: () => Studio.addCamera({}) },
+                        { title: qsTr("Mosaico en movimiento"), desc: qsTr("Repetición en espejo para transiciones rápidas"), run: () => Studio.addEffect(lib.selectedClipId, "motion_tile") },
+                        { title: qsTr("Resplandor de estudio (Glow)"), desc: qsTr("Halo luminoso en altas luces"), run: () => Studio.addEffect(lib.selectedClipId, "glow") },
+                        { title: qsTr("Partículas en el cabezal"), desc: qsTr("Sistema de partículas GPU configurables"), run: () => Studio.addEffect(lib.selectedClipId, "particles") },
+                        { title: qsTr("Formato vertical 9:16 (Reels / TikTok)"), desc: qsTr("Ajusta el lienzo a 720×1280"), run: () => Studio.setCanvas(720, 1280) }
+                    ]
                 }
+                delegate: Rectangle {
+                    required property var modelData
+                    width: ListView.view.width
+                    height: 66
+                    radius: Theme.radiusButton
+                    color: pma.containsMouse ? Theme.surface2 : Theme.surface1
+                    border.color: pma.containsMouse ? Theme.accent : Theme.line
+                    ColumnLayout {
+                        anchors { fill: parent; margins: 12 }
+                        spacing: 3
+                        Text { Layout.fillWidth: true; text: modelData.title; elide: Text.ElideRight; color: Theme.text1; font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: Font.Bold } }
+                        Text { Layout.fillWidth: true; text: modelData.desc; elide: Text.ElideRight; color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
+                    }
+                    MouseArea { id: pma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: modelData.run() }
+                }
+            }
+        }
+
+        // ─────────────────────────────────────────────────────────────────
+        // VISTA 4: CATÁLOGO COMPLETO DE EFECTOS CON MINIATURAS (Editar tab 3, Animar/Color tab 1)
+        // ─────────────────────────────────────────────────────────────────
+        ColumnLayout {
+            visible: lib.showFullEffectsGrid
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.margins: Theme.s3
+            spacing: Theme.s2
+
+            SearchBox {
+                id: search
+                placeholderText: qsTr("Buscar %1 efectos").arg(Studio.effectNames.length)
+                onTextChanged: lib.fxSearch = text
             }
 
             GridView {
@@ -266,11 +769,7 @@ Rectangle {
                 cellHeight: Math.round(cellWidth * 9 / 16) + 28
                 activeFocusOnTab: true
                 keyNavigationEnabled: true
-                model: {
-                    const q = search.text.trim().toLowerCase()
-                    return q.length === 0 ? Studio.effectNames
-                         : Studio.effectNames.filter(n => n.includes(q) || Theme.effectLabel(n).toLowerCase().includes(q))
-                }
+                model: lib.filteredEffects
                 Keys.onReturnPressed: if (currentIndex >= 0) Studio.addEffect(lib.selectedClipId, model[currentIndex])
                 delegate: Item {
                     id: fx
@@ -288,7 +787,6 @@ Rectangle {
                         radius: Theme.radiusControl
                         color: Theme.surface2
                         clip: true
-                        // marcador mientras el motor dibuja la miniatura
                         Rectangle {
                             anchors.fill: parent
                             visible: fx.version === 0
@@ -348,14 +846,365 @@ Rectangle {
             Text {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                text: lib.selectedClipId > 0 ? qsTr("Doble clic o Intro aplica el efecto al clip seleccionado. Se apilan en orden; se quitan desde el inspector.") : qsTr("Sin clip seleccionado: el efecto va al clip que está bajo el cabezal.")
+                text: lib.selectedClipId > 0 ? qsTr("Doble clic o Intro aplica el efecto al clip seleccionado.") : qsTr("Sin clip seleccionado: el efecto va al clip que está bajo el cabezal.")
                 color: Theme.text3
                 font { family: Theme.sans; pixelSize: Theme.fontMeta }
             }
         }
+
+        // ─────────────────────────────────────────────────────────────────
+        // VISTA 5: ESPACIO DE AUDIO (workspace === 3)
+        // ─────────────────────────────────────────────────────────────────
+        ColumnLayout {
+            visible: lib.workspace === 3
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.margins: Theme.s2
+            spacing: Theme.s2
+
+            // Pistas / activos de audio (en tab 0)
+            ColumnLayout {
+                visible: lib.tab === 0
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: 6
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+                    SearchBox {
+                        placeholderText: qsTr("Buscar en audio…")
+                        onTextChanged: lib.mediaSearch = text
+                    }
+                    IconButton { name: "import"; size: 28; tip: qsTr("Importar audio…"); onClicked: lib.importRequested() }
+                    IconButton {
+                        name: "trash"; size: 28
+                        enabled: lib.selectedMediaId > 0
+                        tint: enabled ? Theme.danger : Theme.text4
+                        tip: qsTr("Eliminar elemento seleccionado del proyecto (Supr / ⌫)")
+                        onClicked: lib.quitarElegido()
+                    }
+                }
+
+                CategoryTree {
+                    currentKey: lib.mediaCategory
+                    onSelected: (k) => lib.mediaCategory = k
+                    rowsData: {
+                        const m = Studio.media || []
+                        const audios = m.filter(x => x.kind === "audio").length
+                        const videos = m.filter(x => x.kind === "video").length
+                        return [
+                            { key: "all",   icon: "♫", label: qsTr("Activos de audio y vídeo"), count: audios + videos },
+                            { key: "audio", icon: "🎵", label: qsTr("Solo pistas de audio"), count: audios },
+                            { key: "video", icon: "🎞", label: qsTr("Vídeo con audio"), count: videos }
+                        ]
+                    }
+                }
+
+                ListView {
+                    id: audioMediaList
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    spacing: 4
+                    clip: true
+                    activeFocusOnTab: true
+                    model: lib.filteredMedia
+                    Keys.onShortcutOverride: (e) => { if (e.key === Qt.Key_Delete || e.key === Qt.Key_Backspace) e.accepted = true }
+                    Keys.onPressed: (e) => {
+                        if (e.key === Qt.Key_Delete || e.key === Qt.Key_Backspace) {
+                            lib.quitarElegido()
+                            e.accepted = true
+                        }
+                    }
+                    delegate: Rectangle {
+                        id: audioRow
+                        required property var modelData
+                        required property int index
+                        readonly property bool selAudio: modelData.id === lib.selectedMediaId
+                        width: ListView.view.width
+                        height: 44
+                        radius: Theme.radiusControl
+                        color: selAudio ? Theme.surface3 : (ama.containsMouse ? Theme.surface2 : Theme.surface1)
+                        border.color: selAudio ? Theme.accent : (ama.containsMouse ? Theme.lineStrong : Theme.line)
+                        RowLayout {
+                            anchors { fill: parent; leftMargin: 8; rightMargin: 6 }
+                            spacing: 8
+                            IconImage { source: "icons/volume.svg"; sourceSize: Qt.size(15, 15); color: modelData.kind === "audio" ? "#5ab4ff" : Theme.interactive }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 1
+                                Text { Layout.fillWidth: true; text: modelData.name; elide: Text.ElideMiddle; color: Theme.text1; font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.Bold } }
+                                Text { Layout.fillWidth: true; text: modelData.detail; elide: Text.ElideRight; color: Theme.text3; font { family: Theme.mono; pixelSize: 10 } }
+                            }
+                            IconButton {
+                                visible: ama.containsMouse || audioRow.selAudio
+                                name: "trash"; size: 22
+                                tint: Theme.danger
+                                tip: qsTr("Eliminar del proyecto (Supr / ⌫)")
+                                onClicked: {
+                                    if (lib.selectedMediaId === audioRow.modelData.id) lib.selectedMediaId = 0
+                                    Studio.removeMedia(audioRow.modelData.id)
+                                }
+                            }
+                        }
+                        MouseArea {
+                            id: ama
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onClicked: (m) => {
+                                audioMediaList.currentIndex = audioRow.index
+                                lib.selectedMediaId = audioRow.modelData.id
+                                audioMediaList.forceActiveFocus()
+                                if (m.button === Qt.RightButton) mediaMenu.openFor(modelData)
+                            }
+                            onDoubleClicked: Studio.addSourceToTimeline(modelData.id)
+                        }
+                    }
+                }
+
+                Rectangle { Layout.fillWidth: true; height: 1; color: Theme.line }
+            }
+
+            // Efectos de audio (visible abajo en tab 0 y pantalla completa en tab 1)
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: lib.tab === 1
+                Layout.preferredHeight: lib.tab === 0 ? 270 : -1
+                spacing: 6
+                Text { text: qsTr("Efectos de audio"); color: Theme.text1; font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: Font.Bold } }
+                SearchBox { placeholderText: qsTr("Buscar efectos de audio…"); onTextChanged: lib.audioFxSearch = text }
+                ListView {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    spacing: 4
+                    clip: true
+                    model: {
+                        const q = lib.audioFxSearch.trim().toLowerCase()
+                        const c = lib.selClip
+                        const hasClip = !!c && (c.kind === "video" || c.kind === "audio" || c.kind === "comp")
+                        const items = [
+                            { title: qsTr("EQ (Ecualizador)"), desc: qsTr("Ajusta graves, medios y agudos"), badge: "EQ", active: false,
+                              run: () => { if (hasClip) Studio.setProperty(c.id, -1, "eq_mid", (Project.evaluate(c.props.eq_mid, Studio.position) || 0) === 0 ? 3 : 0) } },
+                            { title: qsTr("Puerta de ruido"), desc: qsTr("Elimina ruido de fondo"), badge: "NR", active: hasClip && !!c.gateOn,
+                              run: () => { if (hasClip) Studio.setClipAudioFlags(c.id, !!c.reverbOn, !c.gateOn) } },
+                            { title: qsTr("Sidechain / Ducking"), desc: qsTr("La música baja ante la voz"), badge: "SC", active: Studio.ducking,
+                              run: () => Studio.setDucking(!Studio.ducking, Studio.duckingAmount) },
+                            { title: qsTr("Reverberación"), desc: qsTr("Añade espacio y profundidad"), badge: "RV", active: hasClip && !!c.reverbOn,
+                              run: () => { if (hasClip) Studio.setClipAudioFlags(c.id, !c.reverbOn, !!c.gateOn) } },
+                            { title: qsTr("Fundidos suaves (In / Out)"), desc: qsTr("Aplica 300 ms al entrar y salir"), badge: "FD", active: false,
+                              run: () => { if (hasClip) { Studio.setProperty(c.id, -1, "fade_in", 300); Studio.setProperty(c.id, -1, "fade_out", 300) } } },
+                            { title: qsTr("Quitar silencios"), desc: qsTr("Corta pausas largas del clip"), badge: "✂", active: false,
+                              run: () => { if (hasClip) Studio.removeSilences(c.id, 0.35, 0.12) } }
+                        ]
+                        return q.length === 0 ? items : items.filter(it => it.title.toLowerCase().includes(q) || it.desc.toLowerCase().includes(q))
+                    }
+                    delegate: Rectangle {
+                        required property var modelData
+                        width: ListView.view.width
+                        height: 48
+                        radius: Theme.radiusControl
+                        color: afxMa.containsMouse ? "#1d1a30" : (modelData.active ? "#241c3d" : Theme.surface1)
+                        border.color: modelData.active ? Theme.accent : (afxMa.containsMouse ? Theme.lineStrong : Theme.line)
+                        RowLayout {
+                            anchors { fill: parent; leftMargin: 8; rightMargin: 8 }
+                            spacing: 8
+                            Rectangle {
+                                Layout.preferredWidth: 30; Layout.preferredHeight: 30; radius: 6
+                                color: modelData.active ? Theme.accent : "#1a1f2c"
+                                Text { anchors.centerIn: parent; text: modelData.badge; color: Theme.text1; font { family: Theme.mono; pixelSize: 10; weight: Font.Bold } }
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 1
+                                Text { Layout.fillWidth: true; text: modelData.title; elide: Text.ElideRight; color: Theme.text1; font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.Bold } }
+                                Text { Layout.fillWidth: true; text: modelData.desc; elide: Text.ElideRight; color: Theme.text3; font { family: Theme.sans; pixelSize: 10 } }
+                            }
+                            Text { visible: modelData.active; text: "ON"; color: Theme.interactive; font { family: Theme.mono; pixelSize: 9; weight: Font.Bold } }
+                        }
+                        MouseArea { id: afxMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: modelData.run() }
+                    }
+                }
+            }
+        }
+
+        // ─────────────────────────────────────────────────────────────────
+        // VISTA 6: ESPACIO DE SUBTÍTULOS (workspace === 4)
+        // ─────────────────────────────────────────────────────────────────
+        ColumnLayout {
+            id: subPane
+            visible: lib.workspace === 4
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.margins: Theme.s2
+            spacing: Theme.s2
+
+            readonly property var voiceList: Studio.voiceModels()
+            function voiceReady(id) {
+                for (const m of voiceList) if (m.id === id) return !!m.ready
+                return false
+            }
+
+            SearchBox {
+                placeholderText: qsTr("Buscar en la transcripción…")
+                onTextChanged: lib.subSearch = text
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                Text { text: qsTr("Idioma"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
+                ComboBox {
+                    id: subLangBox
+                    Layout.fillWidth: true
+                    implicitHeight: 28
+                    model: subPane.voiceList
+                    textRole: "name"
+                    valueRole: "id"
+                    currentIndex: Math.max(0, subPane.voiceList.findIndex(m => m.id === "es"))
+                    font { family: Theme.sans; pixelSize: Theme.fontMeta }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                AbstractButton {
+                    id: autoTransBtn
+                    Layout.fillWidth: true
+                    implicitHeight: 32
+                    focusPolicy: Qt.StrongFocus
+                    hoverEnabled: true
+                    onClicked: {
+                        const id = subLangBox.currentValue
+                        if (!id) return
+                        if (!subPane.voiceReady(id)) Studio.downloadVoiceModel(id)
+                        else Studio.transcribeMedia(lib.selectedClipId, id)
+                    }
+                    background: Rectangle {
+                        radius: Theme.radiusControl
+                        color: autoTransBtn.hovered ? "#7c4dff" : Theme.accent
+                        border.color: "#b9a0ff"
+                    }
+                    contentItem: Row {
+                        anchors.centerIn: parent
+                        spacing: 6
+                        Text { anchors.verticalCenter: parent.verticalCenter; text: "✦"; color: Theme.text1; font.pixelSize: 12 }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: subLangBox.currentValue && !subPane.voiceReady(subLangBox.currentValue)
+                                  ? qsTr("Descargar modelo") : qsTr("Transcribir")
+                            color: Theme.text1
+                            font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.Bold }
+                        }
+                    }
+                }
+                TextButton {
+                    implicitHeight: 32
+                    text: qsTr("Importar SRT")
+                    onClicked: srtImportLeft.open()
+                }
+            }
+
+            ListView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: 4
+                clip: true
+                model: lib.subtitleItems
+                ScrollBar.vertical: ScrollBar {}
+                delegate: Rectangle {
+                    required property var modelData
+                    width: ListView.view.width
+                    readonly property bool active: modelData.id === lib.selectedClipId
+                    implicitHeight: segCol.implicitHeight + 12
+                    radius: Theme.radiusControl
+                    color: active ? "#1e1934" : (segMa.containsMouse ? Theme.surface2 : Theme.surface1)
+                    border.width: active ? 1.5 : 1
+                    border.color: active ? Theme.accent : Theme.line
+                    ColumnLayout {
+                        id: segCol
+                        anchors { left: parent.left; right: parent.right; top: parent.top; margins: 6 }
+                        spacing: 3
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            Rectangle {
+                                width: 14; height: 14; radius: 3
+                                color: active ? Theme.accent : Theme.surface3
+                                Text { visible: active; anchors.centerIn: parent; text: "✓"; color: Theme.text1; font { pixelSize: 9; weight: Font.Bold } }
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: Studio.timecode(modelData.start) + " – " + Studio.timecode(modelData.start + modelData.duration)
+                                color: Theme.text3
+                                font { family: Theme.mono; pixelSize: 10 }
+                            }
+                            IconButton {
+                                visible: active
+                                name: "trash"; size: 20
+                                tip: qsTr("Eliminar subtítulo")
+                                onClicked: Studio.removeClip(modelData.id, false)
+                            }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            Rectangle {
+                                height: 16; width: nlbl.implicitWidth + 10; radius: 3; color: Theme.surface3
+                                Text { id: nlbl; anchors.centerIn: parent; text: qsTr("Narrador"); color: Theme.text2; font { family: Theme.sans; pixelSize: 9 } }
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: (modelData.text && modelData.text.text) ? modelData.text.text : (modelData.name || qsTr("(vacío)"))
+                                wrapMode: Text.WordWrap
+                                color: Theme.text1
+                                font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: active ? Font.DemiBold : Font.Normal }
+                            }
+                        }
+                    }
+                    MouseArea {
+                        id: segMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: {
+                            Studio.seek(modelData.start)
+                            lib.selectClip(modelData.id)
+                        }
+                    }
+                }
+            }
+
+            // Pie de resumen de subtítulos + añadir nuevo
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 30
+                radius: 4
+                color: Theme.surface1
+                border.color: Theme.line
+                RowLayout {
+                    anchors { fill: parent; leftMargin: 8; rightMargin: 6 }
+                    Text {
+                        text: qsTr("%1 segmentos").arg(lib.subtitleItems.length)
+                        color: Theme.text3
+                        font { family: Theme.mono; pixelSize: 10 }
+                    }
+                    Item { Layout.fillWidth: true }
+                    IconButton { name: "plus"; size: 24; tip: qsTr("Añadir subtítulo en el cabezal (T)"); onClicked: Studio.addText() }
+                }
+            }
+
+            FileDialog {
+                id: srtImportLeft
+                title: qsTr("Importar subtítulos")
+                fileMode: FileDialog.OpenFile
+                nameFilters: [qsTr("Subtítulos (*.srt *.vtt)"), qsTr("Todos los archivos (*)")]
+                onAccepted: Studio.importSubtitles(selectedFile.toString().replace("file://", ""))
+            }
+        }
     }
 
-    // ── clic derecho sobre un medio (menú nativo del sistema) ─────
+    // ── clic derecho sobre un medio (menú nativo del sistema) ──────────────
     Platform.Menu {
         id: mediaMenu
         property var item: null
@@ -385,9 +1234,12 @@ Rectangle {
         }
         Platform.MenuSeparator {}
         Platform.MenuItem {
-            text: mediaMenu.item && mediaMenu.item.inTimeline ? qsTr("Quitar de la biblioteca (está en uso)") : qsTr("Quitar de la biblioteca (Supr)")
-            enabled: !!mediaMenu.item && !mediaMenu.item.inTimeline
-            onTriggered: Studio.removeMedia(mediaMenu.item.id)
+            text: qsTr("Eliminar del proyecto (Supr / ⌫)")
+            enabled: !!mediaMenu.item
+            onTriggered: {
+                if (lib.selectedMediaId === mediaMenu.item.id) lib.selectedMediaId = 0
+                Studio.removeMedia(mediaMenu.item.id)
+            }
         }
         Platform.MenuItem {
             text: qsTr("Borrar el archivo del disco…")
@@ -395,7 +1247,6 @@ Rectangle {
             onTriggered: borrador.openFor(mediaMenu.item)
         }
     }
-    // Borrar el archivo del disco: no se puede deshacer, así que se pregunta.
     Popup {
         id: borrador
         property var item: null
@@ -428,11 +1279,7 @@ Rectangle {
                 spacing: 8
                 Item { Layout.fillWidth: true }
                 TextButton { text: qsTr("Cancelar"); onClicked: borrador.close() }
-                TextButton {
-                    kind: "danger"
-                    text: qsTr("Borrar del disco")
-                    onClicked: { Studio.deleteMediaFile(borrador.item.id); borrador.close() }
-                }
+                TextButton { kind: "danger"; text: qsTr("Borrar del disco"); onClicked: { Studio.deleteMediaFile(borrador.item.id); borrador.close() } }
             }
         }
     }

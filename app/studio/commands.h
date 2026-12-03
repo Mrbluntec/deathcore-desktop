@@ -75,6 +75,31 @@ struct Command {
     bool fileAccess() const { return hasTrait(traits, CmdTraits::FileAccess); }
 };
 
+// Puente con el historial de deshacer.
+//
+// El registro de órdenes sabe el TÍTULO de cada orden (Command::title) y ese
+// título es el nombre del paso de deshacer: sin él, la persona y el agente saben
+// que hay algo que deshacer pero no QUÉ. El puente lleva ese nombre hasta el
+// motor —que es quien guarda la pila— y trae de vuelta los nombres de lo que
+// se puede deshacer y rehacer.
+//
+// Lo implementa el controlador del estudio. Una sola conexión:
+//     Commands::instance()->setHistoryBridge(this);
+// El controlador lo enlaza con su worker (que vive en otro hilo) y con la
+// sesión de edición que guarda la pila.
+class HistoryBridge {
+public:
+    virtual ~HistoryBridge() = default;
+    // La orden «title» (identificador «name») se va a ejecutar: avisa al motor
+    // para que el próximo paso del historial se llame así. Un título VACÍO
+    // significa «borra el nombre pendiente» (la orden falló y no dejó paso:
+    // así el nombre no se cuelga en una edición posterior que no tiene que ver
+    // con ella).
+    virtual void onAction(const QString& title, const QString& name) = 0;
+    // El motor publica los nombres de lo que se va a deshacer y a rehacer.
+    virtual void onLabels(const QString& undoLabel, const QString& redoLabel) = 0;
+};
+
 class Commands : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(Commands)
@@ -82,6 +107,10 @@ class Commands : public QObject {
     // selección de la interfaz: valores por defecto de "clip" y "clips"
     Q_PROPERTY(int currentClip READ currentClip WRITE setCurrentClip NOTIFY selectionChanged)
     Q_PROPERTY(QVariantList selection READ selection WRITE setSelection NOTIFY selectionChanged)
+    // El nombre de la acción que se va a deshacer ("" si no hay nada) y el de
+    // la que se va a rehacer: el historial guarda el nombre de cada paso.
+    Q_PROPERTY(QString undoLabel READ undoLabel NOTIFY historyLabelsChanged)
+    Q_PROPERTY(QString redoLabel READ redoLabel NOTIFY historyLabelsChanged)
 public:
     static Commands* instance();
     static Commands* create(QQmlEngine*, QJSEngine*) {
@@ -117,19 +146,44 @@ public:
     static QVariantMap fail(const QString& why);
     QVariantMap findClipState(int clipId) const;          // del último proyecto publicado (unidades del motor)
 
+    // ── historial con nombre ────────────────────────────────────────────
+    // El puente con el motor del historial (ver HistoryBridge). Lo instala el
+    // controlador del estudio; mientras no haya puente, el registro funciona
+    // igual: sólo pierde los nombres.
+    void setHistoryBridge(HistoryBridge* bridge) { bridge_ = bridge; }
+    HistoryBridge* historyBridge() const { return bridge_; }
+    // El nombre de lo que se va a deshacer y de lo que se va a rehacer.
+    QString undoLabel() const { return undoLabel_; }
+    QString redoLabel() const { return redoLabel_; }
+    // Lo llama el puente cuando el motor publica los nombres nuevos.
+    void setHistoryLabels(const QString& undoLabel, const QString& redoLabel);
+
 signals:
     void selectionChanged();
     void executed(const QString& name, const QVariantMap& args, const QVariantMap& result);
+    void historyLabelsChanged();
 
 private:
     explicit Commands(QObject* parent = nullptr);
     QList<Command> list_;
     int current_ = 0;
     QVariantList selection_;
+    HistoryBridge* bridge_ = nullptr;
+    QString undoLabel_, redoLabel_;
 };
 
 // Registra las órdenes de fábrica (commands_builtin.cpp).
 void registerBuiltinCommands(Commands& reg, StudioController& studio);
+
+// Los dominios que crecen rápido registran sus órdenes en su propio
+// fichero: el registro único llegó a 109 órdenes en 1583 líneas y ya no se
+// leía. Estos tres ficheros siguen la misma forma (Commands&, StudioController&)
+// y se invocan desde registerBuiltinCommands.
+void registerMediaCommands(Commands& reg, StudioController& studio);        // commands_media.cpp
+void registerAutoEditCommands(Commands& reg, StudioController& studio);    // commands_autoedit.cpp
+void registerInterchangeCommands(Commands& reg, StudioController& studio); // commands_interchange.cpp
+void registerRotoCommands(Commands& reg, StudioController& studio);        // commands_roto.cpp
+void registerHistoryCommands(Commands& reg, StudioController& studio);    // commands_history.cpp
 QJsonArray transitionCatalog();
 
 } // namespace dcore::studio

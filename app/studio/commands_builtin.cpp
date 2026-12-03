@@ -609,10 +609,10 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
            {clipP()}, Mutating | Ai | Palette | NeedsClip,
            [s](const QVariantMap& a) { s->setBehaviors(a.value("clip").toInt(), {}); return Commands::ok(); }});
     R.add({"add_keyframe", "Poner keyframe", "Animación",
-           "Pone una clave en un instante exacto. property: x, y (−1..1), scale (factor), rotation (grados), opacity (0..1), "
+           "Pone una clave en un instante exacto. property: x, y (−1..1), scale, scale_x, scale_y (factor), rotation (grados), opacity (0..1), "
            "pos_z, anchor_z (píxeles), rot_x, rot_y, rot_z (grados). "
            "Para animar, pon al menos dos claves. curve: 0-7 (ver catálogo; 2 = suave, 4 = frenar al llegar).",
-           {clipP(), P("property", "string", "propiedad", true, {"x", "y", "scale", "rotation", "opacity", "pos_z", "rot_x", "rot_y", "rot_z", "anchor_z"}),
+           {clipP(), P("property", "string", "propiedad", true, {"x", "y", "scale", "scale_x", "scale_y", "rotation", "opacity", "pos_z", "rot_x", "rot_y", "rot_z", "anchor_z"}),
             P("time", "number", "segundos en la línea de tiempo", true), P("value", "number", "valor", true), P("curve", "integer", "curva 0-7")},
            Mutating | Ai | NeedsClip,
            [s, clipOk, noClip](const QVariantMap& a) {
@@ -634,7 +634,7 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
            "Las propiedades 3D (pos_z, rot_x, rot_y, rot_z, anchor_z) solo hacen falta en una capa 3D ✓ "
            "(la profundidad y el pivote Z en píxeles, y las orientaciones en GRADOS ✓).",
            {clipP(), P("property", "string", "propiedad", true,
-                       {"x", "y", "scale", "rotation", "opacity", "pos_z", "rot_x", "rot_y", "rot_z", "anchor_z"}), P("value", "number", "valor", true),
+                       {"x", "y", "scale", "scale_x", "scale_y", "rotation", "opacity", "pos_z", "rot_x", "rot_y", "rot_z", "anchor_z"}), P("value", "number", "valor", true),
             P("layer", "boolean", "aplicarlo a la capa (la pista) entera")},
            Mutating | Ai | NeedsClip,
            [s](const QVariantMap& a) {
@@ -790,25 +790,6 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                s->removeSilences(a.value("clip").toInt(), a.value("min_silence", 0.35).toDouble(), a.value("padding", 0.12).toDouble());
                return Commands::ok();
            }});
-    R.add({"transcribe_clip", "Transcribir el audio de un clip", "Proyecto",
-           "Escucha el clip (video o audio) y devuelve lo que se dice en frases cortas (unidades de corte) con inicio y fin en segundos de la LÍNEA DE TIEMPO; "
-           "words=true añade cada palabra [inicio, fin, texto]. Base para cortes por contenido (keep_ranges), títulos con frases clave o subtítulos. Tarda unos segundos.",
-           {clipP(), P("language", "string", "es, en… o auto"), P("words", "boolean", "incluir cada palabra con sus tiempos")}, Ai,
-           [](const QVariantMap&) { return Commands::ok(); }});
-    R.add({"watch_clip", "Ver y escuchar un clip", "Proyecto",
-           "Mira y escucha un clip o un tramo: devuelve una hoja de contactos con fotogramas repartidos y su tiempo (si la visión está activa), "
-           "por muestra el brillo y cuánto cambia la imagen (cortes de plano, movimiento) y lo que se dice en frases cortas con tiempos. "
-           "Úsalo ANTES de cortar o editar un video por su contenido. start/end: tramo en segundos de la línea de tiempo (por defecto todo el clip). "
-           "Sin clip: mira la SECUENCIA completa tal como quedó (para revisar un montaje ya cortado en varios trozos; solo imagen).",
-           {P("clip", "integer", "id del clip (omitir = toda la secuencia)"), P("start", "number", "segundos"), P("end", "number", "segundos"), P("frames", "integer", "muestras, 4-16 (12)"),
-            P("listen", "boolean", "también escuchar (por defecto sí)"), P("language", "string", "es, en… o auto")}, Ai,
-           [](const QVariantMap&) { return Commands::ok(); }});
-
-    R.add({"look_at_viewer", "Mirar el visor", "Proyecto",
-           "Devuelve una imagen del fotograma del visor (lo que se ve en el cabezal, o en time si lo pasas). Úsalo para comprobar el resultado visual.",
-           {P("time", "number", "segundos (opcional): mover el cabezal ahí antes de mirar")}, Ai,
-           [](const QVariantMap&) { return Commands::ok(); }});
-
     R.add({"lock_track", "Bloquear o desbloquear una pista", "Línea de tiempo",
            "Una pista bloqueada no se mueve cuando otra cierra un hueco (borrar con cierre, cambiar velocidad). track: índice 0 = V1 (o A1 con audio=true).",
            {P("track", "integer", "pista", true), P("audio", "boolean", "pista de audio"), P("locked", "boolean", "bloqueada", true)},
@@ -965,13 +946,6 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
         s->addEffect(clipId, name);
         return int(fx.size());
     };
-    R.add({"read_scopes", "Leer los scopes", "Color",
-           "Mide el fotograma actual del visor (con su etalonaje): black_point y white_point (0-1, lo ideal ~0.02-0.05 y ~0.92-0.98), "
-           "mean_luma, % de negros y blancos recortados, mean_saturation y la dominante de color (color_cast, cast_cb azul+/amarillo−, cast_cr rojo+/cian−). "
-           "Úsalo antes y después de corregir color. time (s) mide ese instante; times [s,…] mide varios de una vez (hasta 12, "
-           "p. ej. el centro de cada clip para igualar el tono entre planos) y devuelve measurements en el mismo orden.",
-           {P("time", "number", "segundos de la línea de tiempo"), P("times", "array", "[segundos, …]")}, Ai,
-           [](const QVariantMap&) { return Commands::ok(); }});
     R.add({"set_color_wheels", "Ruedas de color", "Color",
            "Etalonaje primario con ruedas (añade el efecto si falta). Cada rueda: r, g, b (−1..1, desplazamiento de color; usa valores pequeños, 0.02-0.15) "
            "e y (brillo de ese rango, −1..1). lift = sombras, gamma = medios, gain = luces; saturation 0-2 (1 = neutra). "
@@ -1324,13 +1298,14 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                s->setFloatWorkspace(a.value("on").toBool());
                return Commands::ok({{"floatWorkspace", s->floatWorkspace()}});
            }});
-    R.add({"set_canvas", "Formato del lienzo", "Proyecto", "Cambia el formato: 16:9 (YouTube, TV), 9:16 (Reels, TikTok, Shorts), 1:1, 4:5 (feed).",
-           {P("format", "string", "formato", true, {"16:9", "9:16", "1:1", "4:5"})}, Mutating | Ai | Palette,
+    R.add({"set_canvas", "Formato del lienzo", "Proyecto", "Cambia el formato: 16:9 (YouTube, TV), 9:16 (Reels, TikTok, Shorts), 1:1, 4:5 (feed), 21:9 (ultrawide).",
+           {P("format", "string", "formato", true, {"16:9", "9:16", "1:1", "4:5", "21:9"})}, Mutating | Ai | Palette,
            [s](const QVariantMap& a) {
                const QString f = a.value("format").toString();
                if (f == "16:9") s->setCanvas(1280, 720);
                else if (f == "9:16") s->setCanvas(720, 1280);
                else if (f == "1:1") s->setCanvas(960, 960);
+               else if (f == "21:9") s->setCanvas(2520, 1080);
                else s->setCanvas(864, 1080);
                return Commands::ok();
            }});
@@ -1577,6 +1552,16 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                s->startExport(opts);
                return Commands::ok({{"path", path}});
            }});
+
+    // Los dominios que tienen su propio fichero: la percepción para el
+    // agente, la auto-edición determinista y el intercambio con otros
+    // editores. Se registran al final para que su orden en la paleta sea el
+    // de la última palabra.
+    registerMediaCommands(R, S);
+    registerAutoEditCommands(R, S);
+    registerInterchangeCommands(R, S);
+    registerRotoCommands(R, S);
+    registerHistoryCommands(R, S);
 }
 
 } // namespace dcore::studio

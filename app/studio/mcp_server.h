@@ -47,12 +47,18 @@ private slots:
 
 private:
     QJsonObject handle(const QJsonObject& req);
+    void processLine(const QString& line);
     void maybeQuit();
     QJsonObject toolList();
     QJsonObject toolCall(const QJsonObject& args);
     QVariantMap callCommand(const QString& name, const QJsonObject& params, QString* error);
 
     QQmlApplicationEngine* engine_ = nullptr;
+    // Una orden que espera al motor (mirar, medir, escuchar) abre un bucle de
+    // eventos: si el cliente manda otra mientras tanto, se encola en vez de
+    // meterse dentro. El servidor atiende de una en una.
+    bool handling_ = false;
+    QStringList queued_;
     std::thread reader_;
     std::shared_ptr<std::atomic<bool>> running_;
     // Peticiones leídas y peticiones respondidas. Cuando el cliente cierra la

@@ -232,10 +232,17 @@ void PreviewWorker::trackMotion(quint32 clipId, int kind, bool apply, int maskIn
     // El planar completo solo en el estabilizador (con «seguir rasgo» no pinta
     // nada ✓): sin él, cae al modo que venga ✓.
     if (planar && kind != 1) planar = false;
-    // El destino máscara: índice válido y solo con «seguir rasgo» (el
-    // estabilizador mueve el CONTENTIDO entero; una máscara que persigue un
-    // rasgo dentro de un contenido estabilizado no tiene respuesta sólida ✓).
-    if (maskIndex >= 0 && (size_t(maskIndex) >= c->masks.size() || kind != 0)) maskIndex = -1;
+    // El destino máscara: solo con «seguir rasgo» (el estabilizador mueve el
+    // CONTENTIDO entero; una máscara que persigue un rasgo dentro de un
+    // contenido estabilizado no tiene respuesta sólida ✓).
+    if (maskIndex >= 0 && kind != 0) maskIndex = -1;
+    // Una máscara pedida que NO existe: el trabajo falla con un aviso ✓ (no
+    // se cae al seguimiento del rasgo ✗: eso clavaría la capa sin que nadie
+    // lo pidiera ✗).
+    if (maskIndex >= 0 && size_t(maskIndex) >= c->masks.size()) {
+        emit notice(tr("El clip no tiene la máscara %1.").arg(maskIndex + 1), true);
+        return;
+    }
     const auto it = sources_.find(c->sourceId);
     if (it == sources_.end() || it->second.path.isEmpty()) {
         emit notice(tr("Este clip no viene de un archivo: no se puede seguir."), true);
@@ -529,25 +536,35 @@ void PreviewWorker::trackFinished(const TrackJob& job, bool ok, TrackNote note) 
             Clip* c = EditSession::findClipMut(tl, job.clipId);
             if (!c) return false;
             // ── Aplicar a una MÁSCARA ──────────────────────────────────
-            // La máscara se desplaza CON el rasgo (+Δ, en píxeles de la
-            // COMPOSICIÓN ✓): el contenido NO se mueve ✓. El camino es
-            // relativo a su posición dibujada (la primera clave vale 0 ✓):
-            // se dibuja la máscara en el rasgo como esté AL PRINCIPIO del
-            // clip y persigue desde ahí ✓. Sin la escala de la capa (el
-            // camino vive en el lienzo, no en el espacio de la capa ✓).
+            // La ROTOSCOPIA ✓: la máscara PERSIGUE al rasgo (el contenido NO
+            // se mueve ✓). Lo que se guarda NO son claves clavadas ✓, sino
+            // las MUESTRAS MEDIDAS ✓ (una por fotograma ✓), que el
+            // renderizador evalúa en cada cabezal ✓: así el recorte sigue al
+            // sujeto sin ensuciar la línea de tiempo ✓.
+            //
+            // El desplazamiento va en PÍXELES DE COMPOSICIÓN ✓ (el mismo
+            // idioma que las claves px/py de la máscara ✓ y que el camino ✓).
+            // El camino es relativo a su posición dibujada (la primera
+            // muestra vale 0 ✓): se dibuja la máscara en el rasgo como esté
+            // AL PRINCIPIO del clip y persigue desde ahí ✓. Sin la escala de
+            // la capa (el camino vive en el lienzo, no en el espacio de la
+            // capa ✓).
             if (job.maskIndex >= 0) {
                 if (size_t(job.maskIndex) >= c->masks.size()) return false;
                 Mask& m = c->masks[size_t(job.maskIndex)];
-                m.px.removeKeysBetween(c->start, c->end());
-                m.py.removeKeysBetween(c->start, c->end());
+                // El interruptor primero ✓: se limpian las claves clavadas
+                // que dejara un seguimiento anterior ✓ (si no, la máscara se
+                // quedaría desplazada ✗ y el desplazamiento se sumaría dos
+                // veces ✗).
+                setMaskFollow(m, true);
                 int added = 0;
                 for (const auto& s : note.samples) {
                     if (s.t < c->start || s.t >= c->end()) continue;   // dentro del clip ✓
                     // La muestra trae el valor DE CLAVAR (−Δ en NDC ✓); el
-                    // desplazamiento del rasgo es el NEGATIVO ✓, en px del
-                    // lienzo (NDC = mitad del ancho ✓).
-                    m.px.setKey(s.t, float(-s.vx * double(job.compW) * 0.5), Interp::Linear);
-                    m.py.setKey(s.t, float(-s.vy * double(job.compH) * 0.5), Interp::Linear);
+                    // desplazamiento del rasgo es el NEGATIVO ✓, convertido a
+                    // px de la composición por el ayudante del núcleo ✓.
+                    m.track.push_back({s.t, trackNdcToCompPx(float(-s.vx), job.compW),
+                                           trackNdcToCompPx(float(-s.vy), job.compH)});
                     ++added;
                 }
                 changed = added > 0;
@@ -623,9 +640,20 @@ void PreviewWorker::clearTracking(quint32 clipId) {
                  + c->rot.removeKeysBetween(c->start, c->end())
                  + c->sx.removeKeysBetween(c->start, c->end())
                  + c->sy.removeKeysBetween(c->start, c->end());
-        for (Mask& m : c->masks)
+        for (Mask& m : c->masks) {
+            // Las claves clavadas del rango ✓ (como siempre ✓).
             n += m.px.removeKeysBetween(c->start, c->end())
                + m.py.removeKeysBetween(c->start, c->end());
+            // Y la ROTOSCOPIA ✓: las muestras medidas se borran ✓ y el
+            // interruptor se apaga ✓ — si no, la máscara se quedaría
+            // desplazada ✗ (quitar el seguimiento tiene que devolverla a su
+            // sitio ✓).
+            if (!m.track.empty() || m.followsTrack) {
+                m.track.clear();
+                m.followsTrack = false;
+                ++n;
+            }
+        }
         changed = n > 0;
         return changed;
     });

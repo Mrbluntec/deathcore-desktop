@@ -209,21 +209,48 @@ void PreviewWorker::renameMedia(quint32 sourceId, const QString& name) {
     emitCompState();
 }
 
+static bool sourceInUseInTimeline(const Timeline& tl, quint32 sourceId) {
+    for (auto* tracks : {&tl.videoTracks(), &tl.audioTracks()})
+        for (auto& t : *tracks)
+            for (auto& c : t->clips_)
+                if (c->sourceId == sourceId) return true;
+    return false;
+}
+
+static bool purgeSourceClips(EditSession* ses, quint32 sourceId) {
+    if (!ses) return false;
+    return ses->edit([&](Timeline& tl) {
+        bool changed = false;
+        for (size_t ti = 0; ti < tl.videoTracks().size(); ++ti) {
+            std::vector<ClipId> ids;
+            for (const auto& c : tl.videoTracks()[ti]->clips_)
+                if (c->sourceId == sourceId) ids.push_back(c->id);
+            for (ClipId cid : ids)
+                changed |= tl.removeClip(TrackId(ti), cid, false, false);
+        }
+        for (size_t ti = 0; ti < tl.audioTracks().size(); ++ti) {
+            std::vector<ClipId> ids;
+            for (const auto& c : tl.audioTracks()[ti]->clips_)
+                if (c->sourceId == sourceId) ids.push_back(c->id);
+            for (ClipId cid : ids)
+                changed |= tl.removeClip(TrackId(ti), cid, false, true);
+        }
+        return changed;
+    });
+}
+
 void PreviewWorker::removeMedia(quint32 sourceId) {
     auto it = sources_.find(sourceId);
     if (it == sources_.end() || !session_) return;
-    // en uso en el proyecto (o dentro de alguna precomposición): no se quita
-    auto used = [&](const Timeline& tl) {
-        for (auto* tracks : {&tl.videoTracks(), &tl.audioTracks()})
-            for (auto& t : *tracks) for (auto& c : t->clips_) if (c->sourceId == sourceId) return true;
-        return false;
-    };
-    bool inUse = used(*mainSession_->snapshot());
-    for (auto& [cid, comp] : comps_) if (comp.session && used(*comp.session->snapshot())) inUse = true;
-    if (inUse) { emit notice(tr("«%1» se está usando en el proyecto: quite antes sus clips.").arg(it->second.name), true); return; }
+    // Al quitar un elemento del proyecto, también se eliminan sus clips de
+    // las líneas de tiempo (un import lo añade directo, así que Suprimir /
+    // papelera siempre lo quita del proyecto limpiamente).
+    purgeSourceClips(mainSession_.get(), sourceId);
+    for (auto& [cid, comp] : comps_) purgeSourceClips(comp.session.get(), sourceId);
     const QString name = it->second.name;
     sources_.erase(it);
-    logAt(AppLog::Info, "Medios", QStringLiteral("«%1» quitado de la biblioteca").arg(name));
+    if (comps_.erase(sourceId) > 0) emitCompState();
+    logAt(AppLog::Info, "Medios", QStringLiteral("«%1» eliminado del proyecto").arg(name));
     dirty_ = true;
     publish();
 }
@@ -238,8 +265,12 @@ void PreviewWorker::deleteMediaFile(quint32 sourceId) {
         emit notice(tr("«%1» no es un archivo: solo se puede quitar de la biblioteca.").arg(it->second.name), true);
         return;
     }
-    // removeMedia avisa y no hace nada si el medio está en uso: no se borra
-    // un archivo del que todavía hay clips en el proyecto.
+    bool inUse = sourceInUseInTimeline(*mainSession_->snapshot(), sourceId);
+    for (auto& [cid, comp] : comps_) if (comp.session && sourceInUseInTimeline(*comp.session->snapshot(), sourceId)) inUse = true;
+    if (inUse) {
+        emit notice(tr("«%1» se está usando en la línea de tiempo: quítelo primero del proyecto o de las pistas antes de borrar el archivo del disco.").arg(it->second.name), true);
+        return;
+    }
     removeMedia(sourceId);
     if (!sources_.count(sourceId)) {
         if (QFile::remove(path))

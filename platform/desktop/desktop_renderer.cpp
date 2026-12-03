@@ -225,8 +225,8 @@ bool DesktopRenderer::initCommon(VulkanContext& ctx, const std::string& assetsDi
                 f.sampler = renderer_.compositor().regularSampler();
             }
             f.image = VK_NULL_HANDLE;
-            f.srcW = vi->width;
-            f.srcH = vi->height;
+            f.srcW = vi->displayWidth();
+            f.srcH = vi->displayHeight();
             f.rotationDeg = vi->rotationDeg;
             f.fps = vi->fps;   // la rejilla de fotogramas (el historial la necesita)
             return f;

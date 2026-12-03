@@ -116,6 +116,27 @@ struct FrameRequest {
     BlendMode blend;
 };
 
+// La muestra del seguimiento de un punto (la rotoscopia ✓): el desplazamiento
+// MEDIDO del rasgo en un instante, en píxeles de la COMPOSICIÓN (el mismo
+// espacio que el camino de la máscara ✓ y que sus claves px/py ✓).
+//
+// No es una clave: es el dato MEDIDO, que el renderizador evalúa en cada
+// cabezal ✓ (a diferencia de las claves clavadas, que son una copia del
+// resultado y hay que volver a grabar cuando el seguimiento cambia ✓).
+struct TrackSample {
+    TimeUs t = 0;
+    float x = 0.f, y = 0.f;
+};
+
+// La conversión de unidades del seguimiento: el tracker mide en NDC del
+// LIENZO (donde 1 es la mitad del ancho ✓) y el desplazamiento de una
+// máscara vive en PÍXELES DE COMPOSICIÓN ✓. La conversión va AQUÍ, para que
+// el que mide y el que dibujan hablen el mismo idioma ✓ (un solo idioma ✓).
+inline float trackNdcToCompPx(float ndc, int compSize) {
+    return ndc * float(compSize) * 0.5f;
+}
+
+
 // Unidad de edición: todo es dato; nada toca GPU hasta que FrameRenderer jala.
 // Una máscara vectorial de una capa (After Effects ✓).
 struct Mask {
@@ -133,6 +154,18 @@ struct Mask {
     // las claves van en tiempo de la LÍNEA (la convención de la pos ✓).
     Property<float> px, py;
 
+    // La ROTOSCOPIA: ¿esta máscara PERSIGUE al rasgo que se está siguiendo?
+    // Encendida, su camino se mueve con el desplazamiento MEDIDO (las
+    // muestras de `track` ✓), sin claves clavadas ✓; apagada, la máscara se
+    // queda donde está ✓ (lo de siempre ✓).
+    //
+    // Sin muestras, el interruptor no hace nada ✓ (el seguimiento va vacío ✓):
+    // así una máscara común no se mueve ni un píxel ✓.
+    bool followsTrack = false;
+    // Las muestras medidas del rasgo (la trayectoria del seguimiento ✓), en
+    // píxeles de la composición ✓. Vacío = sin datos ✓.
+    std::vector<TrackSample> track;
+
     // El PLANO PROPIO de la máscara (fase 4 · máscaras 3D): una máscara no
     // tiene por qué estar en el plano de su capa ✓ — puede estar delante o
     // detrás (posZ ✓) y girada (rotX, rotY ✓), como una hoja de vidrio
@@ -146,6 +179,71 @@ struct Mask {
     // propio: la cámara no la ve en perspectiva ✓).
     Property<float> posZ, rotX, rotY;
 };
+
+// El desplazamiento MEDIDO del rasgo en el instante t (la rotoscopia ✓):
+// interpolación lineal entre las muestras ✓; los extremos CUENTAN ✓ (en la
+// primera y en la última muestra, su valor ✓); fuera del rango medido, 0 ✓
+// (la máscara vuelve a su sitio ✓ en vez de quedarse clavada en el último ✗).
+inline void maskTrackOffsetAt(const Mask& m, TimeUs t, float& x, float& y) {
+    x = 0.f;
+    y = 0.f;
+    const std::vector<TrackSample>& s = m.track;
+    if (s.empty()) return;
+    if (s.size() == 1) {                       // un solo dato: solo en su instante ✓
+        if (s[0].t == t) { x = s[0].x; y = s[0].y; }
+        return;
+    }
+    if (t < s.front().t || t > s.back().t) return;
+    if (t == s.back().t) {                    // la última muestra: su valor ✓
+        x = s.back().x;
+        y = s.back().y;
+        return;
+    }
+    auto it = std::upper_bound(s.begin(), s.end(), t,
+                               [](TimeUs v, const TrackSample& k) { return v < k.t; });
+    const TrackSample& b = *it;
+    const TrackSample& a = *(--it);
+    if (b.t == a.t) { x = a.x; y = a.y; return; }
+    const float f = float(t - a.t) / float(b.t - a.t);
+    x = a.x + (b.x - a.x) * f;
+    y = a.y + (b.y - a.y) * f;
+}
+
+// El desplazamiento EFECTIVO de la máscara en el instante t: el suyo propio
+// (las claves px/py ✓) más, si sigue al rasgo ✓, el desplazamiento MEDIDO ✓.
+inline void maskOffsetAt(const Mask& m, TimeUs t, float& x, float& y) {
+    x = m.px.evaluate(t);
+    y = m.py.evaluate(t);
+    if (!m.followsTrack) return;
+    float tx = 0.f, ty = 0.f;
+    maskTrackOffsetAt(m, t, tx, ty);
+    x += tx;
+    y += ty;
+}
+
+// «Seguir el rasgo»: la máscara pasa a perseguir el rasgo (o deja de
+// perseguirlo ✓). Al cambiarlo se limpian las claves clavadas del
+// seguimiento anterior ✓: si no, la máscara se quedaría desplazada ✗ y el
+// desplazamiento se sumaría dos veces ✗. Las muestras medidas se borran
+// SIEMPRE ✓: al apagar, el seguimiento ya no aplica ✓; al encender, la
+// máscara no debe moverse con una medición vieja mientras el análisis
+// corre ✗ (las muestras nuevas las deja el rastreador ✓).
+inline void setMaskFollow(Mask& m, bool on) {
+    m.followsTrack = on;
+    m.px.setKeys({});
+    m.py.setKeys({});
+    m.track.clear();
+}
+
+// «Quitar el seguimiento» de una máscara: se borran las muestras medidas ✓,
+// el interruptor se apaga ✓ y las claves clavadas se limpian ✓ (la máscara no
+// puede quedarse desplazada ✗).
+inline void clearMaskTrack(Mask& m) {
+    m.followsTrack = false;
+    m.track.clear();
+    m.px.setKeys({});
+    m.py.setKeys({});
+}
 
 // ESCRITORIO · El seguimiento (After Effects · Fase 4): el recuadro que marca
 // el rasgo a seguir, en el fotograma de la FUENTE (0..1 del ancho y del alto ✓;

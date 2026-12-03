@@ -498,6 +498,14 @@ public:
     void redo();
     bool canUndo() const { return store_.canUndo(); }
     bool canRedo() const { return store_.canRedo(); }
+    // El NOMBRE de la acción que se va a deshacer ("" si no hay nada) y el de
+    // la que se va a rehacer: el historial guarda el nombre de cada paso, no
+    // solo su instantánea (paridad con el escritorio, EditSession).
+    // setPendingUndoLabel lo pone quien va a ejecutar la acción, antes de
+    // editarla: el nombre se queda en el paso que esa acción empuja.
+    void setPendingUndoLabel(const std::string& label) { store_.setPendingLabel(label); }
+    std::string undoLabel() const { return store_.undoLabel(); }
+    std::string redoLabel() const { return store_.redoLabel(); }
     // true si guardó/cargó ok. load reemplaza el timeline entero y limpia historial.
     bool saveProject(const std::string& path);
     bool loadProject(const std::string& path);

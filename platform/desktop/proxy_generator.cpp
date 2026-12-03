@@ -88,8 +88,8 @@ bool generateVideoProxy(const std::string& originalPath, const std::string& targ
     const VideoInfo info = vs.info();
     if (info.width == 0 || info.height == 0) return fail("el original no declara su tamaño");
 
-    // 2. Tamaño del proxy: un cuarto de línea, siempre par.
-    int w2 = int(info.width) / 4, h2 = int(info.height) / 4;
+    // 2. Tamaño del proxy: un cuarto de línea en píxeles de visualización (corrige SAR anamórfico), siempre par.
+    int w2 = int(info.displayWidth()) / 4, h2 = int(info.displayHeight()) / 4;
     w2 = std::max(2, w2 & ~1);
     h2 = std::max(2, h2 & ~1);
 

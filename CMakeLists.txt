@@ -59,15 +59,19 @@ add_library(dcore_core STATIC
     core/interchange/lottie_shapes.cpp   # formas vectoriales de Lottie
     core/interchange/path_trim.cpp       # recorte de trazados por longitud de arco
     core/interchange/subtitles.cpp       # leer/escribir SRT y WebVTT (subtítulos)
+    core/interchange/fcpxml.cpp          # exportación a FCPXML (Resolve, Premiere)
     core/audio/audio_mixer.cpp           # el mezclador (no depende de la plataforma: solo del contrato)
     core/audio/loudness.cpp              # sonoridad EBU R128 (medidor + normalización)
     core/graphics/path.cpp               # caminos vectoriales (Bézier) del núcleo
     core/effects/particles.cpp           # la simulación de partículas (fase 6, sin GPU)
+    core/effects/deepglow2.cpp           # matemática y pirámide de Deep Glow 2 (sin GPU)
     core/effects/saber.cpp               # el sable de luz: la matemática pura (sin GPU)
     core/tracking/image_pyramid.cpp      # la imagen en gris y su pirámide (Fase 4)
     core/tracking/correlation.cpp         # la correlación normalizada (Fase 4)
     core/tracking/point_tracker.cpp       # el tracker de un punto (Fase 4)
     core/tracking/planar_tracker.cpp       # el tracker planar y la estabilizacion (Fase 4)
+    core/media/media_analysis.cpp           # lo que se MIDE del material (sin GPU ni plataforma)
+    core/media/auto_edit.cpp                # la auto-edición determinista (sin modelo)
     core/presets/preset_loader.cpp
     core/timeline/effect_node.cpp     # datos de los efectos (sin Vulkan: el núcleo no lo conoce)
     engine/edit_session.cpp          # mitad de edición del Engine (escritorio)
@@ -140,6 +144,7 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
         render/effects/particles.cpp        # el efecto de partículas (fase 6)
         render/effects/mask_refine.cpp
         render/effects/dof_bokeh.cpp
+        render/effects/deepglow2.cpp
         render/effects/saber.cpp           # el sable de luz (el nodo de Vulkan)
         render/effects/pro_pack.cpp
         render/effects/grade_pack.cpp
@@ -302,6 +307,15 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
             set_tests_properties(dcore_studio_ui_tests PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
                                  SKIP_RETURN_CODE 77)
 
+            # El registro de atajos: se reasigna, se guarda en QSettings y
+            # sobrevive a la sesión. Se comprueba con la app de verdad.
+            add_executable(dcore_shortcut_tests tests/shortcut_tests.cpp)
+            target_link_libraries(dcore_shortcut_tests PRIVATE dcore_render Qt6::Core)
+            dcore_warnings(dcore_shortcut_tests)
+            add_test(NAME dcore_shortcut_tests COMMAND dcore_shortcut_tests "${DCORE_STUDIO_BIN}")
+            set_tests_properties(dcore_shortcut_tests PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+                                 SKIP_RETURN_CODE 77 TIMEOUT 120)
+
             # Servidor MCP: el protocolo se prueba de verdad, mandando
             # peticiones JSON-RPC por la entrada estándar de la aplicación.
             add_test(NAME dcore_mcp_tests
@@ -334,6 +348,15 @@ if(DCORE_BUILD_TESTS)
     target_link_libraries(dcore_core_tests PRIVATE dcore_core)
     dcore_warnings(dcore_core_tests)
     add_test(NAME dcore_core_tests COMMAND dcore_core_tests)
+
+    # El registro de atajos y los `Shortcut {}` del QML no pueden separarse:
+    # nadie puede escribir una secuencia a mano ni añadir un atajo sin
+    # registrarlo. No necesita la app, sólo leer los ficheros.
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME dcore_shortcut_registry_test
+                 COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_shortcuts.py ${CMAKE_SOURCE_DIR})
+    endif()
 
     # El parser JSON y el pool de hilos no tenían ninguna prueba directa.
     add_executable(dcore_json_tests tests/json_tests.cpp)
@@ -401,11 +424,12 @@ if(DCORE_BUILD_TESTS)
     target_link_libraries(dcore_particle_tests PRIVATE dcore_core)
     dcore_warnings(dcore_particle_tests)
     add_test(NAME dcore_particle_tests COMMAND dcore_particle_tests)
-    # El sable de luz: la matemática del efecto, sin GPU.
-    add_executable(dcore_saber_tests tests/saber_tests.cpp)
-    target_link_libraries(dcore_saber_tests PRIVATE dcore_core)
-    dcore_warnings(dcore_saber_tests)
-    add_test(NAME dcore_saber_tests COMMAND dcore_saber_tests)
+
+    # Deep Glow 2: pirámide Kawase, umbral suave y pesos físicos, sin GPU.
+    add_executable(dcore_deepglow2_tests tests/deepglow2_tests.cpp)
+    target_link_libraries(dcore_deepglow2_tests PRIVATE dcore_core)
+    dcore_warnings(dcore_deepglow2_tests)
+    add_test(NAME dcore_deepglow2_tests COMMAND dcore_deepglow2_tests)
 
     # La matemática 3D del compositor (Fase 3): matrices 4×4, cuaterniones y
     # la cámara. Es el cimiento del 3D (las fórmulas son estándar; lo nuestro
@@ -444,6 +468,41 @@ if(DCORE_BUILD_TESTS)
     target_link_libraries(dcore_subtitle_tests PRIVATE dcore_core)
     dcore_warnings(dcore_subtitle_tests)
     add_test(NAME dcore_subtitle_tests COMMAND dcore_subtitle_tests)
+
+    # El análisis del material y la auto-edición determinista: núcleo puro.
+    add_executable(dcore_media_analysis_tests tests/media_analysis_tests.cpp)
+    target_link_libraries(dcore_media_analysis_tests PRIVATE dcore_core)
+    dcore_warnings(dcore_media_analysis_tests)
+    add_test(NAME dcore_media_analysis_tests COMMAND dcore_media_analysis_tests)
+
+    add_executable(dcore_auto_edit_tests tests/auto_edit_tests.cpp)
+    target_link_libraries(dcore_auto_edit_tests PRIVATE dcore_core)
+    dcore_warnings(dcore_auto_edit_tests)
+    add_test(NAME dcore_auto_edit_tests COMMAND dcore_auto_edit_tests)
+
+    # FCPXML: el formato con el que Resolve y Premiere abren una línea de tiempo.
+    add_executable(dcore_fcpxml_tests tests/fcpxml_tests.cpp)
+    target_link_libraries(dcore_fcpxml_tests PRIVATE dcore_core)
+    dcore_warnings(dcore_fcpxml_tests)
+    add_test(NAME dcore_fcpxml_tests COMMAND dcore_fcpxml_tests)
+
+    # La rotoscopia: la máscara que persigue al rasgo seguido.
+    add_executable(dcore_rotoscope_tests tests/rotoscope_tests.cpp)
+    target_link_libraries(dcore_rotoscope_tests PRIVATE dcore_core)
+    dcore_warnings(dcore_rotoscope_tests)
+    add_test(NAME dcore_rotoscope_tests COMMAND dcore_rotoscope_tests)
+
+    # El historial con nombre: se sabe qué se va a deshacer.
+    add_executable(dcore_undo_label_tests tests/undo_label_tests.cpp)
+    target_link_libraries(dcore_undo_label_tests PRIVATE dcore_core)
+    dcore_warnings(dcore_undo_label_tests)
+    add_test(NAME dcore_undo_label_tests COMMAND dcore_undo_label_tests)
+
+    # El sable de luz: la matemática del efecto, sin GPU.
+    add_executable(dcore_saber_tests tests/saber_tests.cpp)
+    target_link_libraries(dcore_saber_tests PRIVATE dcore_core)
+    dcore_warnings(dcore_saber_tests)
+    add_test(NAME dcore_saber_tests COMMAND dcore_saber_tests)
 
     add_executable(dcore_edit_tests
         tests/edit_tests.cpp

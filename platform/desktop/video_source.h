@@ -12,6 +12,8 @@
 //    para cualquier formato (10 bits, 4:2:2, tamaños impares...).
 #pragma once
 #include "../../core/time/time.h"
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -20,7 +22,15 @@ namespace dcore::desktop {
 
 struct VideoInfo {
     uint32_t width = 0, height = 0;   // tamaño codificado (sin aplicar rotación)
+    int32_t sarNum = 1, sarDen = 1;   // relación de aspecto de píxel (sample_aspect_ratio)
     int32_t rotationDeg = 0;          // giro horario a aplicar al mostrar: 0/90/180/270
+
+    uint32_t displayWidth() const {
+        if (sarNum > 0 && sarDen > 0 && sarNum != sarDen)
+            return std::max<uint32_t>(1u, uint32_t(std::lround(double(width) * double(sarNum) / double(sarDen))));
+        return width;
+    }
+    uint32_t displayHeight() const { return height; }
     TimeUs durationUs = 0;
     double fps = 0;
     std::string codec;

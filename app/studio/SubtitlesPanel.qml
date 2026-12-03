@@ -31,7 +31,8 @@ ColumnLayout {
 
     // Los modelos de voz que se ofrecen ✓ (con los que ya están en la
     // máquina ✓).
-    readonly property var voiceModels: Studio.voiceModels
+    readonly property var voiceModels: Studio.voiceModels()
+    property bool compactWorkspaceMode: false
     function modelReady(id) {
         for (const m of voiceModels) if (m.id === id) return m.ready
         return false
@@ -71,6 +72,7 @@ ColumnLayout {
     }
 
     RowLayout {
+        visible: !panel.compactWorkspaceMode
         Layout.fillWidth: true
         spacing: 6
         Text {
@@ -85,6 +87,7 @@ ColumnLayout {
         }
     }
     RowLayout {
+        visible: !panel.compactWorkspaceMode
         Layout.fillWidth: true
         spacing: 6
         TextButton {
@@ -98,95 +101,253 @@ ColumnLayout {
         Item { Layout.fillWidth: true }
     }
 
-    // ── El estilo de los subtítulos ─────────────────────────────────────
-    // El que comparten: el tamaño, la alineación, el ancho de línea, la
-    // velocidad de lectura y la animación ✓. «Aplicar a todos» lo lleva a
-    // cada subtítulo en un solo paso de deshacer ✓.
-    Rectangle {
+    // ── El estilo de los subtítulos (desplazable en espacio Subtítulos) ─────
+    Flickable {
         Layout.fillWidth: true
-        implicitHeight: styleCol.implicitHeight + 16
-        radius: Theme.radiusControl
-        color: Theme.surface1
-        border.color: Theme.line
-        ColumnLayout {
-            id: styleCol
+        Layout.fillHeight: panel.compactWorkspaceMode
+        Layout.preferredHeight: panel.compactWorkspaceMode ? -1 : styleCard.implicitHeight
+        contentWidth: width
+        contentHeight: styleCard.implicitHeight
+        clip: true
+        interactive: panel.compactWorkspaceMode && contentHeight > height
+        ScrollBar.vertical: ScrollBar { policy: panel.compactWorkspaceMode && parent.contentHeight > parent.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+        Rectangle {
+            id: styleCard
+            width: parent.width
+            implicitHeight: styleCol.implicitHeight + 16
+            radius: Theme.radiusControl
+            color: Theme.surface1
+            border.color: Theme.line
+            ColumnLayout {
+                id: styleCol
             anchors { fill: parent; margins: 8 }
             spacing: 6
             Text {
-                text: qsTr("ESTILO DE LOS SUBTÍTULOS")
+                text: qsTr("ESTILO DE SUBTÍTULOS")
                 color: Theme.text2
-                font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.DemiBold }
+                font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.Bold }
             }
             GridLayout {
+                Layout.fillWidth: true
                 columns: 2
                 columnSpacing: 8
-                rowSpacing: 4
+                rowSpacing: 6
+                Text { text: qsTr("Fuente"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
+                Combo {
+                    Layout.fillWidth: true
+                    model: Studio.fontFamilies()
+                    currentIndex: Math.max(0, model.indexOf(panel.style.family || "Manrope"))
+                    onActivated: panel.setStyle({ family: currentText })
+                }
                 Text { text: qsTr("Tamaño"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
                 Num {
-                    text: String(Math.round(panel.style.size))
+                    Layout.fillWidth: true
+                    text: String(Math.round(panel.style.size || 96))
                     validator: DoubleValidator { bottom: 8; top: 600 }
                     onEditingFinished: panel.setStyle({ size: Number(text) })
                 }
-                Text { text: qsTr("Alineación"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
+                Text { text: qsTr("Peso"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
                 Combo {
-                    model: [qsTr("Izquierda"), qsTr("Centro"), qsTr("Derecha")]
-                    currentIndex: Math.max(0, Math.min(2, panel.style.align === undefined ? 1 : panel.style.align))
-                    onActivated: panel.setStyle({ align: currentIndex })
-                }
-                Text { text: qsTr("Caracteres por línea"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
-                Num {
-                    text: String(panel.style.maxCharsPerLine || 0)
-                    validator: IntValidator { bottom: 0; top: 200 }
-                    onEditingFinished: panel.setStyle({ maxCharsPerLine: Math.round(Number(text)) })
-                }
-                Text { text: qsTr("Líneas como máximo"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
-                Num {
-                    text: String(panel.style.maxLines || 0)
-                    validator: IntValidator { bottom: 0; top: 10 }
-                    onEditingFinished: panel.setStyle({ maxLines: Math.round(Number(text)) })
-                }
-                Text { text: qsTr("Velocidad de lectura"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
-                Num {
-                    text: String(panel.style.readingSpeed || 0)
-                    validator: DoubleValidator { bottom: 0; top: 60 }
-                    onEditingFinished: panel.setStyle({ readingSpeed: Number(text) })
-                }
-                Text { text: qsTr("Animación"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
-                Combo {
-                    model: [
-                        { t: qsTr("Sin animación"), v: "none" },
-                        { t: qsTr("Fundido"), v: "fade" },
-                        { t: qsTr("Subir"), v: "rise" },
-                        { t: qsTr("Bajar"), v: "sink" },
-                        { t: qsTr("Crecer"), v: "grow" },
-                        { t: qsTr("Encoger"), v: "shrink" },
-                        { t: qsTr("Rebote"), v: "bounce" },
-                        { t: qsTr("Pop"), v: "pop" },
-                        { t: qsTr("Escribir"), v: "typewriter" },
-                        { t: qsTr("Palabra a palabra"), v: "words" },
-                        { t: qsTr("Barrido"), v: "wipe" },
-                        { t: qsTr("Lateral"), v: "slide" },
-                        { t: qsTr("Vibración"), v: "shake" } ]
+                    Layout.fillWidth: true
+                    model: [{ t: qsTr("Regular"), v: 400 }, { t: qsTr("Semi"), v: 600 }, { t: qsTr("Bold"), v: 700 }, { t: qsTr("Extra"), v: 800 }]
                     textRole: "t"; valueRole: "v"
-                    currentIndex: Math.max(0, model.findIndex(m => m.v === (panel.style.subAnim || "none")))
-                    onActivated: panel.setStyle({ subAnim: model[currentIndex].v })
+                    currentIndex: Math.max(0, model.findIndex(m => m.v === (panel.style.weight || 800)))
+                    onActivated: panel.setStyle({ weight: model[currentIndex].v })
                 }
-                Text { text: qsTr("Duración de la animación"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
-                Num {
-                    text: String(panel.style.subAnimDur || 0.2)
-                    validator: DoubleValidator { bottom: 0.05; top: 3 }
-                    onEditingFinished: panel.setStyle({ subAnimDur: Number(text) })
+                Text { text: qsTr("Color texto"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
+                Row {
+                    spacing: 4
+                    Repeater {
+                        model: ["#ffffffff", "#ffffeb3b", "#ff34e5a0", "#ff8b5cf6", "#ffff5a6e", "#ff0a0b0f"]
+                        delegate: Rectangle {
+                            required property string modelData
+                            width: 18; height: 18; radius: 4
+                            color: "#" + modelData.slice(3)
+                            border.width: (panel.style.color || "").toLowerCase().slice(-6) === modelData.toLowerCase().slice(-6) ? 2 : 1
+                            border.color: border.width === 2 ? Theme.accent : Theme.lineStrong
+                            MouseArea { anchors.fill: parent; onClicked: panel.setStyle({ color: modelData }) }
+                        }
+                    }
+                }
+                Text { text: qsTr("Contorno"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
+                RowLayout {
+                    spacing: 6
+                    AppSwitch {
+                        checked: !!panel.style.stroke
+                        onToggled: panel.setStyle({ stroke: checked })
+                        Accessible.name: qsTr("Activar contorno")
+                    }
+                    Num {
+                        visible: !!panel.style.stroke
+                        implicitWidth: 52
+                        text: String(Math.round(panel.style.strokeWidth || 6))
+                        validator: DoubleValidator { bottom: 1; top: 30 }
+                        onEditingFinished: panel.setStyle({ strokeWidth: Number(text) })
+                    }
+                }
+                Text { text: qsTr("Fondo caja"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
+                RowLayout {
+                    spacing: 6
+                    AppSwitch {
+                        checked: !!panel.style.box
+                        onToggled: panel.setStyle({ box: checked })
+                        Accessible.name: qsTr("Activar fondo")
+                    }
+                    Slider {
+                        visible: !!panel.style.box
+                        Layout.fillWidth: true
+                        from: 0.1; to: 1.0; stepSize: 0.05
+                        value: 0.82
+                        onMoved: {
+                            const alpha = Math.round(value * 255).toString(16).padStart(2, "0")
+                            panel.setStyle({ boxColor: "#" + alpha + "0a0b0f" })
+                        }
+                    }
                 }
             }
-            TextButton {
-                text: qsTr("Aplicar a todos los subtítulos")
-                onClicked: Studio.applySubtitleStyleToAll()
+
+            Rectangle { Layout.fillWidth: true; height: 1; color: Theme.line }
+
+            // Posición y márgenes (rejilla 3x3 + límites de líneas)
+            Text {
+                text: qsTr("POSICIÓN Y MÁRGENES")
+                color: Theme.text2
+                font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.Bold }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+                GridLayout {
+                    columns: 3
+                    columnSpacing: 3
+                    rowSpacing: 3
+                    Repeater {
+                        model: 9
+                        delegate: Rectangle {
+                            required property int index
+                            readonly property int col: index % 3
+                            readonly property int rw: Math.floor(index / 3)
+                            readonly property bool cur: (panel.style.align === undefined ? 1 : panel.style.align) === col && rw === 2
+                            width: 22; height: 18; radius: 3
+                            color: cur ? "#241c3d" : Theme.surface2
+                            border.color: cur ? Theme.accent : Theme.line
+                            Rectangle { anchors.centerIn: parent; width: 4; height: 4; radius: 2; color: cur ? "#b9a0ff" : Theme.text4 }
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: {
+                                    panel.setStyle({ align: col })
+                                    if (panel.clipId > 0) Studio.setProperty(panel.clipId, -1, "pos_y", [-0.72, 0.0, 0.0][rw])
+                                }
+                            }
+                        }
+                    }
+                }
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: 2
+                    columnSpacing: 6
+                    rowSpacing: 4
+                    Text { text: qsTr("Car./línea"); color: Theme.text3; font { family: Theme.sans; pixelSize: 10 } }
+                    Num {
+                        implicitWidth: 54
+                        text: String(panel.style.maxCharsPerLine || 0)
+                        validator: IntValidator { bottom: 0; top: 200 }
+                        onEditingFinished: panel.setStyle({ maxCharsPerLine: Math.round(Number(text)) })
+                    }
+                    Text { text: qsTr("Máx. líneas"); color: Theme.text3; font { family: Theme.sans; pixelSize: 10 } }
+                    Num {
+                        implicitWidth: 54
+                        text: String(panel.style.maxLines || 0)
+                        validator: IntValidator { bottom: 0; top: 10 }
+                        onEditingFinished: panel.setStyle({ maxLines: Math.round(Number(text)) })
+                    }
+                    Text { text: qsTr("Vel. lect."); color: Theme.text3; font { family: Theme.sans; pixelSize: 10 } }
+                    Num {
+                        implicitWidth: 54
+                        text: String(panel.style.readingSpeed || 0)
+                        validator: DoubleValidator { bottom: 0; top: 60 }
+                        onEditingFinished: panel.setStyle({ readingSpeed: Number(text) })
+                    }
+                }
+            }
+
+            Rectangle { Layout.fillWidth: true; height: 1; color: Theme.line }
+
+            // Rejilla visual 4x2 de Animación de texto
+            RowLayout {
+                Layout.fillWidth: true
+                Text { Layout.fillWidth: true; text: qsTr("ANIMACIÓN DE TEXTO"); color: Theme.text2; font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.Bold } }
+                Num {
+                    implicitWidth: 52
+                    text: String(panel.style.subAnimDur || 0.35)
+                    validator: DoubleValidator { bottom: 0.05; top: 3 }
+                    onEditingFinished: panel.setStyle({ subAnimDur: Number(text) })
+                    ToolTip.visible: hovered; ToolTip.text: qsTr("Duración de la animación (s)")
+                }
+            }
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 4
+                columnSpacing: 4
+                rowSpacing: 4
+                Repeater {
+                    model: [
+                        { v: "none", glyph: "⊘", t: qsTr("Ninguna") },
+                        { v: "fade", glyph: "Aa", t: qsTr("Aparición") },
+                        { v: "rise", glyph: "Aa↑", t: qsTr("Subir") },
+                        { v: "slide", glyph: "Aa→", t: qsTr("Deslizar") },
+                        { v: "grow", glyph: "Aa+", t: qsTr("Escala") },
+                        { v: "bounce", glyph: "Aa⤴", t: qsTr("Rebote") },
+                        { v: "pop", glyph: "Aa!", t: qsTr("Pop") },
+                        { v: "typewriter", glyph: "A|", t: qsTr("Máquina") }
+                    ]
+                    delegate: AbstractButton {
+                        id: animCardBtn
+                        required property var modelData
+                        readonly property bool cur: (panel.style.subAnim || "none") === modelData.v
+                        Layout.fillWidth: true
+                        implicitHeight: 40
+                        hoverEnabled: true
+                        onClicked: panel.setStyle({ subAnim: modelData.v })
+                        background: Rectangle {
+                            radius: 5
+                            color: animCardBtn.cur ? "#241c3d" : (animCardBtn.hovered ? Theme.surface2 : Theme.ink)
+                            border.width: animCardBtn.cur ? 1.5 : 1
+                            border.color: animCardBtn.cur ? Theme.accent : Theme.line
+                        }
+                        contentItem: Column {
+                            anchors.centerIn: parent
+                            spacing: 2
+                            Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.glyph; color: animCardBtn.cur ? Theme.text1 : "#b9a0ff"; font { family: Theme.sans; pixelSize: 12; weight: Font.Bold } }
+                            Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.t; color: animCardBtn.cur ? Theme.text1 : Theme.text3; font { family: Theme.sans; pixelSize: 9 } }
+                        }
+                    }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                TextButton {
+                    Layout.fillWidth: true
+                    text: qsTr("Aplicar a todos")
+                    onClicked: Studio.applySubtitleStyleToAll()
+                }
+                AbstractButton {
+                    id: exportSrtBtn
+                    Layout.fillWidth: true
+                    implicitHeight: 32
+                    hoverEnabled: true
+                    onClicked: srtExport.open()
+                    background: Rectangle { radius: Theme.radiusButton; color: exportSrtBtn.hovered ? "#7c4dff" : Theme.accent; border.color: "#b9a0ff" }
+                    contentItem: Text { text: qsTr("Exportar SRT"); horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: Theme.text1; font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: Font.Bold } }
+                }
+            }
             }
         }
     }
 
     Text {
-        visible: panel.items.length === 0
+        visible: !panel.compactWorkspaceMode && panel.items.length === 0
         Layout.fillWidth: true
         wrapMode: Text.WordWrap
         text: qsTr("Aún no hay textos. «Añadir en el cabezal» crea uno en el instante actual; luego escríbalo aquí o en la pestaña Texto del inspector.")
@@ -218,7 +379,7 @@ ColumnLayout {
     }
 
     ListView {
-        visible: panel.items.length > 0
+        visible: !panel.compactWorkspaceMode && panel.items.length > 0
         Layout.fillWidth: true
         Layout.fillHeight: true
         clip: true
@@ -288,6 +449,7 @@ ColumnLayout {
     // y la transcripción del clip seleccionado: su audio se convierte en
     // subtítulos ✓.
     Rectangle {
+        visible: !panel.compactWorkspaceMode
         Layout.fillWidth: true
         implicitHeight: vozCol.implicitHeight + 16
         radius: Theme.radiusControl
@@ -336,6 +498,8 @@ ColumnLayout {
             }
         }
     }
+
+    Item { visible: false; Layout.fillHeight: false }
 
     // ── editor del texto seleccionado (persistente: fuera de la lista) ──
     Rectangle {

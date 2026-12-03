@@ -27,9 +27,10 @@ static StudioController* g_instance = nullptr;
 StudioController* StudioController::instance() { return g_instance; }
 
 StudioController::StudioController(const QString& assetsDir, int w, int h, const QString& initialVideo,
-                                   const QStringList& initialEffects, QObject* parent)
+                                   const QStringList& initialEffects, bool loadDemo, QObject* parent)
     : QObject(parent), w_(w), h_(h) {
     g_instance = this;
+    proxyMode_ = QSettings().value(QStringLiteral("proxyMode"), 1).toInt();
     qRegisterMetaType<QImage>();
     worker_ = new PreviewWorker(assetsDir, uint32_t(w), uint32_t(h));
     worker_->moveToThread(&thread_);
@@ -60,6 +61,12 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
     connect(this, &StudioController::reqEndGesture, W, &PreviewWorker::endGesture);
     connect(this, &StudioController::reqUndo, W, &PreviewWorker::undo);
     connect(this, &StudioController::reqRedo, W, &PreviewWorker::redo);
+    // El historial CON NOMBRE: el registro de órdenes manda el título de la
+    // orden que se va a ejecutar y el motor devuelve los nombres de lo que se
+    // puede deshacer y rehacer. El puente se instala aquí (una sola conexión).
+    connect(this, &StudioController::reqPendingUndoLabel, W, &PreviewWorker::setPendingUndoLabel);
+    connect(W, &PreviewWorker::historyLabelsChanged, this, &StudioController::onLabels);
+    Commands::instance()->setHistoryBridge(this);
     connect(this, &StudioController::reqSetProperty, W, &PreviewWorker::setProperty);
     connect(this, &StudioController::reqToggleKeyframe, W, &PreviewWorker::toggleKeyframe);
     connect(this, &StudioController::reqToggleKeyframes, W, &PreviewWorker::toggleKeyframes);
@@ -101,6 +108,13 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
     });
     connect(W, &PreviewWorker::transcribeStarted, this, &StudioController::transcribeStarted);
     connect(W, &PreviewWorker::transcribeFinished, this, &StudioController::transcribeFinished);
+    connect(this, &StudioController::reqSetProxyMode, W, &PreviewWorker::setProxyMode);
+    connect(W, &PreviewWorker::proxyModeChanged, this, [this](int m) {
+        if (proxyMode_ != m) { proxyMode_ = m; emit proxyChanged(); }
+    });
+    connect(W, &PreviewWorker::proxyStatusChanged, this, [this](const QString& s) {
+        if (proxyStatus_ != s) { proxyStatus_ = s; emit proxyChanged(); }
+    });
     connect(this, &StudioController::reqSetLightEnabled, W, &PreviewWorker::setLightEnabled);
     connect(this, &StudioController::reqSetLightProperty, W, &PreviewWorker::setLightProperty);
     connect(this, &StudioController::reqSetLayerProperty, W, &PreviewWorker::setLayerProperty);
@@ -112,8 +126,10 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
     connect(this, &StudioController::reqStartExport, W, &PreviewWorker::startExport);
     connect(this, &StudioController::reqStartLottieExport, W, &PreviewWorker::startLottieExport);
     connect(this, &StudioController::reqStartLottieImport, W, &PreviewWorker::startLottieImport);
+    connect(this, &StudioController::reqStartFcpxmlExport, W, &PreviewWorker::startFcpxmlExport);
     connect(W, &PreviewWorker::lottieImported, this, &StudioController::lottieImported);
     connect(W, &PreviewWorker::lottieExported, this, &StudioController::lottieExported);
+    connect(W, &PreviewWorker::fcpxmlExported, this, &StudioController::fcpxmlExported);
     connect(this, &StudioController::reqNewProject, W, &PreviewWorker::newProject);
     connect(this, &StudioController::reqImportMedia, W, &PreviewWorker::importMedia);
     connect(this, &StudioController::reqAddText, W, &PreviewWorker::addText);
@@ -247,8 +263,12 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
         emit canvasChanged();
         emit engineChanged();
     });
-    connect(W, &PreviewWorker::projectSaved, this, &StudioController::projectSaved);
+    connect(W, &PreviewWorker::projectSaved, this, [this](bool ok, const QString& path, const QString& msg) {
+        if (ok && !path.isEmpty()) recordRecentProject(path);
+        emit projectSaved(ok, path, msg);
+    });
     connect(W, &PreviewWorker::projectOpened, this, [this](bool ok, const QString& path, const QString& msg) {
+        if (ok && !path.isEmpty()) recordRecentProject(path);
         emit projectOpened(ok, path, msg);
         if (!msg.isEmpty()) emit notice(ok ? msg : tr("No se pudo abrir el proyecto: %1").arg(msg), !ok);
     });
@@ -313,7 +333,7 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
         }
     });
     thread_.start();
-    emit reqStart(initialVideo, initialEffects);
+    emit reqStart(initialVideo, initialEffects, loadDemo);
 }
 
 StudioController::~StudioController() {
@@ -377,6 +397,20 @@ void StudioController::moveClipToTrack(int id, int track) { if (id > 0) emit req
 void StudioController::endGesture(bool commit) { emit reqEndGesture(commit); }
 void StudioController::undo() { emit reqUndo(); }
 void StudioController::redo() { emit reqRedo(); }
+
+// ── puente con el historial ──────────────────────────────────────────────
+// El registro de órdenes manda el título de la orden que se va a ejecutar;
+// ese título es el nombre del paso de deshacer, y lo guarda el motor.
+void StudioController::onAction(const QString& title, const QString& name) {
+    Q_UNUSED(name);
+    emit reqPendingUndoLabel(title);
+}
+
+// El motor publica los nombres de lo que se puede deshacer y rehacer: el
+// registro los guarda para la interfaz y para el agente.
+void StudioController::onLabels(const QString& undoLabel, const QString& redoLabel) {
+    Commands::instance()->setHistoryLabels(undoLabel, redoLabel);
+}
 void StudioController::clearError() { setError({}); }
 void StudioController::setProperty(int id, int fx, const QString& prop, double v) { if (id > 0 || fx <= -2) emit reqSetProperty(quint32(std::max(0, id)), fx, prop, v); }
 void StudioController::nudgeClip(int id, double dx, double dy, double pixels) {
@@ -442,6 +476,53 @@ QString StudioController::projectName() const {
     return projectPath_.isEmpty() ? tr("Proyecto sin título") : QFileInfo(projectPath_).completeBaseName();
 }
 void StudioController::newProject() { emit reqNewProject(); }
+void StudioController::createNewProject(int width, int height) {
+    emit reqNewProject();
+    if (width > 0 && height > 0) emit reqSetCanvas(width, height);
+}
+void StudioController::openRecentProject(const QString& path) {
+    if (path.isEmpty()) return;
+    if (!QFileInfo::exists(path)) {
+        emit notice(tr("No se encontró el proyecto %1").arg(path), true);
+        return;
+    }
+    emit reqOpenProject(path, false);
+}
+void StudioController::removeRecentProject(const QString& path) {
+    QSettings s;
+    QStringList list = s.value(QStringLiteral("projects/recent")).toStringList();
+    list.removeAll(QFileInfo(path).absoluteFilePath());
+    list.removeAll(path);
+    s.setValue(QStringLiteral("projects/recent"), list);
+    emit recentProjectsChanged();
+}
+void StudioController::recordRecentProject(const QString& path) {
+    const QString abs = QFileInfo(path).absoluteFilePath();
+    if (abs.isEmpty()) return;
+    QSettings s;
+    QStringList list = s.value(QStringLiteral("projects/recent")).toStringList();
+    list.removeAll(abs);
+    list.prepend(abs);
+    while (list.size() > 16) list.removeLast();
+    s.setValue(QStringLiteral("projects/recent"), list);
+    emit recentProjectsChanged();
+}
+QVariantList StudioController::recentProjects() const {
+    const QStringList list = QSettings().value(QStringLiteral("projects/recent")).toStringList();
+    QVariantList out;
+    out.reserve(list.size());
+    for (const QString& p : list) {
+        const QFileInfo fi(p);
+        out << QVariantMap{
+            {QStringLiteral("path"), p},
+            {QStringLiteral("name"), fi.completeBaseName().isEmpty() ? fi.fileName() : fi.completeBaseName()},
+            {QStringLiteral("dir"), fi.absolutePath()},
+            {QStringLiteral("modifiedMs"), fi.exists() ? double(fi.lastModified().toMSecsSinceEpoch()) : 0.0},
+            {QStringLiteral("exists"), fi.exists()}
+        };
+    }
+    return out;
+}
 void StudioController::importMedia(const QUrl& url) {
     const QString path = urlToPath(url);
     if (!QFileInfo::exists(path)) { setError(tr("No existe el archivo %1").arg(path)); emit notice(error_, true); return; }
@@ -600,6 +681,7 @@ void StudioController::startExport(const QVariantMap& s) { emit reqStartExport(s
 void StudioController::startLottieExport(const QString& path) { emit reqStartLottieExport(path); }
 
 void StudioController::startLottieImport(const QString& path) { emit reqStartLottieImport(path); }
+void StudioController::startFcpxmlExport(const QString& path) { emit reqStartFcpxmlExport(path); }
 
 QVariantMap StudioController::animationPose(quint32 clipId, const QString& style, double phase,
                                             int mode, double cycleSec, double amt) {
@@ -636,6 +718,16 @@ void StudioController::lottieExported(bool ok, const QString& path, const QStrin
         notice(message, true);
     }
     emit lottieDone(ok, path, message, layers, warnings);
+}
+void StudioController::fcpxmlExported(bool ok, const QString& path, const QString& message,
+                                      int clips, const QStringList& warnings) {
+    if (ok) {
+        notice(message, false);
+        for (const QString& w : warnings) notice(w, true);
+    } else {
+        notice(message, true);
+    }
+    emit fcpxmlDone(ok, path, message, clips, warnings);
 }
 void StudioController::cancelExport() { emit reqCancelExport(); }
 
@@ -705,6 +797,10 @@ void StudioController::setPreferredGpu(const QString& name) {
     emit preferencesChanged();
     emit notice(name.isEmpty() ? tr("GPU automática: se aplica al volver a abrir Deathcore Studio.")
                                : tr("GPU «%1»: se aplica al volver a abrir Deathcore Studio.").arg(name), false);
+}
+
+void StudioController::setProxyMode(int mode) {
+    emit reqSetProxyMode(std::clamp(mode, 0, 2));
 }
 
 bool StudioController::exportLoudness() const {

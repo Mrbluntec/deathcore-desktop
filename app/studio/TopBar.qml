@@ -10,6 +10,7 @@ Rectangle {
     signal compositionRequested()
     signal helpRequested()
     signal assistantRequested()
+    signal homeRequested()
     property bool assistantOpen: false
     property int workspace: 0
 
@@ -22,63 +23,105 @@ Rectangle {
         anchors { fill: parent; leftMargin: Theme.s4; rightMargin: Theme.s3 }
         spacing: Theme.s3
 
-        Rectangle {
-            Layout.preferredWidth: 26
-            Layout.preferredHeight: 26
-            radius: 7
-            color: Theme.interactive
-            Accessible.ignored: true
-            Text { anchors.centerIn: parent; text: "D"; color: Theme.ink; font { family: Theme.sans; pixelSize: 14; weight: Font.ExtraBold } }
+        AbstractButton {
+            id: homeBtn
+            Layout.preferredWidth: 32
+            Layout.preferredHeight: 32
+            hoverEnabled: true
+            focusPolicy: Qt.StrongFocus
+            Accessible.name: qsTr("Pantalla de inicio y proyectos")
+            ToolTip.visible: hovered
+            ToolTip.delay: 400
+            ToolTip.text: qsTr("Pantalla de inicio y proyectos")
+            onClicked: bar.homeRequested()
+            contentItem: Image {
+                source: "icons/app_icon.png"
+                fillMode: Image.PreserveAspectFit
+                smooth: true
+                mipmap: true
+            }
+            background: Rectangle {
+                radius: 8
+                color: homeBtn.hovered ? Theme.surface2 : "transparent"
+                border.width: homeBtn.visualFocus ? 2 : 1
+                border.color: homeBtn.visualFocus ? Theme.interactive : (homeBtn.hovered ? Theme.lineStrong : "transparent")
+            }
         }
         ColumnLayout {
             spacing: 0
             Text { text: Studio.projectName; color: Theme.text1; font { family: Theme.sans; pixelSize: Theme.fontBase; weight: Font.Bold } }
-            Text {
-                // Estado del archivo: lo que importa al trabajar. El del motor va en la barra de estado.
-                text: !Studio.engineReady ? (Studio.error ? qsTr("Motor detenido") : qsTr("Iniciando motor…"))
-                    : Studio.modified ? (Studio.projectPath ? qsTr("Cambios sin guardar") : qsTr("Sin guardar · ⌘S"))
-                    : Studio.savedAt > 0 ? qsTr("Guardado %1").arg(new Date(Studio.savedAt).toLocaleTimeString(Qt.locale(), Locale.ShortFormat))
-                    : qsTr("Proyecto nuevo")
-                color: Studio.error ? Theme.danger : Studio.modified ? Theme.snap : Theme.text3
-                font { family: Theme.sans; pixelSize: Theme.fontMeta }
+            RowLayout {
+                spacing: 5
+                Rectangle {
+                    visible: Studio.engineReady && !Studio.error && !Studio.modified
+                    Layout.preferredWidth: 6
+                    Layout.preferredHeight: 6
+                    radius: 3
+                    color: Theme.interactive
+                }
+                Text {
+                    // Estado del archivo: lo que importa al trabajar. El del motor va en la barra de estado.
+                    text: !Studio.engineReady ? (Studio.error ? qsTr("Motor detenido") : qsTr("Iniciando motor…"))
+                        : Studio.modified ? (Studio.projectPath ? qsTr("Cambios sin guardar") : qsTr("Sin guardar · ⌘S"))
+                        : Studio.savedAt > 0 ? qsTr("Proyecto guardado (%1)").arg(new Date(Studio.savedAt).toLocaleTimeString(Qt.locale(), Locale.ShortFormat))
+                        : qsTr("Proyecto guardado")
+                    color: Studio.error ? Theme.danger : Studio.modified ? Theme.snap : Theme.text3
+                    font { family: Theme.sans; pixelSize: Theme.fontMeta }
+                }
             }
         }
         Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 24; color: Theme.lineStrong }
-        IconButton { name: "undo"; tip: qsTr("Deshacer (⌘Z)"); size: 32; enabled: Studio.canUndo; onClicked: Studio.undo() }
-        IconButton { name: "redo"; tip: qsTr("Rehacer (⇧⌘Z)"); size: 32; enabled: Studio.canRedo; onClicked: Studio.redo() }
+        IconButton { name: "undo"; tip: Commands.undoLabel !== "" ? qsTr("Deshacer «%1» (⌘Z)").arg(Commands.undoLabel) : qsTr("Deshacer (⌘Z)"); size: 32; enabled: Studio.canUndo; onClicked: Studio.undo() }
+        IconButton { name: "redo"; tip: Commands.redoLabel !== "" ? qsTr("Rehacer «%1» (⇧⌘Z)").arg(Commands.redoLabel) : qsTr("Rehacer (⇧⌘Z)"); size: 32; enabled: Studio.canRedo; onClicked: Studio.redo() }
 
         Item { Layout.fillWidth: true }
 
-        Row {
-            id: tabs
-            spacing: 2
-            Accessible.role: Accessible.PageTabList
-            Repeater {
-                model: [qsTr("Editar"), qsTr("Color"), qsTr("Audio"), qsTr("Subtítulos")]
-                delegate: Rectangle {
-                    id: tab
-                    required property string modelData
-                    required property int index
-                    readonly property bool current: bar.workspace === index
-                    width: label.implicitWidth + 24
-                    height: 30
-                    radius: Theme.radiusControl
-                    color: current ? Theme.surface3 : (ma.containsMouse ? Theme.surface2 : "transparent")
-                    border.width: tab.activeFocus ? 2 : 0
-                    border.color: Theme.interactive
-                    activeFocusOnTab: true
-                    Accessible.role: Accessible.PageTab
-                    Accessible.name: modelData
-                    Accessible.selected: current
-                    Keys.onSpacePressed: bar.workspace = index
-                    Text {
-                        id: label
-                        anchors.centerIn: parent
-                        text: tab.modelData
-                        color: tab.current ? Theme.text1 : Theme.text3
-                        font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: tab.current ? Font.Bold : Font.DemiBold }
+        // 5 espacios de trabajo contextuales: Editar · Animar · Color · Audio · Subtítulos
+        Rectangle {
+            id: wsPill
+            height: 38
+            width: tabs.implicitWidth + 10
+            radius: Theme.radiusButton
+            color: Theme.surface1
+            border.color: Theme.line
+            Row {
+                id: tabs
+                anchors.centerIn: parent
+                spacing: 4
+                Accessible.role: Accessible.PageTabList
+                Repeater {
+                    model: [qsTr("Editar"), qsTr("Animar"), qsTr("Color"), qsTr("Audio"), qsTr("Subtítulos")]
+                    delegate: Rectangle {
+                        id: tab
+                        required property string modelData
+                        required property int index
+                        readonly property bool current: bar.workspace === index
+                        width: label.implicitWidth + 28
+                        height: 32
+                        radius: Theme.radiusControl
+                        color: current ? "#241c3d" : (ma.containsMouse ? Theme.surface2 : "transparent")
+                        border.width: tab.activeFocus ? 2 : (current ? 1 : 0)
+                        border.color: tab.activeFocus ? Theme.interactive : (current ? Theme.accent : "transparent")
+                        activeFocusOnTab: true
+                        Accessible.role: Accessible.PageTab
+                        Accessible.name: modelData
+                        Accessible.selected: current
+                        Keys.onSpacePressed: bar.workspace = index
+                        Text {
+                            id: label
+                            anchors.centerIn: parent
+                            text: tab.modelData
+                            color: tab.current ? Theme.text1 : (ma.containsMouse ? Theme.text2 : Theme.text3)
+                            font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: tab.current ? Font.Bold : Font.DemiBold }
+                        }
+                        Rectangle {
+                            visible: tab.current
+                            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 8; rightMargin: 8 }
+                            height: 2; radius: 1
+                            color: "#b9a0ff"
+                        }
+                        MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: bar.workspace = tab.index }
                     }
-                    MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true; onClicked: bar.workspace = tab.index }
                 }
             }
         }
@@ -92,7 +135,8 @@ Rectangle {
                 { label: "16:9", w: 1280, h: 720, use: qsTr("YouTube, TV, comerciales") },
                 { label: "9:16", w: 720, h: 1280, use: qsTr("Reels, TikTok, Shorts") },
                 { label: "1:1", w: 960, h: 960, use: qsTr("Publicación cuadrada") },
-                { label: "4:5", w: 864, h: 1080, use: qsTr("Feed de Instagram") }
+                { label: "4:5", w: 864, h: 1080, use: qsTr("Feed de Instagram") },
+                { label: "21:9", w: 2520, h: 1080, use: qsTr("Cine panorámico ultrawide") }
             ]
             readonly property string current: {
                 for (const f of formats) if (f.w * Studio.frameHeight === f.h * Studio.frameWidth) return f.label

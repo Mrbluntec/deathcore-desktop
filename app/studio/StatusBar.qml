@@ -3,32 +3,58 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import DeathcoreStudio
 
-// Barra de estado: estado del motor a la izquierda, métricas a la derecha y
-// el acceso al Log (con el número de avisos y errores aún no vistos).
+// Barra de estado enriquecida: composición · resolución · fps · profundidad de
+// bits a la izquierda; estado de vista previa GPU, métricas y acceso al Log a la derecha.
 Rectangle {
     id: bar
     signal logRequested()
     color: Theme.surface0
     Rectangle { anchors { left: parent.left; right: parent.right; top: parent.top } height: 1; color: Theme.line }
 
+    readonly property string aspectStr: {
+        const w = Studio.frameWidth, h = Studio.frameHeight
+        if (w * 9 === h * 16) return "16:9"
+        if (w * 16 === h * 9) return "9:16"
+        if (w === h) return "1:1"
+        if (w * 5 === h * 4) return "4:5"
+        return w + ":" + h
+    }
+
     RowLayout {
         anchors { fill: parent; leftMargin: Theme.s3; rightMargin: Theme.s3 }
-        spacing: Theme.s4
+        spacing: Theme.s3
+
+        Text {
+            text: qsTr("Composición: %1").arg(Studio.projectName)
+            color: Theme.text2
+            font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.DemiBold }
+        }
+        Text { text: "|"; color: Theme.text4; font.pixelSize: Theme.fontMeta }
+        Text {
+            text: "%1×%2 (%3)  |  %4 fps  |  %5".arg(Studio.frameWidth).arg(Studio.frameHeight).arg(bar.aspectStr).arg(Math.round(Studio.fps)).arg(Studio.floatWorkspace ? qsTr("32 bits (float)") : qsTr("8 bits (SDR)"))
+            color: Theme.text3
+            font { family: Theme.mono; pixelSize: Theme.fontMeta }
+        }
+
+        Item { Layout.fillWidth: true }
+
         Rectangle {
-            Layout.preferredWidth: 6
-            Layout.preferredHeight: 6
-            radius: 3
+            Layout.preferredWidth: 7
+            Layout.preferredHeight: 7
+            radius: 3.5
             color: Studio.error ? Theme.danger : (Studio.engineReady ? Theme.interactive : Theme.snap)
         }
         Text {
-            text: Studio.error ? Studio.error : (Studio.engineReady ? Studio.engineInfo : qsTr("Iniciando motor…"))
-            color: Studio.error ? Theme.danger : Theme.text3
+            text: Studio.error ? Studio.error
+                : Studio.engineReady ? qsTr("Render de vista previa: GPU · %1").arg(Studio.engineInfo)
+                : qsTr("Iniciando motor…")
+            color: Studio.error ? Theme.danger : Theme.text2
             elide: Text.ElideRight
-            Layout.fillWidth: true
+            Layout.maximumWidth: 340
             font { family: Theme.sans; pixelSize: Theme.fontMeta }
         }
         Text {
-            text: (Studio.playing ? qsTr("Reproduciendo") : qsTr("En pausa")) + (Studio.modified ? qsTr(" · cambios sin guardar") : "")
+            text: (Studio.playing ? qsTr("Reproduciendo") : qsTr("En pausa")) + (Studio.modified ? qsTr(" · sin guardar") : "")
             color: Theme.text3
             font { family: Theme.sans; pixelSize: Theme.fontMeta }
         }

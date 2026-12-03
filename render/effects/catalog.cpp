@@ -1,6 +1,7 @@
 #include "catalog.h"
 #include "mask_refine.h"
 #include "dof_bokeh.h"
+#include "deepglow2.h"
 #include "saber.h"
 #include "../../core/timeline/effect_factory.h"
 #include "../../core/timeline/curves.h"
@@ -1194,6 +1195,251 @@ private:
     };
 };
 
+// ── Motion Tile (porte de EffectCraft stylize2.rs :: motion_tile) ───────────
+class MotionTileEffect : public GpuEffectNode {
+public:
+    Property<float> tileCenterX{0.5f}, tileCenterY{0.5f};
+    Property<float> tileWidth{50.f}, tileHeight{50.f};
+    Property<float> mirrorEdges{1.f}, phase{45.f}, horizontalPhase{1.f};
+
+    explicit MotionTileEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/motion_tile.frag.spv",
+             sizeof(Params), "motion_tile");
+        addParam("tileCenterX", &tileCenterX);
+        addParam("tileCenterY", &tileCenterY);
+        addParam("tileWidth", &tileWidth);
+        addParam("tileHeight", &tileHeight);
+        addParam("mirrorEdges", &mirrorEdges);
+        addParam("phase", &phase);
+        addParam("horizontalPhase", &horizontalPhase);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->tileCenterX     = tileCenterX.evaluate(t);
+        p->tileCenterY     = tileCenterY.evaluate(t);
+        p->tileWidth       = tileWidth.evaluate(t);
+        p->tileHeight      = tileHeight.evaluate(t);
+        p->mirrorEdges     = mirrorEdges.evaluate(t);
+        p->phase           = phase.evaluate(t);
+        p->horizontalPhase = horizontalPhase.evaluate(t);
+    }
+private:
+    struct Params {
+        float tileCenterX, tileCenterY, tileWidth, tileHeight, mirrorEdges, phase, horizontalPhase;
+    };
+};
+
+// ── Brush Strokes (porte de EffectCraft stylize2.rs :: brush_strokes) ───────
+class BrushStrokesEffect : public GpuEffectNode {
+public:
+    Property<float> strokeAngle{45.f}, brushSize{3.f}, strokeLength{12.f};
+    Property<float> strokeDensity{0.85f}, strokeRandomness{0.6f};
+    Property<float> animateFps{8.f}, blendOriginal{0.15f};
+
+    explicit BrushStrokesEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/brush_strokes.frag.spv",
+             sizeof(Params), "brush_strokes");
+        addParam("strokeAngle", &strokeAngle);
+        addParam("brushSize", &brushSize);
+        addParam("strokeLength", &strokeLength);
+        addParam("strokeDensity", &strokeDensity);
+        addParam("strokeRandomness", &strokeRandomness);
+        addParam("animateFps", &animateFps);
+        addParam("blendOriginal", &blendOriginal);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->strokeAngle      = strokeAngle.evaluate(t);
+        p->brushSize        = brushSize.evaluate(t);
+        p->strokeLength     = strokeLength.evaluate(t);
+        p->strokeDensity    = strokeDensity.evaluate(t);
+        p->strokeRandomness = strokeRandomness.evaluate(t);
+        p->animateFps       = animateFps.evaluate(t);
+        p->blendOriginal    = blendOriginal.evaluate(t);
+        p->timeSec          = float(t) / 1'000'000.f;
+    }
+private:
+    struct Params {
+        float strokeAngle, brushSize, strokeLength, strokeDensity;
+        float strokeRandomness, animateFps, blendOriginal, timeSec;
+    };
+};
+
+// ── Animator / Motion Pack (portes de EffectCraft, licencia MIT) ────────────
+// Seis efectos esenciales estilo After Effects para gráficos en movimiento,
+// rótulos, revelados y deformación animable.
+
+// 1) Light Sweep (EffectCraft generate2.rs :: light_sweep / CC Light Sweep)
+class LightSweepEffect : public GpuEffectNode {
+public:
+    Property<float> centerX{0.5f}, centerY{0.5f}, angleDeg{-30.f}, width{0.15f};
+    Property<float> intensity{1.f}, edgeIntensity{0.8f}, edgeThickness{0.02f};
+    Property<float> colorR{1.f}, colorG{0.97f}, colorB{0.9f};
+
+    explicit LightSweepEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/light_sweep.frag.spv",
+             sizeof(Params), "light_sweep");
+        addParam("centerX", &centerX);
+        addParam("centerY", &centerY);
+        addParam("angleDeg", &angleDeg);
+        addParam("width", &width);
+        addParam("intensity", &intensity);
+        addParam("edgeIntensity", &edgeIntensity);
+        addParam("edgeThickness", &edgeThickness);
+        addParam("colorR", &colorR);
+        addParam("colorG", &colorG);
+        addParam("colorB", &colorB);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->centerX       = centerX.evaluate(t);
+        p->centerY       = centerY.evaluate(t);
+        p->angleDeg      = angleDeg.evaluate(t);
+        p->width         = width.evaluate(t);
+        p->intensity     = intensity.evaluate(t);
+        p->edgeIntensity = edgeIntensity.evaluate(t);
+        p->edgeThickness = edgeThickness.evaluate(t);
+        p->colorR        = colorR.evaluate(t);
+        p->colorG        = colorG.evaluate(t);
+        p->colorB        = colorB.evaluate(t);
+    }
+private:
+    struct Params {
+        float centerX, centerY, angleDeg, width, intensity;
+        float edgeIntensity, edgeThickness, colorR, colorG, colorB;
+    };
+};
+
+// 2) Directional Blur (EffectCraft blur :: directional_blur)
+class DirectionalBlurEffect : public GpuEffectNode {
+public:
+    Property<float> angleDeg{0.f}, length{0.03f}, samples{16.f};
+
+    explicit DirectionalBlurEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/directional_blur.frag.spv",
+             sizeof(Params), "directional_blur");
+        addParam("angleDeg", &angleDeg);
+        addParam("length", &length);
+        addParam("samples", &samples);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->angleDeg   = angleDeg.evaluate(t);
+        p->blurLength = length.evaluate(t);
+        p->samples    = samples.evaluate(t);
+    }
+private:
+    struct Params { float angleDeg, blurLength, samples; };
+};
+
+// 3) Drop Shadow (EffectCraft perspective.rs :: drop_shadow)
+class DropShadowEffect : public GpuEffectNode {
+public:
+    Property<float> opacity{0.65f}, angleDeg{135.f}, distance{0.025f}, softness{0.015f};
+    Property<float> shadowOnly{0.f}, colorR{0.f}, colorG{0.f}, colorB{0.f};
+
+    explicit DropShadowEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/drop_shadow.frag.spv",
+             sizeof(Params), "drop_shadow");
+        addParam("opacity", &opacity);
+        addParam("angleDeg", &angleDeg);
+        addParam("distance", &distance);
+        addParam("softness", &softness);
+        addParam("shadowOnly", &shadowOnly);
+        addParam("colorR", &colorR);
+        addParam("colorG", &colorG);
+        addParam("colorB", &colorB);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->opacity    = opacity.evaluate(t);
+        p->angleDeg   = angleDeg.evaluate(t);
+        p->distance   = distance.evaluate(t);
+        p->softness   = softness.evaluate(t);
+        p->shadowOnly = shadowOnly.evaluate(t);
+        p->colorR     = colorR.evaluate(t);
+        p->colorG     = colorG.evaluate(t);
+        p->colorB     = colorB.evaluate(t);
+    }
+private:
+    struct Params {
+        float opacity, angleDeg, distance, softness;
+        float shadowOnly, colorR, colorG, colorB;
+    };
+};
+
+// 4) Linear Wipe (EffectCraft transition :: linear_wipe)
+class LinearWipeEffect : public GpuEffectNode {
+public:
+    Property<float> completion{0.35f}, angleDeg{90.f}, feather{0.05f};
+
+    explicit LinearWipeEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/linear_wipe.frag.spv",
+             sizeof(Params), "linear_wipe");
+        addParam("completion", &completion);
+        addParam("angleDeg", &angleDeg);
+        addParam("feather", &feather);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->completion = completion.evaluate(t);
+        p->angleDeg   = angleDeg.evaluate(t);
+        p->feather    = feather.evaluate(t);
+    }
+private:
+    struct Params { float completion, angleDeg, feather; };
+};
+
+// 5) Venetian Blinds (EffectCraft transition :: venetian_blinds)
+class VenetianBlindsEffect : public GpuEffectNode {
+public:
+    Property<float> completion{0.45f}, angleDeg{0.f}, width{0.08f}, feather{0.02f};
+
+    explicit VenetianBlindsEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/venetian_blinds.frag.spv",
+             sizeof(Params), "venetian_blinds");
+        addParam("completion", &completion);
+        addParam("angleDeg", &angleDeg);
+        addParam("width", &width);
+        addParam("feather", &feather);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->completion = completion.evaluate(t);
+        p->angleDeg   = angleDeg.evaluate(t);
+        p->width      = width.evaluate(t);
+        p->feather    = feather.evaluate(t);
+    }
+private:
+    struct Params { float completion, angleDeg, width, feather; };
+};
+
+// 6) Bend It (EffectCraft distort2.rs :: bend_it / CC Bend It)
+class BendItEffect : public GpuEffectNode {
+public:
+    Property<float> bend{35.f}, startX{0.5f}, startY{0.85f}, endX{0.5f}, endY{0.15f};
+
+    explicit BendItEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/bend_it.frag.spv",
+             sizeof(Params), "bend_it");
+        addParam("bend", &bend);
+        addParam("startX", &startX);
+        addParam("startY", &startY);
+        addParam("endX", &endX);
+        addParam("endY", &endY);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->bend   = bend.evaluate(t);
+        p->startX = startX.evaluate(t);
+        p->startY = startY.evaluate(t);
+        p->endX   = endX.evaluate(t);
+        p->endY   = endY.evaluate(t);
+    }
+private:
+    struct Params { float bend, startX, startY, endX, endY; };
+};
+
 // Fin de stylize/distort — continuar con el resto del catálogo existente.
 
 class AsciiArtEffect : public GpuEffectNode {
@@ -2197,6 +2443,14 @@ void registerCatalog([[maybe_unused]] VulkanContext& ctx) {
     EffectRegistry::reg("echo",           [](VulkanContext& c){ return std::make_unique<EchoEffect>(c); });
     EffectRegistry::reg("time_difference",[](VulkanContext& c){ return std::make_unique<TimeDifferenceEffect>(c); });
     EffectRegistry::reg("channel_grain",  [](VulkanContext& c){ return std::make_unique<ChannelGrainEffect>(c); });
+    EffectRegistry::reg("motion_tile",    [](VulkanContext& c){ return std::make_unique<MotionTileEffect>(c); });
+    EffectRegistry::reg("brush_strokes",  [](VulkanContext& c){ return std::make_unique<BrushStrokesEffect>(c); });
+    EffectRegistry::reg("light_sweep",      [](VulkanContext& c){ return std::make_unique<LightSweepEffect>(c); });
+    EffectRegistry::reg("directional_blur", [](VulkanContext& c){ return std::make_unique<DirectionalBlurEffect>(c); });
+    EffectRegistry::reg("drop_shadow",      [](VulkanContext& c){ return std::make_unique<DropShadowEffect>(c); });
+    EffectRegistry::reg("linear_wipe",      [](VulkanContext& c){ return std::make_unique<LinearWipeEffect>(c); });
+    EffectRegistry::reg("venetian_blinds",  [](VulkanContext& c){ return std::make_unique<VenetianBlindsEffect>(c); });
+    EffectRegistry::reg("bend_it",          [](VulkanContext& c){ return std::make_unique<BendItEffect>(c); });
     EffectRegistry::reg("ascii_art",      [](VulkanContext& c){ return std::make_unique<AsciiArtEffect>(c); });
     EffectRegistry::reg("heat_haze",      [](VulkanContext& c){ return std::make_unique<HeatHazeEffect>(c); });
     EffectRegistry::reg("filter_film_portra",   [](VulkanContext& c){ return std::make_unique<FilmPortraEffect>(c); });
@@ -2212,6 +2466,8 @@ void registerCatalog([[maybe_unused]] VulkanContext& ctx) {
     // El refinado de la máscara en la GPU: lo instancia el dibujante ✓.
     EffectRegistry::reg("mask_refine", [](VulkanContext& c){ return std::make_unique<MaskRefineEffect>(c); });
     EffectRegistry::reg("dof_bokeh", [](VulkanContext& c){ return std::make_unique<DofBokehEffect>(c); });
+    EffectRegistry::reg("deep_glow", [](VulkanContext& c){ return std::make_unique<DeepGlow2Effect>(c); });
+    EffectRegistry::reg("saber", [](VulkanContext& c){ return std::make_unique<SaberEffect>(c); });
     EffectRegistry::reg("matte_composite", [](VulkanContext& c){ return std::make_unique<MatteCompositeEffect>(c); });
     EffectRegistry::reg("blend_composite", [](VulkanContext& c){
         return std::make_unique<BlendCompositeEffect>(c); });
@@ -2224,8 +2480,6 @@ void registerCatalog([[maybe_unused]] VulkanContext& ctx) {
     // destino (leer el lienzo flotante se cuelga en MoltenVK).
     EffectRegistry::reg("display_transform_wide", [](VulkanContext& c){
         return std::make_unique<DisplayTransformEffect>(c, VK_FORMAT_R16G16B16A16_UNORM, "display_transform_wide"); });
-    // El sable de luz (Saber de VideoCopilot): engorda el trazo de la capa.
-    EffectRegistry::reg("saber", [](VulkanContext& c){ return std::make_unique<SaberEffect>(c); });
 }
 
 // La fábrica que ve el núcleo: crea el efecto con GPU a partir de su tipo.

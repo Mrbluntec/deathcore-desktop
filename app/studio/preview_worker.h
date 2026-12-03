@@ -42,7 +42,7 @@ public:
     ~PreviewWorker() override;
 
 public slots:
-    void start(const QString& initialVideo, const QStringList& initialEffects);
+    void start(const QString& initialVideo, const QStringList& initialEffects, bool loadDemo = false);
     void stop();
 
     // transporte
@@ -73,6 +73,10 @@ public slots:
     void endGesture(bool commit);
     void undo();
     void redo();
+    // El NOMBRE del próximo paso del historial: lo pone el registro de
+    // órdenes (el título de la orden que se va a ejecutar) a través del
+    // controlador. El motor es quien lo guarda con el paso.
+    void setPendingUndoLabel(const QString& label);
     // propiedades animables (en el instante del cabezal)
     void setProperty(quint32 clipId, int fxIndex, const QString& prop, double value);
     void nudgeClip(quint32 clipId, double dx, double dy, double pixels);
@@ -124,6 +128,9 @@ public slots:
     void startLottieExport(const QString& path);
     // Importar una animación Lottie (.json) al proyecto actual.
     void startLottieImport(const QString& path);
+    // Exportación a FCPXML (la línea de tiempo que abren Resolve y Premiere).
+    // Corre en el hilo del motor, que es donde vive la línea de tiempo.
+    void startFcpxmlExport(const QString& path);
     // La pose de un estilo de animación, TAL COMO la va a dibujar el motor:
     // se aplica la animación a una copia del clip y se evalúa en el instante
     // pedido. Así la vista previa y el render no pueden discrepar (antes las
@@ -252,9 +259,14 @@ public slots:
 signals:
     void lottieExported(bool ok, const QString& path, const QString& message, int layers, const QStringList& warnings);
     void lottieImported(bool ok, const QString& path, const QString& message, int layers, const QStringList& warnings);
+    void fcpxmlExported(bool ok, const QString& path, const QString& message, int clips, const QStringList& warnings);
     void engineReady(const QString& info, const QStringList& effectNames);
     void engineFailed(const QString& why);
     void projectChanged(qint64 durationUs, double fps, const QVariantList& tracks, bool canUndo, bool canRedo);
+    // El nombre de la acción que se va a deshacer y el de la que se va a
+    // rehacer: el historial guarda el nombre de cada paso, no solo su
+    // instantánea. Lo publica el motor con cada cambio del proyecto.
+    void historyLabelsChanged(const QString& undoLabel, const QString& redoLabel);
     void mediaChanged(const QVariantList& media);
     void clipCreated(quint32 clipId);
     void fenceReached(int seq);

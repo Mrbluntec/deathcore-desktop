@@ -18,6 +18,7 @@ RowLayout {
     property real min: 0
     property real max: 1
     property real factor: 1                  // valor mostrado = valor del motor × factor
+    property real stepSize: 0
     property int decimals: 0
     property string unit: ""
     // true: la propiedad es la del transform de la CAPA (la pista del clip),
@@ -46,12 +47,12 @@ RowLayout {
         if (fxIndex !== -1 || clipId <= 0 || (!Studio.layerMode && !asLayer)) return -1
         const f = Project.find(clipId)
         if (!f || f.track.isAudio) return -1
-        return asLayer || (f.track.clips || []).length > 1 ? f.track.index : -1
+        return asLayer || f.track.index === 0 || (f.track.clips || []).length > 1 ? f.track.index : -1
     }
 
     Layout.fillWidth: true
-    Layout.preferredHeight: 30
-    spacing: 4
+    Layout.preferredHeight: 34
+    spacing: 6
 
     component NavArrow: Text {
         id: na
@@ -81,10 +82,10 @@ RowLayout {
         Rectangle {
             anchors.centerIn: parent
             width: 9; height: 9; rotation: 45
-            color: row.keyHere ? Theme.interactive : "transparent"
-            border { width: 1.5; color: row.animated ? Theme.interactive : (km.containsMouse ? Theme.text1 : Theme.text3) }
+            color: row.keyHere ? Theme.accent : "transparent"
+            border { width: 1.5; color: row.animated ? Theme.accentLight : (km.containsMouse ? Theme.text1 : Theme.text3) }
         }
-        Rectangle { anchors.fill: parent; radius: 4; color: "transparent"; border { width: 2; color: Theme.interactive } visible: keyBtn.activeFocus }
+        Rectangle { anchors.fill: parent; radius: 4; color: "transparent"; border { width: 2; color: Theme.accent } visible: keyBtn.activeFocus }
         MouseArea { id: km; anchors.fill: parent; hoverEnabled: true; onClicked: row.layerTrack >= 0
             ? Studio.toggleLayerKeyframe(row.clipId, row.prop)
             : Studio.toggleKeyframe(row.clipId, row.fxIndex, row.prop) }
@@ -97,7 +98,7 @@ RowLayout {
     Item { Layout.preferredWidth: 10; visible: !row.animated }
 
     Text {
-        Layout.preferredWidth: 70
+        Layout.preferredWidth: 86
         text: row.label
         elide: Text.ElideRight
         color: row.animated ? Theme.text1 : Theme.text2
@@ -120,6 +121,7 @@ RowLayout {
         Layout.fillWidth: true
         from: row.min * row.factor
         to: row.max * row.factor
+        stepSize: row.stepSize
         Accessible.name: row.label
         onMoved: row.send(value)
         onPressedChanged: pressed ? Studio.beginGesture() : Studio.endGesture(true)
@@ -133,7 +135,7 @@ RowLayout {
                 x: Math.min(parent.zeroPos, slider.visualPosition) * parent.width
                 width: Math.abs(slider.visualPosition - parent.zeroPos) * parent.width
                 height: 4; radius: 2
-                color: row.animated ? Theme.interactive : Theme.text2
+                color: row.animated ? Theme.accent : "#7c5cf6"
             }
         }
         handle: Rectangle {
@@ -141,7 +143,7 @@ RowLayout {
             y: slider.topPadding + slider.availableHeight / 2 - 7
             width: 14; height: 14; radius: 7
             color: Theme.text1
-            border { width: slider.visualFocus ? 2 : 0; color: Theme.interactive }
+            border { width: slider.visualFocus ? 2 : 0; color: Theme.accent }
         }
     }
 
@@ -164,8 +166,8 @@ RowLayout {
         }
         background: Rectangle {
             radius: 4
-            color: field.activeFocus ? Theme.surface2 : "transparent"
-            border { width: field.activeFocus ? 1 : 0; color: Theme.interactive }
+            color: field.activeFocus ? Theme.surface2 : Theme.ink
+            border { width: 1; color: field.activeFocus ? Theme.accent : Theme.line }
         }
     }
 }

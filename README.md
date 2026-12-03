@@ -12,7 +12,7 @@ memoria de nadie), está en [`ESTADO.md`](ESTADO.md) ✓. En corto:
 | Qué | Estado |
 |---|---|
 | Suites de prueba | **25/25 en verde** (`DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure`) |
-| Regresión visual | **86 casos** con hash exacto de píxeles (`bash tools/golden.sh`) |
+| Regresión visual | **118 casos** con hash exacto de píxeles (`bash tools/golden.sh`) |
 | Catálogo | **96 efectos** (55 del catálogo + 24 *looks* + 16 del pack + las ruedas de color) |
 | 3D | capas, cámara 3D, luz puntual, profundidad de campo y proyección perspectiva exacta ✓ |
 | Máscaras | vectoriales, **en la GPU**, y varias por capa ✓ |
@@ -52,7 +52,7 @@ rasterizado de caminos en GPU, lector de video 1777, un fotograma real dibujado 
 GPU con las capas de validación, la paridad de 32 modos de fusión con el shader real,
 el DSP de audio, sonoridad EBU R128 (28 comprobaciones), sidechain por pista y por clip
 (8 comprobaciones), el Lottie (exportar e importar), los subtítulos SRT/WebVTT, la
-interfaz por `--action`, el protocolo MCP, las traducciones y 86 casos de regresión
+interfaz por `--action`, el protocolo MCP, las traducciones y 118 casos de regresión
 golden; recuentos del 27 oct 2026).
 
 Abrir la ventana de vista previa (Espacio pausa, ← → mueven medio segundo, Esc sale):
@@ -114,7 +114,7 @@ motor se puede probar en cualquier máquina ✓, sin Vulkan ✓).
 fusión ✓) salen **OMITIDAS**, nunca aprobadas: `tests/gpu_skip.h` ✓ devuelve el
 código 77 ✓ y CTest lo marca como omitido ✓. Sin `DCORE_REQUIRE_GPU=1` ✓, un
 resultado verde no significa que se haya dibujado nada ✓. La regresión golden
-(88 casos ✓) solo se ejecuta **en una máquina con Vulkan** ✓ — hoy, la de
+(118 casos ✓) solo se ejecuta **en una máquina con Vulkan** ✓ — hoy, la de
 desarrollo ✓.
 
 Las dos formas de cerrarlo:
@@ -704,7 +704,7 @@ delante del **proceso** que lo rodea. Lo que se corrigió en esta ronda:
 | **Las máscaras salían en el visor pero no en el export** | `platform/desktop/desktop_renderer.cpp`, `render/frame_renderer.h` | El dibujante de exportación es **otro** (mismo lienzo, otro conjunto de imágenes ✓) y no se enteraba de las máscaras ✗: el video salía **sin ellas** ✗, con el visor y el archivo sin parecerse ✗. Ahora el de exportación hereda las máscaras ✓. |
 | **El nodo de curva y el teselador de caminos** | `core/graphics/path.cpp`, `app/studio/TransformOverlay.qml` | Al mover una tangente, la otra se mueve en sentido contrario ✓ (el nodo de curva de After Effects ✓). Y en el núcleo hay ya un **teselador** ✓: descompone un camino Bézier en una polilínea con un error máximo dado ✓ — es el paso previo del renderizador de caminos en la GPU ✓ (la GPU no sabe de Bézier ✓). |
 | **El panel de animación petaba al abrirlo** | `app/studio/AnimationPanel.qml` | El commit `7a52231` (las miniaturas las calcula el motor ✓) quitó la propiedad `clock` ✓ y dejó una función que la usaba ✗: al abrir el panel salía un `ReferenceError` ✗. El reloj del vivo vuelve ✓. |
-| **Regresión golden que falla** | `tools/golden.sh` | 86 casos por hash exacto de píxeles (incluyendo `scene_3d`, `time_warp`, `echo`, `time_difference` y `channel_grain`), en CTest. |
+| **Regresión golden que falla** | `tools/golden.sh` | 118 casos por hash exacto de píxeles (incluyendo `scene_3d`, `time_warp`, `echo`, `time_difference` y `channel_grain`), en CTest. |
 | **Capas 3D, cámara 3D y luz 3D** | `core/timeline/layer3d.h`, `core/timeline/transform_world.h`, `shaders/compositor.vert`, `shaders/copy.frag`, `app/studio/InspectorPanel.qml` | Proyección perspectiva real por homografía 3×3 (`projectModelMatrix3D`) con división en hardware (`gl_Position.w`) sin tocar el camino 2D; emparentado 3D en cadena (`worldModelMatrix3D`) y ordenación por profundidad en espacio de cámara (`worldLayerDepth`); pivote 3D (`anchor_z`); cámara 3D de 1/2 nodos (posición, punto de interés, orientación y FOV) con **profundidad de campo** (foco, apertura, iris y su giro; el radio sale por texel del plano de profundidad, `shaders/dof_bokeh.frag`) y luz puntual 3D (`Light3DData`: sombreado Lambertiano + especular Blinn-Phong de doble cara en `copy.frag`), todo animable con keyframes en el inspector y órdenes `set_layer_3d`, `set_camera` y `set_light`. |
 | **Efectos de tiempo con historial en GPU y grano por canal** | `core/timeline/frame_history.h`, `render/frame_history.h`, `render/effects/catalog.cpp`, `shaders/echo.frag`, `shaders/time_difference.frag`, `shaders/channel_grain.frag` | Cola circular de fotogramas en GPU por clip (`GpuFrameHistory`) y efectos `time_warp`, `echo` (7 operadores de After Effects + decaimiento), `time_difference` (diferencia absoluta o con signo frente al fotograma desplazado) y `channel_grain` (grano fotoquímico independiente en R/G/B con respuesta en sombras/luces), con pruebas unitarias en `dcore_frame_history_tests` y casos golden. |
 | **Sidechain por clip y presets de sonoridad por plataforma** | `core/audio/audio_mixer.*`, `core/audio/loudness.*`, `app/studio/AudioPanel.qml` | Cada clip puede elegir su rol en el ducking (`duckRole`: según pista, voz/manda, música/cede), el clip de voz específico ante el que cede (`sidechainSourceId`) y sus tiempos animables de ataque (`duckAttackMs`) y relajación (`duckReleaseMs`). Presets de sonoridad EBU R128 por plataforma (`social` −14 LUFS, `music` −16 LUFS, `cinema` −20 LUFS / −2 dBFS, `podcast` −23 LUFS) en el núcleo, en el medidor en vivo y en la exportación. |

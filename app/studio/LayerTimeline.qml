@@ -22,34 +22,43 @@ Rectangle {
     objectName: "layerTimeline"
     property int selectedClipId: 0
     property real pps: 50                     // píxeles por segundo (zoom de la línea de tiempo)
+    property real zoom: 1.0
+    property real durationSec: Math.max(0.001, Studio.duration / 1e6)
     property bool snapping: true
     property var selection: []                // selección múltiple compartida con la vista de pistas
     signal selectClip(int clipId)
     signal openMenu(var clip, real x, real y)
     signal setSelection(var ids)
+    signal zoomRequested(real z)
     color: Theme.surface0
+    function resetScroll() { flick.contentX = 0 }
+    function clampScroll() { flick.contentX = Math.max(0, Math.min(flick.contentX, Math.max(0, flick.contentWidth - flick.width))) }
 
     component Switch: AbstractButton {
+        id: swBtn
         property string glyph
         property bool on: false
         property color onColor: Theme.text1
         implicitWidth: 20; implicitHeight: 20
-        contentItem: Text { text: parent.glyph; color: parent.on ? parent.onColor : Theme.text4; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; font.pixelSize: 12 }
-        background: Rectangle { radius: 3; color: parent.hovered ? Theme.surface3 : "transparent" }
+        contentItem: Text { text: swBtn.glyph; color: swBtn.on ? swBtn.onColor : Theme.text4; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; font.pixelSize: 12 }
+        background: Rectangle { radius: 3; color: swBtn.hovered ? Theme.surface3 : "transparent" }
         ToolTip.visible: hovered; ToolTip.delay: 500
     }
     component Col: ComboBox {
-        implicitWidth: 80; implicitHeight: 20
+        id: colBox
+        implicitWidth: 72; implicitHeight: 24
         indicator: null
         font { family: Theme.sans; pixelSize: 10 }
-        background: Rectangle { radius: 3; color: Theme.surface2; border.color: Theme.line }
-        contentItem: Text { leftPadding: 4; text: parent.displayText; color: Theme.text2; verticalAlignment: Text.AlignVCenter; font: parent.font; elide: Text.ElideRight }
+        background: Rectangle { radius: 4; color: Theme.surface2; border.color: colBox.hovered ? Theme.accent : Theme.line }
+        contentItem: Text { leftPadding: 6; text: colBox.displayText; color: Theme.text2; verticalAlignment: Text.AlignVCenter; font: colBox.font; elide: Text.ElideRight }
     }
 
-    readonly property int leftW: 480
-    readonly property int rowH: 30
-    readonly property int propH: 24
-    readonly property int rulerH: 38
+    readonly property int leftW: 468
+    readonly property int rowH: 38
+    readonly property int propH: 30
+    readonly property int navH: 20
+    readonly property int rulerH: 40
+    readonly property int headerH: navH + rulerH
     property var expanded: ({})               // clipId → "all" | nombre de propiedad | "anim"
     property var solo: []                     // ids en solo
     function setExpanded(id, v) { const e = Object.assign({}, expanded); if (v) e[id] = v; else delete e[id]; expanded = e }
@@ -89,10 +98,26 @@ Rectangle {
         { p: "scale_x", key: "S", t: qsTr("Escala") }, { p: "rotation", key: "R", t: qsTr("Giro") },
         { p: "opacity", key: "T", t: qsTr("Opacidad") }
     ]
-    function propsFor(clip) {
+    function propsFor(clip, trackData) {
         const e = expanded[clip.id]
         if (!e) return []
-        return allProps.filter(x => e === "all" || x.key === e || (e === "anim" && clip.props[x.p] && clip.props[x.p].keys.length > 0))
+        const isUnified = trackData && !trackData.isAudio && (trackData.index === 0 || (trackData.clips || []).length > 1)
+        const map = { pos_x: "tpx", pos_y: "tpy", scale_x: "tsx", scale_y: "tsy", rotation: "trot", anchor_x: "tax", anchor_y: "tay", opacity: "topacity" }
+        return allProps.filter(x => {
+            if (e === "all" || x.key === e) return true
+            if (e === "anim") {
+                const pd = isUnified && map[x.p] ? trackData[map[x.p]] : (clip.props ? clip.props[x.p] : null)
+                return pd && pd.keys && pd.keys.length > 0
+            }
+            return false
+        })
+    }
+    function layerPropData(trackData, clip, p) {
+        if (trackData && !trackData.isAudio && (trackData.index === 0 || (trackData.clips || []).length > 1)) {
+            const map = { pos_x: "tpx", pos_y: "tpy", scale_x: "tsx", scale_y: "tsy", rotation: "trot", anchor_x: "tax", anchor_y: "tay", opacity: "topacity" }
+            if (map[p] && trackData[map[p]]) return trackData[map[p]]
+        }
+        return clip && clip.props ? clip.props[p] : null
     }
     function uiValue(p, v) {
         if (p === "pos_x" || p === "anchor_x") return (v * Studio.frameWidth / 2).toFixed(0)
@@ -404,62 +429,103 @@ Rectangle {
 
     // ── atajos de After Effects ──────────────────────────────────────
     function withSel(f) { if (selected && selected.clip) f(selected.clip) }
-    Shortcut { enabled: lt.visible; sequence: "["; onActivated: lt.withSel(c => { Studio.beginGesture(); Studio.moveClip(c.id, Studio.position); Studio.endGesture(true) }) }
-    Shortcut { enabled: lt.visible; sequence: "]"; onActivated: lt.withSel(c => { Studio.beginGesture(); Studio.moveClip(c.id, Math.max(0, Studio.position - c.duration)); Studio.endGesture(true) }) }
-    Shortcut { enabled: lt.visible; sequence: "Alt+["; onActivated: lt.withSel(c => { Studio.beginGesture(); Studio.trimClip(c.id, true, Studio.position); Studio.endGesture(true) }) }
-    Shortcut { enabled: lt.visible; sequence: "Alt+]"; onActivated: lt.withSel(c => { Studio.beginGesture(); Studio.trimClip(c.id, false, Studio.position); Studio.endGesture(true) }) }
-    Shortcut { enabled: lt.visible; sequence: "Ctrl+Shift+D"; onActivated: lt.withSel(c => Studio.split(c.id)) }
-    Shortcut { enabled: lt.visible; sequence: "P"; onActivated: lt.withSel(c => lt.setExpanded(c.id, lt.expanded[c.id] === "P" ? "" : "P")) }
-    Shortcut { enabled: lt.visible; sequence: "S"; onActivated: lt.withSel(c => lt.setExpanded(c.id, lt.expanded[c.id] === "S" ? "" : "S")) }
-    Shortcut { enabled: lt.visible; sequence: "R"; onActivated: lt.withSel(c => lt.setExpanded(c.id, lt.expanded[c.id] === "R" ? "" : "R")) }
-    Shortcut { enabled: lt.visible; sequence: "T"; onActivated: lt.withSel(c => lt.setExpanded(c.id, lt.expanded[c.id] === "T" ? "" : "T")) }
-    Shortcut { enabled: lt.visible; sequence: "A"; onActivated: lt.withSel(c => lt.setExpanded(c.id, lt.expanded[c.id] === "A" ? "" : "A")) }
-    Shortcut { enabled: lt.visible; sequence: "U"; onActivated: lt.withSel(c => lt.setExpanded(c.id, lt.expanded[c.id] === "anim" ? "" : "anim")) }
+    Shortcut { enabled: lt.visible; sequences: ShortcutRegistry.sequences("layer.moveHead"); onActivated: lt.withSel(c => { Studio.beginGesture(); Studio.moveClip(c.id, Studio.position); Studio.endGesture(true) }) }
+    Shortcut { enabled: lt.visible; sequences: ShortcutRegistry.sequences("layer.moveTail"); onActivated: lt.withSel(c => { Studio.beginGesture(); Studio.moveClip(c.id, Math.max(0, Studio.position - c.duration)); Studio.endGesture(true) }) }
+    Shortcut { enabled: lt.visible; sequences: ShortcutRegistry.sequences("layer.trimIn"); onActivated: lt.withSel(c => { Studio.beginGesture(); Studio.trimClip(c.id, true, Studio.position); Studio.endGesture(true) }) }
+    Shortcut { enabled: lt.visible; sequences: ShortcutRegistry.sequences("layer.trimOut"); onActivated: lt.withSel(c => { Studio.beginGesture(); Studio.trimClip(c.id, false, Studio.position); Studio.endGesture(true) }) }
+    Shortcut { enabled: lt.visible; sequences: ShortcutRegistry.sequences("layer.split"); onActivated: lt.withSel(c => Studio.split(c.id)) }
+    Shortcut { enabled: lt.visible; sequences: ShortcutRegistry.sequences("layer.expandPos"); onActivated: lt.withSel(c => lt.setExpanded(c.id, lt.expanded[c.id] === "P" ? "" : "P")) }
+    Shortcut { enabled: lt.visible; sequences: ShortcutRegistry.sequences("layer.expandScale"); onActivated: lt.withSel(c => lt.setExpanded(c.id, lt.expanded[c.id] === "S" ? "" : "S")) }
+    Shortcut { enabled: lt.visible; sequences: ShortcutRegistry.sequences("layer.expandRot"); onActivated: lt.withSel(c => lt.setExpanded(c.id, lt.expanded[c.id] === "R" ? "" : "R")) }
+    Shortcut { enabled: lt.visible; sequences: ShortcutRegistry.sequences("layer.expandOpac"); onActivated: lt.withSel(c => lt.setExpanded(c.id, lt.expanded[c.id] === "T" ? "" : "T")) }
+    Shortcut { enabled: lt.visible; sequences: ShortcutRegistry.sequences("layer.expandAnch"); onActivated: lt.withSel(c => lt.setExpanded(c.id, lt.expanded[c.id] === "A" ? "" : "A")) }
+    Shortcut { enabled: lt.visible; sequences: ShortcutRegistry.sequences("layer.expandAnim"); onActivated: lt.withSel(c => lt.setExpanded(c.id, lt.expanded[c.id] === "anim" ? "" : "anim")) }
     // Atajos Premiere: Q/W recortan al cabezal — registrados solo en TimelinePanel
     // (modo Pistas) porque aquí layerMode siempre es true y los atajos nunca activarían.
     Shortcut {
         enabled: lt.visible
-        sequence: "J"
+        sequences: ShortcutRegistry.sequences("layer.prevKey")
         onActivated: { const k = lt.navTargets().filter(t => t < Studio.position - 1000); if (k.length) Studio.seek(k[k.length - 1]) }
     }
     Shortcut {
         enabled: lt.visible
-        sequence: "K"
+        sequences: ShortcutRegistry.sequences("layer.nextKey")
         onActivated: { const k = lt.navTargets().filter(t => t > Studio.position + 1000 && t < Studio.duration); if (k.length) Studio.seek(k[0]) }
     }
-    Shortcut { enabled: lt.visible; sequence: "I"; onActivated: lt.withSel(c => Studio.seek(c.start)) }
-    Shortcut { enabled: lt.visible; sequence: "O"; onActivated: lt.withSel(c => Studio.seek(Math.max(c.start, c.start + c.duration - lt.frameUs))) }
-    Shortcut { enabled: lt.visible; sequence: "PgUp"; onActivated: Studio.stepFrames(-1) }
-    Shortcut { enabled: lt.visible; sequence: "PgDown"; onActivated: Studio.stepFrames(1) }
-    Shortcut { enabled: lt.visible; sequence: "Shift+PgUp"; onActivated: Studio.stepFrames(-10) }
-    Shortcut { enabled: lt.visible; sequence: "Shift+PgDown"; onActivated: Studio.stepFrames(10) }
-    Shortcut { enabled: lt.visible; sequence: "B"; onActivated: lt.setWork(Studio.position, lt.wE) }
-    Shortcut { enabled: lt.visible; sequence: "N"; onActivated: lt.setWork(lt.wS, Studio.position) }
-    Shortcut { enabled: lt.visible; sequence: "*"; onActivated: lt.addMarker(Studio.position, "") }
-    Shortcut { enabled: lt.visible; sequence: "Ctrl+A"; onActivated: { lt.keySel = []; const ids = lt.allClipIds; lt.setSelection(ids.length > 1 ? ids : []); if (ids.length) lt.selectClip(ids[0]) } }
-    Shortcut { enabled: lt.visible; sequence: "Escape"; onActivated: { if (lt.keySel.length) lt.keySel = []; else if (lt.selIds.length === 0 && Studio.compPath.length > 1) Studio.closeComp(1); else lt.clearSelection() } }
-    Shortcut { enabled: lt.visible && (lt.selIds.length > 0 || lt.keySel.length > 0); sequences: ["Backspace", "Delete"]; onActivated: lt.deleteSelection() }
+    Shortcut { enabled: lt.visible; sequences: ShortcutRegistry.sequences("layer.goIn"); onActivated: lt.withSel(c => Studio.seek(c.start)) }
+    Shortcut { enabled: lt.visible; sequences: ShortcutRegistry.sequences("layer.goOut"); onActivated: lt.withSel(c => Studio.seek(Math.max(c.start, c.start + c.duration - lt.frameUs))) }
+    Shortcut { enabled: lt.visible; sequences: ShortcutRegistry.sequences("layer.prevFrame"); onActivated: Studio.stepFrames(-1) }
+    Shortcut { enabled: lt.visible; sequences: ShortcutRegistry.sequences("layer.nextFrame"); onActivated: Studio.stepFrames(1) }
+    Shortcut { enabled: lt.visible; sequences: ShortcutRegistry.sequences("layer.prevTen"); onActivated: Studio.stepFrames(-10) }
+    Shortcut { enabled: lt.visible; sequences: ShortcutRegistry.sequences("layer.nextTen"); onActivated: Studio.stepFrames(10) }
+    Shortcut { enabled: lt.visible; sequences: ShortcutRegistry.sequences("layer.workStart"); onActivated: lt.setWork(Studio.position, lt.wE) }
+    Shortcut { enabled: lt.visible; sequences: ShortcutRegistry.sequences("layer.workEnd"); onActivated: lt.setWork(lt.wS, Studio.position) }
+    Shortcut { enabled: lt.visible; sequences: ShortcutRegistry.sequences("layer.addMarker"); onActivated: lt.addMarker(Studio.position, "") }
+    Shortcut { enabled: lt.visible; sequences: ShortcutRegistry.sequences("layer.selectAll"); onActivated: { lt.keySel = []; const ids = lt.allClipIds; lt.setSelection(ids.length > 1 ? ids : []); if (ids.length) lt.selectClip(ids[0]) } }
+    Shortcut { enabled: lt.visible; sequences: ShortcutRegistry.sequences("layer.deselect"); onActivated: { if (lt.keySel.length) lt.keySel = []; else if (lt.selIds.length === 0 && Studio.compPath.length > 1) Studio.closeComp(1); else lt.clearSelection() } }
     // Las flechas las lleva Main.qml (para que funcionen en las dos vistas y
     // no seilicen con un campo de texto).
-    Shortcut { enabled: lt.visible; sequence: "Ctrl+]"; onActivated: lt.restack(-1, false) }
-    Shortcut { enabled: lt.visible; sequence: "Ctrl+["; onActivated: lt.restack(1, false) }
-    Shortcut { enabled: lt.visible; sequence: "Ctrl+}"; onActivated: lt.restack(-1, true) }
-    Shortcut { enabled: lt.visible; sequence: "Ctrl+{"; onActivated: lt.restack(1, true) }
+    Shortcut { enabled: lt.visible; sequences: ShortcutRegistry.sequences("layer.forward"); onActivated: lt.restack(-1, false) }
+    Shortcut { enabled: lt.visible; sequences: ShortcutRegistry.sequences("layer.backward"); onActivated: lt.restack(1, false) }
+    Shortcut { enabled: lt.visible; sequences: ShortcutRegistry.sequences("layer.toFront"); onActivated: lt.restack(-1, true) }
+    Shortcut { enabled: lt.visible; sequences: ShortcutRegistry.sequences("layer.toBack"); onActivated: lt.restack(1, true) }
 
     Flickable {
         id: flick
         anchors.fill: parent
         clip: true
-        contentWidth: lt.leftW + Math.max(width - lt.leftW, lt.xOf(Studio.duration) + 200)
-        contentHeight: lt.rulerH + col.implicitHeight + 40
+        contentWidth: lt.zoom <= 1.01 ? flick.width : (lt.leftW + Math.max(flick.width - lt.leftW, lt.xOf(Studio.duration) + 120))
+        contentHeight: lt.headerH + col.implicitHeight + 40
         boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar {}
-        ScrollBar.horizontal: ScrollBar {}
+        ScrollBar.vertical: ScrollBar {
+            contentItem: Rectangle { implicitWidth: 6; radius: 3; color: Theme.surface3 }
+        }
+        ScrollBar.horizontal: ScrollBar {
+            policy: flick.contentWidth > flick.width + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+            contentItem: Rectangle { implicitHeight: 6; radius: 3; color: Theme.surface3 }
+        }
+
+        // Alt+Rueda o Ctrl+Rueda: zoom horizontal centrado en la posición del ratón
+        WheelHandler {
+            acceptedModifiers: Qt.AltModifier | Qt.ControlModifier | Qt.MetaModifier
+            onWheel: (ev) => {
+                const factor = ev.angleDelta.y > 0 ? 1.18 : 1 / 1.18
+                const cursorInLane = Math.max(0, ev.point.position.x - lt.leftW)
+                const tUs = lt.usOf(Math.max(0, cursorInLane + flick.contentX))
+                const nextZ = Math.max(1.0, Math.min(64.0, lt.zoom * factor))
+                lt.zoomRequested(nextZ <= 1.02 ? 1.0 : nextZ)
+                if (nextZ > 1.02) {
+                    Qt.callLater(() => {
+                        const maxX = Math.max(0, flick.contentWidth - flick.width)
+                        flick.contentX = Math.max(0, Math.min(maxX, lt.xOf(tUs) - cursorInLane))
+                    })
+                }
+            }
+        }
+
+        // Al llegar el cabezal al final del carril visible con zoom, desplaza
+        // suavemente el timeline oculto hacia adelante (y sigue al volver al inicio).
+        Connections {
+            target: Studio
+            function onPositionChanged() {
+                if (!lt.visible || lt.zoom <= 1.01) return
+                const laneW = Math.max(40, flick.width - lt.leftW)
+                const maxX = Math.max(0, flick.contentWidth - flick.width)
+                if (maxX <= 0) return
+                const x = lt.xOf(Studio.position)
+                const margin = Math.min(36, laneW * 0.08)
+                if (x > flick.contentX + laneW - margin) {
+                    flick.contentX = Math.max(0, Math.min(maxX, x - (laneW - margin)))
+                } else if (x < flick.contentX) {
+                    flick.contentX = Math.max(0, Math.min(maxX, x - margin))
+                }
+            }
+        }
 
         // filas
         Column {
             id: col
-            y: lt.rulerH
+            y: lt.headerH
             width: flick.contentWidth
             // Modelo por CUENTA, no por la lista: el motor publica en cada paso de un
             // arrastre y una lista nueva destruiría el delegado (y su MouseArea) a
@@ -471,6 +537,20 @@ Rectangle {
                     id: lyr
                     required property int index
                     readonly property var modelData: lt.layers[index] || ({ track: ({ index: 0, locked: false, isAudio: false }), num: 0, audio: false, clips: [] })
+                    readonly property var clipsList: modelData && modelData.clips ? modelData.clips : []
+                    // En Animar, la pista de edición principal (V1) o pistas multi-clip
+                    // se presentan como UNA sola capa unificada que abarca todos los cortes.
+                    readonly property bool unified: !modelData.audio && (modelData.track.index === 0 || clipsList.length > 1) && clipsList.length > 0
+                    readonly property real uStart: {
+                        let s = Infinity
+                        for (const x of clipsList) s = Math.min(s, x.start)
+                        return isFinite(s) ? s : 0
+                    }
+                    readonly property real uEnd: {
+                        let e = 0
+                        for (const x of clipsList) e = Math.max(e, x.start + x.duration)
+                        return e
+                    }
                     // El clip de referencia de la fila (el elegido, si no el primero).
                     readonly property var c: lt.refClip(modelData) || ({ id: -1, start: 0, duration: 0, props: ({}), keyframes: [], name: "" })
                     readonly property bool sel: lt.isSel(c.id)
@@ -492,21 +572,75 @@ Rectangle {
                                 else if (!(m.modifiers & (Qt.ShiftModifier | Qt.ControlModifier | Qt.MetaModifier))) lt.clearSelection()
                             }
                         }
-                        // Los clips de la pista, cada uno como un segmento de la
-                        // misma fila (la capa es la pista).
+                        // Barra única unificada para la edición de vídeo en Animar
+                        Rectangle {
+                            id: unifiedBar
+                            visible: lyr.unified && lyr.clipsList.length > 1
+                            x: lt.leftW + lt.xOf(lyr.uStart)
+                            width: Math.max(12, lt.xOf(lyr.uEnd - lyr.uStart))
+                            y: 5; height: lt.rowH - 10
+                            radius: 5
+                            color: "#0e2236"
+                            opacity: lyr.c.hidden ? 0.4 : 1
+                            border { width: lyr.sel ? 2 : 1; color: lyr.sel ? Theme.accent : Qt.rgba(155/255, 190/255, 245/255, 0.25) }
+                            clip: true
+                            // Cortes internos visibles dentro de la misma capa única
+                            Repeater {
+                                model: lyr.clipsList
+                                delegate: Item {
+                                    required property var modelData
+                                    required property int index
+                                    x: lt.xOf(modelData.start - lyr.uStart)
+                                    width: Math.max(4, lt.xOf(modelData.duration))
+                                    height: parent.height
+                                    Rectangle { visible: index > 0; width: 1; height: parent.height; color: Qt.rgba(185/255, 160/255, 1, 0.45) }
+                                    Text {
+                                        visible: parent.width > 46
+                                        anchors { left: parent.left; leftMargin: 6; right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                                        text: modelData.name
+                                        elide: Text.ElideRight
+                                        color: Theme.text1
+                                        font { family: Theme.sans; pixelSize: 9; weight: Font.DemiBold }
+                                    }
+                                }
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                enabled: !lyr.locked
+                                preventStealing: true
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                hoverEnabled: true
+                                cursorShape: lt.mode === "" ? Qt.OpenHandCursor : Qt.ClosedHandCursor
+                                onPressed: (m) => {
+                                    if (m.button === Qt.RightButton) {
+                                        if (!lyr.sel) lt.clickLayer(lyr.c.id, 0)
+                                        const p = mapToItem(lt, m.x, m.y); lt.openMenu(lyr.c, p.x, p.y); return
+                                    }
+                                    lt.clickLayer(lyr.c.id, m.modifiers)
+                                    const gxLocal = mapToItem(flick.contentItem, m.x, 0).x
+                                    lt.beginDrag(lyr.c.id, gxLocal, 0, "move")
+                                }
+                                onPositionChanged: (m) => {
+                                    if (lt.mode === "move") lt.moveDrag(mapToItem(flick.contentItem, m.x, 0).x, !!(m.modifiers & Qt.ShiftModifier))
+                                }
+                                onReleased: { if (lt.moved) Studio.endGesture(true); lt.endDrag() }
+                                onCanceled: { if (lt.moved) Studio.endGesture(false); lt.endDrag() }
+                            }
+                        }
+                        // Los clips individuales de otras capas
                         Repeater {
-                            model: lyr.modelData && lyr.modelData.clips ? lyr.modelData.clips : []
+                            model: (lyr.unified && lyr.clipsList.length > 1) ? [] : lyr.clipsList
                             delegate: Rectangle {
                             id: bar
                             required property var modelData
                             x: lt.leftW + lt.xOf(lt.moved ? lt.ns : bar.modelData.start)
                             width: Math.max(4, lt.xOf(lt.moved ? lt.nd : bar.modelData.duration))
-                            y: 4; height: lt.rowH - 8
-                            radius: 4
-                            color: bar.modelData.kind === "text" ? "#5a4417" : bar.modelData.kind === "shape" ? "#0f3d3a" : bar.modelData.kind === "comp" ? "#3d2a66"
-                                 : bar.modelData.kind === "audio" ? "#173a5c" : "#22406b"
+                            y: 5; height: lt.rowH - 10
+                            radius: 5
+                            color: bar.modelData.kind === "text" ? "#43247a" : bar.modelData.kind === "shape" ? "#311e61" : bar.modelData.kind === "comp" ? "#3a216b"
+                                 : bar.modelData.kind === "audio" ? "#0b2c25" : "#0e2236"
                             opacity: bar.modelData.hidden ? 0.4 : 1
-                            border { width: lt.isSel(bar.modelData.id) ? 2 : 1; color: lt.isSel(bar.modelData.id) ? Theme.interactive : Qt.rgba(1, 1, 1, 0.12) }
+                            border { width: lt.isSel(bar.modelData.id) ? 2 : 1; color: lt.isSel(bar.modelData.id) ? Theme.accent : Qt.rgba(165/255, 195/255, 248/255, 0.16) }
                             Text {
                                 anchors { left: parent.left; leftMargin: 6; verticalCenter: parent.verticalCenter; right: parent.right; rightMargin: 4 }
                                 text: bar.modelData.kind === "text" && bar.modelData.text ? bar.modelData.text.text.split("\n")[0] : bar.modelData.name
@@ -518,7 +652,7 @@ Rectangle {
                                 model: (bar.modelData.keyframes || []).map(k => k - bar.modelData.start)   // relativas al inicio de la capa
                                 delegate: Rectangle {
                                     required property real modelData
-                                    x: lt.xOf(modelData) - 3; y: 14
+                                    x: lt.xOf(modelData) - 3; y: (lt.rowH - 10) / 2 - 3
                                     width: 6; height: 6; rotation: 45; color: Theme.snap
                                 }
                             }
@@ -573,11 +707,13 @@ Rectangle {
                         }
                         }
 
-                        // columna izquierda fija (sigue al desplazamiento horizontal)
+                        // columna izquierda fija (sigue al desplazamiento horizontal, siempre encima de pistas/cabezal)
                         Rectangle {
                             x: flick.contentX
+                            z: 8
                             width: lt.leftW; height: parent.height
-                            color: lyr.sel ? "#14211c" : Theme.surface0
+                            color: lyr.sel ? "#1c1633" : Theme.surface0
+                            Rectangle { visible: lyr.sel; width: 3; height: parent.height; color: Theme.accent }
                             Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.lineStrong }
                             RowLayout {
                                 anchors { fill: parent; leftMargin: 4; rightMargin: 6 }
@@ -635,7 +771,9 @@ Rectangle {
                                 Text {
                                     id: layerName
                                     Layout.fillWidth: true
-                                    text: lyr.c.kind === "text" && lyr.c.text ? lyr.c.text.text.split("\n")[0] : lyr.c.name
+                                    text: !lyr.modelData.audio && lyr.modelData.track.index === 0 && lyr.clipsList.length > 1
+                                          ? qsTr("Edición de video (%1 clips)").arg(lyr.clipsList.length)
+                                          : (lyr.c.kind === "text" && lyr.c.text ? lyr.c.text.text.split("\n")[0] : lyr.c.name)
                                     elide: Text.ElideRight
                                     color: lyr.sel ? Theme.interactive : Theme.text1
                                     font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.DemiBold }
@@ -705,12 +843,12 @@ Rectangle {
                     // ── propiedades desplegadas ──
                     Repeater {
                         id: propRep
-                        readonly property var list: !lyr.modelData || lyr.modelData.audio ? [] : lt.propsFor(lyr.c).map(x => Object.assign({ pd: lyr.c.props[x.p], cid: lyr.c.id, locked: lyr.locked }, x))
+                        readonly property var list: !lyr.modelData || lyr.modelData.audio ? [] : lt.propsFor(lyr.c, lyr.modelData.track).map(x => Object.assign({ pd: lt.layerPropData(lyr.modelData.track, lyr.c, x.p), cid: lyr.c.id, locked: lyr.locked, isLayer: lyr.unified }, x))
                         model: list.length
                         delegate: Item {
                             id: prow
                             required property int index
-                            readonly property var modelData: propRep.list[index] || ({ p: "", t: "", pd: null, cid: 0, locked: true })
+                            readonly property var modelData: propRep.list[index] || ({ p: "", t: "", pd: null, cid: 0, locked: true, isLayer: false })
                             readonly property var pd: modelData ? modelData.pd : null
                             readonly property real value: Project.evaluate(pd, Studio.position)
                             readonly property bool keyHere: Project.keyAt(pd, Studio.position)
@@ -772,6 +910,7 @@ Rectangle {
                             // izquierda: cronómetro, nombre y valor (arrastrable como en AE)
                             Rectangle {
                                 x: flick.contentX
+                                z: 8
                                 width: lt.leftW; height: parent.height
                                 color: Theme.surface0
                                 Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.lineStrong }
@@ -783,7 +922,9 @@ Rectangle {
                                         enabled: !prow.modelData.locked
                                         contentItem: Text { text: prow.keyHere ? "◆" : "◇"; color: prow.pd && prow.pd.keys.length ? Theme.snap : Theme.text4; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; font.pixelSize: 12 }
                                         background: null
-                                        onClicked: Studio.toggleKeyframe(prow.modelData.cid, -1, prow.modelData.p === "scale_x" ? "scale" : prow.modelData.p)
+                                        onClicked: prow.modelData.isLayer
+                                            ? Studio.toggleLayerKeyframe(prow.modelData.cid, lt.kprop(prow.modelData.p))
+                                            : Studio.toggleKeyframe(prow.modelData.cid, -1, lt.kprop(prow.modelData.p))
                                         ToolTip.visible: hovered; ToolTip.text: prow.keyHere ? qsTr("Quitar clave aquí") : qsTr("Poner clave en el cabezal")
                                     }
                                     Text { Layout.preferredWidth: 90; text: prow.modelData.t; color: Theme.text2; font { family: Theme.sans; pixelSize: 11 } }
@@ -806,7 +947,9 @@ Rectangle {
                                             onPositionChanged: (m) => {
                                                 if (!pressed) return
                                                 const k = (m.modifiers & Qt.ShiftModifier) ? 10 : ((m.modifiers & Qt.ControlModifier) ? 0.1 : 1)
-                                                Studio.setProperty(prow.modelData.cid, -1, prow.modelData.p === "scale_x" ? "scale" : prow.modelData.p, v0 + (m.x - x0) * lt.stepFor(prow.modelData.p) * k)
+                                                const nextV = v0 + (m.x - x0) * lt.stepFor(prow.modelData.p) * k
+                                                if (prow.modelData.isLayer) Studio.setLayerTransform(prow.modelData.cid, lt.kprop(prow.modelData.p), nextV)
+                                                else Studio.setProperty(prow.modelData.cid, -1, lt.kprop(prow.modelData.p), nextV)
                                             }
                                             onReleased: Studio.endGesture(true)
                                             onCanceled: Studio.endGesture(true)
@@ -825,15 +968,15 @@ Rectangle {
         Rectangle {
             readonly property real x0: Math.max(lt.leftW, flick.contentX + lt.leftW)
             visible: lt.hasWork && width > 0
-            x: x0; y: flick.contentY + lt.rulerH
-            width: Math.max(0, lt.leftW + lt.xOf(lt.wS) - x0); height: flick.height - lt.rulerH
+            x: x0; y: flick.contentY + lt.headerH
+            width: Math.max(0, lt.leftW + lt.xOf(lt.wS) - x0); height: flick.height - lt.headerH
             color: "black"; opacity: 0.28; z: 4
         }
         Rectangle {
             readonly property real x0: Math.max(lt.leftW + lt.xOf(lt.wE), flick.contentX + lt.leftW)
             visible: lt.hasWork && width > 0
-            x: x0; y: flick.contentY + lt.rulerH
-            width: Math.max(0, flick.contentWidth - x0); height: flick.height - lt.rulerH
+            x: x0; y: flick.contentY + lt.headerH
+            width: Math.max(0, flick.contentWidth - x0); height: flick.height - lt.headerH
             color: "black"; opacity: 0.28; z: 4
         }
         // líneas de los marcadores
@@ -842,30 +985,162 @@ Rectangle {
             delegate: Rectangle {
                 required property var modelData
                 visible: lt.leftW + lt.xOf(modelData.t) >= flick.contentX + lt.leftW
-                x: lt.leftW + lt.xOf(modelData.t); y: flick.contentY + lt.rulerH
-                width: 1; height: flick.height - lt.rulerH
+                x: lt.leftW + lt.xOf(modelData.t); y: flick.contentY + lt.headerH
+                width: 1; height: flick.height - lt.headerH
                 color: "#7fb2ff"; opacity: 0.35; z: 4
             }
         }
         // guía del imán
         Rectangle {
-            visible: lt.snapLine >= 0
-            x: lt.leftW + lt.xOf(lt.snapLine); y: flick.contentY
-            width: 1; height: flick.height
+            visible: lt.snapLine >= 0 && (lt.leftW + lt.xOf(lt.snapLine) >= flick.contentX + lt.leftW)
+            x: lt.leftW + lt.xOf(lt.snapLine); y: flick.contentY + lt.navH
+            width: 1; height: flick.height - lt.navH
             color: "#ffd34d"; z: 7
         }
-        // cabezal
+        // cabezal (nunca sangra dentro de la columna izquierda)
         Rectangle {
+            visible: lt.leftW + lt.xOf(Studio.position) >= flick.contentX + lt.leftW
             x: lt.leftW + lt.xOf(Studio.position)
-            y: flick.contentY
-            width: 1; height: flick.height
-            color: Theme.snap
-            z: 5
+            y: flick.contentY + lt.navH
+            width: 1.5; height: flick.height - lt.navH
+            color: Theme.interactive
+            z: 6
         }
-        // regla (fija arriba)
+        // tirador superior del cabezal (CTI estilo After Effects)
+        Rectangle {
+            id: ctiHead
+            readonly property real ctiX: lt.leftW + lt.xOf(Studio.position)
+            visible: ctiX >= flick.contentX + lt.leftW - 5
+            x: ctiX - 6
+            y: flick.contentY + lt.navH + 1
+            width: 13; height: 11; radius: 2
+            color: Theme.interactive
+            border { width: 1; color: Theme.ink }
+            z: 11
+            MouseArea {
+                anchors { fill: parent; margins: -3 }
+                cursorShape: Qt.SplitHCursor
+                preventStealing: true
+                onPressed: (m) => Studio.seek(lt.usOf(mapToItem(flick.contentItem, m.x, 0).x - lt.leftW))
+                onPositionChanged: (m) => {
+                    if (!pressed) return
+                    const rawT = lt.usOf(mapToItem(flick.contentItem, m.x, 0).x - lt.leftW)
+                    Studio.seek((m.modifiers & Qt.ShiftModifier) ? lt.snapTime(rawT, [], !lt.snapping, ["playhead"]) : rawT)
+                }
+                onReleased: lt.snapLine = -1
+            }
+        }
+
+        // Navegador de tiempo estilo After Effects (fila superior sobre el carril derecho)
+        Rectangle {
+            id: timeNav
+            x: flick.contentX + lt.leftW
+            y: flick.contentY
+            z: 10
+            width: Math.max(40, flick.width - lt.leftW)
+            height: lt.navH
+            color: Theme.ink
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.lineStrong }
+
+            readonly property real durUs: Math.max(1000, Studio.duration)
+            readonly property real visStart: Math.max(0, Math.min(0.98, lt.usOf(flick.contentX) / durUs))
+            readonly property real visEnd: lt.zoom <= 1.01 ? 1.0 : Math.max(visStart + 0.02, Math.min(1.0, lt.usOf(flick.contentX + width) / durUs))
+
+            // Franja sutil de área de trabajo en el navegador
+            Rectangle {
+                visible: lt.hasWork
+                x: (lt.wS / timeNav.durUs) * parent.width
+                width: Math.max(3, ((lt.wE - lt.wS) / timeNav.durUs) * parent.width)
+                y: 2; height: 3; radius: 1.5
+                color: Theme.interactive; opacity: 0.5
+            }
+            // Píldora del rango visible (arrastrar centro = pan, bordes = zoom, doble clic = Ajustar)
+            Rectangle {
+                id: navPill
+                x: navMa.dragMode !== "" ? navMa.dX0 : timeNav.visStart * parent.width
+                width: Math.max(16, (navMa.dragMode !== "" ? (navMa.dX1 - navMa.dX0) : (timeNav.visEnd - timeNav.visStart) * parent.width))
+                y: 3; height: parent.height - 6; radius: 3
+                color: navMa.containsMouse || navMa.pressed ? "#382964" : "#241b40"
+                border { width: 1; color: lt.zoom > 1.01 ? Theme.accent : Theme.lineStrong }
+                Rectangle { x: 2; anchors.verticalCenter: parent.verticalCenter; width: 3; height: 8; radius: 1; color: Theme.accentLight }
+                Rectangle { anchors { right: parent.right; rightMargin: 2; verticalCenter: parent.verticalCenter } width: 3; height: 8; radius: 1; color: Theme.accentLight }
+            }
+            // Tick del cabezal dentro del navegador global
+            Rectangle {
+                x: Math.max(0, Math.min(parent.width - 2, (Studio.position / timeNav.durUs) * parent.width))
+                y: 1; width: 2; height: parent.height - 2
+                color: Theme.interactive
+            }
+            MouseArea {
+                id: navMa
+                anchors.fill: parent
+                hoverEnabled: true
+                preventStealing: true
+                property string dragMode: ""
+                property real gx: 0
+                property real s0: 0
+                property real s1: 1
+                property real dX0: 0
+                property real dX1: 100
+                cursorShape: {
+                    const px = timeNav.visStart * width, pw = Math.max(16, (timeNav.visEnd - timeNav.visStart) * width)
+                    if (Math.abs(mouseX - px) <= 6 || Math.abs(mouseX - (px + pw)) <= 6) return Qt.SizeHorCursor
+                    return Qt.OpenHandCursor
+                }
+                onPressed: (m) => {
+                    gx = m.x
+                    s0 = timeNav.visStart * width
+                    s1 = Math.max(s0 + 16, timeNav.visEnd * width)
+                    dX0 = s0; dX1 = s1
+                    if (Math.abs(m.x - s0) <= 7) dragMode = "left"
+                    else if (Math.abs(m.x - s1) <= 7) dragMode = "right"
+                    else if (m.x >= s0 && m.x <= s1) dragMode = "pan"
+                    else {
+                        const span = s1 - s0
+                        dX0 = Math.max(0, Math.min(width - span, m.x - span / 2))
+                        dX1 = dX0 + span
+                        dragMode = "pan"
+                        flick.contentX = Math.max(0, Math.min(Math.max(0, flick.contentWidth - flick.width), lt.xOf((dX0 / width) * timeNav.durUs)))
+                    }
+                }
+                onPositionChanged: (m) => {
+                    if (!pressed || dragMode === "") return
+                    const dx = m.x - gx
+                    if (dragMode === "pan") {
+                        const span = s1 - s0
+                        dX0 = Math.max(0, Math.min(width - span, s0 + dx))
+                        dX1 = dX0 + span
+                        flick.contentX = Math.max(0, Math.min(Math.max(0, flick.contentWidth - flick.width), lt.xOf((dX0 / width) * timeNav.durUs)))
+                    } else if (dragMode === "left") {
+                        dX0 = Math.max(0, Math.min(s1 - 16, s0 + dx))
+                        dX1 = s1
+                        const newZoom = Math.max(1.0, Math.min(64.0, width / Math.max(16, dX1 - dX0)))
+                        lt.zoomRequested(newZoom <= 1.02 ? 1.0 : newZoom)
+                        Qt.callLater(() => {
+                            flick.contentX = Math.max(0, Math.min(Math.max(0, flick.contentWidth - flick.width), lt.xOf((dX0 / width) * timeNav.durUs)))
+                        })
+                    } else if (dragMode === "right") {
+                        dX0 = s0
+                        dX1 = Math.min(width, Math.max(s0 + 16, s1 + dx))
+                        const newZoom = Math.max(1.0, Math.min(64.0, width / Math.max(16, dX1 - dX0)))
+                        lt.zoomRequested(newZoom <= 1.02 ? 1.0 : newZoom)
+                        Qt.callLater(() => {
+                            flick.contentX = Math.max(0, Math.min(Math.max(0, flick.contentWidth - flick.width), lt.xOf((dX0 / width) * timeNav.durUs)))
+                        })
+                    }
+                }
+                onReleased: dragMode = ""
+                onCanceled: dragMode = ""
+                onDoubleClicked: { lt.zoomRequested(1.0); lt.resetScroll() }
+                ToolTip.visible: containsMouse && !pressed
+                ToolTip.text: qsTr("Navegador de tiempo · Arrastra los bordes para zoom · Doble clic = Ajustar")
+            }
+        }
+
+        // regla (fija debajo del navegador)
         TimelineRuler {
             id: ruler
-            y: flick.contentY
+            y: flick.contentY + lt.navH
             z: 6
             width: flick.contentWidth; height: lt.rulerH
             color: Theme.surface1
@@ -976,17 +1251,51 @@ Rectangle {
                     ToolTip.text: (mk.modelData.name ? mk.modelData.name + " · " : "") + Studio.timecode(mk.modelData.t) + qsTr(" · doble clic = nombre · clic derecho = quitar")
                 }
             }
-            // esquina: título de las columnas
-            Rectangle {
-                x: flick.contentX
-                width: lt.leftW; height: parent.height
-                color: Theme.surface1
-                Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.lineStrong }
-                Text {
-                    anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
-                    text: lt.selIds.length > 1 ? qsTr("◉  ●  🔒  ▸   #   Capa   ·  %1 elegidas").arg(lt.selIds.length) : qsTr("◉  ●  🔒  ▸   #   Capa")
-                    color: Theme.text3
-                    font { family: Theme.sans; pixelSize: 10 }
+            // esquina superior izquierda (siempre fija encima de la regla y el navegador, z: 12)
+        }
+        Rectangle {
+            x: flick.contentX
+            y: flick.contentY
+            z: 12
+            width: lt.leftW; height: lt.headerH
+            color: Theme.surface1
+            Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.lineStrong }
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.lineStrong }
+            ColumnLayout {
+                anchors { fill: parent; leftMargin: 8; rightMargin: 6; topMargin: 4; bottomMargin: 3 }
+                spacing: 2
+                // Fila superior: código de tiempo en vivo + duración de la composición
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Text {
+                        text: Studio.timecode(Studio.position)
+                        color: Theme.interactive
+                        font { family: Theme.mono; pixelSize: 12; weight: Font.Bold }
+                    }
+                    Text {
+                        text: "/ " + Studio.timecode(Studio.duration)
+                        color: Theme.text3
+                        font { family: Theme.mono; pixelSize: 10 }
+                    }
+                    Item { Layout.fillWidth: true }
+                    Text {
+                        visible: lt.selIds.length > 1
+                        text: qsTr("%1 elegidas").arg(lt.selIds.length)
+                        color: Theme.accentLight
+                        font { family: Theme.sans; pixelSize: 9; weight: Font.Bold }
+                    }
+                }
+                // Fila inferior: cabeceras alineadas con los controles de cada capa
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+                    Text { Layout.preferredWidth: 86; text: "◉  ●  🔒  ▸"; color: Theme.text3; font { family: Theme.sans; pixelSize: 10 } }
+                    Text { Layout.preferredWidth: 24; horizontalAlignment: Text.AlignHCenter; text: "#"; color: Theme.text3; font { family: Theme.mono; pixelSize: 10 } }
+                    Text { Layout.fillWidth: true; text: qsTr("Nombre de capa"); elide: Text.ElideRight; color: Theme.text2; font { family: Theme.sans; pixelSize: 10; weight: Font.DemiBold } }
+                    Text { Layout.preferredWidth: 72; horizontalAlignment: Text.AlignHCenter; text: qsTr("Fusión"); color: Theme.text3; font { family: Theme.sans; pixelSize: 10 } }
+                    Text { Layout.preferredWidth: 72; horizontalAlignment: Text.AlignHCenter; text: qsTr("Padre"); color: Theme.text3; font { family: Theme.sans; pixelSize: 10 } }
+                    Text { Layout.preferredWidth: 72; horizontalAlignment: Text.AlignHCenter; text: qsTr("Mate"); color: Theme.text3; font { family: Theme.sans; pixelSize: 10 } }
                 }
             }
         }
@@ -1031,7 +1340,7 @@ Rectangle {
         function openFor(i) {
             const m = Studio.markers[i]; if (!m) return
             idx = i; nameField.text = m.name || ""
-            x = Math.min(lt.width - 240, Math.max(8, lt.leftW + lt.xOf(m.t) - flick.contentX - 110)); y = lt.rulerH + 4
+            x = Math.min(lt.width - 240, Math.max(8, lt.leftW + lt.xOf(m.t) - flick.contentX - 110)); y = lt.headerH + 4
             open(); nameField.forceActiveFocus(); nameField.selectAll()
         }
         width: 220; padding: 8

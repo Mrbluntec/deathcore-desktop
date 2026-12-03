@@ -3,6 +3,7 @@
 // que las operaciones de edición, historial y guardado funcionan en el entorno real.
 #include "gpu_skip.h"
 #include "../render/vk/vulkan_context.h"
+#include <chrono>
 #include <cstdlib>
 #include <iostream>
 #include <string>
@@ -19,7 +20,19 @@ int main(int argc, char* argv[]) {
     dcore::VulkanContext gpu;
     if (!gpu.init(true)) return dcore::test::skipWithoutGpu("dcore_studio_ui_tests");
     const std::string appPath = argv[1];
-    std::string clipPath = argc > 2 ? argv[2] : (std::filesystem::current_path() / "build" / "test_clip.mp4").string();
+    // Cada ejecución usa perfiles ÚNICOS ✓: un perfil arrastra el candado
+    // de la sesión anterior (el autoguardado ✓) y, al arrancar, la app
+    // ofrece la RECUPERACIÓN de esa copia ✗ — un diálogo que se cuela en la
+    // prueba ✗ y que hace que el guardado no llegue a tiempo ✗. Con un perfil
+    // por ejecución, la prueba es hermética ✓ (da igual cuántas veces se
+    // repita ✓, y da igual cuántas veces se haya ejecutado antes ✓).
+    const std::string runId = std::to_string(
+        std::chrono::steady_clock::now().time_since_epoch().count());
+    // El clip de prueba va junto al binario. La ruta puede traer espacios
+    // (el repo vive en "/Volumes/Miguel SSD"), y todo lo que se pase al
+    // shell tiene que ir entre comillas por eso.
+    std::string clipPath = argc > 2 ? argv[2]
+                                    : (std::filesystem::path(argv[0]).parent_path() / "test_clip.mp4").string();
     const std::string projOut = "/tmp/dcore_ui_test_project.dcproj";
     const std::string captureOut = "/tmp/dcore_ui_test_capture.png";
     const std::string subsIn = "/tmp/dcore_ui_test_subs.srt";
@@ -38,18 +51,18 @@ int main(int argc, char* argv[]) {
     // Secuencia de prueba: importar, saltar, cortar, aplicar efecto, deshacer,
     // rehacer, ducking, importar subtítulos, guardar y exportarlos.
     std::string cmd = "QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \"" + appPath + "\" "
-                      "--profile TestUI "
-                      "--action import:" + clipPath + " "
+                      "--profile TestUI-" + runId + " "
+                      "--action import:\"" + clipPath + "\" "
                       "--action seek:1.0 "
                       "--action split:1 "
                       "--action effect:2:sepia "
                       "--action undo "
                       "--action redo "
                       "--action ducking:1:0.4 "
-                      "--action import_subtitles:" + subsIn + " "
-                      "--action save:" + projOut + " "
-                      "--action export_subtitles:" + subsOut + " "
-                      "--capture " + captureOut + " "
+                      "--action import_subtitles:\"" + subsIn + "\" "
+                      "--action save:\"" + projOut + "\" "
+                      "--action export_subtitles:\"" + subsOut + "\" "
+                      "--capture \"" + captureOut + "\" "
                       "--capture-after 6000 > /dev/null 2>&1";
 
     int ret = std::system(cmd.c_str());
@@ -112,7 +125,7 @@ int main(int argc, char* argv[]) {
         const std::string trkProj = "/tmp/dcore_ui_test_tracker.dcproj";
         std::filesystem::remove(trkProj);
         std::string cmd2 = "QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \"" + appPath + "\" "
-                           "--profile TestTracker "
+                           "--profile TestTracker-" + runId + " "
                            "--action import:" + clipPath + " "
                            "--action insptab:track "
                            "--action tracker:on "
@@ -142,6 +155,91 @@ int main(int argc, char* argv[]) {
         }
         std::filesystem::remove(trkProj);
         std::filesystem::remove("/tmp/dcore_ui_test_tracker.png");
+    }
+
+    // ── La rotoscopia: la orden cambia el MODELO de verdad ────────────────
+    // La orden «rotoscope_mask» (el registro único ✓) enciende el
+    // interruptor de una máscara ✓. Aquí se comprueba que el modelo cambia
+    // DE VERDAD: el proyecto guardado lleva la máscara con el interruptor
+    // encendido ✓ (no un ok() vacío ✗).
+    {
+        const std::string rotoProj = "/tmp/dcore_ui_test_roto.dcproj";
+        std::filesystem::remove(rotoProj);
+        // La ruta va entre comillas ✓: el repo vive en "/Volumes/Miguel SSD" ✓.
+        // El JSON va ESCAPADO para el shell ✓: si no, el shell se come las
+        // comillas ✗ y la orden recibe los argumentos vacíos ✗ (con el clip
+        // a 0, la rotoscopia no hace nada ✗ y la prueba no probaría nada ✓).
+        std::string cmd3 = "QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \"" + appPath + "\" "
+                           "--profile TestRoto-" + runId + " "
+                           "--action import:\"" + clipPath + "\" "
+                           "--action 'cmd:add_mask:{\"clip\":1}' "
+                           "--action 'cmd:rotoscope_mask:{\"clip\":1,\"index\":0,\"follow\":true}' "
+                           "--action save:\"" + rotoProj + "\" "
+                           "--capture /tmp/dcore_ui_test_roto.png "
+                           "--capture-after 6000 > /dev/null 2>&1";
+        const int ret3 = std::system(cmd3.c_str());
+        if (ret3 != 0) {
+            std::cerr << "[ERROR] La app con la rotoscopia terminó con código: " << ret3 << "\n";
+            return 12;
+        }
+        if (!std::filesystem::exists(rotoProj)) {
+            std::cerr << "[ERROR] La rotoscopia rompió la app (no se guardó el proyecto).\n";
+            return 13;
+        }
+        std::ifstream rf(rotoProj);
+        const std::string rc((std::istreambuf_iterator<char>(rf)), std::istreambuf_iterator<char>());
+        // El interruptor tiene que estar ENCENDIDO en el proyecto guardado ✓
+        // (el proyecto se guarda con sangrías ✓: "clave": valor ✓).
+        if (rc.find("\"followsTrack\": 1") == std::string::npos) {
+            std::cerr << "[ERROR] La orden no cambió el modelo: la máscara guardada no lleva el interruptor.\n";
+            return 14;
+        }
+        std::filesystem::remove(rotoProj);
+        std::filesystem::remove("/tmp/dcore_ui_test_roto.png");
+    }
+
+    // ── El historial CON NOMBRE: del motor hasta la orden ────────────────
+    // Una orden que edita deja un paso en el historial con SU nombre; la
+    // orden «history_labels» devuelve ese nombre (lo que el motor publicó de
+    // vuelta al registro). Aquí se comprueba el camino entero —orden → puente
+    // → motor → registro → orden—, no solo el motor.
+    {
+        // El log de la app: en macOS, ~/Library/Logs/<app>/studio.log (el
+        // nombre lleva el perfil); en el resto, el directorio de datos local.
+        auto readAppLog = [](const std::string& appName) -> std::string {
+            const char* h = getenv("HOME");
+            const std::string home = h ? h : "";
+            const std::string paths[2] = {home + "/Library/Logs/" + appName + "/studio.log",
+                                          home + "/.local/share/" + appName + "/logs/studio.log"};
+            for (const std::string& p : paths) {
+                std::ifstream f(p);
+                if (f) return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+            }
+            return {};
+        };
+        // El JSON va entre comillas simples: si no, el shell se come las
+        // comillas del JSON y el argumento llega sin ellas.
+        std::string cmd4 = "QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \"" + appPath + "\" "
+                           "--profile TestHistorial-" + runId + " "
+                           "--action import:\"" + clipPath + "\" "
+                           "--action sleep:900 "
+                           "--action 'cmd:duplicate_clip:{\"clip\":1}' "
+                           "--action sleep:900 "
+                           "--action 'cmd:history_labels:{}' "
+                           "--capture /tmp/dcore_ui_test_historial.png "
+                           "--capture-after 9000 > /dev/null 2>&1";
+        const int ret4 = std::system(cmd4.c_str());
+        if (ret4 != 0) {
+            std::cerr << "[ERROR] La app con el historial con nombre terminó con código: " << ret4 << "\n";
+            return 15;
+        }
+        const std::string hlog = readAppLog("Deathcore Studio (TestHistorial)");
+        if (hlog.find("\"undo_label\":\"Duplicar clip\"") == std::string::npos) {
+            std::cerr << "[ERROR] La orden history_labels no devolvió el nombre del paso del historial.\n"
+                      << "--- log ---\n" << hlog << "\n--------\n";
+            return 16;
+        }
+        std::filesystem::remove("/tmp/dcore_ui_test_historial.png");
     }
 
     std::filesystem::remove(projOut);

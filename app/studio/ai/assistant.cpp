@@ -12,6 +12,7 @@
 #include <QFileInfo>
 #include <QThreadPool>
 #include "../speech.h"
+#include "../perception.h"
 #include <QJsonDocument>
 #include <QSettings>
 
@@ -47,16 +48,9 @@ bool needsFilePermission(const QString& tool) {
     return c && c->fileAccess();
 }
 
-// ¿La persona ya importó este archivo al proyecto?
-bool pathInMediaLibrary(const QString& path) {
-    if (path.isEmpty()) return false;
-    const QString abs = QFileInfo(path).absoluteFilePath();
-    for (const QVariant& mv : StudioController::instance()->media()) {
-        const QString p = mv.toMap().value(QStringLiteral("path")).toString();
-        if (!p.isEmpty() && QFileInfo(p).absoluteFilePath() == abs) return true;
-    }
-    return false;
-}
+// La comprobación de la biblioteca de medios no vive aquí: está en
+// perception.* (pathInMediaLibrary / checkReadPath), porque el servidor MCP
+// tiene que cerrar la misma puerta que este asistente.
 constexpr int kMaxSteps = 24;
 QString toJsonText(const QJsonObject& o) { return QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact)); }
 }
@@ -405,14 +399,12 @@ void Assistant::runApproved(const QList<LlmToolCall>& calls, bool denyDestructiv
                                                 "(ids y tiempos actuales), cambia de enfoque o explícale a la persona qué no pudiste hacer.").arg(repeats - 1));
         else if (denyDestructive && (destructive(call.name) || cmd->fileAccess())) res = Commands::fail(QStringLiteral("La persona no lo autorizó. No lo intentes de nuevo salvo que lo pida."));
         else if (cmd->fileAccess()) {
-            // Solo se permite un archivo que la persona ya importó al proyecto.
-            // Si no, la IA podría leer cualquier archivo del disco y mandar su
-            // contenido a un modelo remoto.
-            const QString path = call.arguments.value("path").toString();
-            if (!pathInMediaLibrary(path))
-                res = Commands::fail(QStringLiteral("El archivo «%1» no está en la biblioteca del proyecto. "
-                                                   "Pídele a la persona que lo importe, o usa add_media con el id de un medio ya importado.")
-                                         .arg(QFileInfo(path).fileName()));
+            // Solo se permite un archivo que la persona ya importó al proyecto
+            // (o que está en su carpeta). Si no, la IA podría leer cualquier
+            // archivo del disco y mandar su contenido a un modelo remoto.
+            // La comprobación es la misma que hace el servidor MCP.
+            const PathVerdict gate = checkReadPath(call.arguments.value("path").toString());
+            if (!gate.allowed) res = Commands::fail(gate.reason);
             else res = C->run(call.name, call.arguments.toVariantMap());
         }
         else if (call.name == QLatin1String("transcribe_clip")) {
@@ -439,7 +431,18 @@ void Assistant::runApproved(const QList<LlmToolCall>& calls, bool denyDestructiv
             }
             else res = Commands::fail(QStringLiteral("La visión está desactivada."));
         }
-        else res = C->run(call.name, call.arguments.toVariantMap());
+        else {
+            // Las órdenes que ESCRIBEN en una ruta que da quien llama (exportar
+            // un FCPXML, capturar) solo pueden hacerlo dentro de la zona del
+            // proyecto: fuera de ella se podría pisar un archivo de la
+            // persona. Las que importan (subtítulos, Lottie) se quedan como
+            // estaban: el asistente pide permiso y la persona decide.
+            const PathVerdict gate = cmd->mutating()
+                ? PathVerdict{}
+                : checkWritePath(call.arguments.value("path").toString());
+            if (!gate.allowed) res = Commands::fail(gate.reason);
+            else res = C->run(call.name, call.arguments.toVariantMap());
+        }
         const bool ok = res.value("ok").toBool();
         if (ok && cmd && cmd->mutating()) ++lastRunEdits_;
         results_.append(QJsonObject{{"id", call.id}, {"name", call.name}, {"result", QJsonObject::fromVariantMap(res)}});
@@ -462,51 +465,11 @@ void Assistant::maybeFinish() {
     finishTools();
 }
 
-namespace {
-// Lo que hace falta para escuchar o ver un clip (tiempos en µs).
-struct ClipSpan { bool ok = false; QString path; double speed = 1; qint64 start = 0, dur = 0, in = 0; };
-ClipSpan clipSpan(int clipId) {
-    auto* S = StudioController::instance();
-    ClipSpan r;
-    const QVariantMap c = S->findClip(clipId).value("clip").toMap();
-    if (c.isEmpty()) return r;
-    for (const QVariant& m : S->media()) if (m.toMap().value("id").toInt() == c.value("source").toInt()) r.path = m.toMap().value("path").toString();
-    r.speed = std::max(0.01, c.value("speed", 1.0).toDouble());
-    r.start = qint64(c.value("start").toDouble()); r.dur = qint64(c.value("duration").toDouble()); r.in = qint64(c.value("in").toDouble());
-    r.ok = true;
-    return r;
-}
-
-double r2(double v) { return std::round(v * 100) / 100; }
-
-// Escuchar (bloquea; en un hilo de trabajo): frases cortas con tiempos de la
-// LÍNEA DE TIEMPO y, si se pide, cada palabra. Sin whisper: dónde se habla.
-QJsonObject listen(const ClipSpan& c, const QString& lang, bool words, QString* err, int* phrases) {
-    auto tl = [&](qint64 srcUs) { return r2((double(c.start) + double(srcUs - c.in) / c.speed) / 1e6); };
-    const qint64 srcEnd = c.in + qint64(double(c.dur) * c.speed);
-    QString why;
-    if (!whisperReady(&why)) {
-        const auto sp = detectSpeech(c.path, c.in, srcEnd, 350'000, 80'000, err);
-        QJsonArray arr;
-        for (const auto& x : sp) arr.append(QJsonArray{tl(x.a), tl(x.b)});
-        if (phrases) *phrases = int(arr.size());
-        return QJsonObject{{"speech", arr}, {"listen_note", QStringLiteral("Sin transcripción (%1): solo los tramos donde se habla.").arg(why)}};
-    }
-    const auto w = transcribe(c.path, c.in, srcEnd, lang.isEmpty() ? QStringLiteral("auto") : lang, err);
-    if (w.empty()) return {};
-    const auto ph = groupPhrases(w);
-    QJsonArray pa;
-    for (const auto& s : ph) pa.append(QJsonObject{{"start", tl(s.a)}, {"end", tl(s.b)}, {"text", s.text}});
-    QJsonObject o{{"segments", pa}};
-    if (words) {
-        QJsonArray wa;
-        for (const auto& s : w) wa.append(QJsonArray{tl(s.a), tl(s.b), s.text});
-        o["words"] = wa;
-    }
-    if (phrases) *phrases = int(pa.size());
-    return o;
-}
-} // namespace
+// Lo que hace falta para escuchar o ver un clip (tiempos en µs) y la
+// transcripción viven en perception.{h,cpp}: las usan también las órdenes del
+// registro (y por tanto el servidor MCP). El asistente conserva su propia
+// maquinaria asíncrona (asyncPending_, mergeAsync, runGen_), que es la que
+// le permite encadenar varias órdenes sin bloquear la interfaz.
 
 void Assistant::mergeAsync(int idx, int gen, const QJsonObject& add) {
     if (gen != runGen_ || idx >= results_.size()) return;
@@ -523,7 +486,7 @@ void Assistant::mergeAsync(int idx, int gen, const QJsonObject& add) {
 // va en tiempo de la LÍNEA DE TIEMPO para que la IA corte con keep_ranges.
 void Assistant::startTranscribe(int idx, const LlmToolCall& call) {
     const int clipId = call.arguments.value("clip").toInt();
-    const ClipSpan c = clipSpan(clipId);
+    const ClipSpan c = clipSpan(*StudioController::instance(), clipId);
     const int gen = runGen_;
     ++asyncPending_;
     auto failLater = [this, idx, gen](const QString& why) {
@@ -541,7 +504,7 @@ void Assistant::startTranscribe(int idx, const LlmToolCall& call) {
     QThreadPool::globalInstance()->start([self, idx, gen, c, lang, words] {
         QElapsedTimer t; t.start();
         QString err; int n = 0;
-        QJsonObject o = listen(c, lang, words, &err, &n);
+        QJsonObject o = listenSpan(c, lang, words, &err, &n);
         const qint64 ms = t.elapsed();
         if (!self) return;
         QMetaObject::invokeMethod(self, [self, idx, gen, o, err, n, ms] {
@@ -571,7 +534,7 @@ void Assistant::startWatch(int idx, const LlmToolCall& call) {
     // Sin clip: la SECUENCIA entera (o start/end) tal como se ve; solo imagen.
     ClipSpan c;
     if (clipId > 0) {
-        c = clipSpan(clipId);
+        c = clipSpan(*S, clipId);
         if (!c.ok) { failLater(QStringLiteral("No existe el clip %1 (tras cortar, los trozos tienen ids nuevos: mira el estado del proyecto). Sin clip, watch_clip mira la secuencia completa.").arg(clipId)); return; }
     } else {
         c.start = 0; c.dur = qint64(S->duration());
@@ -625,7 +588,7 @@ void Assistant::startWatch(int idx, const LlmToolCall& call) {
         QPointer<Assistant> self(this);
         QThreadPool::globalInstance()->start([self, idx, gen, part, lang] {
             QString err; int nph = 0;
-            QJsonObject o = listen(part, lang, false, &err, &nph);
+            QJsonObject o = listenSpan(part, lang, false, &err, &nph);
             if (!self) return;
             QMetaObject::invokeMethod(self, [self, idx, gen, o, err, nph] {
                 if (!self) return;

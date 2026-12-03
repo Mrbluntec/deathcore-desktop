@@ -9,6 +9,13 @@ import DeathcoreStudio
 ColumnLayout {
     id: pane
     property InspectorPanel insp
+    property bool scaleLinked: true
+    readonly property int currentClipId: pane.insp ? pane.insp.clipId : 0
+    onCurrentClipIdChanged: Qt.callLater(() => {
+        if (!pane.insp || pane.currentClipId <= 0) { pane.scaleLinked = true; return }
+        const sx = pane.insp.propData("scale_x"), sy = pane.insp.propData("scale_y")
+        pane.scaleLinked = (!sx || !sy) || Math.abs(Project.evaluate(sx, Studio.position) - Project.evaluate(sy, Studio.position)) < 0.005
+    })
     spacing: 0
 
     InspSection {
@@ -17,7 +24,9 @@ ColumnLayout {
         trailing: Component {
             AbstractButton {
                 id: allKeys
-                readonly property var props: [["pos_x", "pos_x"], ["pos_y", "pos_y"], ["scale", "scale_x"], ["rotation", "rotation"], ["opacity", "opacity"]]
+                readonly property var props: pane.scaleLinked
+                    ? [["pos_x", "pos_x"], ["pos_y", "pos_y"], ["scale", "scale_x"], ["rotation", "rotation"], ["opacity", "opacity"]]
+                    : [["pos_x", "pos_x"], ["pos_y", "pos_y"], ["scale_x", "scale_x"], ["scale_y", "scale_y"], ["rotation", "rotation"], ["opacity", "opacity"]]
                 readonly property bool allHere: {
                     Studio.position
                     if (!pane.insp.clipData) return false
@@ -72,10 +81,81 @@ ColumnLayout {
             pdata: pane.insp.propData("pos_y")
             min: -2; max: 2; factor: Studio.frameHeight / 2; unit: " px"
         }
-        PropertyRow {
-            label: qsTr("Escala"); clipId: pane.insp.clipId; prop: "scale"
-            pdata: pane.insp.propData("scale")
-            min: 0; max: 4; factor: 100; unit: " %"
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 4
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 0
+                PropertyRow {
+                    visible: pane.scaleLinked
+                    label: qsTr("Escala"); clipId: pane.insp.clipId; prop: "scale"
+                    pdata: pane.insp.propData("scale")
+                    min: 0; max: 4; factor: 100; stepSize: 1; unit: " %"
+                }
+                PropertyRow {
+                    visible: !pane.scaleLinked
+                    label: qsTr("Escala X"); clipId: pane.insp.clipId; prop: "scale_x"
+                    pdata: pane.insp.propData("scale_x")
+                    min: 0; max: 4; factor: 100; stepSize: 1; unit: " %"
+                }
+                PropertyRow {
+                    visible: !pane.scaleLinked
+                    label: qsTr("Escala Y"); clipId: pane.insp.clipId; prop: "scale_y"
+                    pdata: pane.insp.propData("scale_y")
+                    min: 0; max: 4; factor: 100; stepSize: 1; unit: " %"
+                }
+            }
+            AbstractButton {
+                id: scaleLinkBtn
+                hoverEnabled: true
+                checkable: true
+                checked: pane.scaleLinked
+                Layout.preferredWidth: 28
+                Layout.preferredHeight: pane.scaleLinked ? 30 : 62
+                Layout.alignment: Qt.AlignVCenter
+                focusPolicy: Qt.StrongFocus
+                Accessible.name: pane.scaleLinked ? qsTr("Desenlazar proporción X/Y") : qsTr("Enlazar proporción X/Y")
+                ToolTip.visible: hovered
+                ToolTip.delay: 400
+                ToolTip.text: pane.scaleLinked ? qsTr("Proporción bloqueada (clic para editar X e Y por unidad)")
+                                               : qsTr("Proporción libre (clic para enlazar X e Y)")
+                onClicked: {
+                    const next = !pane.scaleLinked
+                    pane.scaleLinked = next
+                    if (next && pane.insp && pane.insp.clipId > 0) {
+                        const sx = Project.evaluate(pane.insp.propData("scale_x"), Studio.position)
+                        const sy = Project.evaluate(pane.insp.propData("scale_y"), Studio.position)
+                        if (Math.abs(sx - sy) > 0.005) {
+                            if (pane.insp.layerEdit) Studio.setLayerTransform(pane.insp.clipId, "scale", sx)
+                            else Studio.setProperty(pane.insp.clipId, -1, "scale", sx)
+                        }
+                    }
+                }
+                contentItem: Column {
+                    anchors.centerIn: parent
+                    spacing: 1
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: pane.scaleLinked ? "🔗" : "⛓"
+                        opacity: pane.scaleLinked ? 1.0 : 0.55
+                        font.pixelSize: 12
+                    }
+                    Text {
+                        visible: !pane.scaleLinked
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: "X·Y"
+                        color: Theme.text3
+                        font { family: Theme.mono; pixelSize: 8 }
+                    }
+                }
+                background: Rectangle {
+                    radius: Theme.radiusControl
+                    color: pane.scaleLinked ? Theme.accentTint : (scaleLinkBtn.hovered ? Theme.surface2 : Theme.surface1)
+                    border.width: scaleLinkBtn.visualFocus ? 2 : 1
+                    border.color: scaleLinkBtn.visualFocus || pane.scaleLinked ? Theme.accent : Theme.line
+                }
+            }
         }
         PropertyRow {
             label: qsTr("Rotación"); clipId: pane.insp.clipId; prop: "rotation"

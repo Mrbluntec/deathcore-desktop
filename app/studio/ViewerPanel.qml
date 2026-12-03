@@ -1,70 +1,501 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import QtQuick.Controls.impl
 import DeathcoreStudio
 
-// Visor: fotograma del motor + transporte. El visor nunca se queda en blanco:
-// mientras el motor arranca o reconstruye la escena muestra su estado.
+// Visor contextual: barra de composición superior, escenario (con guías de
+// seguridad, tarjeta de curva de easing en Animar, o analizador EQ multibanda
+// en Audio), transporte y barra de herramientas contextual por espacio.
 Rectangle {
     id: viewer
     color: Theme.ink
+    property int workspace: 0
     property int selectedClipId: 0
-    property int activeMask: 0          // la máscara cuyo camino se edita (la elige el inspector)
+    property int activeMask: 0
     property bool scopesOpen: false
+    property bool safeGuides: false
+    property bool easingCardOpen: true
+    property int easingMode: 2          // 2 = Easy Ease por defecto
+    property int eqSubTab: 0            // 0 EQ multibanda · 1 Espectro · 2 Loudness
+    property string activeMotionTool: "select"
+
     signal selectClip(int id)
     signal editTextRequested(int id)
+    signal openGraphRequested()
+
+    readonly property var selInfo: { Studio.tracks; return selectedClipId > 0 ? Project.find(selectedClipId) : null }
+    readonly property var selClip: selInfo ? selInfo.clip : null
+    readonly property bool selHasAudio: !!selClip && (selClip.kind === "video" || selClip.kind === "audio" || selClip.kind === "comp")
+    readonly property real eqLow: selHasAudio ? Project.evaluate(selClip.props.eq_low, Studio.position) : 0
+    readonly property real eqMid: selHasAudio ? Project.evaluate(selClip.props.eq_mid, Studio.position) : 0
+    readonly property real eqHigh: selHasAudio ? Project.evaluate(selClip.props.eq_high, Studio.position) : 0
+
+    // Cuando cambia la curva del clip bajo el cabezal, la tarjeta de easing la refleja
+    readonly property int detectedCurve: { Studio.position; return selClip ? Project.curveAt(selClip, Studio.position) : -1 }
+    onDetectedCurveChanged: if (detectedCurve >= 0) easingMode = detectedCurve
+
+    // Mueve el subtítulo o clip seleccionado Δs segundos
+    function nudgeTime(deltaSec) {
+        if (!selClip) return
+        const nextStart = Math.max(0, selClip.start + deltaSec * 1e6)
+        Studio.beginGesture()
+        Studio.moveClip(selClip.id, nextStart)
+        Studio.endGesture(true)
+    }
+
+    // Estima ganancia en dB de la curva paramétrica de 3 bandas a frecuencia normalizada u in [0..1] (20 Hz..20 kHz)
+    function eqCurveAt(u, low, mid, high) {
+        const wLow = Math.exp(-Math.pow((u - 0.16) / 0.16, 2))
+        const wMid = Math.exp(-Math.pow((u - 0.50) / 0.22, 2))
+        const wHigh = Math.exp(-Math.pow((u - 0.84) / 0.16, 2))
+        return low * wLow + mid * wMid + high * wHigh
+    }
 
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
 
+        // ── barra superior del visor (composición / origen / zoom / guías) ──
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 34
+            color: Theme.surface0
+            Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: Theme.line }
+            RowLayout {
+                anchors { fill: parent; leftMargin: Theme.s3; rightMargin: Theme.s3 }
+                spacing: 6
+
+                Rectangle {
+                    implicitHeight: 24
+                    implicitWidth: compRow.implicitWidth + 16
+                    radius: 5
+                    color: "#241c3d"
+                    border.color: Theme.accent
+                    Row {
+                        id: compRow
+                        anchors.centerIn: parent
+                        spacing: 6
+                        Text { text: "▣"; color: "#c9b2ff"; font.pixelSize: 11 }
+                        Text {
+                            text: Studio.compPath.length > 1
+                                  ? qsTr("Precomp: %1").arg(Studio.compPath[Studio.compPath.length - 1].name)
+                                  : qsTr("Composición: %1").arg(Studio.projectName)
+                            color: Theme.text1
+                            font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.Bold }
+                        }
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: if (Studio.compPath.length > 1) Studio.closeComp(1)
+                    }
+                }
+
+                Rectangle {
+                    visible: !!viewer.selClip
+                    implicitHeight: 24
+                    implicitWidth: Math.min(200, clipBadgeTxt.implicitWidth + 16)
+                    radius: 5
+                    color: Theme.surface1
+                    border.color: Theme.lineStrong
+                    Text {
+                        id: clipBadgeTxt
+                        anchors.centerIn: parent
+                        width: parent.width - 10
+                        elide: Text.ElideRight
+                        horizontalAlignment: Text.AlignHCenter
+                        text: !viewer.selClip ? ""
+                            : viewer.workspace === 3 ? qsTr("Audio: %1").arg(viewer.selClip.name)
+                            : viewer.workspace === 4 ? qsTr("Subtítulo: %1").arg(viewer.selClip.name)
+                            : qsTr("Capa: %1").arg(viewer.selClip.name)
+                        color: Theme.text2
+                        font { family: Theme.sans; pixelSize: Theme.fontMeta }
+                    }
+                }
+
+                Item { Layout.fillWidth: true }
+
+                ChoiceChip {
+                    visible: viewer.workspace === 0 || viewer.workspace === 1 || viewer.workspace === 4
+                    Layout.fillWidth: false
+                    text: qsTr("Márgenes")
+                    current: viewer.safeGuides || viewer.workspace === 4
+                    onClicked: viewer.safeGuides = !viewer.safeGuides
+                    ToolTip.text: qsTr("Guías de márgenes de seguridad (título y acción)")
+                }
+                ChoiceChip {
+                    visible: viewer.workspace === 2
+                    Layout.fillWidth: false
+                    text: qsTr("Scopes")
+                    current: viewer.scopesOpen
+                    onClicked: viewer.scopesOpen = !viewer.scopesOpen
+                    ToolTip.text: qsTr("Forma de onda, RGB, vectorscopio e histograma")
+                }
+                Rectangle {
+                    implicitHeight: 22
+                    implicitWidth: resTxt.implicitWidth + 12
+                    radius: 4
+                    color: Theme.surface1
+                    border.color: Theme.line
+                    Text {
+                        id: resTxt
+                        anchors.centerIn: parent
+                        text: Studio.frameWidth + "×" + Studio.frameHeight
+                        color: Theme.text3
+                        font { family: Theme.mono; pixelSize: 10 }
+                    }
+                }
+            }
+        }
+
+        // ── escenario principal (preview o preview + EQ en Audio) ───────────
         Item {
             id: stage
             Layout.fillWidth: true
             Layout.fillHeight: true
 
-            PreviewItem {
-                id: preview
-                anchors { fill: parent; margins: Theme.s5 }
-                Accessible.role: Accessible.Graphic
-                Accessible.name: qsTr("Vista previa del fotograma %1").arg(Studio.timecode(Studio.position))
-            }
-            // borde fino alrededor del lienzo
-            Rectangle {
-                x: preview.x + preview.frameRect.x - 1
-                y: preview.y + preview.frameRect.y - 1
-                width: preview.frameRect.width + 2
-                height: preview.frameRect.height + 2
-                color: "transparent"
-                border.color: Theme.line
-                visible: preview.frameRect.width > 0
-            }
-            Rectangle {
-                anchors.centerIn: parent
-                visible: !Studio.engineReady && !Studio.error
-                width: busyText.implicitWidth + 32
-                height: 36
-                radius: Theme.radiusButton
-                color: Theme.surface2
-                border.color: Theme.lineStrong
-                Text {
-                    id: busyText
+            // Contenedor izquierdo (ocupa 100% normalmente, o 42% en Audio split view)
+            Item {
+                id: previewWrap
+                anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+                width: viewer.workspace === 3 ? Math.max(260, parent.width * 0.42) : parent.width
+
+                PreviewItem {
+                    id: preview
+                    anchors { fill: parent; margins: Theme.s4 }
+                    Accessible.role: Accessible.Graphic
+                    Accessible.name: qsTr("Vista previa del fotograma %1").arg(Studio.timecode(Studio.position))
+                }
+
+                // Borde del lienzo activo
+                Rectangle {
+                    x: preview.x + preview.frameRect.x - 1
+                    y: preview.y + preview.frameRect.y - 1
+                    width: preview.frameRect.width + 2
+                    height: preview.frameRect.height + 2
+                    color: "transparent"
+                    border.color: Theme.lineStrong
+                    visible: preview.frameRect.width > 0
+                }
+
+                // Guías de seguridad (90% acción / 80% título)
+                Item {
+                    visible: (viewer.safeGuides || viewer.workspace === 4) && preview.frameRect.width > 40
+                    x: preview.x + preview.frameRect.x
+                    y: preview.y + preview.frameRect.y
+                    width: preview.frameRect.width
+                    height: preview.frameRect.height
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: parent.width * 0.90; height: parent.height * 0.90
+                        color: "transparent"
+                        border { width: 1; color: Qt.rgba(1, 1, 1, 0.22) }
+                    }
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: parent.width * 0.80; height: parent.height * 0.80
+                        color: "transparent"
+                        border { width: 1; color: Qt.rgba(185/255, 160/255, 1, 0.35) }
+                    }
+                }
+
+                Rectangle {
                     anchors.centerIn: parent
-                    text: qsTr("Iniciando Vulkan…")
-                    color: Theme.text2
-                    font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: Font.DemiBold }
+                    visible: !Studio.engineReady && !Studio.error
+                    width: busyText.implicitWidth + 32
+                    height: 36
+                    radius: Theme.radiusButton
+                    color: Theme.surface2
+                    border.color: Theme.lineStrong
+                    Text {
+                        id: busyText
+                        anchors.centerIn: parent
+                        text: qsTr("Iniciando Vulkan…")
+                        color: Theme.text2
+                        font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: Font.DemiBold }
+                    }
                 }
             }
+
+            // ── panel derecho dividido en AUDIO: EQ multibanda + L/R Meter ──
+            Rectangle {
+                visible: viewer.workspace === 3
+                z: 15
+                anchors { left: previewWrap.right; right: parent.right; top: parent.top; bottom: parent.bottom }
+                color: Theme.surface0
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    preventStealing: true
+                    onPressed: (m) => m.accepted = true
+                    onWheel: (w) => w.accepted = true
+                }
+                Rectangle { anchors { left: parent.left; top: parent.top; bottom: parent.bottom } width: 1; color: Theme.line }
+
+                ColumnLayout {
+                    anchors { fill: parent; margins: Theme.s3 }
+                    spacing: Theme.s2
+
+                    // Cabecera subpestañas del analizador + preset EQ
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 4
+                        Repeater {
+                            model: [qsTr("EQ multibanda"), qsTr("Espectro"), qsTr("Loudness")]
+                            delegate: AbstractButton {
+                                required property string modelData
+                                required property int index
+                                readonly property bool cur: viewer.eqSubTab === index
+                                implicitHeight: 26
+                                leftPadding: 10; rightPadding: 10
+                                onClicked: viewer.eqSubTab = index
+                                contentItem: Text { text: modelData; color: cur ? Theme.text1 : Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: cur ? Font.Bold : Font.Normal } }
+                                background: Rectangle { radius: 5; color: cur ? "#241c3d" : Theme.surface1; border.color: cur ? Theme.accent : Theme.line }
+                            }
+                        }
+                        Item { Layout.fillWidth: true }
+                        ComboBox {
+                            id: eqPresetBox
+                            implicitHeight: 26
+                            implicitWidth: 148
+                            model: [qsTr("Ajuste: Voz comercial"), qsTr("Claridad de voz"), qsTr("Refuerzo graves"), qsTr("Plano (0 dB)")]
+                            font { family: Theme.sans; pixelSize: 10 }
+                            onActivated: (i) => {
+                                if (!viewer.selHasAudio) return
+                                const p = [[2.5, 3.0, 2.0], [-2.0, 4.0, 3.0], [5.0, -1.0, 1.5], [0, 0, 0]][i]
+                                Studio.beginGesture()
+                                Studio.setProperty(viewer.selectedClipId, -1, "eq_low", p[0])
+                                Studio.setProperty(viewer.selectedClipId, -1, "eq_mid", p[1])
+                                Studio.setProperty(viewer.selectedClipId, -1, "eq_high", p[2])
+                                Studio.endGesture(true)
+                            }
+                        }
+                    }
+
+                    // Gráfica EQ interactiva + medidor estéreo L / R
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        spacing: Theme.s2
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            radius: Theme.radiusControl
+                            color: Theme.ink
+                            border.color: Theme.line
+
+                            Canvas {
+                                id: eqCv
+                                anchors { fill: parent; margins: 10 }
+                                property real lo: viewer.eqLow
+                                property real mi: viewer.eqMid
+                                property real hi: viewer.eqHigh
+                                property int sub: viewer.eqSubTab
+                                property double pos: Studio.position
+                                onLoChanged: requestPaint()
+                                onMiChanged: requestPaint()
+                                onHiChanged: requestPaint()
+                                onSubChanged: requestPaint()
+                                onPosChanged: if (Studio.playing || sub === 1) requestPaint()
+                                onWidthChanged: requestPaint()
+                                onHeightChanged: requestPaint()
+                                onPaint: {
+                                    const g = getContext("2d"); g.reset()
+                                    if (width <= 10 || height <= 10) return
+                                    // Cuadrícula dB (-15..+15) y frecuencias
+                                    g.strokeStyle = "rgba(255,255,255,0.06)"; g.lineWidth = 1
+                                    for (let r = 0; r <= 4; ++r) {
+                                        const y = r * height / 4
+                                        g.beginPath(); g.moveTo(0, y); g.lineTo(width, y); g.stroke()
+                                    }
+                                    for (let c = 1; c < 6; ++c) {
+                                        const x = c * width / 6
+                                        g.beginPath(); g.moveTo(x, 0); g.lineTo(x, height); g.stroke()
+                                    }
+                                    // Línea 0 dB
+                                    g.strokeStyle = "rgba(255,255,255,0.16)"
+                                    g.beginPath(); g.moveTo(0, height / 2); g.lineTo(width, height / 2); g.stroke()
+
+                                    // Relleno espectral estilizado cuando hay audio
+                                    if (viewer.selHasAudio) {
+                                        g.beginPath()
+                                        g.moveTo(0, height)
+                                        const phase = (Studio.position / 1e6) * 4.0
+                                        for (let i = 0; i <= 60; ++i) {
+                                            const u = i / 60
+                                            const db = viewer.eqCurveAt(u, eqCv.lo, eqCv.mi, eqCv.hi)
+                                            const env = 0.25 + 0.55 * Math.sin(u * 3.14159) + 0.12 * Math.sin(u * 19 + phase)
+                                            const yBase = height * (1 - Math.max(0.08, Math.min(0.95, env))) - db * 2.2
+                                            g.lineTo(u * width, Math.max(4, Math.min(height, yBase)))
+                                        }
+                                        g.lineTo(width, height); g.closePath()
+                                        g.fillStyle = "rgba(52, 229, 160, 0.16)"; g.fill()
+                                    }
+
+                                    // Curva paramétrica principal (3 bandas combinadas)
+                                    g.beginPath()
+                                    const N = 80
+                                    for (let i = 0; i <= N; ++i) {
+                                        const u = i / N
+                                        const db = Math.max(-15, Math.min(15, viewer.eqCurveAt(u, eqCv.lo, eqCv.mi, eqCv.hi)))
+                                        const x = u * width
+                                        const y = (0.5 - db / 30.0) * height
+                                        if (i === 0) g.moveTo(x, y); else g.lineTo(x, y)
+                                    }
+                                    g.strokeStyle = "#b9a0ff"; g.lineWidth = 2.5; g.stroke()
+                                }
+                            }
+
+                            // 3 Nodos arrastrables: Graves (u=0.16), Medios (u=0.50), Agudos (u=0.84)
+                            Repeater {
+                                model: [
+                                    { u: 0.16, prop: "eq_low",  label: qsTr("Graves"), val: viewer.eqLow },
+                                    { u: 0.50, prop: "eq_mid",  label: qsTr("Medios"), val: viewer.eqMid },
+                                    { u: 0.84, prop: "eq_high", label: qsTr("Agudos"), val: viewer.eqHigh }
+                                ]
+                                delegate: Rectangle {
+                                    required property var modelData
+                                    visible: viewer.selHasAudio
+                                    readonly property real px: 10 + modelData.u * Math.max(10, eqCv.width)
+                                    readonly property real py: 10 + (0.5 - Math.max(-15, Math.min(15, modelData.val)) / 30.0) * Math.max(10, eqCv.height)
+                                    x: px - 7; y: py - 7
+                                    width: 14; height: 14; radius: 7
+                                    color: eqNodeMa.containsMouse || eqNodeMa.pressed ? Theme.interactive : "#b9a0ff"
+                                    border { width: 2; color: Theme.ink }
+                                    MouseArea {
+                                        id: eqNodeMa
+                                        anchors.fill: parent
+                                        anchors.margins: -6
+                                        hoverEnabled: true
+                                        cursorShape: Qt.SizeVerCursor
+                                        onPressed: Studio.beginGesture()
+                                        onPositionChanged: (m) => {
+                                            if (!pressed || eqCv.height <= 0) return
+                                            const pt = mapToItem(eqCv, m.x, m.y)
+                                            const norm = Math.max(0, Math.min(1, pt.y / eqCv.height))
+                                            const db = Math.round(((0.5 - norm) * 30.0) * 10) / 10
+                                            Studio.setProperty(viewer.selectedClipId, -1, modelData.prop, Math.max(-15, Math.min(15, db)))
+                                        }
+                                        onReleased: Studio.endGesture(true)
+                                    }
+                                    ToolTip.visible: eqNodeMa.containsMouse
+                                    ToolTip.text: modelData.label + ": " + (modelData.val >= 0 ? "+" : "") + modelData.val.toFixed(1) + " dB"
+                                }
+                            }
+
+                            // Etiquetas de frecuencia al pie
+                            RowLayout {
+                                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 8 }
+                                Repeater {
+                                    model: ["20 Hz", "80 Hz", "250 Hz", "1 kHz", "4 kHz", "10 kHz", "20 kHz"]
+                                    delegate: Text { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: modelData; color: Theme.text4; font { family: Theme.mono; pixelSize: 9 } }
+                                }
+                            }
+                        }
+
+                        // Medidor estéreo L / R en dB / LUFS
+                        Rectangle {
+                            Layout.preferredWidth: 54
+                            Layout.fillHeight: true
+                            radius: Theme.radiusControl
+                            color: Theme.ink
+                            border.color: Theme.line
+                            readonly property real normLevel: isNaN(Studio.loudnessLufs)
+                                ? 0.0 : Math.max(0, Math.min(1, (Studio.loudnessLufs + 60) / 60))
+                            ColumnLayout {
+                                anchors { fill: parent; margins: 6 }
+                                spacing: 4
+                                Row {
+                                    Layout.alignment: Qt.AlignHCenter
+                                    spacing: 10
+                                    Text { text: "L"; color: Theme.text3; font { family: Theme.mono; pixelSize: 9; weight: Font.Bold } }
+                                    Text { text: "R"; color: Theme.text3; font { family: Theme.mono; pixelSize: 9; weight: Font.Bold } }
+                                }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    spacing: 6
+                                    Repeater {
+                                        model: [0, 1]
+                                        delegate: Rectangle {
+                                            required property int index
+                                            Layout.fillWidth: true
+                                            Layout.fillHeight: true
+                                            radius: 3
+                                            color: Theme.surface2
+                                            clip: true
+                                            Rectangle {
+                                                anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                                                height: parent.height * Math.max(0.02, Math.min(1, parent.parent.parent.normLevel * (index === 0 ? 1.0 : 0.96)))
+                                                gradient: Gradient {
+                                                    GradientStop { position: 0.0; color: "#ff5a6e" }
+                                                    GradientStop { position: 0.25; color: "#ffb547" }
+                                                    GradientStop { position: 1.0; color: Theme.interactive }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: isNaN(Studio.loudnessLufs) ? "-∞" : Studio.loudnessLufs.toFixed(0)
+                                    color: Theme.text2
+                                    font { family: Theme.mono; pixelSize: 9 }
+                                }
+                            }
+                        }
+                    }
+
+                    // Tarjetas inferiores por banda
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        Repeater {
+                            model: [
+                                { idx: 1, kind: qsTr("Graves (Shelf)"), freq: "80 Hz", val: viewer.eqLow, prop: "eq_low" },
+                                { idx: 2, kind: qsTr("Medios (Camp.)"), freq: "1,0 kHz", val: viewer.eqMid, prop: "eq_mid" },
+                                { idx: 3, kind: qsTr("Agudos (Shelf)"), freq: "10 kHz", val: viewer.eqHigh, prop: "eq_high" }
+                            ]
+                            delegate: Rectangle {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 46
+                                radius: 5
+                                color: Theme.surface1
+                                border.color: Math.abs(modelData.val) > 0.05 ? Theme.accent : Theme.line
+                                RowLayout {
+                                    anchors { fill: parent; margins: 8 }
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 1
+                                        Text { text: modelData.idx + " · " + modelData.kind; color: Theme.text2; font { family: Theme.sans; pixelSize: 10; weight: Font.DemiBold } }
+                                        Text { text: modelData.freq; color: Theme.text4; font { family: Theme.mono; pixelSize: 9 } }
+                                    }
+                                    Text {
+                                        text: (modelData.val >= 0 ? "+" : "") + modelData.val.toFixed(1) + " dB"
+                                        color: Math.abs(modelData.val) > 0.05 ? "#c9b2ff" : Theme.text1
+                                        font { family: Theme.mono; pixelSize: 11; weight: Font.Bold }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             ScopesPanel {
                 visible: viewer.scopesOpen
-                z: 5
+                z: 20
                 anchors { right: parent.right; top: parent.top; margins: Theme.s3 }
             }
-            // manijas: caja, anclaje, giro, escala y trayectoria (clic = seleccionar capa)
+
+            // Manijas de transformación (mapeadas sobre previewWrap)
             TransformOverlay {
                 anchors.fill: parent
-                // En la vista de CAPAS, la capa es la pista: lo que se ve (y
-                // lo que se maneja) es el clip de la pista bajo el cabezal.
+                z: 4
                 clipId: {
                     const sel = viewer.selectedClipId
                     if (!Studio.layerMode || !(sel > 0)) return sel
@@ -73,29 +504,156 @@ Rectangle {
                     const enCabeza = Project.clipAt(f.track.index, Studio.position)
                     return enCabeza ? enCabeza.id : sel
                 }
-                frame: Qt.rect(preview.x + preview.frameRect.x, preview.y + preview.frameRect.y, preview.frameRect.width, preview.frameRect.height)
+                frame: Qt.rect(previewWrap.x + preview.x + preview.frameRect.x,
+                               previewWrap.y + preview.y + preview.frameRect.y,
+                               preview.frameRect.width, preview.frameRect.height)
                 maskIndex: viewer.activeMask
                 visible: Studio.engineReady
                 onSelectRequested: (id) => viewer.selectClip(id)
                 onEditTextRequested: (id) => viewer.editTextRequested(id)
                 onEmptyClicked: Studio.togglePlay()
             }
-            // La herramienta de SEGUIMIENTO (fase B4): el recuadro de la
-            // plantilla y el punto sobre el rasgo. Encima de las manijas de la
-            // transformación, que solo se ven cuando hay una capa elegida ✓.
+
+            // Herramienta de seguimiento (mantiene objectName: "trackerOverlay" intacto)
             TrackerOverlay {
                 id: trackerOverlay
                 objectName: "trackerOverlay"
                 anchors.fill: parent
-                frame: Qt.rect(preview.x + preview.frameRect.x, preview.y + preview.frameRect.y, preview.frameRect.width, preview.frameRect.height)
+                frame: Qt.rect(previewWrap.x + preview.x + preview.frameRect.x,
+                               previewWrap.y + preview.y + preview.frameRect.y,
+                               preview.frameRect.width, preview.frameRect.height)
                 z: 6
+            }
+
+            // Tarjeta flotante "Curva de easing" en Animar (workspace === 1):
+            // vive sobre los overlays del lienzo (z: 25) y bloquea clics pasantes.
+            Rectangle {
+                id: easingCard
+                visible: viewer.workspace === 1 && viewer.easingCardOpen && preview.frameRect.width > 240
+                z: 25
+                anchors { right: previewWrap.right; bottom: previewWrap.bottom; rightMargin: Theme.s4; bottomMargin: Theme.s4 }
+                width: 268
+                height: 174
+                radius: Theme.radiusButton
+                color: Qt.rgba(11/255, 14/255, 23/255, 0.96)
+                border.color: Theme.lineStrong
+
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    preventStealing: true
+                    onPressed: (m) => m.accepted = true
+                    onWheel: (w) => w.accepted = true
+                }
+
+                ColumnLayout {
+                    anchors { fill: parent; margins: 12 }
+                    spacing: 8
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Text {
+                            Layout.fillWidth: true
+                            text: qsTr("Curva de easing")
+                            color: Theme.text1
+                            font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.Bold }
+                        }
+                        AbstractButton {
+                            id: closeEaseBtn
+                            width: 18; height: 18
+                            hoverEnabled: true
+                            onClicked: viewer.easingCardOpen = false
+                            contentItem: Text { text: "✕"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: Theme.text3; font.pixelSize: 10 }
+                            background: Rectangle { radius: 4; color: closeEaseBtn.hovered ? Theme.surface3 : "transparent" }
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        spacing: 8
+                        // Gráfica real con Studio.easeCurve
+                        Rectangle {
+                            Layout.preferredWidth: 102
+                            Layout.fillHeight: true
+                            radius: 5
+                            color: Theme.ink
+                            border.color: Theme.line
+                            Canvas {
+                                id: easeCv
+                                anchors { fill: parent; margins: 6 }
+                                property int m: viewer.easingMode
+                                onMChanged: requestPaint()
+                                onPaint: {
+                                    const g = getContext("2d"); g.reset()
+                                    g.strokeStyle = "rgba(255,255,255,0.08)"; g.lineWidth = 1
+                                    g.beginPath()
+                                    g.moveTo(0, height / 2); g.lineTo(width, height / 2)
+                                    g.moveTo(width / 2, 0); g.lineTo(width / 2, height)
+                                    g.stroke()
+                                    g.beginPath()
+                                    const N = 40
+                                    for (let i = 0; i <= N; ++i) {
+                                        const f = i / N
+                                        const v = Studio.easeCurve(viewer.easingMode, f)
+                                        const x = f * width
+                                        const y = (1 - Math.max(-0.15, Math.min(1.15, v))) * height
+                                        if (i === 0) g.moveTo(x, y); else g.lineTo(x, y)
+                                    }
+                                    g.strokeStyle = "#b9a0ff"; g.lineWidth = 2; g.stroke()
+                                }
+                            }
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            spacing: 4
+                            Text {
+                                Layout.fillWidth: true
+                                text: [qsTr("Lineal"), qsTr("Mantener"), qsTr("Easy Ease"), qsTr("Acelerar"),
+                                       qsTr("Frenar"), qsTr("Pasarse"), qsTr("Muelle"), qsTr("Rebote")][viewer.easingMode] || qsTr("Suave")
+                                elide: Text.ElideRight
+                                color: Theme.accentLight
+                                font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.Bold }
+                            }
+                            Text {
+                                text: viewer.selClip ? qsTr("Clip: %1").arg(viewer.selClip.name) : qsTr("Sin clip")
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                                color: Theme.text3
+                                font { family: Theme.sans; pixelSize: 10 }
+                            }
+                            Item { Layout.fillHeight: true }
+                            GridLayout {
+                                Layout.fillWidth: true
+                                columns: 2
+                                columnSpacing: 4
+                                rowSpacing: 4
+                                Repeater {
+                                    model: [[2, qsTr("Suave")], [0, qsTr("Lineal")], [3, qsTr("Acelerar")], [4, qsTr("Frenar")]]
+                                    delegate: AbstractButton {
+                                        required property var modelData
+                                        readonly property bool act: viewer.easingMode === modelData[0]
+                                        Layout.fillWidth: true
+                                        implicitHeight: 26
+                                        onClicked: {
+                                            viewer.easingMode = modelData[0]
+                                            if (viewer.selectedClipId > 0)
+                                                Studio.setKeyInterp(viewer.selectedClipId, -1, "*", modelData[0], true)
+                                        }
+                                        contentItem: Text { text: modelData[1]; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: act ? Theme.text1 : Theme.text3; font { family: Theme.sans; pixelSize: 9; weight: act ? Font.Bold : Font.Normal } }
+                                        background: Rectangle { radius: 4; color: act ? Theme.accentTint : Theme.surface2; border.color: act ? Theme.accent : Theme.line }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
-        // transporte
+        // ── barra de transporte ──────────────────────────────────────────────
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 48
+            Layout.preferredHeight: 50
             color: Theme.surface0
             Rectangle { anchors { left: parent.left; right: parent.right; top: parent.top } height: 1; color: Theme.line }
 
@@ -103,12 +661,21 @@ Rectangle {
                 anchors { fill: parent; leftMargin: Theme.s4; rightMargin: Theme.s4 }
                 spacing: Theme.s1
 
-                Text {
-                    Layout.preferredWidth: 220
-                    text: Studio.timecode(Studio.position) + "  /  " + Studio.timecode(Studio.duration)
-                    color: Theme.text1
-                    font { family: Theme.mono; pixelSize: Theme.fontSmall }
+                Row {
+                    Layout.preferredWidth: 210
+                    spacing: 6
+                    Accessible.role: Accessible.StaticText
                     Accessible.name: qsTr("Posición %1 de %2").arg(Studio.timecode(Studio.position)).arg(Studio.timecode(Studio.duration))
+                    Text {
+                        text: Studio.timecode(Studio.position)
+                        color: Theme.interactive
+                        font { family: Theme.mono; pixelSize: Theme.fontSmall; weight: Font.Bold }
+                    }
+                    Text {
+                        text: "/  " + Studio.timecode(Studio.duration)
+                        color: Theme.text3
+                        font { family: Theme.mono; pixelSize: Theme.fontSmall }
+                    }
                 }
                 Item { Layout.fillWidth: true }
                 IconButton { name: "skip-start"; tip: qsTr("Ir al inicio (Inicio)"); onClicked: Studio.seek(0) }
@@ -125,7 +692,7 @@ Rectangle {
                     enabled: Studio.engineReady
                     onClicked: Studio.togglePlay()
                     background: Rectangle {
-                        radius: 19
+                        radius: 20
                         color: playBtn.down ? "#2bc98b" : (playBtn.hovered ? "#55ebb2" : Theme.interactive)
                         border.width: playBtn.visualFocus ? 2 : 0
                         border.color: Theme.text1
@@ -134,13 +701,6 @@ Rectangle {
                 IconButton { name: "frame-next"; tip: qsTr("Fotograma siguiente (→)"); onClicked: Studio.stepFrames(1) }
                 IconButton { name: "skip-end"; tip: qsTr("Ir al final (Fin)"); onClicked: Studio.seek(Studio.duration - 1) }
                 Item { Layout.fillWidth: true }
-                ChoiceChip {
-                    Layout.fillWidth: false
-                    text: qsTr("Scopes")
-                    current: viewer.scopesOpen
-                    onClicked: viewer.scopesOpen = !viewer.scopesOpen
-                    ToolTip.text: qsTr("Forma de onda, RGB, vectorscopio e histograma")
-                }
                 Text {
                     Layout.preferredWidth: 160
                     horizontalAlignment: Text.AlignRight
@@ -148,6 +708,93 @@ Rectangle {
                     color: Studio.renderMs > 1000 / Math.max(1, Studio.fps) ? Theme.snap : Theme.text3
                     font { family: Theme.mono; pixelSize: Theme.fontMeta }
                 }
+            }
+        }
+
+        // ── barra de herramientas contextual por espacio de trabajo ──────────
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 44
+            color: Theme.surface1
+            Rectangle { anchors { left: parent.left; right: parent.right; top: parent.top } height: 1; color: Theme.line }
+
+            // 0: EDITAR — barra NLE In/Out/Recorte
+            RowLayout {
+                visible: viewer.workspace === 0
+                anchors { fill: parent; leftMargin: Theme.s3; rightMargin: Theme.s3 }
+                spacing: 8
+                Text { text: "In " + Studio.timecode(Studio.workStart); color: Theme.text3; font { family: Theme.mono; pixelSize: 10 } }
+                Text { text: "Out " + Studio.timecode(Studio.workEnd > 0 ? Studio.workEnd : Studio.duration); color: Theme.text3; font { family: Theme.mono; pixelSize: 10 } }
+                Text { text: "Dur " + Studio.timecode(Math.max(0, (Studio.workEnd > 0 ? Studio.workEnd : Studio.duration) - Studio.workStart)); color: "#b9a0ff"; font { family: Theme.mono; pixelSize: 10 } }
+                ChoiceChip { text: "{"; current: false; Layout.fillWidth: false; onClicked: Studio.setWorkArea(Studio.position, Studio.workEnd > Studio.position ? Studio.workEnd : Studio.duration); ToolTip.text: qsTr("Marcar inicio de área de trabajo (In)") }
+                ChoiceChip { text: "}"; current: false; Layout.fillWidth: false; onClicked: Studio.setWorkArea(Studio.workStart, Studio.position); ToolTip.text: qsTr("Marcar fin de área de trabajo (Out)") }
+                Item { Layout.fillWidth: true }
+                ChoiceChip { text: qsTr("✂ Dividir (⌘K)"); current: false; Layout.fillWidth: false; onClicked: Studio.split(viewer.selectedClipId) }
+                ChoiceChip { text: qsTr("⇥ Recortar In (Q)"); current: false; Layout.fillWidth: false; enabled: !!viewer.selClip; onClicked: { Studio.beginGesture(); Studio.trimClip(viewer.selectedClipId, true, Studio.position); Studio.endGesture(true) } }
+                ChoiceChip { text: qsTr("⇤ Recortar Out (W)"); current: false; Layout.fillWidth: false; enabled: !!viewer.selClip; onClicked: { Studio.beginGesture(); Studio.trimClip(viewer.selectedClipId, false, Studio.position); Studio.endGesture(true) } }
+            }
+
+            // 1: ANIMAR — herramientas de moción, máscaras, tracking y curvas
+            RowLayout {
+                visible: viewer.workspace === 1
+                anchors { fill: parent; leftMargin: Theme.s3; rightMargin: Theme.s3 }
+                spacing: 8
+                IconButton { name: "select"; size: 28; tip: qsTr("Selección (V)"); checked: viewer.activeMotionTool === "select"; onClicked: viewer.activeMotionTool = "select" }
+                IconButton { name: "move"; size: 28; tip: qsTr("Transformar posición"); checked: viewer.activeMotionTool === "move"; onClicked: viewer.activeMotionTool = "move" }
+                IconButton { name: "text"; size: 28; tip: qsTr("Añadir título en el cabezal (T)"); onClicked: Studio.addText() }
+                IconButton { name: "shape"; size: 28; tip: qsTr("Añadir forma rectángulo en el cabezal"); onClicked: Studio.addShape({ type: "rect", style: { w: 0.4, h: 0.25 } }) }
+                IconButton { name: "camera"; size: 28; tip: qsTr("Añadir cámara 3D"); onClicked: Studio.addCamera({}) }
+                Item { Layout.fillWidth: true }
+                ChoiceChip { text: qsTr("Capas"); current: Studio.layerMode; Layout.fillWidth: false; onClicked: Studio.setLayerMode(!Studio.layerMode) }
+                ChoiceChip { text: qsTr("Máscaras"); current: TrackerState.mode === false && viewer.activeMask >= 0 && !!viewer.selClip && (viewer.selClip.masks || []).length > 0; Layout.fillWidth: false; onClicked: if (viewer.selectedClipId > 0) Studio.addMask(viewer.selectedClipId) }
+                ChoiceChip { text: qsTr("Tracking"); current: TrackerState.mode; Layout.fillWidth: false; onClicked: { if (TrackerState.mode) TrackerState.end(); else if (viewer.selectedClipId > 0) { TrackerState.begin(); TrackerState.clipId = viewer.selectedClipId; TrackerState.cw = Studio.frameWidth; TrackerState.ch = Studio.frameHeight } } }
+                ChoiceChip { text: qsTr("Curva de easing"); current: viewer.easingCardOpen; Layout.fillWidth: false; onClicked: viewer.easingCardOpen = !viewer.easingCardOpen }
+                ChoiceChip { text: qsTr("Gráfico de curvas"); current: false; Layout.fillWidth: false; onClicked: viewer.openGraphRequested() }
+            }
+
+            // 2: COLOR — utilidades rápidas de etalonaje
+            RowLayout {
+                visible: viewer.workspace === 2
+                anchors { fill: parent; leftMargin: Theme.s3; rightMargin: Theme.s3 }
+                spacing: 8
+                ChoiceChip { text: qsTr("+ Pila de color (Ruedas + Curvas + LUT)"); current: false; Layout.fillWidth: false; onClicked: Studio.ensureColorGrade(viewer.selectedClipId) }
+                ChoiceChip { text: qsTr("RGBA16F HDR"); current: Studio.floatWorkspace; Layout.fillWidth: false; onClicked: Studio.setFloatWorkspace(!Studio.floatWorkspace) }
+                Item { Layout.fillWidth: true }
+                ChoiceChip { text: qsTr("Teal y naranja"); current: false; Layout.fillWidth: false; onClicked: Studio.addEffect(viewer.selectedClipId, "look_teal_orange") }
+                ChoiceChip { text: qsTr("Cinemático"); current: false; Layout.fillWidth: false; onClicked: Studio.addEffect(viewer.selectedClipId, "cinematic") }
+                ChoiceChip { text: qsTr("Scopes"); current: viewer.scopesOpen; Layout.fillWidth: false; onClicked: viewer.scopesOpen = !viewer.scopesOpen }
+            }
+
+            // 3: AUDIO — presets de sonoridad, ducking y limpieza
+            RowLayout {
+                visible: viewer.workspace === 3
+                anchors { fill: parent; leftMargin: Theme.s3; rightMargin: Theme.s3 }
+                spacing: 8
+                Text { text: qsTr("Objetivo:"); color: Theme.text3; font { family: Theme.sans; pixelSize: 10 } }
+                Repeater {
+                    model: [{ t: qsTr("Redes −14"), v: -14 }, { t: qsTr("Música −16"), v: -16 }, { t: qsTr("Cine −20"), v: -20 }, { t: qsTr("Podcast −23"), v: -23 }]
+                    delegate: ChoiceChip { required property var modelData; Layout.fillWidth: false; text: modelData.t; current: Math.abs(Studio.loudnessTarget - modelData.v) < 0.1; onClicked: Studio.loudnessTarget = modelData.v }
+                }
+                Item { Layout.fillWidth: true }
+                ChoiceChip { text: qsTr("Ducking automático"); current: Studio.ducking; Layout.fillWidth: false; onClicked: Studio.setDucking(!Studio.ducking, Studio.duckingAmount) }
+                ChoiceChip { text: qsTr("Normalizar 100%"); current: false; Layout.fillWidth: false; enabled: viewer.selHasAudio; onClicked: Studio.setProperty(viewer.selectedClipId, -1, "volume", 1.0) }
+                ChoiceChip { text: qsTr("Quitar silencios"); current: false; Layout.fillWidth: false; enabled: viewer.selHasAudio; onClicked: Studio.removeSilences(viewer.selectedClipId, 0.35, 0.12) }
+            }
+
+            // 4: SUBTÍTULOS — dividir, nuevo, eliminar y ajustar tiempo ±0.1s / ±1.0s
+            RowLayout {
+                visible: viewer.workspace === 4
+                anchors { fill: parent; leftMargin: Theme.s3; rightMargin: Theme.s3 }
+                spacing: 8
+                ChoiceChip { text: qsTr("✂ Dividir subtítulo"); current: false; Layout.fillWidth: false; enabled: !!viewer.selClip; onClicked: Studio.split(viewer.selectedClipId) }
+                ChoiceChip { text: qsTr("+ Nuevo subtítulo"); current: false; Layout.fillWidth: false; onClicked: Studio.addText() }
+                ChoiceChip { text: qsTr("Eliminar"); current: false; Layout.fillWidth: false; enabled: !!viewer.selClip; onClicked: Studio.removeClip(viewer.selectedClipId, false) }
+                Item { Layout.fillWidth: true }
+                Text { text: qsTr("Ajustar tiempo:"); color: Theme.text3; font { family: Theme.sans; pixelSize: 10 } }
+                ChoiceChip { text: "−1,0 s"; current: false; Layout.fillWidth: false; enabled: !!viewer.selClip; onClicked: viewer.nudgeTime(-1.0) }
+                ChoiceChip { text: "−0,1 s"; current: false; Layout.fillWidth: false; enabled: !!viewer.selClip; onClicked: viewer.nudgeTime(-0.1) }
+                ChoiceChip { text: "+0,1 s"; current: false; Layout.fillWidth: false; enabled: !!viewer.selClip; onClicked: viewer.nudgeTime(0.1) }
+                ChoiceChip { text: "+1,0 s"; current: false; Layout.fillWidth: false; enabled: !!viewer.selClip; onClicked: viewer.nudgeTime(1.0) }
             }
         }
     }

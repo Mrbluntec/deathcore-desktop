@@ -13,7 +13,7 @@ qt_add_executable(dcore_studio MACOSX_BUNDLE WIN32
 )
 
 # Theme.qml es un singleton: debe marcarse ANTES de crear el módulo.
-set_source_files_properties(Theme.qml Project.qml InspectorState.qml TrackerState.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(Theme.qml Project.qml InspectorState.qml TrackerState.qml ShortcutRegistry.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_qml_module(dcore_studio
     URI DeathcoreStudio
@@ -46,6 +46,9 @@ qt_add_qml_module(dcore_studio
     preview_worker_proxy.cpp
     proxy_manager.h proxy_manager.cpp
         commands.h commands.cpp commands_builtin.cpp
+        commands_media.cpp commands_autoedit.cpp commands_interchange.cpp
+        commands_roto.cpp commands_history.cpp
+        perception.h perception.cpp
         mcp_server.h mcp_server.cpp
         ai/secret_store.h ai/secret_store.cpp
         ai/llm_client.h ai/llm_client.cpp
@@ -68,6 +71,7 @@ qt_add_qml_module(dcore_studio
         TextButton.qml
         Toast.qml
         ShortcutsDialog.qml
+        ShortcutRegistry.qml
         PropertyRow.qml
         TransitionDialog.qml
         LogWindow.qml
@@ -108,6 +112,7 @@ qt_add_qml_module(dcore_studio
         Insp3DTab.qml
         InspClipTab.qml
         TrackInspector.qml
+        ProjectHub.qml
     RESOURCES
         fonts/Manrope-Variable.ttf
         fonts/IBMPlexMono-Regular.ttf
@@ -125,6 +130,7 @@ qt_add_qml_module(dcore_studio
         icons/move.svg icons/color.svg icons/anim.svg icons/mask.svg icons/cube.svg
         icons/clock.svg icons/captions.svg icons/shape.svg icons/track.svg icons/chevron-right.svg
         icons/camera.svg
+        icons/app_icon.png
 )
 
 target_link_libraries(dcore_studio PRIVATE
@@ -153,6 +159,11 @@ set_target_properties(dcore_studio PROPERTIES
     MACOSX_BUNDLE_BUNDLE_NAME "Deathcore Studio"
     MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
 )
+if(APPLE)
+    target_sources(dcore_studio PRIVATE icons/DeathcoreStudio.icns)
+    set_source_files_properties(icons/DeathcoreStudio.icns PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
+    set_target_properties(dcore_studio PROPERTIES MACOSX_BUNDLE_ICON_FILE "DeathcoreStudio.icns")
+endif()
 
 # FFmpeg LGPL: sus bibliotecas viajan dentro del paquete (la LGPL exige que se
 # puedan sustituir: van como .dylib aparte, no enlazadas estáticamente).
@@ -200,16 +211,56 @@ set(DCORE_TS_FILES
     translations/deathcore_es.ts
     translations/deathcore_en.ts
 )
-qt_add_translations(dcore_studio
-    TS_FILES ${DCORE_TS_FILES}
-    QM_FILES_OUTPUT_VARIABLE DCORE_QM_FILES
-)
+# Qt6LinguistTools recorre la lista de .ts SIN comillas (foreach(ts_file
+# ${ts_files}) dentro de qt6_add_lrelease), así que una ruta con espacios se
+# parte en dos: el .qm acaba en un sitio imposible, los .ts se escriben
+# DENTRO del repo en un árbol fantasma y la configuración aborta. Se
+# compila cada .ts con su propia orden, que cita bien los argumentos.
+set(DCORE_QM_FILES "")
+if(TARGET Qt6::lrelease)
+    set(DCORE_I18N_DIR "${CMAKE_CURRENT_BINARY_DIR}/i18n")
+    set(DCORE_TS_ABS "")
+    foreach(_ts ${DCORE_TS_FILES})
+        get_filename_component(_ts_abs "${CMAKE_CURRENT_SOURCE_DIR}/${_ts}" ABSOLUTE)
+        list(APPEND DCORE_TS_ABS "${_ts_abs}")
+        get_filename_component(_ts_stem "${_ts_abs}" NAME_WE)
+        set(_qm "${DCORE_I18N_DIR}/${_ts_stem}.qm")
+        add_custom_command(
+            OUTPUT "${_qm}"
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${DCORE_I18N_DIR}"
+            COMMAND Qt6::lrelease "${_ts_abs}" -qm "${_qm}"
+            DEPENDS "${_ts_abs}"
+            COMMENT "Compilando ${_ts_stem}.qm"
+            VERBATIM)
+        list(APPEND DCORE_QM_FILES "${_qm}")
+    endforeach()
+    # "update_translations": vuelve a extraer las cadenas de la interfaz a los
+    # .ts. "release_translations": solo compila los .qm.
+    # OJO con la sintaxis: lupdate toma los FUENTES como argumentos y los
+    #catálogos con «-ts»; si los .ts van como fuentes, lupdate avisa «no TS
+    # files specified» y no extrae nada (el catálogo se queda congelado sin
+    # que nada lo delate).
+    add_custom_target(update_translations
+        COMMAND Qt6::lupdate -locations relative -no-obsolete
+                ${CMAKE_CURRENT_SOURCE_DIR}
+                -ts ${DCORE_TS_ABS}
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        COMMENT "Extrayendo las cadenas de la interfaz a los .ts"
+        VERBATIM)
+    add_custom_target(release_translations
+        DEPENDS ${DCORE_QM_FILES}
+        COMMENT "Compilados los .qm")
+endif()
+
 # Los .qm van como recursos en /i18n. El alias hace que la ruta dentro del
 # recurso sea relativa (los .qm se generan en la carpeta de compilación).
-set_source_files_properties(${DCORE_QM_FILES} PROPERTIES QT_RESOURCE_ALIAS
-    "${DCORE_QM_FILES}")
-foreach(_qm ${DCORE_QM_FILES})
-    get_filename_component(_qm_name "${_qm}" NAME)
-    set_source_files_properties("${_qm}" PROPERTIES QT_RESOURCE_ALIAS "${_qm_name}")
-endforeach()
-qt_add_resources(dcore_studio "deathcore_translations" PREFIX "/i18n" FILES ${DCORE_QM_FILES})
+if(DCORE_QM_FILES)
+    set_source_files_properties(${DCORE_QM_FILES} PROPERTIES QT_RESOURCE_ALIAS
+        "${DCORE_QM_FILES}")
+    foreach(_qm ${DCORE_QM_FILES})
+        get_filename_component(_qm_name "${_qm}" NAME)
+        set_source_files_properties("${_qm}" PROPERTIES QT_RESOURCE_ALIAS "${_qm_name}")
+    endforeach()
+    qt_add_resources(dcore_studio "deathcore_translations" PREFIX "/i18n" FILES ${DCORE_QM_FILES})
+endif()
+

@@ -33,7 +33,7 @@ ColumnLayout {
     // ── cabecera ─────────────────────────────────────────────────
     Item {
         Layout.fillWidth: true
-        Layout.preferredHeight: 34
+        Layout.preferredHeight: 38
         AbstractButton {
             id: head
             anchors { left: parent.left; top: parent.top; bottom: parent.bottom; right: trail.left; rightMargin: 4 }

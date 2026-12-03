@@ -8,8 +8,8 @@ AbstractButton {
     id: chip
     property bool current: false
     property string sub: ""
-    implicitHeight: sub ? 40 : 28
-    implicitWidth: Math.max(44, lbl.implicitWidth + 16)
+    implicitHeight: sub ? 44 : 30
+    implicitWidth: Math.max(48, lbl.implicitWidth + 22)
     Layout.fillWidth: true
     focusPolicy: Qt.StrongFocus
     Accessible.role: Accessible.RadioButton
@@ -30,7 +30,7 @@ AbstractButton {
             id: lbl
             anchors.horizontalCenter: parent.horizontalCenter
             text: chip.text
-            color: chip.current ? Theme.interactive : (chip.hovered ? Theme.text1 : Theme.text2)
+            color: chip.current ? Theme.text1 : (chip.hovered ? Theme.text1 : Theme.text2)
             font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: chip.current ? Font.Bold : Font.DemiBold }
         }
         Text {
@@ -44,8 +44,8 @@ AbstractButton {
     }
     background: Rectangle {
         radius: Theme.radiusControl
-        color: chip.current ? Theme.interactiveTint : (chip.hovered ? Theme.surface2 : "transparent")
+        color: chip.current ? Theme.accentTint : (chip.hovered ? Theme.surface2 : Theme.surface1)
         border.width: chip.visualFocus ? 2 : 1
-        border.color: chip.current || chip.visualFocus ? Theme.interactive : Theme.lineStrong
+        border.color: chip.current || chip.visualFocus ? Theme.accent : Theme.lineStrong
     }
 }

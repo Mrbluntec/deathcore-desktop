@@ -18,11 +18,28 @@ cmake --build build --target update_translations   # regenera los .ts
 cmake --build build --target release_translations  # compila los .qm
 ```
 
-Regresión (hash exacto de píxeles, 86 casos; sale con error si algo cambia):
+Regresión (hash exacto de píxeles, 118 casos; sale con error si algo cambia):
 
 ```
 bash tools/golden.sh            # comparar con tests/golden/hashes.txt
 bash tools/golden.sh --update   # regenerar la referencia (solo si el cambio es intencionado)
+```
+
+El golden usa el directorio `build/` por defecto. Si ese directorio está
+configurado para otra ruta (el repo se movió de sitio y quedó un `build/`
+viejo), el script **se niega** a comparar en lugar de dibujar con un binario
+de otro código: pasa `BUILD=<dir>` con uno configurado para este árbol.
+
+El repo vive en "/Volumes/Miguel SSD": **la ruta tiene un espacio**. El
+proyecto ya compila desde ahí (las traducciones usan `lrelease` propio y el
+GLOB de shaders filtra los `._*` que macOS escribe en exFAT), pero al
+componer órdenes de shell hay que citar las rutas: el shell parte las que no.
+
+Conectar un agente (Claude Code, Claude Desktop) al editor:
+
+```
+bash tools/connect_mcp.sh            # registrar en Claude Code
+bash tools/connect_mcp.sh --desktop  # además, en Claude Desktop
 ```
 
 Otros controles (también en el CI, `.github/workflows/ci.yml`):
@@ -98,10 +115,10 @@ Jerarquía estricta de dependencias: `core` → `engine` → `render`/`platform`
 
 ## Estado verificado (2026-10-30) — Resumen para agentes
 
-- **Suites CTest**: **27/27 en verde** con `DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure` (sin esa variable, una máquina sin Vulkan marca las pruebas de GPU como OMITIDAS —código 77—, nunca como aprobadas; ver `tests/gpu_skip.h`).
+- **Suites CTest**: **33/33 en verde** con `DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure` (sin esa variable, una máquina sin Vulkan marca las pruebas de GPU como OMITIDAS —código 77—, nunca como aprobadas; ver `tests/gpu_skip.h`).
 - **Repositorio**: remoto privado `origin` = github.com/Mrbluntec/deathcore-desktop; el CI corre en cada push (núcleo en Linux y Windows, app en macOS, sanitizers ASan/UBSan/TSan del núcleo).
 - **Sanitizers**: `-DDCORE_SANITIZE=address` (ASan+UBSan) o `=thread` (TSan), aplicados a todo el árbol.
-- **Regresión Golden**: **88 casos** (`tests/golden/hashes.txt`, 44 bloques a `0.500 s` y `1.500 s`). Nunca regenerar ni alterar hashes existentes sin justificación explícita.
+- **Regresión Golden**: **118 casos** (`tests/golden/hashes.txt`, 59 bloques a `0.500 s` y `1.500 s`). Nunca regenerar ni alterar hashes existentes sin justificación explícita.
 - **Capas**: `python3 tools/check_layers.py` (`capas: ok`). `core/` no incluye nada de Vulkan, Qt ni FFmpeg.
 - **Hitos recién completados (no volver a implementar)**:
   1. **3D completo (Fase 3)**:

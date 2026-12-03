@@ -284,6 +284,11 @@ bool VideoSource::open(const std::string& path, bool allowHardware, std::string*
 
     d.info.width = uint32_t(d.dec->width);
     d.info.height = uint32_t(d.dec->height);
+    const AVRational sar = av_guess_sample_aspect_ratio(d.fmt, st, nullptr);
+    if (sar.num > 0 && sar.den > 0 && sar.num != sar.den) {
+        d.info.sarNum = sar.num;
+        d.info.sarDen = sar.den;
+    }
     d.info.codec = codec->name;
     // La curva de transferencia, desde la propia pista (no desde un fotograma:
     // esto se consulta al ABRIR el archivo, antes del primer fotograma). Con
@@ -323,7 +328,9 @@ bool VideoSource::open(const std::string& path, bool allowHardware, std::string*
             d.info.rotationDeg = ((deg + 45) / 90 % 4) * 90;
         }
     }
-    LOGI("video abierto: %s %ux%u, %.3f fps, %.2f s, giro %d, %s", d.info.codec.c_str(), d.info.width, d.info.height,
+    LOGI("video abierto: %s %ux%u (display %ux%u, sar %d:%d), %.3f fps, %.2f s, giro %d, %s",
+         d.info.codec.c_str(), d.info.width, d.info.height,
+         d.info.displayWidth(), d.info.displayHeight(), d.info.sarNum, d.info.sarDen,
          d.info.fps, double(d.info.durationUs) / 1e6, d.info.rotationDeg, d.info.hardware ? "hardware" : "software");
     return true;
 }

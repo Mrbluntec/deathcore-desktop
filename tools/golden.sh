@@ -31,6 +31,20 @@ RENDER="$BUILD/dcore_render_still"
 UPDATE=0
 [[ "${1:-}" == "--update" ]] && UPDATE=1
 
+# Un directorio de build configurado para OTRA ruta (el repo se movió de
+# sitio) guarda un binario viejo, compilado contra otro árbol: el golden
+# compararía las imágenes de otro código y no avisaría de nada. Se comprueba
+# ANTES de dibujar: o el directorio es de este repositorio, o no se usa.
+if [[ -f "$BUILD/CMakeCache.txt" ]]; then
+    cached="$(grep -m1 '^CMAKE_HOME_DIRECTORY:INTERNAL=' "$BUILD/CMakeCache.txt" | cut -d= -f2)"
+    if [[ -n "$cached" && "$cached" != "$ROOT" ]]; then
+        echo "El directorio de build «$BUILD» está configurado para «$cached»," >&2
+        echo "no para este repositorio («$ROOT»): su binario es de otro código." >&2
+        echo "Usa uno de este árbol:  BUILD=<dir> bash tools/golden.sh" >&2
+        exit 1
+    fi
+fi
+
 if [[ ! -x "$RENDER" ]]; then
     echo "No está dcore_render_still en $RENDER. Compila primero." >&2
     exit 1
@@ -48,7 +62,10 @@ EFFECTS=(base scene_3d scene_3d_dof scene_3d_cruce scene_3d_cam scene_3d_cam_dof
          sharpen glitch_vhs cinematic filter_film_portra color_wheels
          ascii_art neon_outline uv_warp ripple kaleidoscope
          twirl bulge roughen channel_mixer mesh_warp channel_shuffle
-         turbulent_displace time_warp echo time_difference particles)
+         turbulent_displace time_warp echo time_difference particles
+         motion_tile brush_strokes
+         light_sweep directional_blur drop_shadow linear_wipe venetian_blinds bend_it
+         deep_glow)
 TIMES=(0.500 1.500)
 
 # Los efectos que dependen del reloj o de la aleatoriedad se comparan con

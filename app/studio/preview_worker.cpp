@@ -9,6 +9,7 @@
 #include <QPainterPath>
 #include "../../core/interchange/lottie.h"
 #include "../../core/interchange/lottie_import.h"
+#include "../../core/interchange/fcpxml.h"
 #include "live_audio.h"
 #include "media_strips.h"
 #include "proxy_manager.h"
@@ -120,7 +121,7 @@ PreviewWorker::PreviewWorker(QString assetsDir, uint32_t w, uint32_t h)
 PreviewWorker::~PreviewWorker() { stop(); }
 
 // ── arranque y cierre ─────────────────────────────────────────────────
-void PreviewWorker::start(const QString& initialVideo, const QStringList& initialEffects) {
+void PreviewWorker::start(const QString& initialVideo, const QStringList& initialEffects, bool loadDemo) {
     setExpressionCanvas(compW_, compH_);
     ctx_ = std::make_unique<VulkanContext>();
     // Las capas de validación se pueden activar con DCORE_VALIDATION=1 (para
@@ -170,51 +171,57 @@ void PreviewWorker::start(const QString& initialVideo, const QStringList& initia
     emit canvasChanged(compW_, compH_, int(w_), int(h_));
     emit compositionChanged(compositionInfo());
 
-    // Proyecto inicial: el video pedido (o la carta de ajuste) en la pista
-    // principal y la insignia animada encima, como la escena de demostración.
+    // Arranque: en uso normal empieza como proyecto vacío (lienzo limpio).
+    // Solo carga la escena de demostración o medios iniciales si se piden (--video, --effect o pruebas).
     auto tl = std::make_unique<Timeline>();
     const TrackId main = tl->addVideoTrack(TrackType::Main);
-    auto bg = std::make_unique<Clip>();
-    TimeUs dur = kStillDuration;
     QString why;
     const SourceId vid = initialVideo.isEmpty() ? 0 : registerVideo(initialVideo, &why);
     if (!why.isEmpty()) emit notice(why, true);
-    if (vid) {
-        dur = sources_[vid].durationUs;
-        bg->sourceType = SourceType::Video; bg->sourceId = vid;
-        bg->timeMap.setConstant(1.0);
+    if (loadDemo || vid || !initialEffects.isEmpty()) {
+        auto bg = std::make_unique<Clip>();
+        TimeUs dur = kStillDuration;
+        if (vid) {
+            dur = sources_[vid].durationUs;
+            bg->sourceType = SourceType::Video; bg->sourceId = vid;
+            bg->timeMap.setConstant(1.0);
+        } else {
+            const auto card = makeTestCard(w_, h_);
+            const SourceId cardId = renderer_->addImage(card.data(), w_, h_);
+            sources_[cardId] = {tr("Carta de ajuste"), "image", 0, tr("Generada · %1×%2").arg(w_).arg(h_), QStringLiteral("generated:testcard")};
+            bg->sourceType = SourceType::Image; bg->sourceId = cardId;
+        }
+        bg->start = 0; bg->duration = dur;
+        for (const QString& name : initialEffects) {
+            auto fx = EffectRegistry::create(name.toStdString(), *ctx_);
+            if (fx && fx->isValid()) bg->fxChain.push_back(std::move(fx));
+            else emit notice(tr("Efecto desconocido: %1").arg(name), true);
+        }
+        tl->addClip(main, std::move(bg));
+
+        const auto badge = makeOverlayBadge(640, 360);
+        const SourceId badgeId = renderer_->addImage(badge.data(), 640, 360);
+        sources_[badgeId] = {tr("Insignia"), "image", 0, tr("Generada · 640×360 · transparencia"), QStringLiteral("generated:badge")};
+        const TrackId layer = tl->addSecondaryTrack();
+        auto ov = std::make_unique<Clip>();
+        ov->sourceType = SourceType::Image; ov->sourceId = badgeId;
+        ov->start = 0; ov->duration = dur;
+        const TimeUs fade = std::min<TimeUs>(600'000, dur / 4);
+        ov->sx.setKey(0, 0.30f); ov->sy.setKey(0, 0.30f);
+        ov->px.setKey(0, -0.60f, Interp::EaseInOut); ov->px.setKey(dur / 2, 0.60f, Interp::EaseInOut); ov->px.setKey(dur, -0.60f);
+        ov->py.setKey(0, 0.55f);
+        ov->rot.setKey(0, -0.12f, Interp::EaseInOut); ov->rot.setKey(dur / 2, 0.12f, Interp::EaseInOut); ov->rot.setKey(dur, -0.12f);
+        ov->opacity.setKey(0, 0.0f); ov->opacity.setKey(fade, 1.0f); ov->opacity.setKey(dur - fade, 1.0f); ov->opacity.setKey(dur, 0.0f);
+        tl->addClip(layer, std::move(ov));
+        session_->reset(std::move(tl));
+
+        logAt(AppLog::Info, "Proyecto", QStringLiteral("Proyecto inicial: %1 + insignia animada, %2")
+            .arg(vid ? sources_[vid].name : QStringLiteral("carta de ajuste"), secs(dur)));
     } else {
-        const auto card = makeTestCard(w_, h_);
-        const SourceId cardId = renderer_->addImage(card.data(), w_, h_);
-        sources_[cardId] = {tr("Carta de ajuste"), "image", 0, tr("Generada · %1×%2").arg(w_).arg(h_), QStringLiteral("generated:testcard")};
-        bg->sourceType = SourceType::Image; bg->sourceId = cardId;
+        tl->addSecondaryTrack();
+        session_->reset(std::move(tl));
+        logAt(AppLog::Info, "Proyecto", QStringLiteral("Proyecto vacío listo (%1×%2)").arg(w_).arg(h_));
     }
-    bg->start = 0; bg->duration = dur;
-    for (const QString& name : initialEffects) {
-        auto fx = EffectRegistry::create(name.toStdString(), *ctx_);
-        if (fx && fx->isValid()) bg->fxChain.push_back(std::move(fx));
-        else emit notice(tr("Efecto desconocido: %1").arg(name), true);
-    }
-    tl->addClip(main, std::move(bg));
-
-    const auto badge = makeOverlayBadge(640, 360);
-    const SourceId badgeId = renderer_->addImage(badge.data(), 640, 360);
-    sources_[badgeId] = {tr("Insignia"), "image", 0, tr("Generada · 640×360 · transparencia"), QStringLiteral("generated:badge")};
-    const TrackId layer = tl->addSecondaryTrack();
-    auto ov = std::make_unique<Clip>();
-    ov->sourceType = SourceType::Image; ov->sourceId = badgeId;
-    ov->start = 0; ov->duration = dur;
-    const TimeUs fade = std::min<TimeUs>(600'000, dur / 4);
-    ov->sx.setKey(0, 0.30f); ov->sy.setKey(0, 0.30f);
-    ov->px.setKey(0, -0.60f, Interp::EaseInOut); ov->px.setKey(dur / 2, 0.60f, Interp::EaseInOut); ov->px.setKey(dur, -0.60f);
-    ov->py.setKey(0, 0.55f);
-    ov->rot.setKey(0, -0.12f, Interp::EaseInOut); ov->rot.setKey(dur / 2, 0.12f, Interp::EaseInOut); ov->rot.setKey(dur, -0.12f);
-    ov->opacity.setKey(0, 0.0f); ov->opacity.setKey(fade, 1.0f); ov->opacity.setKey(dur - fade, 1.0f); ov->opacity.setKey(dur, 0.0f);
-    tl->addClip(layer, std::move(ov));
-    session_->reset(std::move(tl));
-
-    logAt(AppLog::Info, "Proyecto", QStringLiteral("Proyecto inicial: %1 + insignia animada, %2")
-        .arg(vid ? sources_[vid].name : QStringLiteral("carta de ajuste"), secs(dur)));
     timer_ = new QTimer(this);
     timer_->setTimerType(Qt::PreciseTimer);
     timer_->setInterval(4);
@@ -348,6 +355,11 @@ void PreviewWorker::publish() {
         audio_->setPaths(std::move(paths));
     }
     emit projectChanged(duration_, fps_, describeTracks(*snap), session_->canUndo(), session_->canRedo());
+    // Los nombres de lo que se puede deshacer y rehacer (el historial los
+    // guarda con cada paso): el registro los usa para la interfaz y para el
+    // agente, que necesita saber QUÉ va a deshacer antes de hacerlo.
+    emit historyLabelsChanged(QString::fromStdString(session_->undoLabel()),
+                               QString::fromStdString(session_->redoLabel()));
     emit compositionChanged(compositionInfo());
     emitFileState();
     emit mediaChanged(describeMedia(*snap));
@@ -370,6 +382,28 @@ static std::tuple<double, double, double> paramRange(const std::string& n, float
     if (n == "echoes") return {1, 8, 1};
     if (n == "operatorMode") return {0, 6, 1};
     if (n == "inverted" || n == "absolute") return {0, 1, 1};
+    if (n == "shape") return {0, 6, 1};
+    if (n == "mirrorEdges" || n == "horizontalPhase") return {0, 1, 1};
+    if (n == "tileWidth" || n == "tileHeight") return {5, 200, 1};
+    if (n == "phase") return {-360, 360, 1};
+    if (n == "animateFps") return {0, 30, 1};
+    if (n == "strokeAngle" || n == "bend") return {-180, 180, 1};
+    if (n == "width") return {0.01, 0.6, 0.005};
+    if (n == "length" || n == "distance") return {0.0, 0.15, 0.002};
+    if (n == "samples") return {3, 32, 1};
+    if (n == "softness") return {0.0, 0.08, 0.001};
+    if (n == "shadowOnly" || n == "unmult") return {0, 1, 0.01};
+    if (n == "thresholdSmooth") return {0.0, 1.0, 0.01};
+    if (n == "falloff") return {0.2, 4.0, 0.05};
+    if (n == "aspectRatio") return {-1.0, 1.0, 0.02};
+    if (n == "chromaticAb") return {0.0, 1.0, 0.01};
+    if (n == "tintR" || n == "tintG" || n == "tintB") return {0.0, 2.0, 0.02};
+    if (n == "radius" && std::fabs(def - 64.f) < 0.01f) return {0.0, 300.0, 1.0};
+    if (n == "exposure" && std::fabs(def - 1.25f) < 0.01f) return {0.0, 5.0, 0.05};
+    if (n == "completion" || n == "startX" || n == "startY" || n == "endX" || n == "endY" ||
+        n == "colorR" || n == "colorG" || n == "colorB") return {0.0, 1.0, 0.01};
+    if (n == "edgeIntensity") return {0.0, 2.5, 0.02};
+    if (n == "edgeThickness") return {0.002, 0.08, 0.002};
     if (n == "offsetX" || n == "offsetY") return {-0.2, 0.2, 0.005};
     if (n.rfind("lift_", 0) == 0 || n.rfind("gamma_", 0) == 0 || n.rfind("gain_", 0) == 0 || n.rfind("offset_", 0) == 0) return {-1, 1, 0.01};
     if ((has("saturation") || has("contrast")) && def == 1) return {0, 2, 0.01};
@@ -494,7 +528,7 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
         {   // tamaño del contenido (para dibujar su caja en el visor)
             double sw = 0, sh = 0;
             if (const VideoInfo* vi = renderer_ ? renderer_->videoInfo(c.sourceId) : nullptr) {
-                sw = vi->width; sh = vi->height;
+                sw = vi->displayWidth(); sh = vi->displayHeight();
                 if (vi->rotationDeg == 90 || vi->rotationDeg == 270) std::swap(sw, sh);
             } else if (uint32_t iw = 0, ih = 0; renderer_ && renderer_->imageSize(c.sourceId, &iw, &ih)) { sw = iw; sh = ih; }
             else if (comps_.count(c.sourceId) || (renderer_ && renderer_->isGenerator(c.sourceId))) { sw = w_; sh = h_; }
@@ -551,6 +585,11 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
                 // de las claves en SEGUNDOS (como el transform ✓).
                 if (!mk.px.keys().empty()) mm["px_keys"] = keysOf(mk.px);
                 if (!mk.py.keys().empty()) mm["py_keys"] = keysOf(mk.py);
+                // La ROTOSCOPIA ✓: el interruptor va con el estado del MODELO
+                // ✓ (no se deduce de las claves ✗: una máscara puede tener
+                // desplazamiento y no estar siguiendo al rasgo ✗).
+                mm["followsTrack"] = mk.followsTrack;
+                if (!mk.track.empty()) mm["trackSamples"] = int(mk.track.size());
                 // El PLANO PROPIO de la máscara (3D ✓): su profundidad y sus
                 // giros, relativos a la capa ✓ (el valor en el instante
                 // actual ✓ y las claves ✓ para animarlos ✓).
@@ -1478,6 +1517,13 @@ void PreviewWorker::redo() {
     if (session_->redo()) { logAt(AppLog::Info, "Edición", QStringLiteral("Rehacer")); publish(); } else emit notice(tr("No hay nada que rehacer."), false);
 }
 
+// El nombre del próximo paso: el registro de órdenes lo manda con el título
+// de la orden que se va a ejecutar.
+void PreviewWorker::setPendingUndoLabel(const QString& label) {
+    if (!session_) return;
+    session_->setPendingUndoLabel(label.toStdString());
+}
+
 // Las fuentes de VIDEO que usa una línea de tiempo: la exportación tiene que
 // leerlas del ORIGINAL (el visor, del proxy ✓).
 static void collectVideoSources(const Timeline& tl, std::set<SourceId>& out) {
@@ -1827,6 +1873,61 @@ void PreviewWorker::startLottieExport(const QString& path) {
         AppLog::post(AppLog::Warning, QStringLiteral("Lottie"), w);
     emit lottieExported(true, path,
                         tr("%1 capas exportadas a %2").arg(r.layers).arg(path), int(r.layers), warns);
+}
+// Exportación a FCPXML: la línea de tiempo como la abren Resolve y Premiere.
+// Corre aquí (en el hilo del motor) porque la línea de tiempo vive en este
+// hilo.
+void PreviewWorker::startFcpxmlExport(const QString& path) {
+    if (!mainSession_ || path.isEmpty()) {
+        emit fcpxmlExported(false, path, tr("No hay proyecto que exportar."), 0, {});
+        return;
+    }
+    fcpxml::ExportOptions opt;
+    opt.width = uint32_t(std::max(16, compW_));
+    opt.height = uint32_t(std::max(16, compH_));
+    opt.fps = fps_ > 0 ? fps_ : 30.0;
+    opt.name = projectPath_.isEmpty() ? std::string("Deathcore Studio")
+                                       : QFileInfo(projectPath_).completeBaseName().toStdString();
+    // La ruta en disco de cada medio: el <asset> del FCPXML la lleva
+    // completa (file://) para que el otro editor encuentre el fichero.
+    // Los medios que el editor genera (carta de ajuste, insignia) no
+    // tienen archivo, y los que están en la biblioteca pero ya no están en
+    // disco tampoco sirven: en ambos casos se avisa y el clip se omite.
+    opt.source = [this](uint32_t sourceId, std::string& out) -> bool {
+        auto it = sources_.find(sourceId);
+        if (it == sources_.end()) return false;
+        const QString& p = it->second.path;
+        if (p.isEmpty() || p.startsWith(QLatin1String("generated:"))) return false;
+        if (!QFileInfo::exists(p)) return false;
+        out = p.toStdString();
+        return true;
+    };
+    const auto tl = mainSession_->snapshot();
+    const fcpxml::ExportResult r = fcpxml::exportTimeline(*tl, opt);
+    if (!r.ok()) {
+        emit fcpxmlExported(false, path, tr("No se pudo generar el documento FCPXML."), 0, {});
+        return;
+    }
+    // Escritura atómica: se escribe aparte y se sustituye de golpe, para no
+    // dejar un .fcpxml a medias.
+    QSaveFile sf(path);
+    if (!sf.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        emit fcpxmlExported(false, path, tr("No se pudo escribir %1: %2").arg(path, sf.errorString()), 0, {});
+        return;
+    }
+    sf.write(QByteArray::fromStdString(r.xml));
+    if (!sf.commit()) {
+        emit fcpxmlExported(false, path, tr("No se pudo guardar %1: %2").arg(path, sf.errorString()), 0, {});
+        return;
+    }
+    QStringList warns;
+    for (const auto& w : r.warnings) warns << QString::fromStdString(w);
+    logAt(AppLog::Info, "FCPXML",
+          QStringLiteral("%1 clips exportados a %2").arg(r.clips).arg(path));
+    for (const QString& w : warns)
+        AppLog::post(AppLog::Warning, QStringLiteral("FCPXML"), w);
+    emit fcpxmlExported(true, path,
+                        tr("%1 clips exportados a %2").arg(r.clips).arg(path), int(r.clips), warns);
 }
 
 // ── exportar ──────────────────────────────────────────────────────────

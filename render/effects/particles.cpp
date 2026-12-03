@@ -57,6 +57,8 @@ public:
         addParam("green", &green_);
         addParam("blue", &blue_);
         addParam("opacity", &opacity_);
+        addParam("shape", &shape_);
+        addParam("inheritColor", &inheritColor_);
         addParam("seed", &seed_);
 
         // El programa, al caché compartido (una compilación por formato).
@@ -75,18 +77,31 @@ public:
             const auto fs = loadSpv(assetManager(), "shaders/particles.frag.spv");
             if (vs.empty() || fs.empty()) return;   // falla SILENCIOSA: isValid() dirá false
 
-            VkDescriptorSetLayoutBinding b{};
-            b.binding = 0;
-            b.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-            b.descriptorCount = 1;
-            b.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+            VkDescriptorSetLayoutBinding bindings[2]{};
+            bindings[0].binding = 0;
+            bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            bindings[0].descriptorCount = 1;
+            bindings[0].stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+            bindings[1].binding = 1;
+            bindings[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            bindings[1].descriptorCount = 1;
+            bindings[1].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
             VkDescriptorSetLayoutCreateInfo dci{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-            dci.bindingCount = 1;
-            dci.pBindings = &b;
+            dci.bindingCount = 2;
+            dci.pBindings = bindings;
             if (vkCreateDescriptorSetLayout(ctx.device(), &dci, nullptr, &prog.dsl) != VK_SUCCESS) return;
 
-            // Push en VÉRTICE (el lienzo) y FRAGMENTO (el tinte): un solo
-            // bloque, igual en los dos shaders.
+            VkSamplerCreateInfo sci{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+            sci.magFilter = sci.minFilter = VK_FILTER_LINEAR;
+            sci.addressModeU = sci.addressModeV = sci.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+            sci.maxLod = 1.f;
+            if (vkCreateSampler(ctx.device(), &sci, nullptr, &prog.sampler) != VK_SUCCESS) {
+                vkDestroyDescriptorSetLayout(ctx.device(), prog.dsl, nullptr);
+                return;
+            }
+
+            // Push en VÉRTICE (el lienzo + forma) y FRAGMENTO (forma/herencia/tinte):
+            // un solo bloque, igual en los dos shaders.
             VkPushConstantRange pcr{VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32};
             VkPipelineLayoutCreateInfo lci{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
             lci.setLayoutCount = 1;
@@ -94,6 +109,7 @@ public:
             lci.pushConstantRangeCount = 1;
             lci.pPushConstantRanges = &pcr;
             if (vkCreatePipelineLayout(ctx.device(), &lci, nullptr, &prog.layout) != VK_SUCCESS) {
+                vkDestroySampler(ctx.device(), prog.sampler, nullptr);
                 vkDestroyDescriptorSetLayout(ctx.device(), prog.dsl, nullptr);
                 return;
             }
@@ -115,6 +131,7 @@ public:
                                                     fs.data(), fs.size() * 4,
                                                     prog.layout, ctx.workspaceFormat, &blend);
             if (!prog.pipeline) {
+                vkDestroySampler(ctx.device(), prog.sampler, nullptr);
                 vkDestroyPipelineLayout(ctx.device(), prog.layout, nullptr);
                 vkDestroyDescriptorSetLayout(ctx.device(), prog.dsl, nullptr);
                 return;
@@ -136,11 +153,11 @@ public:
 
     void applyWithContext(VkCommandBuffer cmd, GpuImage& in, GpuImage& out,
                           DescriptorPool& pool, TimeUs t,
-                          const FrameContext& /*fc*/) override {
+                          const FrameContext& fc) override {
         if (!isValid()) { fallbackCopy(cmd, in, out); return; }
         if (!ensureBuffer()) { fallbackCopy(cmd, in, out); return; }
 
-        // ── 1. Simular (núcleo, función pura de t) y volcar al SSBO ────────
+        // ── 1. Simular (núcleo, función pura del tiempo local del clip) ───
         particles::Params p;
         p.rate = rate_.evaluate(t);
         p.life = life_.evaluate(t);
@@ -162,7 +179,8 @@ public:
         p.height = float(out.height);
         p.maxCount = kMaxParticles;
         p.seed = uint32_t(seed_.evaluate(t));
-        const size_t n = particles::simulate(p, double(t) / 1e6,
+        const TimeUs localUs = std::max<TimeUs>(0, t - fc.clipStartUs);
+        const size_t n = particles::simulate(p, double(localUs) / 1e6,
                                              static_cast<particles::Particle*>(mapped_), kMaxParticles);
 
         // ── 2. La base: la capa tal cual (la copia de emergencia, blit) ────
@@ -171,22 +189,31 @@ public:
 
         VkDescriptorSet set = pool.alloc(prog_->dsl);
         if (set == VK_NULL_HANDLE) { out.transition(cmd, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL); return; }
+        in.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+
         VkDescriptorBufferInfo bi{buf_, 0, VK_WHOLE_SIZE};
-        VkWriteDescriptorSet w{};
-        w.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        w.dstSet = set;
-        w.dstBinding = 0;
-        w.descriptorCount = 1;
-        w.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        w.pBufferInfo = &bi;
-        vkUpdateDescriptorSets(ctx_->device(), 1, &w, 0, nullptr);
+        VkDescriptorImageInfo ii{prog_->sampler, in.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        VkWriteDescriptorSet w[2]{};
+        w[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        w[0].dstSet = set;
+        w[0].dstBinding = 0;
+        w[0].descriptorCount = 1;
+        w[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        w[0].pBufferInfo = &bi;
+        w[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        w[1].dstSet = set;
+        w[1].dstBinding = 1;
+        w[1].descriptorCount = 1;
+        w[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        w[1].pImageInfo = &ii;
+        vkUpdateDescriptorSets(ctx_->device(), 2, w, 0, nullptr);
 
         // ── 3. Los sprites encima, premultiplicados ────────────────────────
         out.transition(cmd, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, prog_->pipeline);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, prog_->layout,
                                 0, 1, &set, 0, nullptr);
-        const float meta[4] = {float(out.width), float(out.height), 0.f, 0.f};
+        const float meta[4] = {float(out.width), float(out.height), shape_.evaluate(t), inheritColor_.evaluate(t)};
         const float tint[4] = {red_.evaluate(t), green_.evaluate(t), blue_.evaluate(t), opacity_.evaluate(t)};
         vkCmdPushConstants(cmd, prog_->layout,
                            VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
@@ -276,6 +303,7 @@ private:
     Property<float> turbulence_{30.f}, turbulenceScale_{1.f};
     Property<float> emitX_{0.5f}, emitY_{0.2f};
     Property<float> red_{1.f}, green_{1.f}, blue_{1.f}, opacity_{1.f};
+    Property<float> shape_{0.f}, inheritColor_{0.f};
     Property<float> seed_{1.f};
 
     VkBuffer buf_ = VK_NULL_HANDLE;

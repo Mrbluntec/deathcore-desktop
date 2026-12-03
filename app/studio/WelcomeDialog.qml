@@ -36,14 +36,16 @@ Popup {
             Layout.fillWidth: true
             spacing: 12
             Rectangle {
-                Layout.preferredWidth: 44; Layout.preferredHeight: 44; radius: 12
+                Layout.preferredWidth: 48; Layout.preferredHeight: 48; radius: 12
                 color: Theme.surface2
                 border { width: 1; color: Theme.line }
-                Text {
-                    anchors.centerIn: parent
-                    text: "⏣"
-                    color: Theme.interactive
-                    font { family: Theme.sans; pixelSize: 22; weight: Font.Bold }
+                Image {
+                    anchors.fill: parent
+                    anchors.margins: 4
+                    source: "icons/app_icon.png"
+                    fillMode: Image.PreserveAspectFit
+                    smooth: true
+                    mipmap: true
                 }
             }
             ColumnLayout {

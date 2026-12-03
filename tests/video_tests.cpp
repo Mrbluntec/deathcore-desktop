@@ -199,6 +199,41 @@ int main(int argc, char** argv) {
         CHECK(pcm.size() >= size_t(muestras) - 2 && pcm.size() <= size_t(muestras) + 2);
         std::remove(ruta.c_str());
     }
+    {   // Audio 48 kHz estéreo → remuestreo + downmix a 16 kHz mono (regresión swr_convert).
+        g_ctx = "PCM 48 kHz stereo -> 16 kHz mono";
+        const int srcRate = 48000, ch = 2, muestras = 48000;
+        std::string wav;
+        auto u32 = [&](std::string& b, uint32_t v) { for (int i = 0; i < 4; ++i) b.push_back(char((v >> (8 * i)) & 0xff)); };
+        auto u16 = [&](std::string& b, uint16_t v) { for (int i = 0; i < 2; ++i) b.push_back(char((v >> (8 * i)) & 0xff)); };
+        wav += "RIFF";
+        u32(wav, 36 + uint32_t(muestras * ch * 2));
+        wav += "WAVEfmt ";
+        u32(wav, 16); u16(wav, 1); u16(wav, uint16_t(ch)); u32(wav, uint32_t(srcRate));
+        u32(wav, uint32_t(srcRate * ch * 2)); u16(wav, uint16_t(ch * 2)); u16(wav, 16);
+        wav += "data";
+        u32(wav, uint32_t(muestras * ch * 2));
+        for (int i = 0; i < muestras; ++i) {
+            const double t = double(i) / double(srcRate);
+            const uint16_t s = uint16_t(int16_t(std::sin(2.0 * 3.14159265358979 * 440.0 * t) * 10000.0));
+            u16(wav, s); u16(wav, s);
+        }
+        const std::string ruta = "dcore-pcm-48k-stereo.wav";
+        { std::ofstream f(ruta, std::ios::binary); f.write(wav.data(), std::streamsize(wav.size())); }
+        std::string err;
+        const std::vector<int16_t> pcm = dcore::desktop::decodePcm16kMono(ruta, &err);
+        CHECK(err.empty());
+        if (!err.empty()) std::printf("  (motivo: %s)\n", err.c_str());
+        CHECK(pcm.size() >= 15900 && pcm.size() <= 16050);
+        std::remove(ruta.c_str());
+    }
+    {   // SAR no cuadrado (ej. WhatsApp 1152x1080 con SAR 135:256 -> display 608x1080 = 9:16).
+        g_ctx = "VideoInfo displayWidth SAR";
+        VideoInfo sq; sq.width = 1920; sq.height = 1080;
+        CHECK(sq.displayWidth() == 1920 && sq.displayHeight() == 1080);
+        VideoInfo wa; wa.width = 1152; wa.height = 1080; wa.sarNum = 135; wa.sarDen = 256;
+        CHECK(wa.displayWidth() == 608 && wa.displayHeight() == 1080);
+        CHECK(std::fabs(double(wa.displayWidth()) / double(wa.displayHeight()) - (9.0 / 16.0)) < 0.002);
+    }
     std::printf("\n%d comprobaciones, %d fallos\n", g_checks, g_failed);
     return g_failed == 0 ? 0 : 1;
 }

@@ -1,0 +1,295 @@
+// ESCRITORIO · Estudio: órdenes de percepción para el agente.
+//
+// Aquí viven las órdenes con las que un agente (Claude Code, Claude Desktop,
+// Codex…) puede VER el material, no sólo manejarlo: la hoja de contactos de
+// un tramo, lo que se mide en él, lo que se dice y lo que se ve en el visor.
+//
+// Estas órdenes SUSTITUYEN a las de fábrica (commands_builtin.cpp), que eran
+// huecas: la implementación de verdad estaba dentro del asistente y sólo él
+// la alcanzaba. Ahora lo compartido vive en perception.{h,cpp} y las dos
+// puertas —el asistente y el servidor MCP— lo usan.
+//
+// El servidor MCP atiende a un agente por la entrada estándar, así que una
+// orden que necesita el visor o el hilo de render ESPERA CON TOPE (QEventLoop
+// con tiempo máximo). Si el motor no contesta, la orden falla y el servidor
+// responde: nunca se queda colgado.
+//
+// Las órdenes de este fichero no tocan el motor de la línea de tiempo:
+// leen. Por eso no llevan el rasgo Mutating.
+#include "commands.h"
+#include "perception.h"
+#include "studio_controller.h"
+#include "../../core/media/media_analysis.h"
+#include <QBuffer>
+#include <QImage>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+namespace dcore::studio {
+namespace {
+CommandParam P(const char* name, const char* type, const QString& desc, bool required = false, QStringList choices = {}) {
+    return CommandParam{QString::fromLatin1(name), QString::fromLatin1(type), desc, required, std::move(choices), {}};
+}
+double r2(double v) { return std::round(v * 100.0) / 100.0; }
+
+// El tiempo máximo de una orden que espera al motor (ms), del parámetro
+// "timeout" (segundos). Acotado: ni tan corto que no sirva, ni tan largo que
+// el cliente se quede mirando.
+int timeoutMs(const QVariantMap& a, int defSeconds) {
+    const double s = a.value(QStringLiteral("timeout"), double(defSeconds)).toDouble();
+    return std::clamp(int(s * 1000.0), 1000, 600000);
+}
+
+// Una imagen en PNG (base64) con su tipo MIME: es lo que el protocolo MCP
+// lleva como bloque propio y lo que un cliente puede ver sin más herramientas.
+QVariantMap imagePayload(const QImage& img, int maxW, int maxH) {
+    if (img.isNull()) return {};
+    const QImage small = (img.width() > maxW || img.height() > maxH)
+                             ? img.scaled(maxW, maxH, Qt::KeepAspectRatio, Qt::SmoothTransformation)
+                             : img;
+    QByteArray png;
+    QBuffer buf(&png);
+    buf.open(QIODevice::WriteOnly);
+    if (!small.save(&buf, "PNG")) return {};
+    return QVariantMap{{QStringLiteral("mime"), QStringLiteral("image/png")},
+                        {QStringLiteral("width"), small.width()},
+                        {QStringLiteral("height"), small.height()},
+                        {QStringLiteral("bytes"), int(png.size())},
+                        {QStringLiteral("data"), QString::fromLatin1(png.toBase64())}};
+}
+
+// La medida de cada muestra: su tiempo, su brillo y cuánto cambia la imagen
+// respecto a la anterior (vacío en la primera: no hay con qué compararla).
+QVariantList frameList(const Perception& p) {
+    QVariantList out;
+    for (const PerceptFrame& f : p.frames) {
+        out << QVariantMap{{QStringLiteral("t"), r2(f.t)},
+                            {QStringLiteral("brightness"), r2(f.luma)},
+                            {QStringLiteral("change"), f.hasMotion ? QVariant(r2(f.motion)) : QVariant()}};
+    }
+    return out;
+}
+} // namespace
+
+void registerMediaCommands(Commands& R, StudioController& S) {
+    using enum CmdTraits;
+    // ── Ver y escuchar un tramo ─────────────────────────────────────────────
+    // Sustituye a la orden de fábrica (que solo devolvía un "ok" vacío: la
+    // implementación de verdad vivía en el asistente y solo él la alcanzaba).
+    R.add({"watch_clip", "Ver y escuchar un clip", "Proyecto",
+           "Mira y escucha un clip o un tramo: devuelve una hoja de contactos con fotogramas repartidos y su tiempo, "
+           "por muestra el brillo y cuánto cambia la imagen (cortes de plano, movimiento) y lo que se dice en frases cortas con tiempos. "
+           "Úsalo ANTES de cortar o editar un video por su contenido. start/end: tramo en segundos de la línea de tiempo (por defecto todo el clip). "
+           "Sin clip: mira la SECUENCIA completa tal como quedó (para revisar un montaje ya cortado en varios trozos; solo imagen). "
+           "Espera a que el motor entregue los fotogramas: si tarda más que timeout (segundos, 30) la orden falla en vez de quedarse colgada.",
+           {P("clip", "integer", "id del clip (omitir = toda la secuencia)"), P("start", "number", "segundos"), P("end", "number", "segundos"),
+            P("frames", "integer", "muestras, 4-16 (12)"), P("listen", "boolean", "también escuchar (por defecto sí)"),
+            P("language", "string", "es, en… o auto"), P("timeout", "number", "segundos de espera máxima (30)"),
+            P("image", "boolean", "incluir la hoja de contactos en PNG (por defecto sí)"),
+            P("cut_threshold", "number", "cambio de imagen que se toma como corte (0.15)")},
+           Ai,
+           [&S](const QVariantMap& a) {
+               const int clipId = a.value(QStringLiteral("clip")).toInt();
+               const int frames = std::clamp(a.value(QStringLiteral("frames"), 12).toInt(), 4, 16);
+               const int ms = timeoutMs(a, 30);
+               // el tramo: el del clip, o la secuencia entera
+               ClipSpan c;
+               double cs = 0.0, ce = 0.0;
+               if (clipId > 0) {
+                   c = clipSpan(S, clipId);
+                   if (!c.ok)
+                       return Commands::fail(QStringLiteral("No existe el clip %1 (tras cortar, los trozos tienen ids nuevos: mira el estado del proyecto). "
+                                                           "Sin clip, watch_clip mira la secuencia completa.").arg(clipId));
+                   cs = double(c.start) / 1e6;
+                   ce = double(c.start + c.dur) / 1e6;
+               } else {
+                   cs = 0.0;
+                   ce = double(S.duration()) / 1e6;
+               }
+               if (ce - cs < 0.05) return Commands::fail(QStringLiteral("La línea de tiempo está vacía: no hay nada que mirar."));
+               const double from = std::clamp(a.value(QStringLiteral("start"), cs).toDouble(), cs, ce);
+               const double to = std::clamp(a.value(QStringLiteral("end"), ce).toDouble(), from, ce);
+               if (to - from < 0.05)
+                   return Commands::fail(QStringLiteral("El tramo pedido (%1–%2 s) es demasiado corto: pide al menos 0.05 s.")
+                                             .arg(from, 0, 'f', 2).arg(to, 0, 'f', 2));
+               // las muestras, repartidas por el tramo
+               QVariantList times;
+               for (int i = 0; i < frames; ++i) times << qint64((from + (to - from) * (i + 0.5) / frames) * 1e6);
+               const Perception p = perceiveRange(S, times, ms);
+               if (!p.ok) return Commands::fail(p.error);
+               // la medida del material (núcleo puro): cortes, planos y contraste
+               std::vector<media::Sample> samples;
+               for (const PerceptFrame& f : p.frames) {
+                   media::Sample s;
+                   s.t = f.t;
+                   s.luma = f.luma;
+                   s.motion = f.motion;
+                   samples.push_back(s);
+               }
+               const double cutAt = std::clamp(a.value(QStringLiteral("cut_threshold"), 0.15).toDouble(), 0.01, 1.0);
+               const auto cuts = media::detectMotionCuts(samples, cutAt);
+               const auto shots = media::scoreShotsByMotion(samples, media::cutTimes(cuts));
+               QVariantList cutList, shotList;
+               for (const auto& cut : cuts) cutList << QVariantMap{{QStringLiteral("t"), r2(cut.t)}, {QStringLiteral("strength"), r2(cut.strength)}};
+               for (const auto& sh : shots)
+                   shotList << QVariantMap{{QStringLiteral("start"), r2(sh.start)}, {QStringLiteral("end"), r2(sh.end)},
+                                            {QStringLiteral("score"), r2(sh.score)}, {QStringLiteral("best_from"), r2(sh.bestFrom)},
+                                            {QStringLiteral("best_to"), r2(sh.bestTo)}};
+               QVariantMap res{{QStringLiteral("from"), r2(from)}, {QStringLiteral("to"), r2(to)},
+                                {QStringLiteral("frames"), frameList(p)}, {QStringLiteral("cuts"), cutList},
+                                {QStringLiteral("shots"), shotList},
+                                {QStringLiteral("average_brightness"), r2(media::averageLuma(samples))},
+                                {QStringLiteral("contrast"), r2(media::lumaSpread(samples))},
+                                {QStringLiteral("motion"), r2(media::meanMotion(samples))}};
+               if (clipId > 0) res[QStringLiteral("clip")] = clipId;
+               if (a.value(QStringLiteral("image"), true).toBool()) {
+                   const QVariantMap img = imagePayload(p.sheet, 1280, 1280);
+                   if (!img.isEmpty()) res[QStringLiteral("image")] = img;
+               }
+               res[QStringLiteral("note")] =
+                   QStringLiteral("change: cuánto cambia la imagen respecto a la muestra anterior (0-1; alto = otro plano o movimiento fuerte). "
+                                  "cuts: los planos que se adivinan por un cambio de imagen mayor que cut_threshold. image: la hoja de contactos en PNG.");
+               // y lo que se dice
+               if (clipId > 0 && a.value(QStringLiteral("listen"), true).toBool() && !c.path.isEmpty()) {
+                   ClipSpan part = c;                       // solo el tramo pedido
+                   part.in = c.in + qint64((from - cs) * 1e6 * c.speed);
+                   part.start = qint64(from * 1e6);
+                   part.dur = qint64((to - from) * 1e6);
+                   const QString lang = a.value(QStringLiteral("language")).toString();
+                   Worker worker;                            // transcribir tarda: fuera del hilo de la interfaz
+                   const bool finished = worker.run(ms, [&part, lang] {
+                       QString err;
+                       int phrases = 0;
+                       const QJsonObject o = listenSpan(part, lang, false, &err, &phrases);
+                       QJsonObject r = o;
+                       r[QStringLiteral("_phrases")] = phrases;
+                       if (!err.isEmpty()) r[QStringLiteral("_error")] = err;
+                       return r;
+                   });
+                   if (!finished) {
+                       res[QStringLiteral("listen_note")] =
+                           QStringLiteral("La transcripción no terminó a tiempo (%1 s): se ha devuelto solo la imagen.").arg(ms / 1000);
+                   } else {
+                       QJsonObject heard = worker.result();
+                       const int phrases = heard.value(QStringLiteral("_phrases")).toInt();
+                       const QString err = heard.value(QStringLiteral("_error")).toString();
+                       heard.remove(QStringLiteral("_phrases"));
+                       heard.remove(QStringLiteral("_error"));
+                       for (auto it = heard.begin(); it != heard.end(); ++it) res[it.key()] = it.value().toVariant();
+                       if (heard.contains(QStringLiteral("segments")))
+                           res[QStringLiteral("phrases")] = phrases;
+                       else if (err.isEmpty() && !heard.contains(QStringLiteral("speech")))
+                           res[QStringLiteral("listen_note")] = QStringLiteral("No se oye voz en este tramo.");
+                   }
+               }
+               return Commands::ok(res);
+           }});
+
+    // ── Transcribir ─────────────────────────────────────────────────────────
+    R.add({"transcribe_clip", "Transcribir el audio de un clip", "Proyecto",
+           "Escucha el clip (video o audio) y devuelve lo que se dice en frases cortas (unidades de corte) con inicio y fin en segundos de la LÍNEA DE TIEMPO; "
+           "words=true añade cada palabra [inicio, fin, texto]. Base para cortes por contenido (keep_ranges), títulos con frases clave o subtítulos. "
+           "Tarda unos segundos: si pasa de timeout (segundos, 120) la orden falla en vez de quedarse colgada.",
+           {P("clip", "integer", "id del clip (ver tracks en el estado del proyecto)", true), P("language", "string", "es, en… o auto"),
+            P("words", "boolean", "incluir cada palabra con sus tiempos"), P("timeout", "number", "segundos de espera máxima (120)")},
+           Ai,
+           [&S](const QVariantMap& a) {
+               const int clipId = a.value(QStringLiteral("clip")).toInt();
+               const ClipSpan c = clipSpan(S, clipId);
+               if (!c.ok) return Commands::fail(QStringLiteral("No existe el clip %1.").arg(clipId));
+               if (c.path.isEmpty()) return Commands::fail(QStringLiteral("Ese clip no tiene un archivo con audio."));
+               const QString lang = a.value(QStringLiteral("language")).toString();
+               const bool words = a.value(QStringLiteral("words")).toBool();
+               const int ms = timeoutMs(a, 120);
+               Worker worker;                            // whisper tarda: fuera del hilo de la interfaz
+               const bool finished = worker.run(ms, [&c, lang, words] {
+                   QString err;
+                   int phrases = 0;
+                   QJsonObject r = listenSpan(c, lang, words, &err, &phrases);
+                   r[QStringLiteral("_phrases")] = phrases;
+                   if (!err.isEmpty()) r[QStringLiteral("_error")] = err;
+                   return r;
+               });
+               if (!finished)
+                   return Commands::fail(QStringLiteral("La transcripción no terminó a tiempo (%1 s).").arg(ms / 1000));
+               QJsonObject o = worker.result();
+               const int phrases = o.value(QStringLiteral("_phrases")).toInt();
+               const QString err = o.value(QStringLiteral("_error")).toString();
+               o.remove(QStringLiteral("_phrases"));
+               o.remove(QStringLiteral("_error"));
+               if (!o.contains(QStringLiteral("segments")) && !o.contains(QStringLiteral("speech")))
+                   return Commands::fail(err.isEmpty() ? QStringLiteral("No se entendió voz en el clip.") : err);
+               QVariantMap res = o.toVariantMap();
+               res[QStringLiteral("phrases")] = phrases;
+               if (o.contains(QStringLiteral("segments")))
+                   res[QStringLiteral("note")] = QStringLiteral("Frases cortas (unidades de corte) con tiempos en segundos de la línea de tiempo.");
+               return Commands::ok(res);
+           }});
+
+    // ── Los scopes ──────────────────────────────────────────────────────────
+    R.add({"read_scopes", "Leer los scopes", "Color",
+           "Mide el fotograma actual del visor (con su etalonaje): black_point y white_point (0-1, lo ideal ~0.02-0.05 y ~0.92-0.98), "
+           "mean_luma, % de negros y blancos recortados, mean_saturation y la dominante de color (color_cast, cast_cb azul+/amarillo−, cast_cr rojo+/cian−). "
+           "Úsalo antes y después de corregir color. time (s) mide ese instante; times [s,…] mide varios de una vez (hasta 12, "
+           "p. ej. el centro de cada clip para igualar el tono entre planos) y devuelve measurements en el mismo orden.",
+           {P("time", "number", "segundos de la línea de tiempo"), P("times", "array", "[segundos, …]"),
+            P("timeout", "number", "segundos de espera máxima (30)")},
+           Ai,
+           [&S](const QVariantMap& a) {
+               const int ms = timeoutMs(a, 30);
+               QList<double> times;
+               if (a.contains(QStringLiteral("time"))) times << a.value(QStringLiteral("time")).toDouble();
+               for (const QVariant& v : a.value(QStringLiteral("times")).toList())
+                   if (times.size() < 12) times << v.toDouble();
+               if (times.isEmpty()) {
+                   // el fotograma del cabezal, tal como está
+                   QVariantMap st;
+                   const int seq = S.requestScopes();
+                   Waiter w(ms);
+                   w.watch(&S, &StudioController::scopesStats, [&](int n, const QVariantMap& s) {
+                       if (n != seq) return false;
+                       st = s;
+                       return true;
+                   });
+                   if (!w.exec()) return Commands::fail(QStringLiteral("Los scopes no llegaron a tiempo (%1 s).").arg(ms / 1000));
+                   st[QStringLiteral("at")] = r2(double(S.position()) / 1e6);
+                   return Commands::ok(st);
+               }
+               const QVariantList measured = measureScopes(S, times, ms);
+               if (measured.isEmpty()) return Commands::fail(QStringLiteral("Los scopes no llegaron a tiempo (%1 s).").arg(ms / 1000));
+               if (times.size() == 1) {
+                   QVariantMap st = measured.first().toMap();
+                   st[QStringLiteral("at")] = r2(times.first());
+                   return Commands::ok(st);
+               }
+               return Commands::ok({{QStringLiteral("measurements"), measured}});
+           }});
+
+    // ── Mirar el visor ──────────────────────────────────────────────────────
+    R.add({"look_at_viewer", "Mirar el visor", "Proyecto",
+           "Devuelve una imagen del fotograma del visor (lo que se ve en el cabezal, o en time si lo pasas) en PNG. Úsalo para comprobar el resultado visual. "
+           "Espera a que el motor entregue el fotograma: si tarda más que timeout (segundos, 30) la orden falla en vez de quedarse colgada.",
+           {P("time", "number", "segundos (opcional): mover el cabezal ahí antes de mirar"),
+            P("timeout", "number", "segundos de espera máxima (30)")},
+           Ai,
+           [&S](const QVariantMap& a) {
+               const int ms = timeoutMs(a, 30);
+               double at = -1.0;
+               if (a.contains(QStringLiteral("time"))) {
+                   at = a.value(QStringLiteral("time")).toDouble();
+                   S.seek(at * 1e6);
+               }
+               QImage img;
+               if (!grabViewerFrame(S, img, ms))
+                   return Commands::fail(QStringLiteral("El visor no entregó el fotograma a tiempo (%1 s).").arg(ms / 1000));
+               const QVariantMap payload = imagePayload(img, 1024, 1024);
+               if (payload.isEmpty()) return Commands::fail(QStringLiteral("El fotograma llegó vacío."));
+               return Commands::ok({{QStringLiteral("at"), r2(at >= 0 ? at : double(S.position()) / 1e6)},
+                                    {QStringLiteral("image"), payload}});
+           }});
+}
+
+} // namespace dcore::studio

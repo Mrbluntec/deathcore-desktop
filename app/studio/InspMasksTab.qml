@@ -156,6 +156,24 @@ ColumnLayout {
                         Accessible.name: qsTr("Invertir la máscara")
                     }
                 }
+                // La ROTOSCOPIA: la máscara puede perseguir al rasgo que se
+                // está siguiendo ✓ (en vez de quedarse clavada en el cuadro ✓).
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text { Layout.fillWidth: true; text: qsTr("Seguir el rasgo"); color: Theme.text2; font { family: Theme.sans; pixelSize: Theme.fontSmall } }
+                    AppSwitch {
+                        // El estado sale del MODELO ✓ (el motor lo publica ✓):
+                        // una máscara puede tener desplazamiento y no estar
+                        // siguiendo al rasgo ✗ (por eso no se deduce de las
+                        // claves ✗).
+                        checked: !!maskCard.mask.followsTrack
+                        onToggled: {
+                            const r = Commands.run("rotoscope_mask", { "clip": pane.insp.clipId, "index": maskCard.index, "follow": checked })
+                            if (r && r.ok === false) console.warn(r.error)
+                        }
+                        Accessible.name: qsTr("Seguir el rasgo con esta máscara")
+                    }
+                }
                 // El PLANO PROPIO de la máscara (3D ✓): solo en las capas 3D
                 // ✓ (en una capa 2D no hay cámara que lo vea en perspectiva ✓).
                 ColumnLayout {

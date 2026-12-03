@@ -29,6 +29,13 @@ const Command* Commands::find(const QString& name) const {
 QVariantMap Commands::ok(const QVariantMap& extra) { QVariantMap m = extra; m["ok"] = true; return m; }
 QVariantMap Commands::fail(const QString& why) { return QVariantMap{{"ok", false}, {"error", why}}; }
 
+void Commands::setHistoryLabels(const QString& undoLabel, const QString& redoLabel) {
+    if (undoLabel_ == undoLabel && redoLabel_ == redoLabel) return;
+    undoLabel_ = undoLabel;
+    redoLabel_ = redoLabel;
+    emit historyLabelsChanged();
+}
+
 QVariantMap Commands::run(const QString& name, const QVariantMap& argsIn) {
     const Command* c = find(name);
     if (!c) return fail(tr("No existe la orden «%1».").arg(name));
@@ -45,10 +52,25 @@ QVariantMap Commands::run(const QString& name, const QVariantMap& argsIn) {
     for (const auto& p : c->params)
         if (!p.choices.isEmpty() && args.contains(p.name) && !p.choices.contains(args.value(p.name).toString()))
             return fail(tr("«%1» no es válido para %2; opciones: %3.").arg(args.value(p.name).toString(), p.name, p.choices.join(QStringLiteral(", "))));
+    // El nombre del paso de deshacer: lo pone la orden que se va a ejecutar.
+    // "undo"/"redo" no nombran un paso nuevo (consumen uno), así que no avisan.
+    const bool isUndo = (name == QLatin1String("undo"));
+    const bool isRedo = (name == QLatin1String("redo"));
+    const QString labelBefore = isUndo ? undoLabel_ : (isRedo ? redoLabel_ : QString());
+    const bool named = bridge_ && !isUndo && !isRedo && c->mutating();
+    if (named) bridge_->onAction(c->title, c->name);
     QVariantMap r;
     try { r = c->run(args); }
     catch (const std::exception& e) { r = fail(QString::fromUtf8(e.what())); }
     if (!r.contains(QStringLiteral("ok"))) r["ok"] = true;
+    // La orden falló y no dejó paso: su nombre no se hereda.
+    if (named && !r.value(QStringLiteral("ok")).toBool())
+        bridge_->onAction(QString(), QString());
+    // La orden de deshacer/rehacer devuelve además el NOMBRE de lo que ha
+    // hecho ("Deshacer «Transformar»"). La orden en sí no lo dice (vive en
+    // commands_builtin.cpp, que no se toca): lo pone el registro.
+    if (r.value(QStringLiteral("ok")).toBool() && (isUndo || isRedo))
+        r[QStringLiteral("label")] = labelBefore;
     emit executed(name, args, r);
     return r;
 }
@@ -60,8 +82,14 @@ QVariantList Commands::paletteItems() const {
         bool needsArgs = false;
         for (const auto& p : c.params)
             if (p.required && p.name != QLatin1String("clip") && p.name != QLatin1String("clips")) needsArgs = true;
-        out << QVariantMap{{"name", c.name}, {"title", c.title}, {"category", c.category}, {"description", c.description},
-                           {"needsClip", c.needsClip()}, {"needsArgs", needsArgs}};
+        QVariantMap item{{"name", c.name}, {"title", c.title}, {"category", c.category}, {"description", c.description},
+                         {"needsClip", c.needsClip()}, {"needsArgs", needsArgs}};
+        // El historial con nombre: la paleta dice QUÉ se va a deshacer.
+        if (c.name == QLatin1String("undo") && !undoLabel_.isEmpty())
+            item["title"] = tr("Deshacer «%1»").arg(undoLabel_);
+        else if (c.name == QLatin1String("redo") && !redoLabel_.isEmpty())
+            item["title"] = tr("Rehacer «%1»").arg(redoLabel_);
+        out << item;
     }
     return out;
 }

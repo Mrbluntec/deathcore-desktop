@@ -237,8 +237,8 @@ Popup {
         }
         Text {
             Layout.fillWidth: true
-            visible: Studio.proxyStatus !== ""
-            text: Studio.proxyStatus
+            visible: Boolean(Studio.proxyStatus)
+            text: Studio.proxyStatus || ""
             wrapMode: Text.WordWrap
             color: Theme.text3
             font { family: Theme.sans; pixelSize: Theme.fontMeta }

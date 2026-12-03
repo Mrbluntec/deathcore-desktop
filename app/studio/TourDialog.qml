@@ -143,6 +143,4 @@ Popup {
             }
         }
     }
-
-    Keys.onEscapePressed: close()
 }

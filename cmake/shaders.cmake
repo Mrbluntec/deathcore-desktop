@@ -40,6 +40,9 @@ find_program(GLSLC glslc
 file(GLOB DCORE_SHADER_FILES CONFIGURE_DEPENDS
      "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.vert"
      "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.frag")
+# En volúmenes exFAT macOS escribe un fichero AppleDouble (._nombre) junto a
+# cada archivo; el GLOB los recoge y glslang los compila como shaders.
+list(FILTER DCORE_SHADER_FILES EXCLUDE REGEX "/\\._")
 list(SORT DCORE_SHADER_FILES)
 
 # Salida: en la carpeta de compilación. Así el binario usa SIEMPRE el SPIR-V

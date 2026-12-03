@@ -127,7 +127,7 @@ ClipId PreviewWorker::addSpecialClip(SourceId src, TimeUs dur) {
 double PreviewWorker::fillRatio(const Clip& c) const {
     double sw = 0, sh = 0;
     if (const VideoInfo* vi = renderer_ ? renderer_->videoInfo(c.sourceId) : nullptr) {
-        sw = vi->width; sh = vi->height;
+        sw = vi->displayWidth(); sh = vi->displayHeight();
         if (vi->rotationDeg == 90 || vi->rotationDeg == 270) std::swap(sw, sh);
     } else {
         uint32_t w = 0, h = 0;

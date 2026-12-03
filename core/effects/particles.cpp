@@ -142,9 +142,10 @@ size_t simulate(const Params& p, double t, Particle* out, size_t cap) {
         // Punto de emisión con dispersión.
         const float jx = (unit01(hash2(h, 0x2002)) * 2.f - 1.f) * p.jitter;
         const float jy = (unit01(hash2(h, 0x2003)) * 2.f - 1.f) * p.jitter;
+        const float bx = ex + jx, by = ey + jy;
 
         float x, y, vx, vy;
-        ballistic(ex + jx, ey + jy, vx0, vy0, 0.f, gDown, drag, age, x, y, vx, vy);
+        ballistic(bx, by, vx0, vy0, 0.f, gDown, drag, age, x, y, vx, vy);
 
         // Turbulencia como desplazamiento por octavas (2): se suma DESPUÉS
         // de la balística — nunca entra en la velocidad.
@@ -167,7 +168,7 @@ size_t simulate(const Params& p, double t, Particle* out, size_t cap) {
         q.rot = unit01(hash2(h, 0x2005)) * float(M_PI); // giro inicial
         q.spin = (unit01(hash2(h, 0x2006)) * 2.f - 1.f) * 2.f; // rad sobre la vida
         q.seedF = unit01(hash2(h, 0x2007));
-        q.pad0 = q.pad1 = q.pad2 = 0.f;
+        q.birthX = bx; q.birthY = by; q.pad2 = 0.f;
     }
     return n;
 }

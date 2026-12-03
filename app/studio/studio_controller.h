@@ -13,12 +13,18 @@
 #include <QUrl>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
+#include "commands.h"
 
 namespace dcore::studio {
 
 class PreviewWorker;
 
-class StudioController : public QObject {
+// El controlador es el PUENTE entre el registro de órdenes y el historial del
+// motor: el registro sabe el título de cada orden (ese título es el nombre del
+// paso de deshacer) y el motor es quien guarda la pila. El puente lleva el
+// nombre al motor y trae de vuelta los nombres de lo que se puede deshacer y
+// rehacer (ver Commands::HistoryBridge).
+class StudioController : public QObject, public HistoryBridge {
     Q_OBJECT
     QML_NAMED_ELEMENT(Studio)
     QML_SINGLETON
@@ -74,8 +80,11 @@ class StudioController : public QObject {
     Q_PROPERTY(int activeTrackTarget READ activeTrackTarget NOTIFY activeTrackTargetChanged)
     // Primera ejecución: la bienvenida se muestra una vez (se recuerda).
     Q_PROPERTY(bool firstRun READ firstRun NOTIFY firstRunChanged)
-    // Modo de pruebas (--action/--capture): no sale la bienvenida.
+    // Modo de pruebas (--action/--capture): no sale la bienvenida ni el inicio.
     Q_PROPERTY(bool testMode READ testMode WRITE setTestMode NOTIFY testModeChanged)
+    Q_PROPERTY(QVariantList recentProjects READ recentProjects NOTIFY recentProjectsChanged)
+    Q_PROPERTY(int proxyMode READ proxyMode NOTIFY proxyChanged)
+    Q_PROPERTY(QString proxyStatus READ proxyStatus NOTIFY proxyChanged)
     // Sonoridad de lo que está sonando (EBU R128). NaN = sin señal.
     Q_PROPERTY(double loudnessLufs READ loudnessLufs NOTIFY loudnessChanged)
     Q_PROPERTY(double loudnessIntegrated READ loudnessIntegrated NOTIFY loudnessChanged)
@@ -95,7 +104,7 @@ class StudioController : public QObject {
 
 public:
     StudioController(const QString& assetsDir, int w, int h, const QString& initialVideo,
-                     const QStringList& initialEffects, QObject* parent = nullptr);
+                     const QStringList& initialEffects, bool loadDemo = false, QObject* parent = nullptr);
     ~StudioController() override;
     static StudioController* instance();
     // QML recibe siempre la instancia creada en main(); su vida la gestiona C++.
@@ -178,6 +187,12 @@ public:
     Q_INVOKABLE void endGesture(bool commit);
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
+    // ── puente con el historial (Commands::HistoryBridge) ───────────────
+    // El registro de órdenes avisa del título de la orden que se va a
+    // ejecutar (ese título es el nombre del paso de deshacer) y el motor
+    // devuelve los nombres de lo que se puede deshacer y rehacer.
+    void onAction(const QString& title, const QString& name) override;
+    void onLabels(const QString& undoLabel, const QString& redoLabel) override;
     // propiedades animables en el instante del cabezal (fxIndex -1 = el clip)
     Q_INVOKABLE void setProperty(int clipId, int fxIndex, const QString& prop, double value);
     // Mueve el clip un píxel de la composición (con ⇧, diez), como en AE.
@@ -246,12 +261,17 @@ public:
     Q_INVOKABLE void startLottieExport(const QString& path);
     // Importar una animación Lottie (.json) al proyecto actual.
     Q_INVOKABLE void startLottieImport(const QString& path);
+    // Exportar a FCPXML (la línea de tiempo que abren Resolve y Premiere).
+    // El archivo se escribe en el hilo del motor, que es donde vive la
+    // línea de tiempo.
+    Q_INVOKABLE void startFcpxmlExport(const QString& path);
     // La pose de un estilo de animación, calculada por el motor.
     // mode: 0 = entrada · 1 = salida · 2 = bucle continuo.
     Q_INVOKABLE QVariantMap animationPose(quint32 clipId, const QString& style, double phase,
                                            int mode, double cycleSec, double amt);
     void lottieExported(bool ok, const QString& path, const QString& message, int layers, const QStringList& warnings);
     void lottieImported(bool ok, const QString& path, const QString& message, int layers, const QStringList& warnings);
+    void fcpxmlExported(bool ok, const QString& path, const QString& message, int clips, const QStringList& warnings);
     Q_INVOKABLE void cancelExport();
     Q_INVOKABLE double exportBitrate(int w, int h, double fps, bool hevc, int quality,
                                       const QString& format = QStringLiteral("h264")) const;   // b/s
@@ -346,7 +366,11 @@ public:
     Q_INVOKABLE void activateComp(const QVariantList& path);   // [] = proyecto
     // proyecto (.dcproj)
     Q_INVOKABLE void newProject();
+    Q_INVOKABLE void createNewProject(int width, int height);
     Q_INVOKABLE void openProject(const QUrl& url);
+    Q_INVOKABLE void openRecentProject(const QString& path);
+    Q_INVOKABLE void removeRecentProject(const QString& path);
+    QVariantList recentProjects() const;
     Q_INVOKABLE void openRecovered(const QString& path);
     Q_INVOKABLE bool saveProject();                       // false = no tiene archivo aún: pedir "Guardar como"
     Q_INVOKABLE void saveProjectAs(const QUrl& url);
@@ -385,6 +409,9 @@ public:
     Q_INVOKABLE void markWelcomeSeen();
     bool testMode() const { return testMode_; }
     void setTestMode(bool on) { if (testMode_ != on) { testMode_ = on; emit testModeChanged(); } }
+    int proxyMode() const { return proxyMode_; }
+    QString proxyStatus() const { return proxyStatus_; }
+    Q_INVOKABLE void setProxyMode(int mode);
     // ajustes de composición (After Effects): width, height, fps (0 auto), durationUs (0 auto), background ("" = transparente), preview (0 auto…4)
     Q_INVOKABLE void setComposition(const QVariantMap& settings);
     QVariantMap composition() const { return composition_; }
@@ -398,6 +425,8 @@ signals:
     void clipboardChanged();
     // Fin de la exportación a Lottie.
     void lottieDone(bool ok, const QString& path, const QString& message, int layers, const QStringList& warnings);
+    // Fin de la exportación a FCPXML.
+    void fcpxmlDone(bool ok, const QString& path, const QString& message, int clips, const QStringList& warnings);
     void reqSetClipMuted(quint32 clipId, bool muted);
     void reqCopyClips(const QVariantList& ids);
     void reqPasteClips();
@@ -441,13 +470,16 @@ signals:
     void preferencesChanged();
     void firstRunChanged();
     void testModeChanged();
+    void proxyChanged();
+    void reqSetProxyMode(int mode);
     void compositionChanged();
     void projectSaved(bool ok, const QString& path, const QString& message);
     void projectOpened(bool ok, const QString& path, const QString& message);
+    void recentProjectsChanged();
     void recoveryAvailable(const QString& path, double modifiedMs);
     void exportFinished(bool ok, const QString& path, const QString& message);
     // hacia el hilo del motor
-    void reqStart(const QString& video, const QStringList& effects);
+    void reqStart(const QString& video, const QStringList& effects, bool loadDemo);
     void reqStop();
     void reqPlaying(bool playing);
     void reqSeek(qint64 us);
@@ -470,6 +502,9 @@ signals:
     void reqEndGesture(bool commit);
     void reqUndo();
     void reqRedo();
+    // El nombre del próximo paso del historial (el título de la orden que se
+    // va a ejecutar): va al motor, que es quien guarda la pila.
+    void reqPendingUndoLabel(const QString& title);
     void reqSetProperty(quint32 clipId, int fxIndex, const QString& prop, double value);
     void reqToggleKeyframe(quint32 clipId, int fxIndex, const QString& prop);
     void reqToggleKeyframes(quint32 clipId, const QStringList& props, bool adding);
@@ -510,6 +545,7 @@ signals:
     void reqStartExport(const QVariantMap& settings);
     void reqStartLottieExport(const QString& path);
     void reqStartLottieImport(const QString& path);
+    void reqStartFcpxmlExport(const QString& path);
     void reqNewProject();
     void reqImportMedia(const QString& path);
     void reqAddText();
@@ -575,6 +611,7 @@ signals:
 
 private:
     void setError(const QString& e);
+    void recordRecentProject(const QString& path);
 
     QThread thread_;
     PreviewWorker* worker_ = nullptr;
@@ -603,6 +640,8 @@ private:
     QString gpuName_;
     QStringList gpus_;
     bool testMode_ = false;
+    int proxyMode_ = 1;
+    QString proxyStatus_;
     QVariantList tracks_, media_;
     QStringList effectNames_;
     QVariantMap thumbVersions_;
