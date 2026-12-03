@@ -44,7 +44,7 @@ graph TD
 | `core/effects/saber.*` + `render/effects/saber.*` + `shaders/saber.frag` | Sable de luz (Saber de VideoCopilot): el trazo de la capa engordado hasta la hoja, con núcleo blanco, filo de calor y resplandor | jarvis-code | ✓ (`dcore_saber_tests` 86/86 · 36/36 suites · golden) |
 | `core/effects/deepglow2.*` + `render/effects/deepglow2.*` | Glow físico multi-nivel Kawase + umbral suave + anamórfico + `deepglow2.frag` | jarvis-code | ✓ (`dcore_deepglow2_tests` 20/20 · golden) |
 | `cmake/` + `app/studio/CMakeLists.txt` | compila desde una ruta CON ESPACIOS (filtro `._*`, `lrelease` propio) | jarvis-code | ✓ (3-dic) |
-| `app/studio/commands_*.cpp` | el registro de órdenes partido por dominios (109 en un fichero de 1583 líneas) | jarvis-code | ✓ (3-dic) |
+| `app/studio/commands_*.cpp` | el registro de órdenes partido por dominios (139 órdenes MCP, incluye `commands_workspace.cpp`) | jarvis-code | ✓ (3-dic) |
 | `core/media/media_analysis.*` + `auto_edit.*` | lo que se MIDE del material y la auto-edición determinista (núcleo puro) | jarvis-code | ✓ (auto-edición: `90/90` en `dcore_auto_edit_tests`) |
 | `core/interchange/fcpxml.*` + `app/studio/perception.*` | FCPXML 1.10 y la percepción como orden del registro (capa compartida) | jarvis-code | en curso |
 | `tools/connect_mcp.sh` | registrar el editor como servidor MCP en Claude Code / Claude Desktop | jarvis-code | ✓ (3-dic) |
@@ -104,7 +104,7 @@ graph TD
   El asistente embebido se **retiró entero** (3-dic): `app/studio/ai/` y
   `AssistantPanel.qml` ya no existen, la app no lee la llavero ni habla con
   ningún modelo ✓, y su lugar lo ocupa el servidor MCP (`--mcp`: 8 herramientas
-  y 113 órdenes verificadas en vivo ✓).
+  y 139 órdenes verificadas en vivo, cobertura completa de proyectos, keyframes, NLE y control ✓).
 - **Auto-edición determinista** ✓ (`core/media/{media_analysis,auto_edit}.*`):
   la orden `auto_edit` tiene dos modos —`plan` (no toca nada) y `apply` (UN
   gesto, un paso de deshacer)—; cada acción lleva su `reason` ✓. El plan se

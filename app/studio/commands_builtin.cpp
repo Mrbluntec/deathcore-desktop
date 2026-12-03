@@ -1562,6 +1562,7 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
     registerInterchangeCommands(R, S);
     registerRotoCommands(R, S);
     registerHistoryCommands(R, S);
+    registerWorkspaceCommands(R, S);
 }
 
 } // namespace dcore::studio

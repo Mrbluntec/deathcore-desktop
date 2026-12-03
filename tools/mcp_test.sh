@@ -41,6 +41,16 @@ req="$work/req.jsonl"
   echo "{\"jsonrpc\":\"2.0\",\"id\":13,\"method\":\"tools/call\",\"params\":{\"name\":\"execute_command\",\"arguments\":{\"command\":\"capture_window\",\"params\":{\"path\":\"$HOME/Pictures/Deathcore Studio/prueba-puerta.png\"}}}}"
   echo "{\"jsonrpc\":\"2.0\",\"id\":14,\"method\":\"tools/call\",\"params\":{\"name\":\"execute_command\",\"arguments\":{\"command\":\"import_media\",\"params\":{\"path\":\"$work/puerta-de-prueba.mp4\"}}}}"
   echo '{"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"get_project"}}'
+  # Cobertura completa de espacio de trabajo, proyectos y puerta de rutas en open/save_project.
+  echo '{"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"list_commands","arguments":{"filter":"keyframe"}}}'
+  echo "{\"jsonrpc\":\"2.0\",\"id\":17,\"method\":\"tools/call\",\"params\":{\"name\":\"execute_command\",\"arguments\":{\"command\":\"open_project\",\"params\":{\"path\":\"$work/fuera.dcproj\"}}}}"
+  echo "{\"jsonrpc\":\"2.0\",\"id\":18,\"method\":\"tools/call\",\"params\":{\"name\":\"execute_command\",\"arguments\":{\"command\":\"save_project\",\"params\":{\"path\":\"$work/fuera.dcproj\"}}}}"
+  echo '{"jsonrpc":"2.0","id":19,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"set_layer_mode","params":{"enabled":true}}}}'
+  echo '{"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"set_proxy_mode","params":{"mode":"half"}}}}'
+  echo '{"jsonrpc":"2.0","id":21,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"step_frames","params":{"frames":2}}}}'
+  echo '{"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"set_solo","params":{"clips":[]}}}}'
+  echo '{"jsonrpc":"2.0","id":23,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"cancel_export","params":{}}}}'
+  echo '{"jsonrpc":"2.0","id":24,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"cancel_tracking","params":{}}}}'
 } > "$req"
 
 out="$work/out.jsonl"
@@ -136,6 +146,15 @@ check "escribir fuera de la zona del proyecto se rechaza" 'fuera de la zona del 
 checkNot "escribir dentro de la zona del proyecto se permite" 'fuera de la zona del proyecto' 13
 check "importar un archivo de fuera se rechaza" 'biblioteca del proyecto' 14
 checkNot "el archivo rechazado no queda importado" 'puerta-de-prueba' 15
+check "list_commands incluye edit_keyframe y move_keyframes" 'edit_keyframe' 16
+check "open_project fuera de la zona del proyecto se rechaza" 'biblioteca del proyecto' 17
+check "save_project fuera de la zona del proyecto se rechaza" 'fuera de la zona del proyecto' 18
+check "set_layer_mode conmuta a modo capas" 'layer_mode' 19
+check "set_proxy_mode acepta half" 'half' 20
+check "step_frames responde ok" '\"ok\":true' 21
+check "set_solo devuelve solo_count" 'solo_count' 22
+check "cancel_export responde ok" 'cancelled' 23
+check "cancel_tracking responde ok" 'cancelled' 24
 
 if [[ $fail -gt 0 ]]; then
     echo ""
@@ -145,4 +164,4 @@ if [[ $fail -gt 0 ]]; then
     echo "--- respuestas recibidas: $(wc -l < "$out") ---"
     exit 1
 fi
-echo "mcp_test: 17 comprobaciones, 0 fallos"
+echo "mcp_test: 26 comprobaciones, 0 fallos"

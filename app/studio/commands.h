@@ -183,7 +183,8 @@ void registerMediaCommands(Commands& reg, StudioController& studio);        // c
 void registerAutoEditCommands(Commands& reg, StudioController& studio);    // commands_autoedit.cpp
 void registerInterchangeCommands(Commands& reg, StudioController& studio); // commands_interchange.cpp
 void registerRotoCommands(Commands& reg, StudioController& studio);        // commands_roto.cpp
-void registerHistoryCommands(Commands& reg, StudioController& studio);    // commands_history.cpp
+void registerHistoryCommands(Commands& reg, StudioController& studio);     // commands_history.cpp
+void registerWorkspaceCommands(Commands& reg, StudioController& studio);   // commands_workspace.cpp
 QJsonArray transitionCatalog();
 
 } // namespace dcore::studio

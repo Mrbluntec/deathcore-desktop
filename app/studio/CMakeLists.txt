@@ -47,7 +47,7 @@ qt_add_qml_module(dcore_studio
     proxy_manager.h proxy_manager.cpp
         commands.h commands.cpp commands_builtin.cpp
         commands_media.cpp commands_autoedit.cpp commands_interchange.cpp
-        commands_roto.cpp commands_history.cpp
+        commands_roto.cpp commands_history.cpp commands_workspace.cpp
         perception.h perception.cpp
         mcp_server.h mcp_server.cpp
     QML_FILES
