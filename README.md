@@ -58,9 +58,9 @@ Y si aun así macOS se resiste, botón derecho sobre la app → **Abrir** →
 administrador: `sudo xattr -dr com.apple.quarantine …`.
 
 **5. Comprobar que arranca.** Al abrirla debe verse el visor con la escena de
-ejemplo. Si la app no encuentra Vulkan, el registro (⌥⌘I en el editor, o la
-ventana de registro) lo dice; el paquete ya incluye MoltenVK, así que no
-debería hacer falta instalar nada.
+ejemplo. Si la app no encuentra Vulkan, el registro (⌥⌘L en el editor, o el
+botón del registro en la barra) lo dice; el paquete ya incluye MoltenVK, así
+que no debería hacer falta instalar nada.
 
 > El `.dmg` de la release está **sin notarizar**: para distribuirlo fuera de
 > esta máquina hace falta una cuenta de Apple Developer y firmar con
