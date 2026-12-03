@@ -89,7 +89,7 @@ graph TD
 
 - **Verificado en Mac**: `38/38` suites ✓ · `118` golden idénticos ✓ · `capas: ok` ✓.
   Dos pruebas (expresiones y la de interfaz) son sensibles a la carga.
-- **`main` está 39 commits delante de `origin/main`** (sin push, por orden del Señor ✓).
+- **`main` está SUBIDO y sincronizado con `origin/main`** (`ef7b4b2..9788c0f`, por orden del Señor ✓).
 
 ### Cerrado el 3 de diciembre (seis frentes; correcciones de auditoría en curso)
 
