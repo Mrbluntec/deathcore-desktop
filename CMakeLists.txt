@@ -63,6 +63,7 @@ add_library(dcore_core STATIC
     core/audio/loudness.cpp              # sonoridad EBU R128 (medidor + normalización)
     core/graphics/path.cpp               # caminos vectoriales (Bézier) del núcleo
     core/effects/particles.cpp           # la simulación de partículas (fase 6, sin GPU)
+    core/effects/saber.cpp               # el sable de luz: la matemática pura (sin GPU)
     core/tracking/image_pyramid.cpp      # la imagen en gris y su pirámide (Fase 4)
     core/tracking/correlation.cpp         # la correlación normalizada (Fase 4)
     core/tracking/point_tracker.cpp       # el tracker de un punto (Fase 4)
@@ -139,6 +140,7 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
         render/effects/particles.cpp        # el efecto de partículas (fase 6)
         render/effects/mask_refine.cpp
         render/effects/dof_bokeh.cpp
+        render/effects/saber.cpp           # el sable de luz (el nodo de Vulkan)
         render/effects/pro_pack.cpp
         render/effects/grade_pack.cpp
         render/frame_renderer.cpp
@@ -399,6 +401,11 @@ if(DCORE_BUILD_TESTS)
     target_link_libraries(dcore_particle_tests PRIVATE dcore_core)
     dcore_warnings(dcore_particle_tests)
     add_test(NAME dcore_particle_tests COMMAND dcore_particle_tests)
+    # El sable de luz: la matemática del efecto, sin GPU.
+    add_executable(dcore_saber_tests tests/saber_tests.cpp)
+    target_link_libraries(dcore_saber_tests PRIVATE dcore_core)
+    dcore_warnings(dcore_saber_tests)
+    add_test(NAME dcore_saber_tests COMMAND dcore_saber_tests)
 
     # La matemática 3D del compositor (Fase 3): matrices 4×4, cuaterniones y
     # la cámara. Es el cimiento del 3D (las fórmulas son estándar; lo nuestro
