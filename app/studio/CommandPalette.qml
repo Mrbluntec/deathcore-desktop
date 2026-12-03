@@ -6,11 +6,10 @@ import DeathcoreStudio
 // ⌘P: buscar y hacer cualquier cosa del editor (Quick Apply de After Effects).
 // Las órdenes salen del registro único (Commands), más entradas directas para
 // cada efecto, estilo de animación y comportamiento, aplicadas al clip
-// seleccionado. La primera fila puede mandarle la frase al asistente de IA.
+// seleccionado.
 Popup {
     id: pal
     objectName: "commandPalette"
-    signal askAssistant(string text)
     parent: Overlay.overlay
     x: Math.round((parent.width - width) / 2)
     y: Math.round(parent.height * 0.14)
@@ -67,9 +66,6 @@ Popup {
             for (const it of out) (norm(it.title).startsWith(q) || norm(it.title).indexOf(": " + q) >= 0 ? first : rest).push(it)
             out = first.concat(rest)
         }
-        if (q.length > 3 && Assistant.ready)
-            out.unshift({ title: qsTr("Pedir a la IA: «%1»").arg(query.text.trim()), sub: qsTr("El asistente lo hace por usted en el proyecto"),
-                          cat: qsTr("Asistente"), ai: true })
         shown = out.slice(0, 80)
         list.currentIndex = 0
     }
@@ -77,7 +73,6 @@ Popup {
         const it = shown[i]
         if (!it) return
         close()
-        if (it.ai) { pal.askAssistant(query.text.trim()); return }
         if (it.needsClip && Commands.currentClip <= 0 && it.cmd !== "stagger") {
             Studio.notice(qsTr("Seleccione primero un clip en la línea de tiempo."), true)
             return
@@ -134,15 +129,15 @@ Popup {
                 width: list.width
                 height: 50
                 color: cur ? Theme.surface3 : (ma.containsMouse ? Theme.surface2 : "transparent")
-                Rectangle { visible: item.cur; width: 3; height: parent.height; color: item.modelData.ai ? "#b9a0ff" : Theme.interactive }
+                Rectangle { visible: item.cur; width: 3; height: parent.height; color: Theme.interactive }
                 ColumnLayout {
                     anchors { left: parent.left; right: catLbl.left; leftMargin: 16; rightMargin: 8; verticalCenter: parent.verticalCenter }
                     spacing: 2
                     Text {
                         Layout.fillWidth: true
-                        text: (item.modelData.ai ? "✦  " : "") + item.modelData.title
+                        text: item.modelData.title
                         elide: Text.ElideRight
-                        color: item.modelData.ai ? "#c9b2ff" : Theme.text1
+                        color: Theme.text1
                         font { family: Theme.sans; pixelSize: 13; weight: Font.DemiBold }
                     }
                     Text {

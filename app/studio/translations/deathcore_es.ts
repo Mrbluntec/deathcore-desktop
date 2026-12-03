@@ -275,238 +275,6 @@
     </message>
 </context>
 <context>
-    <name>AssistantPanel</name>
-    <message>
-        <location filename="../AssistantPanel.qml" line="+39"/>
-        <source>Pon un titular «OFERTA 2x1» con estilo Impacto y que lata hasta el final</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Convierte el proyecto en un reel vertical y rellena el encuadre del video</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Añade tres títulos con los beneficios del producto, escalonados cada 0,4 s</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Haz que la insignia flote suave y entre con estilo elegante</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+25"/>
-        <source>Asistente</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>Falta la llave o el modelo</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>Elija un servicio para empezar</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+12"/>
-        <source>La IA mira el visor (clic para apagar)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>Dejar que la IA mire el visor</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Mirar el visor: activado. La IA ve el fotograma al recibir su encargo y puede revisar el resultado (cuesta más por consulta).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Mirar el visor: apagado. Actívelo para que la IA vea encuadre, color y legibilidad.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Nueva conversación</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+6"/>
-        <source>Ajustes del asistente</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>Cerrar el asistente</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+10"/>
-        <source>Un asistente que edita y anima por usted</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Usa su propia cuenta de IA: elija el servicio que ya tiene. La llave queda en el Llavero de este equipo y nunca sale hacia otro sitio que ese servicio.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+18"/>
-        <source>Necesita llave · </source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+14"/>
-        <source>Proveedor</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+11"/>
-        <source>Proveedor de IA</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Llave de API · guardada en el Llavero ✓</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <location line="+9"/>
-        <source>Llave de API</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="-2"/>
-        <source>pegue aquí su llave</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>Guardar</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Borrar</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Dirección</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <location line="+17"/>
-        <source>Modelo</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="-14"/>
-        <source>Actualizar lista</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+12"/>
-        <source>elija de la lista ▾</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>nombre del modelo</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Elegir modelo de la lista</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+25"/>
-        <location line="+3"/>
-        <source>Respuestas en tiempo real</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="-2"/>
-        <source>Ve el texto mientras la IA lo escribe.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+8"/>
-        <location line="+3"/>
-        <source>Mirar el visor</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="-2"/>
-        <source>Envía el fotograma a la IA para que juzgue encuadre, color y legibilidad. Requiere un modelo con visión; cuesta más.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>Use un modelo con herramientas (function calling) y, si puede, de razonamiento. La IA solo usa las órdenes del editor: no lee sus archivos ni sale del proyecto.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>Listo</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+61"/>
-        <source>Sí, adelante</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+8"/>
-        <source>No</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+69"/>
-        <source>Cuénteme la idea y la hago en el proyecto.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+38"/>
-        <source>↶ Deshacer lo de la IA (%1)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+24"/>
-        <source>Describa la idea… (↵ enviar · ⇧↵ nueva línea)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>Configure el asistente con ⚙︎</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+8"/>
-        <source>Mensaje para el asistente</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Detener</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>Enviar</source>
-        <translation type="unfinished"></translation>
-    </message>
-</context>
-<context>
     <name>AudioPanel</name>
     <message>
         <location filename="../AudioPanel.qml" line="+137"/>
@@ -939,7 +707,7 @@
 <context>
     <name>CommandPalette</name>
     <message>
-        <location filename="../CommandPalette.qml" line="+40"/>
+        <location filename="../CommandPalette.qml" line="+39"/>
         <source>Escriba su texto</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1005,22 +773,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+19"/>
-        <source>Pedir a la IA: «%1»</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>El asistente lo hace por usted en el proyecto</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Asistente</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+10"/>
+        <location line="+26"/>
         <source>Seleccione primero un clip en la línea de tiempo.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5275,7 +5028,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+113"/>
+        <location line="+105"/>
         <source>Archivo</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5296,12 +5049,12 @@
     </message>
     <message>
         <location line="+2"/>
-        <location line="+457"/>
+        <location line="+404"/>
         <source>Guardar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-456"/>
+        <location line="-403"/>
         <source>Guardar como…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5397,11 +5150,6 @@
     </message>
     <message>
         <location line="+1"/>
-        <source>Asistente de IA</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
         <source>Buscar orden… (⌘P)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5436,7 +5184,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+133"/>
+        <location line="+130"/>
         <source>Abrir proyecto</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5492,7 +5240,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+195"/>
+        <location line="+146"/>
         <source>Importar Lottie</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5551,6 +5299,11 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location line="+0"/>
+        <source>&lt;b&gt;Deathcore Studio&lt;/b&gt; es un editor de vídeo y motion graphics: una línea de tiempo con pistas, capas animables al estilo After Effects y efectos que se dibujan en la GPU.&lt;br&gt;&lt;br&gt;&lt;b&gt;1. Traiga material.&lt;/b&gt; Arrastre vídeo, audio o imágenes a la ventana, o use Archivo › Importar medios (⌘I). Lo importado aparece en &lt;i&gt;Medios&lt;/i&gt;, a la izquierda; arrástrelo a la línea de tiempo.&lt;br&gt;&lt;b&gt;2. Monte.&lt;/b&gt; Corte en el cabezal con ⌘K (o ⌘B), recorte hasta el cabezal con Q y W, y borre con ⌫ (con ⇧⌫ se cierra el hueco).&lt;br&gt;&lt;b&gt;3. Ajuste.&lt;/b&gt; Elija un clip: el &lt;i&gt;Inspector&lt;/i&gt; (derecha) lo ajusta en pestañas, con un riel de iconos: &lt;i&gt;Transformar&lt;/i&gt;, &lt;i&gt;Texto&lt;/i&gt;/&lt;i&gt;Forma&lt;/i&gt;, &lt;i&gt;Color&lt;/i&gt;, &lt;i&gt;Efectos&lt;/i&gt;, &lt;i&gt;Animación&lt;/i&gt;, &lt;i&gt;Máscaras&lt;/i&gt;, &lt;i&gt;3D&lt;/i&gt;, &lt;i&gt;Audio&lt;/i&gt;, &lt;i&gt;Clip&lt;/i&gt; y &lt;i&gt;Subtítulos&lt;/i&gt;. Solo aparecen las que aplican al clip; los grupos se pliegan y lo recuerdan. Clic en la cabecera de una pista: el Inspector muestra la pista entera.&lt;br&gt;&lt;b&gt;4. Exporte.&lt;/b&gt; Archivo › Exportar (⌘E).&lt;br&gt;&lt;br&gt;Un proyecto nuevo trae una escena de ejemplo (una carta de ajuste y una insignia animada) para probar sin material propio.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location line="+7"/>
         <source>La línea de tiempo</source>
         <translation type="unfinished"></translation>
@@ -5606,12 +5359,27 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-47"/>
-        <source>&lt;b&gt;Deathcore Studio&lt;/b&gt; es un editor de vídeo y motion graphics: una línea de tiempo con pistas, capas animables al estilo After Effects, efectos que se dibujan en la GPU y un asistente de IA que trabaja sobre el mismo proyecto que usted.&lt;br&gt;&lt;br&gt;&lt;b&gt;1. Traiga material.&lt;/b&gt; Arrastre vídeo, audio o imágenes a la ventana, o use Archivo › Importar medios (⌘I). Lo importado aparece en &lt;i&gt;Medios&lt;/i&gt;, a la izquierda; arrástrelo a la línea de tiempo.&lt;br&gt;&lt;b&gt;2. Monte.&lt;/b&gt; Corte en el cabezal con ⌘K (o ⌘B), recorte hasta el cabezal con Q y W, y borre con ⌫ (con ⇧⌫ se cierra el hueco).&lt;br&gt;&lt;b&gt;3. Ajuste.&lt;/b&gt; Elija un clip: el &lt;i&gt;Inspector&lt;/i&gt; (derecha) lo ajusta en pestañas, con un riel de iconos: &lt;i&gt;Transformar&lt;/i&gt;, &lt;i&gt;Texto&lt;/i&gt;/&lt;i&gt;Forma&lt;/i&gt;, &lt;i&gt;Color&lt;/i&gt;, &lt;i&gt;Efectos&lt;/i&gt;, &lt;i&gt;Animación&lt;/i&gt;, &lt;i&gt;Máscaras&lt;/i&gt;, &lt;i&gt;3D&lt;/i&gt;, &lt;i&gt;Audio&lt;/i&gt;, &lt;i&gt;Clip&lt;/i&gt; y &lt;i&gt;Subtítulos&lt;/i&gt;. Solo aparecen las que aplican al clip; los grupos se pliegan y lo recuerdan. Clic en la cabecera de una pista: el Inspector muestra la pista entera.&lt;br&gt;&lt;b&gt;4. Exporte.&lt;/b&gt; Archivo › Exportar (⌘E).&lt;br&gt;&lt;br&gt;Un proyecto nuevo trae una escena de ejemplo (una carta de ajuste y una insignia animada) para probar sin material propio.</source>
+        <location line="+0"/>
+        <source>La pestaña &lt;i&gt;Subtítulos&lt;/i&gt; del Inspector (o &lt;i&gt;Subtítulos&lt;/i&gt; arriba) crea y edita subtítulos sobre la línea de tiempo. Se importan y exportan en SRT y WebVTT.&lt;br&gt;&lt;br&gt;La app transcribe en local (Vosk) un clip, palabra a palabra si hace falta, y monta los subtítulos con sus tiempos.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+11"/>
+        <source>Órdenes y agentes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>&lt;b&gt;Buscar orden (⌘P):&lt;/b&gt; cualquier orden de la app, escribiendo su nombre: un clic y se hace, con el clip elegido.&lt;br&gt;&lt;br&gt;&lt;b&gt;Agentes (MCP):&lt;/b&gt; &lt;tt&gt;Deathcore Studio --mcp&lt;/tt&gt; convierte la app en un servidor MCP: un agente externo hace exactamente lo mismo que usted —las mismas órdenes, con su propio historial de deshacer y sus mismas validaciones— y además ve la pantalla mediante &lt;tt&gt;screenshot&lt;/tt&gt;.&lt;br&gt;&lt;br&gt;Las órdenes que leen archivos de su disco piden permiso explícito antes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>&lt;b&gt;Preferencias (⌘,):&lt;/b&gt; idioma, carpeta y calidad de exportación, normalización de la sonoridad, espacio de trabajo flotante (HDR) y la &lt;b&gt;GPU&lt;/b&gt;: automática (la mejor de la máquina) o una concreta, útil con dos tarjetas; se aplica al reiniciar.&lt;br&gt;&lt;br&gt;&lt;b&gt;Si algo falla:&lt;/b&gt; Ventana › Log (⌥⌘L) muestra lo que pasa por dentro (vídeo, audio, GPU); su contenido ayuda a diagnosticar.&lt;br&gt;&lt;b&gt;Recuperación:&lt;/b&gt; el proyecto se autoguarda; si la app se cierra de golpe, al abrirla ofrece recuperar lo último.&lt;br&gt;&lt;b&gt;Captura:&lt;/b&gt; ⌥⌘C guarda una imagen de la ventana en Imágenes › Deathcore Studio (útil para enseñar un problema).&lt;br&gt;&lt;b&gt;Atajos:&lt;/b&gt; ? muestra la lista completa.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-35"/>
         <source>Una máscara recorta una capa con un camino, como en After Effects.&lt;br&gt;&lt;br&gt;&lt;b&gt;Añadir:&lt;/b&gt; en el Inspector, pestaña &lt;i&gt;Máscaras&lt;/i&gt;, botón &lt;i&gt;Añadir&lt;/i&gt;. La nueva queda elegida: sus puntos se editan en el visor.&lt;br&gt;&lt;b&gt;Varias máscaras:&lt;/b&gt; una capa puede tener varias. Cada una se combina con las anteriores según su modo: &lt;i&gt;Sumar&lt;/i&gt;, &lt;i&gt;Restar&lt;/i&gt;, &lt;i&gt;Intersecar&lt;/i&gt; o &lt;i&gt;Diferencia&lt;/i&gt;. Pulse una tarjeta (o su botón de selección) para editar su camino en el visor.&lt;br&gt;&lt;b&gt;Ajustes:&lt;/b&gt; difuminado del borde, engorde (positivo agranda, negativo encoge), opacidad e invertir.&lt;br&gt;&lt;br&gt;Todo se dibuja en la GPU a la resolución de salida: la máscara sale nítida también al exportar en alta resolución.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5631,12 +5399,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>La pestaña &lt;i&gt;Subtítulos&lt;/i&gt; del Inspector (o &lt;i&gt;Subtítulos&lt;/i&gt; arriba) crea y edita subtítulos sobre la línea de tiempo. Se importan y exportan en SRT y WebVTT.&lt;br&gt;&lt;br&gt;El asistente puede transcribir un clip (palabra a palabra si hace falta) y montar los subtítulos con sus tiempos.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+3"/>
+        <location line="+7"/>
         <source>Exportar</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5646,23 +5409,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>El asistente de IA</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>El asistente (⌘J) entiende el proyecto y usa las mismas órdenes que usted: «pon un título que diga Hola», «oscurece el fondo», «quita los silencios de este clip», «exporta a ProRes con alfa».&lt;br&gt;&lt;br&gt;Todo lo que hace se deshace con ⌘Z. Las órdenes que leen archivos de su disco piden su permiso antes.&lt;br&gt;Se configura en el propio panel: el proveedor (Anthropic u otro compatible con OpenAI) y su llave, que se guarda en el llavero del sistema.&lt;br&gt;&lt;br&gt;&lt;b&gt;Buscar orden (⌘P):&lt;/b&gt; cualquier orden de la app, escribiendo su nombre.&lt;br&gt;&lt;b&gt;Agentes (MCP):&lt;/b&gt; &lt;tt&gt;Deathcore Studio --mcp&lt;/tt&gt; convierte la app en un servidor MCP: un agente externo hace exactamente lo mismo que usted.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+6"/>
+        <location line="+12"/>
         <source>Preferencias y problemas</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>&lt;b&gt;Preferencias (⌘,):&lt;/b&gt; idioma, carpeta y calidad de exportación, normalización de la sonoridad, espacio de trabajo flotante (HDR) y la &lt;b&gt;GPU&lt;/b&gt;: automática (la mejor de la máquina) o una concreta, útil con dos tarjetas; se aplica al reiniciar.&lt;br&gt;&lt;br&gt;&lt;b&gt;Si algo falla:&lt;/b&gt; Ventana › Log (⌥⌘L) muestra lo que pasa por dentro (vídeo, audio, GPU, asistente); su contenido ayuda a diagnosticar.&lt;br&gt;&lt;b&gt;Recuperación:&lt;/b&gt; el proyecto se autoguarda; si la app se cierra de golpe, al abrirla ofrece recuperar lo último.&lt;br&gt;&lt;b&gt;Captura:&lt;/b&gt; ⌥⌘C guarda una imagen de la ventana en Imágenes › Deathcore Studio (útil para enseñar un problema).&lt;br&gt;&lt;b&gt;Atajos:&lt;/b&gt; ? muestra la lista completa.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5851,47 +5599,6 @@
 </context>
 <context>
     <name>QObject</name>
-    <message>
-        <location filename="../ai/assistant.cpp" line="+37"/>
-        <source>(sin proveedor)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+477"/>
-        <source>Transcripción: %1 frases en %2 s</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Transcripción fallida: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+82"/>
-        <source>Escuchado: %1 frases</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../ai/llm_client.cpp" line="+76"/>
-        <location line="+71"/>
-        <source>Respuesta vacía del modelo.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+22"/>
-        <source>La llave no es válida o no tiene permiso (%1): %2</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>No se encontró el modelo o la dirección (%1): %2</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Límite de uso alcanzado (429): %1</source>
-        <translation type="unfinished"></translation>
-    </message>
     <message>
         <location filename="../color_tools.cpp" line="+119"/>
         <source>neutra</source>
@@ -6742,18 +6449,18 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+53"/>
+        <location line="+52"/>
         <source>Fotograma anterior</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-52"/>
-        <location line="+53"/>
+        <location line="-51"/>
+        <location line="+52"/>
         <source>Fotograma siguiente</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-52"/>
+        <location line="-51"/>
         <source>Un segundo atrás</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6789,13 +6496,13 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+33"/>
+        <location line="+32"/>
         <location line="+27"/>
         <source>Dividir en el cabezal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-59"/>
+        <location line="-58"/>
         <source>Duplicar el clip</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6856,12 +6563,12 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+39"/>
+        <location line="+38"/>
         <source>Quitar la selección</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-38"/>
+        <location line="-37"/>
         <source>Añadir un título</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6913,11 +6620,6 @@
     <message>
         <location line="+1"/>
         <source>Buscar y hacer cualquier orden</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Asistente de IA</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -7091,7 +6793,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="+34"/>
         <source>pulsar…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8584,7 +8286,7 @@
     <name>TimelinePanel</name>
     <message>
         <location filename="../TimelinePanel.qml" line="+59"/>
-        <location line="+728"/>
+        <location line="+727"/>
         <source>Música y voz</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9269,16 +8971,6 @@
     </message>
     <message>
         <location line="+21"/>
-        <source>Pedir al asistente sobre este clip…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>Sobre «%1»: </source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
         <source>Eliminar · cerrar el hueco</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9302,16 +8994,11 @@
         <source>Añadir forma aquí</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
-        <location line="+2"/>
-        <source>Pedir al asistente…</source>
-        <translation type="unfinished"></translation>
-    </message>
 </context>
 <context>
     <name>TopBar</name>
     <message>
-        <location filename="../TopBar.qml" line="+64"/>
+        <location filename="../TopBar.qml" line="+62"/>
         <source>Motor detenido</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9453,27 +9140,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+7"/>
-        <source>Asistente de IA</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Asistente de IA (⌘J): describa la idea y la hace en el proyecto</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>Asistente de IA (⌘J): configure su proveedor</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>Asistente</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+9"/>
+        <location line="+1"/>
         <source>Exportar</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9481,7 +9148,7 @@
 <context>
     <name>TourDialog</name>
     <message>
-        <location filename="../TourDialog.qml" line="+35"/>
+        <location filename="../TourDialog.qml" line="+34"/>
         <source>La línea de tiempo</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9522,22 +9189,6 @@
     </message>
     <message>
         <location line="+2"/>
-        <source>El asistente de IA</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Con ⌘J se pide en lenguaje natural: «pon un título con sombra», «exporta a ProRes 4444 con alfa». El asistente usa las mismas órdenes que tú: lo que hace se puede deshacer.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <location line="+62"/>
-        <source>Abrir el asistente</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="-61"/>
         <source>Y para entregarlo</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9548,17 +9199,17 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+60"/>
+        <location line="+59"/>
         <source>Abrir el manual</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-27"/>
+        <location line="-26"/>
         <source>Paso %1 de %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+51"/>
+        <location line="+50"/>
         <source>Saltarse el recorrido</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10132,7 +9783,7 @@
     <name>WelcomeDialog</name>
     <message>
         <location filename="../WelcomeDialog.qml" line="+61"/>
-        <source>Editor de vídeo y motion graphics: una línea de tiempo de verdad, efectos en la GPU y un asistente de IA que hace lo que le pidas.</source>
+        <source>Editor de vídeo y motion graphics: una línea de tiempo de verdad y efectos que se dibujan en la GPU.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -10152,12 +9803,12 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+58"/>
+        <location line="+55"/>
         <source>Abrir un proyecto…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-57"/>
+        <location line="-54"/>
         <source>Corta y monta</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10168,27 +9819,12 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+59"/>
+        <location line="+56"/>
         <source>Ver los atajos</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-58"/>
-        <source>Pídelo al asistente</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>El asistente (⌘J) entiende el proyecto: «pon un título», «oscurece el fondo», «exporta a ProRes con alfa».</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Abrir el asistente</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+48"/>
+        <location line="-8"/>
         <source>Recorrido rápido (2 min)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10205,184 +9841,6 @@
     <message>
         <location line="+7"/>
         <source>El manual completo está en Ayuda › Manual (F1).</source>
-        <translation type="unfinished"></translation>
-    </message>
-</context>
-<context>
-    <name>dcore::studio::Assistant</name>
-    <message>
-        <location filename="../ai/assistant.cpp" line="-521"/>
-        <source>No se pudo leer la lista de modelos: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>%1 modelos disponibles en %2</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+6"/>
-        <source>Ver/escuchar no terminó en 150 s: se continúa sin ese resultado.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+91"/>
-        <source>Llave de %1 borrada del Llavero.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Llave de %1 guardada en el Llavero.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+77"/>
-        <source>Configure primero el proveedor, la llave y el modelo (botón ⚙︎ del asistente).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+14"/>
-        <source>Encargo: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Mirando el visor…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+34"/>
-        <source>Me detuve tras %1 pasos para no gastar de más. Pida «sigue» si quiere que continúe.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>Pensando…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>Revisando el resultado…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+22"/>
-        <source>Respuesta: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Encargo terminado: %1 cambios en el proyecto.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <source>leer el archivo «%1»</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>exportar el video%1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>borrar el clip %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>borrar «%1»</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+6"/>
-        <source>La IA quiere %1.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source> y </source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Esperando su confirmación…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+8"/>
-        <source>Autorizado</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>No autorizado</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>La persona autorizó: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>La persona no autorizó: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+12"/>
-        <source>Editando…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Herramienta desconocida: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+105"/>
-        <source>Escuchando el audio…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Transcribiendo «%1» (%2 s) con whisper…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+53"/>
-        <source>Viendo el video…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Viendo %1 fotogramas de %2 s a %3 s</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+18"/>
-        <source>Hoja de contactos para la IA: %1×%2, %3 KB</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+94"/>
-        <source>Mirando el resultado…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+23"/>
-        <source>Fotograma para la IA: %1×%2, %3 KB</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+18"/>
-        <source>Detenido.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <source>Deshecho lo que hizo la IA (%1 pasos)</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -10411,19 +9869,6 @@
     <message>
         <location line="+2"/>
         <source>Rehacer «%1»</source>
-        <translation type="unfinished"></translation>
-    </message>
-</context>
-<context>
-    <name>dcore::studio::LlmClient</name>
-    <message>
-        <location filename="../ai/llm_client.cpp" line="+26"/>
-        <source>Cancelado.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+11"/>
-        <source>Respuesta no válida del servidor (%1).</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

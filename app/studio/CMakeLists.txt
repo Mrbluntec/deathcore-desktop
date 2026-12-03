@@ -50,9 +50,6 @@ qt_add_qml_module(dcore_studio
         commands_roto.cpp commands_history.cpp
         perception.h perception.cpp
         mcp_server.h mcp_server.cpp
-        ai/secret_store.h ai/secret_store.cpp
-        ai/llm_client.h ai/llm_client.cpp
-        ai/assistant.h ai/assistant.cpp
     QML_FILES
         Main.qml
         ManualDialog.qml
@@ -98,7 +95,6 @@ qt_add_qml_module(dcore_studio
         CompositionDialog.qml
         AppSwitch.qml
         CommandPalette.qml
-        AssistantPanel.qml
         InspSection.qml
         InspectorState.qml
         TrackerState.qml
@@ -140,16 +136,8 @@ target_link_libraries(dcore_studio PRIVATE
     # lo usa la transcripción para descomprimir el modelo de voz ✓.
     Qt6::CorePrivate
 )
-# Llaves de la IA en el almacén del sistema (ai/secret_store.cpp).
-if(APPLE)
-    target_link_libraries(dcore_studio PRIVATE "-framework Security" "-framework CoreFoundation")
-elseif(WIN32)
-    target_link_libraries(dcore_studio PRIVATE Advapi32)
-endif()
 # FFmpeg: el registro escucha sus avisos (av_log_set_callback).
 target_include_directories(dcore_studio PRIVATE ${FFMPEG_INCLUDE_DIR})
-# Los tipos QML de ai/ (Assistant) se registran por nombre de cabecera.
-target_include_directories(dcore_studio PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ai)
 target_compile_definitions(dcore_studio PRIVATE DCORE_ASSETS_DIR="${DCORE_ASSETS_DIR}" DCORE_VERSION="${PROJECT_VERSION}")
 dcore_warnings(dcore_studio)
 

@@ -58,7 +58,7 @@ Popup {
                 }
                 Text {
                     Layout.fillWidth: true
-                    text: qsTr("Editor de vídeo y motion graphics: una línea de tiempo de verdad, efectos en la GPU y un asistente de IA que hace lo que le pidas.")
+                    text: qsTr("Editor de vídeo y motion graphics: una línea de tiempo de verdad y efectos que se dibujan en la GPU.")
                     wrapMode: Text.WordWrap
                     color: Theme.text2
                     font { family: Theme.sans; pixelSize: Theme.fontSmall }
@@ -82,10 +82,7 @@ Popup {
                   action: qsTr("Abrir un proyecto…") },
                 { icon: "✂", title: qsTr("Corta y monta"),
                   body: qsTr("Corta con Ctrl+B donde esté el cabezal, arrastra los bordes para ajustar, y haz roll o slide sobre las uniones."),
-                  action: qsTr("Ver los atajos") },
-                { icon: "✦", title: qsTr("Pídelo al asistente"),
-                  body: qsTr("El asistente (⌘J) entiende el proyecto: «pon un título», «oscurece el fondo», «exporta a ProRes con alfa»."),
-                  action: qsTr("Abrir el asistente") }
+                  action: qsTr("Ver los atajos") }
             ]
             delegate: Rectangle {
                 required property var modelData

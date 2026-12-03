@@ -4,14 +4,14 @@
 // la hoja de contactos con los fotogramas del tramo, la medida de cada
 // muestra (brillo, cuanto cambia la imagen) y lo que se dice en frases cortas.
 //
-// La implementación estaba dentro del asistente (app/studio/ai/assistant.cpp)
-// y por eso solo el asistente la alcanzaba: el servidor MCP ejecutaba la
-// orden del registro y recibía un "ok" vacío. Aquí vive la implementación y
-// las dos puertas (la interfaz y el MCP) la usan.
+// La implementación estaba dentro del asistente embebido y por eso solo él
+// la alcanzaba: el servidor MCP ejecutaba la orden del registro y recibía un
+// "ok" vacío. Aquí vive la implementación y las dos puertas (la interfaz y el
+// MCP) la usan.
 //
 // Hay dos maneras de llamar a lo mismo:
-//   · el asistente, que es asíncrono: entra la orden y la respuesta llega
-//     cuando el motor termina (su maquinaria: asyncPending_, mergeAsync…);
+//   · la interfaz, que es asíncrona: entra la orden y la respuesta llega
+//     cuando el motor termina;
 //   · el servidor MCP, que atiende a un agente por la entrada estándar y no
 //     puede esperar sin techo: usa las funciones de aquí, que ESPERAN con
 //     tope (Waiter). Ese tope es lo que garantiza que el servidor nunca se
@@ -141,7 +141,7 @@ QJsonObject listenSpan(const ClipSpan& c, const QString& lang, bool words, QStri
 //     solo se permite dentro de la zona del proyecto (la carpeta de
 //     exportacion, la de capturas o la del propio proyecto).
 //
-// La comprobacion vive aqui, en la capa compartida, para que el asistente y
+// La comprobacion vive aqui, en la capa compartida, para que la interfaz y
 // el servidor MCP se comporten igual por construccion y ninguna puerta la
 // esquive. Se llama ANTES de ejecutar la orden.
 

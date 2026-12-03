@@ -65,7 +65,6 @@ Rectangle {
     property bool selectedTrackAudio: false
     signal transitionRequested(int aId, int bId)
     signal editTextRequested(int clipId)
-    signal assistantRequested(string text)
 
     // ── atajos estilo Adobe Premiere (modo Pistas) ───────────────────
     // Q = recorta borde izquierdo del clip seleccionado hasta el cabezal
@@ -1221,7 +1220,7 @@ Rectangle {
 
     // ── clic derecho en un clip (menú nativo del sistema) ─────────────
     // Todo lo que se hace con un clip, a mano: cada opción es la misma orden
-    // del editor que usan el inspector, ⌘P y el asistente.
+    // del editor que usan el inspector, ⌘P y el servidor MCP.
     Platform.Menu {
         id: clipMenu
         property var c: null
@@ -1381,8 +1380,6 @@ Rectangle {
             }
         }
         Platform.MenuSeparator {}
-        Platform.MenuItem { text: qsTr("Pedir al asistente sobre este clip…"); onTriggered: if (clipMenu.c) tl.assistantRequested(qsTr("Sobre «%1»: ").arg(clipMenu.c.kind === "text" && clipMenu.c.text ? clipMenu.c.text.text.split("\n")[0] : clipMenu.c.name)) }
-        Platform.MenuSeparator {}
         Platform.MenuItem { text: qsTr("Eliminar · cerrar el hueco"); shortcut: "Backspace"; onTriggered: if (clipMenu.c) Studio.removeClip(clipMenu.c.id, true) }
         Platform.MenuItem { text: qsTr("Eliminar sin cerrar hueco"); shortcut: "Shift+Backspace"; onTriggered: if (clipMenu.c) Studio.removeClip(clipMenu.c.id, false) }
     }
@@ -1395,7 +1392,5 @@ Rectangle {
         Platform.MenuSeparator {}
         Platform.MenuItem { text: qsTr("Añadir título aquí"); onTriggered: { Studio.seek(emptyMenu.at); Qt.callLater(Studio.addText) } }
         Platform.MenuItem { text: qsTr("Añadir forma aquí"); onTriggered: { Studio.seek(emptyMenu.at); Qt.callLater(() => Studio.addShape({})) } }
-        Platform.MenuSeparator {}
-        Platform.MenuItem { text: qsTr("Pedir al asistente…"); onTriggered: tl.assistantRequested("") }
     }
 }

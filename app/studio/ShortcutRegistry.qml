@@ -60,7 +60,6 @@ QtObject {
         { id: "file.new",         scope: "general", description: qsTr("Nuevo proyecto"),                  defaultSequences: ["Ctrl+N"] },
         { id: "view.log",         scope: "general", description: qsTr("Ver el registro"),                 defaultSequences: ["Ctrl+Alt+L"] },
         { id: "cmd.palette",      scope: "general", description: qsTr("Buscar y hacer cualquier orden"),  defaultSequences: ["Ctrl+P"] },
-        { id: "ai.assistant",     scope: "general", description: qsTr("Asistente de IA"),                 defaultSequences: ["Ctrl+J"] },
         { id: "help.manual",      scope: "general", description: qsTr("Manual"),                         defaultSequences: ["F1"] },
         { id: "comp.new",         scope: "general", description: qsTr("Nueva composición"),               defaultSequences: ["Ctrl+Alt+K"] },
 

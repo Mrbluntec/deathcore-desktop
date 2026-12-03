@@ -200,7 +200,7 @@ void PreviewWorker::addText() { addTitle(QVariantMap()); }
 
 // Título completo en UN paso de deshacer: texto y estilo, animación, inicio y
 // duración (opciones: lo que no venga, de fábrica / en el cabezal / 3 s).
-// Lo usan el botón T, la paleta ⌘K y el asistente de IA.
+// Lo usan el botón T, la paleta ⌘K y el servidor MCP.
 void PreviewWorker::addTitle(const QVariantMap& opts) {
     if (!session_) return;
     TextStyle s = TextStyle::fromMap(opts.value(QStringLiteral("style")).toMap());

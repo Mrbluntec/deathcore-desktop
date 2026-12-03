@@ -9,9 +9,7 @@ Rectangle {
     signal exportRequested()
     signal compositionRequested()
     signal helpRequested()
-    signal assistantRequested()
     signal homeRequested()
-    property bool assistantOpen: false
     property int workspace: 0
 
     color: Theme.surface0
@@ -257,28 +255,6 @@ Rectangle {
             }
         }
         IconButton { name: "help"; tip: qsTr("Atajos de teclado (?)"); size: 32; onClicked: bar.helpRequested() }
-        AbstractButton {
-            id: aiBtn
-            implicitHeight: 32
-            implicitWidth: aiRow.implicitWidth + 24
-            focusPolicy: Qt.StrongFocus
-            onClicked: bar.assistantRequested()
-            Accessible.name: qsTr("Asistente de IA")
-            ToolTip.visible: hovered; ToolTip.delay: 500
-            ToolTip.text: Assistant.ready ? qsTr("Asistente de IA (⌘J): describa la idea y la hace en el proyecto") : qsTr("Asistente de IA (⌘J): configure su proveedor")
-            contentItem: Row {
-                id: aiRow
-                spacing: 6
-                Text { anchors.verticalCenter: parent.verticalCenter; text: "✦"; color: "#c9b2ff"; font.pixelSize: 13 }
-                Text { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Asistente"); color: Theme.text1; font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: Font.DemiBold } }
-                Rectangle { visible: Assistant.busy; anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; radius: 3; color: "#b9a0ff" }
-            }
-            background: Rectangle {
-                radius: Theme.radiusControl
-                color: bar.assistantOpen ? "#2a2147" : (aiBtn.hovered ? Theme.surface3 : Theme.surface2)
-                border { width: aiBtn.visualFocus ? 2 : 1; color: bar.assistantOpen ? "#8b5cf6" : Theme.lineStrong }
-            }
-        }
         TextButton { kind: "primary"; text: qsTr("Exportar"); onClicked: bar.exportRequested() }
     }
 }

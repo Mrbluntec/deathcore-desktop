@@ -336,11 +336,11 @@ Ejecutable: `build/app/studio/Deathcore Studio.app` (macOS).
 - Presets nuevos en `text_render.cpp`: Elevar, Sello, Voltear; bucles Péndulo y Respirar.
 - `CurveChip.qml`: curvas de keyframe con su gráfica real; el inspector tiene una barra de saltos Ajustes · Animación · Efectos.
 
-## Núcleo modular, ⌘P y asistente de IA (2026-10-11)
+## Núcleo modular, ⌘P y asistente de IA (2026-10-11; el asistente se retiró el 3 de diciembre de 2026)
 - **Comportamientos** (`core/timeline/behavior.{h,cpp}`): movimiento sin keyframes (Oscilar, Temblor, Latido, Rampa, Deriva, Muelle, Parpadeo) en un registro propio. `Clip::behaviors` vacío = el dibujo no cambia. Se guardan en el proyecto solo si existen.
 - **Regla de no romper**: `build/golden.sh before|after` y `build/golden_cmp.sh` exportan proyectos de referencia y comparan 34 fotogramas y el audio. Tras este cambio: idénticos.
-- **Registro único de órdenes** (`app/studio/commands*.cpp`): ~35 órdenes con esquema JSON. Lo usan la paleta ⌘P, el asistente de IA y `--action cmd:nombre:{json}`.
-- **Asistente de IA** (`app/studio/ai/`): Claude, ChatGPT, Gemini, Ollama u otro compatible con OpenAI. La llave va al Llavero. El modelo llama a las mismas órdenes que la interfaz y ve el proyecto actualizado tras cada tanda. "Deshacer lo de la IA" revierte el encargo.
+- **Registro único de órdenes** (`app/studio/commands*.cpp`): ~35 órdenes con esquema JSON. Lo usan la paleta ⌘P, el servidor MCP y `--action cmd:nombre:{json}`.
+- **Asistente de IA** (`app/studio/ai/`, RETIRADO el 3 de diciembre de 2026): Claude, ChatGPT, Gemini, Ollama u otro compatible con OpenAI. La llave va al Llavero. El modelo llama a las mismas órdenes que la interfaz y ve el proyecto actualizado tras cada tanda. "Deshacer lo de la IA" revierte el encargo. **Ya no existe**: el servidor MCP hace lo mismo desde fuera (ver más abajo) y la app no habla con ningún modelo ni con la llavero.
 
 ## Texto por letra, formas y máscara de capa (2026-10-11)
 - **Fuentes generadas** (`DesktopRenderer::setGenerator`): la app pinta el fotograma de cada instante y el motor lo trata como un video (vista previa, exportar, precomposiciones).
@@ -367,8 +367,8 @@ solas) y los demás paneles se crean al entrar en su página y se sueltan al sal
   project_io los guarda); lo que faltaba era llegar a ellos desde la interfaz.
   `EditSession::resolveProps` ahora resuelve `volume`, `eq_low`, `eq_mid`, `eq_high`,
   `pitch`, `reverb_room`, `reverb_wet`, `gate_amount`, `fade_in`, `fade_out` — mismos
-  nombres que `Engine::resolveAnimProp` de Android, así proyectos y asistente de IA
-  significan lo mismo en ambas plataformas — y el modelo QML las publica en
+  nombres que `Engine::resolveAnimProp` de Android, así los proyectos significan
+  lo mismo en ambas plataformas — y el modelo QML las publica en
   `clip.props`. Resultado: cada control del panel es un PropertyRow normal (fader
   0–200 %, EQ ±15 dB, tono ±12 st, sala/mezcla de reverb, puerta, fundidos 0–5 s),
   con ◆ para animarlo. Silenciar y los interruptores de reverb/puerta van por
@@ -557,8 +557,8 @@ solas) y los demás paneles se crean al entrar en su página y se sueltan al sal
   fuera del paquete).
 - **Bienvenida** (2026-10-25): la primera vez que se abre la app sale una
   pantalla de bienvenida: qué es la app, por dónde empezar (traer material,
-  cortar y montar, pedirlo al asistente) y tres botones que llevan a la acción
-  de verdad (abrir un proyecto, ver los atajos, preferencias). También está en
+  cortar y montar) y dos botones que llevan a la acción
+  de verdad (abrir un proyecto, ver los atajos). También está en
   Ayuda › «¿Qué es esto?». Se recuerda en los ajustes (`ui/seenWelcome`), así
   que sale una sola vez; en las pruebas automáticas (`--action`/`--capture`) no
   sale, para no estorbar a las capturas.
@@ -571,7 +571,7 @@ solas) y los demás paneles se crean al entrar en su página y se sueltan al sal
   `Track::ducked` (núcleo) y se guarda en el `.dcproj`. Pruebas:
   `dcore_audio_sidechain_tests` (el mezclador, con decodificadores falsos) y
   `dcore_core_tests` (que sobrevive al guardado).
-- **Audio y órdenes**: las órdenes nuevas del registro (⌘P y asistente de IA):
+- **Audio y órdenes**: las órdenes nuevas del registro (⌘P y servidor MCP):
   `grade_stack` (prepara ruedas+curvas+LUT en un paso de deshacer), `set_audio`
   (fija o anima cualquiera de las diez propiedades, con unidades documentadas)
   y `set_audio_flags` (mute/reverb/puerta). La resolución de nombres de
@@ -597,7 +597,7 @@ solas) y los demás paneles se crean al entrar en su página y se sueltan al sal
   (`core/interchange/subtitles.*`, sin Qt): aceptan BOM, CRLF, milisegundos con coma
   o punto, `[hh:]mm:ss`, WebVTT con cabecera, `NOTE`/`STYLE` y etiquetas o entidades
   HTML; la salida es SRT con CRLF. Órdenes `import_subtitles` y `export_subtitles`
-  (⌘K y asistente de IA), con la exportación por defecto en la carpeta de entrega.
+  (⌘K y servidor MCP), con la exportación por defecto en la carpeta de entrega.
 - **Recuperación de `shaders/color_grade.frag`**: el fuente del efecto «Corrección
   de color» del catálogo se perdió por sobrescritura accidental; se reconstruyó a
   partir del contrato binario (el .spv de assets/shaders seguía vigente) y de la
@@ -618,6 +618,25 @@ solas) y los demás paneles se crean al entrar en su página y se sueltan al sal
   clip seleccionado hasta el cabezal (Premiere), botones de «objetivo de pista» (+1…) al lado
   de cada pista para elegir la pista destino de operaciones (como Premiere). En modo CAPAS las
   Q/W están desactivadas porque ya se usan con ⌥[ / ⌥].
+
+## El asistente embebido, retirado (3 de diciembre de 2026)
+
+La app ya **no** habla con ningún modelo ni guarda ninguna llave: el asistente
+embebido (`app/studio/ai/` — `assistant.*`, `llm_client.*`, `secret_store.*` — y
+el panel `AssistantPanel.qml`) se retiró entero. En su lugar está el **servidor
+MCP** (`dcore_studio --mcp`), que ya hacía lo mismo desde fuera y mejor:
+
+- **El mismo registro de órdenes**: `list_commands`, `describe_command` y
+  `execute_command` son las órdenes de la paleta ⌘K, con el mismo historial de
+  deshacer y las mismas validaciones. `get_project`, `get_catalog`, `undo`,
+  `redo` y `screenshot` completan el juego.
+- **La percepción es de todos**: mirar un tramo (`watch_clip`) devuelve la hoja
+  de contactos, el brillo y lo que se dice; al vivir en
+  `app/studio/perception.{h,cpp}`, lo alcanza cualquier puerta y no sólo un
+  asistente.
+- **Sin llavero y sin modelo remoto**: la app no lee la llavero de macOS ni
+  manda nada a ningún sitio; el agente externo es quien decide con qué
+  proveedor habla.
 
 ## Pendiente (plan por fases, 20 oct 2026)
 
@@ -654,7 +673,7 @@ delante del **proceso** que lo rodea. Lo que se corrigió en esta ronda:
 | Use-after-free al sustituir una fuente mientras se decodificaba | `platform/desktop/decode_pipeline.cpp` |
 | Un video corrupto con tamaño absurdo provocaba `bad_alloc` → `terminate` | `platform/desktop/video_source.cpp` |
 | `clone()` de un efecto desconocido devolvía `nullptr`, que se guardaba en la cadena | `core/timeline/clip.h` |
-| La IA podía leer cualquier archivo del disco y mandarlo a un modelo remoto | `app/studio/ai/assistant.cpp` |
+| La IA podía leer cualquier archivo del disco y mandarlo a un modelo remoto | `app/studio/perception.{h,cpp}` (la puerta vive aquí; el asistente embebido se retiró) |
 
 ### Proceso
 
@@ -674,7 +693,7 @@ delante del **proceso** que lo rodea. Lo que se corrigió en esta ronda:
 | Qué | Dónde | Nota |
 |---|---|---|
 | **Los 32 modos de fusión de After Effects** (antes 8) | `shaders/blend_composite.frag`, `core/timeline/clip.h` | Con las fórmulas de W3C/PDF y las variantes «Classic» de AE. **Verificados contra el shader real en la GPU**, no contra una copia de la fórmula. |
-| **Servidor MCP** (JSON-RPC 2.0 sobre stdio) | `app/studio/mcp_server.cpp` | La app se convierte en servidor de herramientas para un agente: `dcore_studio --mcp`. Las herramientas son el mismo registro de órdenes que usa ⌘K y el asistente de IA, así que un agente puede hacer **exactamente** lo mismo que la persona. |
+| **Servidor MCP** (JSON-RPC 2.0 sobre stdio) | `app/studio/mcp_server.cpp` | La app se convierte en servidor de herramientas para un agente: `dcore_studio --mcp`. Las herramientas son el mismo registro de órdenes que usa la paleta ⌘K, así que un agente puede hacer **exactamente** lo mismo que la persona. |
 | **Catálogos de traducción** | `app/studio/translations/` | 1170 cadenas extraídas; la app ya no está atada al español. Idioma por ajustes, variable `DCORE_LANG` u orden `set_language`. |
 | **Lottie: exportar E importar** | `core/interchange/lottie*.{h,cpp}` | After Effects **no** puede exportar a Lottie: es un diferencial real. Exporta capas de texto, imagen y sólida, con sus transformaciones animadas, sus curvas y sus modos de fusión. Importa un `.json` de Lottie (de After Effects con plugins, LottieFiles, Figma…) como capas del proyecto, con la imagen embebida escrita a disco y registrada como medio. Lo que no se puede expresar se avisa en vez de droppearse en silencio. |
 | **El DSP de audio, probado** (y con un bug real corregido) | `core/audio/audio_fx.h`, `tests/audio_fx_tests.cpp` | El corrimiento de tono **no cambiaba el tono** (1,5× en vez de 2× por una octava): el reinicio del grano deshacía el avance de la cabeza de lectura. Reescrito con el desplazador de línea de retardo de Dattorro y verificado con 14 comprobaciones. |
@@ -682,7 +701,7 @@ delante del **proceso** que lo rodea. Lo que se corrigió en esta ronda:
 | **Lottie: la transformada de la precomposición se perdía** | `core/interchange/lottie_import.cpp`, `tests/lottie_tests.cpp` | Al aplanar una precomposición, sus capas hijas entraban **sin** la transformada del padre: una precomp movida dejaba su contenido en el origen. Ahora se componen posición, giro, escala y opacidad (en las formas solo la opacidad, porque su posición ya va fundida en los vértices) y el ancla se convierte como desplazamiento (antes un ancla 0 valía -1 y las capas escaladas se iban media pantalla). Queda una limitación conocida: si la **propia precomp** está animada, se usa su primer valor, no su animación, y las **formas** dentro de una precomp girada o escalada solo se trasladan (no heredan giro ni escala, porque su dibujo ya va rasterizado). Al verificarlo salió un segundo bug: los valores estáticos de Lottie (`{"k":[x,y]}`) se confundían con una lista de keyframes, así que no se generaba ninguna clave y la capa quedaba en el centro, con la Y a 0. Hay pruebas de regresión con giro, escala y opacidad. |
 | **PQ y HLG ya no se ven lavados** | `shaders/display_transform.frag`, `platform/desktop/video_source.cpp` | El decodificador **nunca leía la curva de transferencia**: un video PQ (ST 2084) se mostraba como si fuera sRGB. Ahora se lee la curva de la pista, se deshace (PQ/HLG), se aplica un mapeo de tonos y se vuelve a codificar a sRGB, en la vista previa **y** en la exportación. Ojo: el espacio de trabajo sigue siendo de 8 bits, así que esto arregla el COLOR, no el rango dinámico (el HDR con margen real es la fase 4). |
 | **La vista previa se adapta sola** | `app/studio/preview_worker.cpp` | Si el fotograma tarda más que el presupuesto, la vista previa se dibuja a la mitad o a un cuarto (y vuelve a subir cuando sobra margen). Es solo la vista previa: la composición y la exportación no se tocan. |
-| **La app ya no se cuelga al arrancar** | `app/studio/ai/assistant.cpp` | El asistente leía la **llavera de macOS** en el hilo principal al construirse (lo dispara el QML al abrir el panel). Esa llamada espera al servicio `securityd` y puede pedir permiso: si se quedaba esperando, la aplicación entera se congelaba al lanzar. Ahora la llave se lee en segundo plano y, si hace falta, bajo demanda. |
+| **La app ya no se cuelga al arrancar** | `app/studio/ai/assistant.cpp` (retirado el 3-dic) | El asistente leía la **llavera de macOS** en el hilo principal al construirse (lo dispara el QML al abrir el panel). Esa llamada espera al servicio `securityd` y puede pedir permiso: si se quedaba esperando, la aplicación entera se congelaba al lanzar. Con el asistente retirado, la app ya no habla con la llavero. |
 | **El historial de deshacer está acotado por memoria** | `core/resilience/snapshot_store.h`, `core/timeline/clip.h` | Antes guardaba 100 copias profundas del proyecto sin mirar su tamaño (cientos de MB). Ahora se acota por bytes (256 MB) y se echan los pasos más viejos. Además, la LUT de los efectos de curva y .cube **se comparte entre clones** (antes cada paso del historial horneaba la suya). |
 | **La caché de fotogramas se expulsa en O(1)** | `platform/desktop/decode_pipeline.cpp` | Antes se ordenaba el mapa entero de la caché en **cada fotograma decodificado** (O(n log n) por fotograma). Ahora hay una lista de uso: se expulsan los menos usados sin ordenar. |
 | **Exportación atómica** | `platform/desktop/exporter.cpp` | Se escribe a `<archivo>.parcial` y se renombra al terminar: una caída a mitad ya no deja un .mp4 truncado **con el nombre del producto terminado**. |

@@ -10,7 +10,6 @@
 #include "commands.h"
 #include <QJsonDocument>
 #include <QJsonObject>
-#include "ai/assistant.h"
 #include "fx_thumbs.h"
 #include "app_log.h"
 #include "mcp_server.h"
@@ -211,7 +210,7 @@ int main(int argc, char* argv[]) {
     const bool isAutomated = cli.isSet(actionOpt) || cli.isSet(captureOpt) || cli.isSet(mcpOpt);
     const bool loadDemo = isAutomated || !cli.value(videoOpt).isEmpty() || !cli.values(effectOpt).isEmpty();
     dcore::studio::StudioController studio(cli.value(assetsOpt), pw, ph, cli.value(videoOpt), cli.values(effectOpt), loadDemo);
-    // Registro único de órdenes: lo usan ⌘P, el asistente de IA y --action cmd:…
+    // Registro único de órdenes: lo usan ⌘P, el servidor MCP y --action cmd:…
     dcore::studio::registerBuiltinCommands(*dcore::studio::Commands::instance(), studio);
     // En modo prueba (--action / --capture / --mcp) no salen la pantalla de inicio ni la bienvenida.
     studio.setTestMode(isAutomated);
@@ -234,9 +233,9 @@ int main(int argc, char* argv[]) {
     engine.loadFromModule("DeathcoreStudio", "Main");
 
     // Servidor MCP: la aplicación se convierte en un servidor de herramientas
-    // para un agente. Las órdenes son las del mismo registro que usa ⌘K y el
-    // asistente de IA, así que un agente puede hacer exactamente lo mismo que
-    // la persona (ni más ni menos).
+    // para un agente. Las órdenes son las del mismo registro que usa la paleta
+    // ⌘K, así que un agente puede hacer exactamente lo mismo que la persona
+    // (ni más ni menos).
     std::unique_ptr<dcore::studio::McpServer> mcp;
     if (cli.isSet(mcpOpt)) {
         mcp = std::make_unique<dcore::studio::McpServer>(&engine, &app);
@@ -422,11 +421,6 @@ int main(int argc, char* argv[]) {
                 AppLog::post(r.value("ok").toBool() ? AppLog::Info : AppLog::Warning, QStringLiteral("Prueba"),
                              QStringLiteral("cmd %1 → %2").arg(a.value(1), QString::fromUtf8(QJsonDocument(QJsonObject::fromVariantMap(r)).toJson(QJsonDocument::Compact)).left(400)));
             }
-            else if (op == "aiprovider") {   // aiprovider:proveedor[:modelo]  (solo pruebas)
-                auto* as = dcore::studio::Assistant::instance();
-                as->setProvider(a.value(1));
-                if (a.size() > 2) as->setModel(a.mid(2).join(':'));
-            }
             else if (op == "workspace") {    // workspace:0..3  (Editar, Color, Audio, Subtítulos)
                 if (!engine.rootObjects().isEmpty())
                     if (auto* t = engine.rootObjects().first()->findChild<QObject*>("topBar")) t->setProperty("workspace", a.value(1).toInt());
@@ -443,11 +437,6 @@ int main(int argc, char* argv[]) {
                 if (!engine.rootObjects().isEmpty())
                     if (auto* v = engine.rootObjects().first()->findChild<QObject*>("viewerPanel")) v->setProperty("scopesOpen", a.value(1) != QLatin1String("0"));
             }
-            else if (op == "aivision") dcore::studio::Assistant::instance()->setVision(a.value(1) != QLatin1String("0"));   // solo pruebas
-            else if (op == "ai") {           // ai:texto  → encargo al asistente (abre el panel)
-                if (!engine.rootObjects().isEmpty()) QMetaObject::invokeMethod(engine.rootObjects().first(), "openAssistant", Q_ARG(QVariant, QString()));
-                dcore::studio::Assistant::instance()->send(a.mid(1).join(':'));
-            }
             else if (op == "copy") { QVariantList ids; for (int i = 1; i < a.size(); ++i) ids << a[i].toInt(); studio.copyClips(ids); }
             else if (op == "paste") studio.pasteClips();
             else if (op == "pasteattr") studio.pasteAttributes(a.value(1).toInt());
@@ -456,14 +445,6 @@ int main(int argc, char* argv[]) {
             else if (op == "rename") studio.renameMedia(a.value(1).toInt(), a.mid(2).join(':'));
             else if (op == "silences") studio.removeSilences(a.value(1).toInt(), a.size() > 2 ? a.value(2).toDouble() : 0.35, 0.12);
             else if (op == "resetxf") studio.resetTransform(a.value(1).toInt());
-            else if (op == "aiconfirm") {    // aiconfirm:si|no  (solo pruebas)
-                auto* as = dcore::studio::Assistant::instance();
-                if (as->awaitingConfirm()) as->confirm(a.value(1) == QLatin1String("si"));
-                else if (as->busy()) { actions->prepend(raw); delay = 500; }   // aún no preguntó: se reintenta
-            }
-            else if (op == "aiopen") {
-                if (!engine.rootObjects().isEmpty()) QMetaObject::invokeMethod(engine.rootObjects().first(), "openAssistant", Q_ARG(QVariant, QString()));
-            }
             else if (op == "palette") {      // palette[:texto]
                 if (!engine.rootObjects().isEmpty())
                     if (auto* p = engine.rootObjects().first()->findChild<QObject*>("commandPalette")) {

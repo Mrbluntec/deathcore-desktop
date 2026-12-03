@@ -4,14 +4,14 @@
 // cambiar el lienzo…) se declara UNA vez aquí, con nombre, descripción en
 // español y parámetros tipados. De ese mismo registro beben:
 //   · la paleta ⌘K (lo busca y lo ejecuta con el clip seleccionado),
-//   · el asistente de IA (cada orden es una "herramienta" con esquema JSON),
+//   · el servidor MCP (cada orden es una "herramienta" con esquema JSON),
 //   · las pruebas por línea de órdenes (--action cmd:nombre:{json}).
-// Así la IA nunca puede hacer algo que la interfaz no pueda, y una función
+// Así un agente nunca puede hacer algo que la interfaz no pueda, y una función
 // nueva aparece en los tres sitios a la vez. Las órdenes son modulares: se
 // registran por grupos (commands_builtin.cpp) y un módulo nuevo añade las
 // suyas sin tocar este archivo.
 //
-// Unidades hacia fuera (paleta e IA), las de un editor y no las del motor:
+// Unidades hacia fuera (paleta y agentes), las de un editor y no las del motor:
 // tiempo en SEGUNDOS, posición en el lienzo de −1 a 1 (0 = centro, y hacia
 // abajo positivo), escala como factor (1 = 100 %), giro en GRADOS,
 // opacidad de 0 a 1.
@@ -45,11 +45,11 @@ struct CommandParam {
 // lectura" sin que nada avisara. Ahora cada rasgo se nombra.
 enum class CmdTraits : uint8_t {
     None       = 0,
-    Mutating   = 1 << 0,   // cambia el proyecto (cuenta para "deshacer lo de la IA")
-    Ai         = 1 << 1,   // disponible para el asistente
+    Mutating   = 1 << 0,   // cambia el proyecto (cuenta para el historial de deshacer)
+    Ai         = 1 << 1,   // disponible para los agentes (el servidor MCP)
     Palette    = 1 << 2,   // aparece en ⌘K
     NeedsClip  = 1 << 3,   // en ⌘K, usa el clip seleccionado como "clip"
-    // La orden lee un archivo de una ruta que da quien la llama. Para la IA
+    // La orden lee un archivo de una ruta que da quien la llama. Para un agente
     // esto es una vía de exfiltración: import_media con una ruta absoluta
     // seguido de watch_clip manda los fotogramas de ese archivo a un modelo
     // remoto. Las órdenes con este rasgo requieren confirmación humana

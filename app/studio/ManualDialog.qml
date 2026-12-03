@@ -23,7 +23,7 @@ Popup {
 
     readonly property var sections: [
         { title: qsTr("Primeros pasos"), body: qsTr(
-"<b>Deathcore Studio</b> es un editor de vídeo y motion graphics: una línea de tiempo con pistas, capas animables al estilo After Effects, efectos que se dibujan en la GPU y un asistente de IA que trabaja sobre el mismo proyecto que usted.<br><br>" +
+"<b>Deathcore Studio</b> es un editor de vídeo y motion graphics: una línea de tiempo con pistas, capas animables al estilo After Effects y efectos que se dibujan en la GPU.<br><br>" +
 "<b>1. Traiga material.</b> Arrastre vídeo, audio o imágenes a la ventana, o use Archivo › Importar medios (⌘I). Lo importado aparece en <i>Medios</i>, a la izquierda; arrástrelo a la línea de tiempo.<br>" +
 "<b>2. Monte.</b> Corte en el cabezal con ⌘K (o ⌘B), recorte hasta el cabezal con Q y W, y borre con ⌫ (con ⇧⌫ se cierra el hueco).<br>" +
 "<b>3. Ajuste.</b> Elija un clip: el <i>Inspector</i> (derecha) lo ajusta en pestañas, con un riel de iconos: <i>Transformar</i>, <i>Texto</i>/<i>Forma</i>, <i>Color</i>, <i>Efectos</i>, <i>Animación</i>, <i>Máscaras</i>, <i>3D</i>, <i>Audio</i>, <i>Clip</i> y <i>Subtítulos</i>. Solo aparecen las que aplican al clip; los grupos se pliegan y lo recuerdan. Clic en la cabecera de una pista: el Inspector muestra la pista entera.<br>" +
@@ -71,7 +71,7 @@ Popup {
 "<b>Sonoridad:</b> el medidor muestra la sonoridad momentánea e integrada (EBU R128). Al exportar, el audio se puede normalizar al objetivo de cada plataforma: redes −14 LUFS, música −16, cine −20, podcast −23.") },
         { title: qsTr("Subtítulos"), body: qsTr(
 "La pestaña <i>Subtítulos</i> del Inspector (o <i>Subtítulos</i> arriba) crea y edita subtítulos sobre la línea de tiempo. Se importan y exportan en SRT y WebVTT.<br><br>" +
-"El asistente puede transcribir un clip (palabra a palabra si hace falta) y montar los subtítulos con sus tiempos.") },
+"La app transcribe en local (Vosk) un clip, palabra a palabra si hace falta, y monta los subtítulos con sus tiempos.") },
         { title: qsTr("Exportar"), body: qsTr(
 "Archivo › Exportar (⌘E). Formatos:<br>" +
 "• <b>H.264</b> y <b>HEVC</b>: para publicar.<br>" +
@@ -80,15 +80,13 @@ Popup {
 "• <b>Secuencia de PNG</b>: una imagen por fotograma, con alfa.<br><br>" +
 "La exportación escribe a un archivo temporal y lo renombra al terminar: si se interrumpe, no deja un archivo roto con el nombre final. Las cadencias 23,976, 29,97 y 59,94 salen exactas (24000/1001, 30000/1001, 60000/1001).<br><br>" +
 "<b>Lottie:</b> Archivo › Exportar a Lottie escribe las capas de texto, imagen, sólido y forma (como vectores) con su animación; After Effects no puede exportar a Lottie. También se puede <i>importar</i> un Lottie.") },
-        { title: qsTr("El asistente de IA"), body: qsTr(
-"El asistente (⌘J) entiende el proyecto y usa las mismas órdenes que usted: «pon un título que diga Hola», «oscurece el fondo», «quita los silencios de este clip», «exporta a ProRes con alfa».<br><br>" +
-"Todo lo que hace se deshace con ⌘Z. Las órdenes que leen archivos de su disco piden su permiso antes.<br>" +
-"Se configura en el propio panel: el proveedor (Anthropic u otro compatible con OpenAI) y su llave, que se guarda en el llavero del sistema.<br><br>" +
-"<b>Buscar orden (⌘P):</b> cualquier orden de la app, escribiendo su nombre.<br>" +
-"<b>Agentes (MCP):</b> <tt>Deathcore Studio --mcp</tt> convierte la app en un servidor MCP: un agente externo hace exactamente lo mismo que usted.") },
+        { title: qsTr("Órdenes y agentes"), body: qsTr(
+"<b>Buscar orden (⌘P):</b> cualquier orden de la app, escribiendo su nombre: un clic y se hace, con el clip elegido.<br><br>" +
+"<b>Agentes (MCP):</b> <tt>Deathcore Studio --mcp</tt> convierte la app en un servidor MCP: un agente externo hace exactamente lo mismo que usted —las mismas órdenes, con su propio historial de deshacer y sus mismas validaciones— y además ve la pantalla mediante <tt>screenshot</tt>.<br><br>" +
+"Las órdenes que leen archivos de su disco piden permiso explícito antes.") },
         { title: qsTr("Preferencias y problemas"), body: qsTr(
 "<b>Preferencias (⌘,):</b> idioma, carpeta y calidad de exportación, normalización de la sonoridad, espacio de trabajo flotante (HDR) y la <b>GPU</b>: automática (la mejor de la máquina) o una concreta, útil con dos tarjetas; se aplica al reiniciar.<br><br>" +
-"<b>Si algo falla:</b> Ventana › Log (⌥⌘L) muestra lo que pasa por dentro (vídeo, audio, GPU, asistente); su contenido ayuda a diagnosticar.<br>" +
+"<b>Si algo falla:</b> Ventana › Log (⌥⌘L) muestra lo que pasa por dentro (vídeo, audio, GPU); su contenido ayuda a diagnosticar.<br>" +
 "<b>Recuperación:</b> el proyecto se autoguarda; si la app se cierra de golpe, al abrirla ofrece recuperar lo último.<br>" +
 "<b>Captura:</b> ⌥⌘C guarda una imagen de la ventana en Imágenes › Deathcore Studio (útil para enseñar un problema).<br>" +
 "<b>Atajos:</b> ? muestra la lista completa.") }

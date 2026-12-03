@@ -34,23 +34,15 @@ ApplicationWindow {
     property int activeMask: 0
     onSelectedClipIdChanged: { activeMask = 0; if (selectedClipId > 0) selectedTrack = -1 }
     property bool showHome: !Studio.testMode
-    property bool assistantOpen: false
     // El registro de atajos, para que las pruebas y los agentes puedan leerlo y
     // cambiarlo desde la línea de órdenes (--action shortcuts:…).
     readonly property var shortcutRegistry: ShortcutRegistry
     // espacio de trabajo de la barra superior: 0 Editar · 1 Animar · 2 Color ·
     // 3 Audio · 4 Subtítulos (TopBar es el dueño del estado; Main lo refleja)
     property int workspace: 0
-    // la selección también la ven ⌘K y el asistente (registro de órdenes)
+    // la selección también la ve ⌘K (registro de órdenes)
     Binding { target: Commands; property: "currentClip"; value: win.selectedClipId }
     Binding { target: Commands; property: "selection"; value: timeline.selection }
-    function openAssistant(text) {
-        assistantOpen = true
-        if (text && text.length) Qt.callLater(() => assistant.ask(text))
-    }
-
-    // abre el asistente con un borrador en la caja (sin enviarlo)
-    function openAssistantDraft(text) { assistantOpen = true; Qt.callLater(() => assistant.draft(text)) }
     // un aviso nuevo con el anterior aún visible lo sustituye y reinicia la
     // cuenta (antes se cerraba al poco porque open() no volvía a disparar)
     function notify(text, isError) { toast.show(text, !!isError) }
@@ -174,7 +166,6 @@ ApplicationWindow {
             Platform.Menu {
                 title: qsTr("Ventana")
                 Platform.MenuItem { text: qsTr("Log"); shortcut: "Ctrl+Alt+L"; onTriggered: win.showLog() }
-                Platform.MenuItem { text: qsTr("Asistente de IA"); shortcut: "Ctrl+J"; onTriggered: win.assistantOpen = !win.assistantOpen }
                 Platform.MenuItem { text: qsTr("Buscar orden… (⌘P)"); onTriggered: palette.open() }
             }
             Platform.Menu {
@@ -221,8 +212,6 @@ ApplicationWindow {
             onCompositionRequested: compDialog.openSetup()
             onHelpRequested: help.open()
             onHomeRequested: win.showHome = true
-            assistantOpen: win.assistantOpen
-            onAssistantRequested: win.assistantOpen = !win.assistantOpen
             onWorkspaceChanged: {
                 win.workspace = topBar.workspace
                 // Al entrar en Animar (1), la línea de tiempo pasa a Capas automáticamente
@@ -305,7 +294,6 @@ ApplicationWindow {
             onSelectTrack: (index, isAudio) => win.selectTrack(index, isAudio)
             onTransitionRequested: (aId, bId) => transitions.openFor(aId, bId)
             onEditTextRequested: (id) => win.editTextOf(id)
-            onAssistantRequested: (text) => win.openAssistantDraft(text)
         }
 
         StatusBar {
@@ -464,53 +452,6 @@ ApplicationWindow {
     Shortcut { sequences: ShortcutRegistry.sequences("view.log"); enabled: Qt.platform.pluginName !== "cocoa"; onActivated: win.showLog() }
 
     Toast { id: toast }
-
-    // ── asistente flotante: se arrastra por su cabecera y se estira por el
-    // borde izquierdo y el inferior; recuerda su sitio entre sesiones ──
-    Item {
-        id: assistFloat
-        parent: Overlay.overlay
-        z: -1                      // por debajo de diálogos y avisos
-        visible: win.assistantOpen
-        property real fx: -1
-        property real fy: -1
-        width: Math.min(Math.max(320, fw), win.width - 32)
-        height: Math.min(Math.max(360, fh), win.height - Theme.topBarHeight - 24)
-        property real fw: 380
-        property real fh: 620
-        x: Math.max(8, Math.min(fx < 0 ? win.width - width - 16 : fx, win.width - width - 8))
-        y: Math.max(Theme.topBarHeight + 4, Math.min(fy < 0 ? Theme.topBarHeight + 12 : fy, win.height - height - 8))
-        Settings { category: "assistantFloat"; property alias fx: assistFloat.fx; property alias fy: assistFloat.fy; property alias fw: assistFloat.fw; property alias fh: assistFloat.fh }
-        opacity: visible ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: Theme.medium; easing.type: Easing.OutCubic } }
-        // sombra
-        Repeater {
-            model: 4
-            Rectangle { required property int index; anchors.fill: parent; anchors.margins: -(index + 1) * 3; anchors.topMargin: -(index + 1) * 2; radius: 14 + index * 3; color: "transparent"; border { width: 3; color: Qt.rgba(0, 0, 0, 0.16 - index * 0.035) } }
-        }
-        AssistantPanel {
-            id: assistant
-            anchors.fill: parent
-            floating: true
-            onCloseRequested: win.assistantOpen = false
-            onDragged: (dx, dy) => { assistFloat.fx = assistFloat.x + dx; assistFloat.fy = assistFloat.y + dy }
-        }
-        // estirar: borde izquierdo, borde inferior y esquina
-        MouseArea {
-            anchors { left: parent.left; top: parent.top; bottom: parent.bottom; leftMargin: -4 }
-            width: 8; cursorShape: Qt.SizeHorCursor
-            property real px: 0
-            onPressed: (m) => px = mapToItem(null, m.x, 0).x
-            onPositionChanged: (m) => { const gx = mapToItem(null, m.x, 0).x; const d = gx - px; px = gx; const right = assistFloat.x + assistFloat.width; assistFloat.fw = Math.max(320, assistFloat.width - d); assistFloat.fx = right - assistFloat.fw }
-        }
-        MouseArea {
-            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: -4 }
-            height: 8; cursorShape: Qt.SizeVerCursor
-            property real py: 0
-            onPressed: (m) => py = mapToItem(null, 0, m.y).y
-            onPositionChanged: (m) => { const gy = mapToItem(null, 0, m.y).y; assistFloat.fh = Math.max(360, assistFloat.height + gy - py); py = gy }
-        }
-    }
     ProjectHub {
         id: projectHub
         objectName: "projectHub"
@@ -528,9 +469,8 @@ ApplicationWindow {
         onTourRequested: { win.showHome = false; tour.abrir() }
     }
 
-    CommandPalette { id: palette; onAskAssistant: (t) => win.openAssistant(t) }
+    CommandPalette { id: palette }
     Shortcut { sequences: ShortcutRegistry.sequences("cmd.palette"); onActivated: palette.open() }   // ⌘K sigue siendo Dividir (como Premiere)
-    Shortcut { sequences: ShortcutRegistry.sequences("ai.assistant"); enabled: Qt.platform.pluginName !== "cocoa"; onActivated: win.assistantOpen = !win.assistantOpen }
     ShortcutsDialog { id: help }
     TransitionDialog { id: transitions }
     LogWindow { id: logWindow }
@@ -550,7 +490,6 @@ ApplicationWindow {
         id: tour
         objectName: "tourDialog"
         onManualRequested: manual.open()
-        onAssistantRequested: win.assistantOpen = true
     }
 
     // Importación de Lottie: una animación hecha en otro sitio (After Effects

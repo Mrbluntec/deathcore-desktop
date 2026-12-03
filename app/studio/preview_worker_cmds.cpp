@@ -1,5 +1,5 @@
 // ESCRITORIO · Estudio: órdenes del motor pensadas para la paleta ⌘K y el
-// asistente de IA (y reutilizables por la interfaz): comportamientos, clave en
+// servidor MCP (y reutilizables por la interfaz): comportamientos, clave en
 // un instante exacto, escalonar varios clips y la "valla" que avisa cuando
 // todo lo pedido antes ya está hecho y publicado.
 // Cada orden que edita es UN paso de deshacer.
@@ -183,7 +183,7 @@ void PreviewWorker::setBlendMode(quint32 clipId, int mode) {
 }
 
 // Fotograma del visor tal como se ve (pestaña abierta, en el cabezal) para
-// que el asistente "mire" el resultado.
+// que un agente "mire" el resultado.
 void PreviewWorker::grabFrame(int seq) {
     if (!session_ || !renderer_) { emit frameGrabbed(seq, QImage()); return; }
     auto snap = session_->snapshot();
@@ -200,7 +200,7 @@ void PreviewWorker::grabFrame(int seq) {
 // «Ver» un tramo: N fotogramas de la composición (lo que se ve) en una hoja de
 // contactos con su tiempo, más datos que no necesitan visión: brillo medio y
 // cuánto cambia la imagen respecto a la muestra anterior (0-1; alto = corte de
-// plano o movimiento fuerte). Lo usa el asistente para decidir cortes.
+// plano o movimiento fuerte). Lo usa un agente para decidir cortes.
 void PreviewWorker::grabFrames(int seq, const QVariantList& timesUs) {
     QVariantList info;
     if (!session_ || !renderer_ || timesUs.isEmpty()) { emit framesGrabbed(seq, QImage(), info); return; }

@@ -27,7 +27,6 @@ Popup {
     background: Rectangle { radius: 16; color: Theme.surface1; border.color: Theme.lineStrong }
 
     signal manualRequested()
-    signal assistantRequested()
 
     // Los pasos: cada uno nombra la parte, dice para qué sirve y termina en
     // la acción que la abre (el último no abre nada: deja editar).
@@ -44,9 +43,6 @@ Popup {
         { icon: "◫", zona: qsTr("Los espacios de trabajo"),
           cuerpo: qsTr("Editar, Color y Audio no son tres programas: son tres juegos de paneles sobre el mismo proyecto. La barra superior cambia de espacio y el inspector recuerda en qué pestaña estabas."),
           accion: "" },
-        { icon: "✦", zona: qsTr("El asistente de IA"),
-          cuerpo: qsTr("Con ⌘J se pide en lenguaje natural: «pon un título con sombra», «exporta a ProRes 4444 con alfa». El asistente usa las mismas órdenes que tú: lo que hace se puede deshacer."),
-          accion: qsTr("Abrir el asistente") },
         { icon: "→", zona: qsTr("Y para entregarlo"),
           cuerpo: qsTr("El video se exporta con Archivo › Exportar (ProRes 4444 con alfa, H.264, HEVC, PNG o Lottie para la web). El manual completo, con cada atajo y cada orden, está en Ayuda › Manual."),
           accion: qsTr("Abrir el manual") }
@@ -108,8 +104,7 @@ Popup {
             onClicked: {
                 const a = dlg.steps[dlg.paso].accion
                 dlg.close()
-                if (a === qsTr("Abrir el asistente")) dlg.assistantRequested()
-                else if (a === qsTr("Abrir el manual")) dlg.manualRequested()
+                if (a === qsTr("Abrir el manual")) dlg.manualRequested()
             }
         }
 

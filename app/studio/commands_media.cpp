@@ -5,9 +5,9 @@
 // un tramo, lo que se mide en él, lo que se dice y lo que se ve en el visor.
 //
 // Estas órdenes SUSTITUYEN a las de fábrica (commands_builtin.cpp), que eran
-// huecas: la implementación de verdad estaba dentro del asistente y sólo él
-// la alcanzaba. Ahora lo compartido vive en perception.{h,cpp} y las dos
-// puertas —el asistente y el servidor MCP— lo usan.
+// huecas: la implementación de verdad vivía dentro del asistente embebido y
+// sólo él la alcanzaba. Ahora lo compartido vive en perception.{h,cpp} y las
+// dos puertas —la interfaz y el servidor MCP— lo usan.
 //
 // El servidor MCP atiende a un agente por la entrada estándar, así que una
 // orden que necesita el visor o el hilo de render ESPERA CON TOPE (QEventLoop
@@ -78,7 +78,7 @@ void registerMediaCommands(Commands& R, StudioController& S) {
     using enum CmdTraits;
     // ── Ver y escuchar un tramo ─────────────────────────────────────────────
     // Sustituye a la orden de fábrica (que solo devolvía un "ok" vacío: la
-    // implementación de verdad vivía en el asistente y solo él la alcanzaba).
+    // implementación de verdad vivía en el asistente embebido y solo él la alcanzaba).
     R.add({"watch_clip", "Ver y escuchar un clip", "Proyecto",
            "Mira y escucha un clip o un tramo: devuelve una hoja de contactos con fotogramas repartidos y su tiempo, "
            "por muestra el brillo y cuánto cambia la imagen (cortes de plano, movimiento) y lo que se dice en frases cortas con tiempos. "
