@@ -572,10 +572,30 @@ int main(int argc, char* argv[]) {
             QTimer::singleShot(delay, &studio, *run);
         };
         auto once = std::make_shared<QMetaObject::Connection>();
-        *once = QObject::connect(&studio, &dcore::studio::StudioController::projectChanged, &studio, [run, once] {
+        auto started = std::make_shared<bool>(false);
+        auto fallback = std::make_shared<QTimer>();
+        fallback->setInterval(400);
+        *once = QObject::connect(&studio, &dcore::studio::StudioController::projectChanged, &studio,
+                                 [run, once, started, fallback] {
+            if (*started) return;
+            *started = true;
+            fallback->stop();
             QObject::disconnect(*once);
             QTimer::singleShot(400, *run);
         });
+        // El motor publica el proyecto desde SU hilo: si el proyecto llega
+        // antes de que la conexión de arriba esté puesta, la señal se pierde
+        // y las acciones no se ejecutan nunca (la prueba se queda sin hacer
+        // nada y falla sin explicación). Este temporizador de respaldo las
+        // arranca en cuanto el motor está listo, si la señal no llegó.
+        QObject::connect(fallback.get(), &QTimer::timeout, &studio, [run, once, started, fallback, &studio] {
+            if (*started || !studio.engineReady()) return;
+            *started = true;
+            fallback->stop();
+            QObject::disconnect(*once);
+            QTimer::singleShot(400, *run);
+        });
+        fallback->start(2500);
     }
 
 

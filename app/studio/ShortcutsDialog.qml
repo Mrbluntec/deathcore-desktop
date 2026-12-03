@@ -55,8 +55,12 @@ Popup {
             const items = []
             for (const e of ShortcutRegistry.entries) {
                 if (e.scope !== g.scope) continue
-                const seq = ShortcutRegistry.allSequences(e.id).join(" ").toLowerCase()
-                if (q && ShortcutRegistry.fold(e.description).indexOf(q) < 0 && ShortcutRegistry.fold(seq).indexOf(q) < 0) continue
+                // Se busca por el nombre y por la tecla, con el texto de la
+                // tecla y con el signo que se ve («←» y «left»).
+                const seqs = ShortcutRegistry.allSequences(e.id)
+                const hay = ShortcutRegistry.fold(e.description + " " + seqs.join(" ") + " " +
+                                                  seqs.map(s => ShortcutRegistry.display(s)).join(" "))
+                if (q && hay.indexOf(q) < 0) continue
                 items.push({ kind: "entry", id: e.id, description: e.description })
             }
             if (!items.length) continue

@@ -41,20 +41,34 @@ void eq(const std::string& a, const std::string& b, const std::string& what) {
 void wipeProfile() {
     const char* home = std::getenv("HOME");
     if (!home) return;
-    const std::filesystem::path base = std::filesystem::path(home) / "Library" / "Preferences";
-    for (const char* name : {"com.deathcore.TestShortcuts.plist", "Deathcore/TestShortcuts.plist"}) {
-        std::error_code ec;
-        std::filesystem::remove(base / name, ec);
-    }
+    std::error_code ec;
+    const std::filesystem::path base = std::filesystem::path(home) / "Library";
+    std::filesystem::remove(base / "Preferences" / "com.deathcore.Deathcore Studio (TestShortcuts).plist", ec);
+    // En macOS las preferencias las guarda cfprefsd: borrar el fichero no
+    // basta, el daemon las tiene en caché y las vuelve a escribir.
+    std::system("defaults delete \"com.deathcore.Deathcore Studio (TestShortcuts)\" >/dev/null 2>&1");
+}
+
+// El autoguardado de la sesión anterior: si está, la app ofrece recuperar esa
+// copia y el diálogo se cuela en la prueba (y el guardado no llega a tiempo).
+void wipeAutosave() {
+    const char* home = std::getenv("HOME");
+    if (!home) return;
+    std::error_code ec;
+    const std::filesystem::path autosave = std::filesystem::path(home) / "Library" / "Application Support" /
+                                           "Deathcore" / "Deathcore Studio (TestShortcuts)" / "autosave";
+    for (const auto& e : std::filesystem::directory_iterator(autosave, ec))
+        std::filesystem::remove(e.path(), ec);
 }
 
 // Corre la app con las acciones dadas y vuelca el registro en un fichero.
 bool runApp(const std::string& appPath, const std::string& actions, const std::string& dumpPath) {
     const std::string cap = "/tmp/dcore_shortcut_capture.png";
+    wipeAutosave();
     std::string cmd = "QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \"" + appPath + "\" "
                       "--profile TestShortcuts " + actions +
                       " --action shortcuts:dump:\"" + dumpPath + "\""
-                      " --capture \"" + cap + "\" --capture-after 3500 > /dev/null 2>&1";
+                      " --capture \"" + cap + "\" --capture-after 5000 > /dev/null 2>&1";
     const int ret = std::system(cmd.c_str());
     if (ret != 0) {
         std::cerr << "[ERROR] la aplicación salió con código " << ret << "\n";

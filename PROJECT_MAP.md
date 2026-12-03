@@ -95,7 +95,15 @@ graph TD
   **FCPXML 1.10** ✓ (`core/interchange/fcpxml.*`) · **Rotoscopia** ✓ (`clip.h` +
   producción cableada ✓) · **Deshacer con nombre** ✓ (`snapshot_store.h` + el
   puente instalado ✓) · **Sable de luz** ✓ (`core/effects/saber.*`) ·
-  **Atajos editables** ✓ (`ShortcutRegistry.qml`).
+  **Atajos editables** ✓ (`app/studio/ShortcutRegistry.qml`): los `77` `Shortcut {}`
+  de `Main/LayerTimeline/TimelinePanel/LogWindow` leen la secuencia del registro
+  (no escriben ninguna), el diálogo de atajos se reescribió (busca por nombre y
+  por tecla, reasigna, restablece y avisa de los conflictos) y la lista escrita
+  a mano que mentía sobre «⌘K» y «T» desapareció ✓. Persistencia en `QSettings`
+  (`shortcuts/<id>`) ✓. `tools/check_shortcuts.py` (prueba
+  `dcore_shortcut_registry_test`) falla si alguien escribe una secuencia a mano
+  o añade un atajo sin registrarlo ✓; `dcore_shortcut_tests` mueve la app de
+  verdad: reasigna, reinicia y comprueba que sobrevive y que se restablece ✓.
 - **Auditoría independiente** (solo lectura): cinco APTO CON OBSERVACIONES y dos NO
   APTO (rotoscopia y deshacer: núcleo bien, producción sin cablear). Los dictámenes
   volvieron a su sesión dueña ✓ y se corrigieron ✓, incluido el GRAVE: la puerta
