@@ -29,6 +29,46 @@ interactivo y la app completa en Windows. El inventario completo, fase por
 fase, está en **[ESTADO.md](ESTADO.md)** ✓.
 
 
+## Instalar (macOS, Apple Silicon)
+
+La app empaquetada se publica como **release** de GitHub: el `.dmg` lleva
+dentro la app, Qt, MoltenVK con su manifiesto ICD y los shaders SPIR-V — no
+necesita Homebrew ni Qt instalados en la máquina.
+
+**1. Descargar** el `.dmg` desde la pestaña *Releases* del repositorio.
+
+**2. Montar** la imagen (se abre sola al descargarla):
+
+```bash
+hdiutil attach ~/Downloads/DeathcoreStudio-0.1.0.dmg
+```
+
+**3. Instalar**: arrastrar **Deathcore Studio.app** sobre **Aplicaciones**.
+
+**4. Abrir la primera vez.** El paquete va firmado *ad-hoc* (sin cuenta de
+Apple Developer), así que Gatekeeper lo marca como aplicación no verificada.
+La forma limpia es quitar la cuarentena:
+
+```bash
+xattr -dr com.apple.quarantine "/Applications/Deathcore Studio.app"
+```
+
+Y si aun así macOS se resiste, botón derecho sobre la app → **Abrir** →
+**Abrir** (sólo esta vez). Quitar la cuarentena exige permiso de
+administrador: `sudo xattr -dr com.apple.quarantine …`.
+
+**5. Comprobar que arranca.** Al abrirla debe verse el visor con la escena de
+ejemplo. Si la app no encuentra Vulkan, el registro (⌥⌘I en el editor, o la
+ventana de registro) lo dice; el paquete ya incluye MoltenVK, así que no
+debería hacer falta instalar nada.
+
+> El `.dmg` de la release está **sin notarizar**: para distribuirlo fuera de
+> esta máquina hace falta una cuenta de Apple Developer y firmar con
+> *Developer ID* (los pasos están al final de `tools/package_macos.sh`).
+
+Para compilarlo desde el código, ver [Compilar y probar en el Mac](#compilar-y-probar-en-el-mac).
+
+
 ## Compilar y probar en el Mac
 
 Una sola vez, instalar las herramientas (Xcode Command Line Tools ya instaladas):
@@ -84,6 +124,21 @@ DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib ./build/dcore_render_still --sweep 
 `DYLD_FALLBACK_LIBRARY_PATH` solo hace falta para que carguen las capas de validación
 de Homebrew; sin ella los programas funcionan igual y avisan de que la validación no
 está activa. Para saltarla a propósito: `--no-validation`.
+
+### Empaquetar el instalador (macOS)
+
+```
+BUILD="$PWD/build" zsh tools/package_macos.sh --dmg
+```
+
+Deja `dist/Deathcore Studio.app` y `dist/DeathcoreStudio-0.1.0.dmg`. El script
+mete dentro Qt y sus plugins QML (`macdeployqt`), MoltenVK con su manifiesto
+ICD y los shaders SPIR-V; quita el backend GPL de Qt Multimedia (la app sólo
+usa AVFoundation), borra los RPATH absolutos de Homebrew, firma *ad-hoc* y
+**arranca el paquete para comprobar que dibuja y encuentra Vulkan** antes de
+darse por bueno. `BUILD` admite el entorno para empaquetar un árbol de
+compilación concreto: si se deja sin poner, usa `build/` — que en este
+repositorio puede ser un fantasma de otra ruta.
 
 ### Qué está comprobado y dónde
 

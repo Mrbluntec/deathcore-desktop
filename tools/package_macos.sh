@@ -11,7 +11,11 @@
 # (ver el final del script).
 set -euo pipefail
 ROOT=${0:A:h:h}
-BUILD=$ROOT/build
+# BUILD admite el entorno (BUILD=/ruta cmake --build $BUILD): el repositorio
+# puede tener varios árboles de compilación y empaquetar el equivocado
+# significa entregar un binario de otro código — el mismo motivo por el que
+# tools/golden.sh se niega a comparar si el build no es el de este árbol.
+BUILD=${BUILD:-$ROOT/build}
 DIST=$ROOT/dist
 APP_NAME="Deathcore Studio.app"
 SRC_APP=$BUILD/app/studio/$APP_NAME
