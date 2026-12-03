@@ -113,10 +113,10 @@ Jerarquía estricta de dependencias: `core` → `engine` → `render`/`platform`
    hace falta editar nada (se obtiene con GLOB). Al añadir o modificar shaders,
    copia los `.spv` generados de `build/assets/shaders/` a `assets/shaders/`.
 
-## Estado verificado (2026-10-30) — Resumen para agentes
+## Estado verificado (2026-12-03) — Resumen para agentes
 
-- **Suites CTest**: **33/33 en verde** con `DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure` (sin esa variable, una máquina sin Vulkan marca las pruebas de GPU como OMITIDAS —código 77—, nunca como aprobadas; ver `tests/gpu_skip.h`).
-- **Repositorio**: remoto privado `origin` = github.com/Mrbluntec/deathcore-desktop; el CI corre en cada push (núcleo en Linux y Windows, app en macOS, sanitizers ASan/UBSan/TSan del núcleo).
+- **Suites CTest**: **38/38 en verde** con `DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure` (sin esa variable, una máquina sin Vulkan marca las pruebas de GPU como OMITIDAS —código 77—, nunca como aprobadas; ver `tests/gpu_skip.h`).
+- **Repositorio**: remoto privado `origin` = github.com/Mrbluntec/deathcore-desktop; el CI corre en cada push con cuatro jobs: la app en macOS, el núcleo en Linux (sin GPU), el núcleo en Windows y la app en Windows (esta última en `continue-on-error`). **No hay jobs de sanitizers**: la opción `-DDCORE_SANITIZE=address|thread` existe y se usa en local, pero ningún job la activa.
 - **Sanitizers**: `-DDCORE_SANITIZE=address` (ASan+UBSan) o `=thread` (TSan), aplicados a todo el árbol.
 - **Regresión Golden**: **118 casos** (`tests/golden/hashes.txt`, 59 bloques a `0.500 s` y `1.500 s`). Nunca regenerar ni alterar hashes existentes sin justificación explícita.
 - **Capas**: `python3 tools/check_layers.py` (`capas: ok`). `core/` no incluye nada de Vulkan, Qt ni FFmpeg.

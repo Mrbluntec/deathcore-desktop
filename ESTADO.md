@@ -146,6 +146,17 @@ niega con el motivo ✓.
 · `cmake/shaders.cmake` compilaba como shaders los ficheros AppleDouble (`._*`)
 que macOS escribe en el volumen exFAT ✓.
 
+Y la **regularización de GitHub** (3-dic): el repositorio llevaba en ROJO desde
+el 31 de octubre sin que nadie lo viera —el último push era de esa fecha y el
+trabajo se hace en local—. Los dos fallos que lo tumbaban están corregidos ✓
+(ver «El CI» más abajo): el `M_PI` que MSVC no da en
+`core/effects/particles.cpp` ✓ y el `pip` de Homebrew, que no deja instalar
+`aqtinstall` ✓. Y se limpiaron las `21` ramas que las sesiones viejas habían
+dejado (7 remotas y 14 locales): su trabajo estaba ya incorporado en `main` (el
+tracker, los proxies, los subtítulos, el z-buffer, la cámara como capa y los
+arreglos de CI), comprobado commit a commit con `git cherry` y con la
+funcionalidad presente en `main` ANTES de borrar ✓.
+
 **Verificado en Mac**: `38/38` suites con `DCORE_REQUIRE_GPU=1` ✓ · `118` casos
 golden idénticos ✓ · `capas: ok` ✓ · los `.spv` versionados coinciden con los
 que compila el build ✓. Dos pruebas (expresiones y la de interfaz) son
@@ -578,8 +589,23 @@ escena de ejemplo ✓).
   (3-dic) y su lugar lo ocupa el MCP ✓
 (Claude, ChatGPT, Gemini, Ollama o cualquier API compatible con OpenAI ✓).
 ✓ El **CI** ✓: macOS con las validaciones de Vulkan ✓, el núcleo en Linux ✓ y
-en Windows ✓, la app en Windows ✓ (con `continue-on-error` ✗) y los
-sanitizers ASan/UBSan/TSan ✓.
+en Windows ✓, la app en Windows ✓ (con `continue-on-error` ✗). **NO hay jobs de
+sanitizers** ✗: la opción `-DDCORE_SANITIZE=address|thread` existe ✓ y se usa en
+local, pero ningún job la activa ✗.
+  **OJO: esto es lo que el CI COMPRUEBA, no lo que comprobaba.** La CI llevaba
+  en ROJO desde el 31 de octubre y nadie lo vio, porque el trabajo se hace en
+  local y el push era de hace un mes. Los dos fallos que la tumbaban (3-dic,
+  corregidos ✓):
+  · **Windows**: `core/effects/particles.cpp` usaba `M_PI` sin incluir
+    `core/util/pi.h` — MSVC no lo define (sólo con `_USE_MATH_DEFINES`) y el
+    núcleo no puede depender de Qt, que sí lo daba. Era el único error de toda
+    la compilación de Windows ✓.
+  · **macOS**: el paso «Instalar herramientas» moría con
+    «error: externally-managed-environment» (PEP 668): pip no instala en el
+    Python de Homebrew, que Homebrew marca como gestionado. Como el paso moría
+    ahí, `aqtinstall` (que trae Qt) nunca se instalaba y el job entero se caía
+    ANTES de compilar: la app, la comprobación de las capas y la de las
+    traducciones no llegaban a correr nunca. Ahora va en un entorno virtual ✓.
 ✓ El **empaquetado** ✓ (`tools/package_macos.sh` ✓, `tools/package_windows.ps1` ✓).
 
 ✗ La **app completa en Windows**: el núcleo compila y se prueba en el CI ✓,

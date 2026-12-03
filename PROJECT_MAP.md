@@ -89,7 +89,9 @@ graph TD
 
 - **Verificado en Mac**: `38/38` suites ✓ · `118` golden idénticos ✓ · `capas: ok` ✓.
   Dos pruebas (expresiones y la de interfaz) son sensibles a la carga.
-- **`main` está SUBIDO y sincronizado con `origin/main`** (`ef7b4b2..9788c0f`, por orden del Señor ✓).
+- **La CI está VERDE** ✓ (3-dic, los cuatro jobs): llevaba en rojo desde el 31 de
+  octubre sin que nadie lo viera ✓. Los jobs con **GPU** siguen sin poder correr.
+- **`main` está SUBIDO y sincronizado con `origin/main`** (`ef7b4b2..22b2802`, por orden del Señor ✓). Una sola rama: se limpiaron las `21` ramas de sesiones viejas, con su trabajo ya en `main` ✓.
 
 ### Cerrado el 3 de diciembre (seis frentes; correcciones de auditoría en curso)
 
@@ -132,19 +134,17 @@ Detalle de cada punto: `ESTADO.md` ✓.
 
 1. **D3 · los efectos que faltan** ✗: *animate* ✗ y relleno consciente del contenido ✗.
 2. **Efectos de Adobe After Effects (RE pendiente)** ✗: Saber cerrado ✓ (núcleo + Vulkan + shader + `.spv` versionado ✓); DeepGlow2 ✓.
-3. **El bloque de rendimiento** ✗: copia cero del decodificador ✗, preview sin
-   copia a la CPU ✗, fotograma en vuelo ✗. (Medido 10-nov: 3,1 ms/f a 1080p.)
-4. **La app completa en Windows** ✗ y **la CI** ✗ (bloqueada por gasto de
-   cuenta ✓; hace falta el runner propio ✓).
+3. **El bloque de rendimiento** ✗: copia cero del decodificador ✗, preview sin copia a la CPU ✗, fotograma en vuelo ✗ (10-nov: 3,1 ms/f a 1080p).
+4. **La app completa en Windows** ✗ (su job va en `continue-on-error` ✗) y **la
+   CI** ✓ (3-dic: en rojo desde el 31 de octubre sin que nadie lo viera; eran
+   dos fallos y los dos están corregidos ✓). Los jobs con **GPU** siguen sin
+   poder correr (hace falta el runner propio ✓; bloqueada por gasto ✓).
 5. **La superficie MCP sustituye al asistente embebido** ✓ (3-dic): la
    percepción ya está en la capa compartida ✓; la puerta `FileAccess` cierra en
    las DOS puertas ✓ (vive en `app/studio/perception.*`). El asistente embebido
    se retiró entero (3-dic) ✓: ya no queda IA dentro de la app.
-6. **La rotoscopia** ✓ (3-dic: las muestras medidas van en `Mask::track` ✓ y el
-   interruptor `followsTrack` llega al modelo, al proyecto y a la UI ✓) y **el
-   deshacer con nombre** ✓ (el puente con el historial está instalado ✓: la
-   interfaz muestra «Deshacer «%1»» ✓).
+6. **La rotoscopia** ✓ (3-dic: las muestras medidas van en `Mask::track` ✓ y el interruptor `followsTrack` llega al modelo, al proyecto y a la UI ✓) y **el deshacer con nombre** ✓ (el puente con el historial está instalado ✓: la interfaz muestra «Deshacer «%1»» ✓).
 7. **El formato del código** ✗ (a medias): `.clang-format` ya refleja el
    estilo real del repo y `tools/check_format.sh` ya ignora los `._*` de macOS
-   ✓, pero el código heredado NO está normalizado (`225` ficheros se desvían) y
-   la CI sólo lo informa. Normalizarlo: por lotes, en su propio commit ✓.
+   ✓, pero el código heredado NO está normalizado (`225` ficheros) y la CI sólo
+   lo informa. Normalizarlo: por lotes, en su propio commit ✓.
