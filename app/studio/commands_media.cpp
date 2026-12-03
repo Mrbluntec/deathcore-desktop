@@ -90,7 +90,7 @@ void registerMediaCommands(Commands& R, StudioController& S) {
             P("language", "string", "es, en… o auto"), P("timeout", "number", "segundos de espera máxima (30)"),
             P("image", "boolean", "incluir la hoja de contactos en PNG (por defecto sí)"),
             P("cut_threshold", "number", "cambio de imagen que se toma como corte (0.15)")},
-           Ai,
+           Agent,
            [&S](const QVariantMap& a) {
                const int clipId = a.value(QStringLiteral("clip")).toInt();
                const int frames = std::clamp(a.value(QStringLiteral("frames"), 12).toInt(), 4, 16);
@@ -195,7 +195,7 @@ void registerMediaCommands(Commands& R, StudioController& S) {
            "Tarda unos segundos: si pasa de timeout (segundos, 120) la orden falla en vez de quedarse colgada.",
            {P("clip", "integer", "id del clip (ver tracks en el estado del proyecto)", true), P("language", "string", "es, en… o auto"),
             P("words", "boolean", "incluir cada palabra con sus tiempos"), P("timeout", "number", "segundos de espera máxima (120)")},
-           Ai,
+           Agent,
            [&S](const QVariantMap& a) {
                const int clipId = a.value(QStringLiteral("clip")).toInt();
                const ClipSpan c = clipSpan(S, clipId);
@@ -237,7 +237,7 @@ void registerMediaCommands(Commands& R, StudioController& S) {
            "p. ej. el centro de cada clip para igualar el tono entre planos) y devuelve measurements en el mismo orden.",
            {P("time", "number", "segundos de la línea de tiempo"), P("times", "array", "[segundos, …]"),
             P("timeout", "number", "segundos de espera máxima (30)")},
-           Ai,
+           Agent,
            [&S](const QVariantMap& a) {
                const int ms = timeoutMs(a, 30);
                QList<double> times;
@@ -274,7 +274,7 @@ void registerMediaCommands(Commands& R, StudioController& S) {
            "Espera a que el motor entregue el fotograma: si tarda más que timeout (segundos, 30) la orden falla en vez de quedarse colgada.",
            {P("time", "number", "segundos (opcional): mover el cabezal ahí antes de mirar"),
             P("timeout", "number", "segundos de espera máxima (30)")},
-           Ai,
+           Agent,
            [&S](const QVariantMap& a) {
                const int ms = timeoutMs(a, 30);
                double at = -1.0;

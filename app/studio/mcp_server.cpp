@@ -244,7 +244,7 @@ QJsonObject McpServer::toolList() {
     auto boolProp = [](const QString& d) { return QJsonObject{{"type", "boolean"}, {"description", d}}; };
 
     QJsonArray tools;
-    tools.append(tool("list_commands", "Lista las órdenes del editor (las mismas que están en ⌘K y que usa el asistente de IA).",
+    tools.append(tool("list_commands", "Lista las órdenes del editor (las mismas que están en la paleta de órdenes).",
                       QJsonObject{{"filter", strProp("Solo las órdenes cuyo nombre o título contenga este texto")},
                                   {"schemas", boolProp("Incluye el esquema JSON de parámetros de cada una")}},
                       QJsonArray{}, true));
@@ -298,7 +298,7 @@ QVariantMap McpServer::callCommand(const QString& name, const QJsonObject& param
     // cliente puede pedir cualquier ruta. Las órdenes con el rasgo FileAccess
     // solo pueden tocar un archivo que la persona ya importó al proyecto, y
     // las que escriben, solo dentro de la zona del proyecto. Es la MISMA
-    // comprobación que hace el asistente (por eso vive en perception.*).
+    // comprobación que hacen las dos puertas (por eso vive en perception.*).
     const PathVerdict gate = checkCommandPath(*cmd, params.toVariantMap());
     if (!gate.allowed) {
         *error = gate.reason;
@@ -361,7 +361,14 @@ QJsonObject McpServer::toolCall(const QJsonObject& args) {
         const QString cmd = params.value("command").toString();
         QString error;
         const QVariantMap res = callCommand(cmd, params.value("params").toObject(), &error);
-        if (!error.isEmpty()) return err(error);
+        // El fallo de una orden viaja en la MISMA forma que el acierto: un
+        // JSON {"ok":false,"error":…} dentro del bloque de texto. Así el
+        // cliente lo parsea igual que el resultado y sabe POR QUÉ no se hizo
+        // (la puerta de las rutas, un parámetro que no existe, un modo que no
+        // es válido…). Antes el motivo salía como texto suelto y había que
+        // adivinar si era un fallo o un resultado.
+        if (!error.isEmpty())
+            return err(QString::fromUtf8(QJsonDocument(QJsonObject{{"ok", false}, {"error", error}}).toJson(QJsonDocument::Compact)));
         return toolResult(res);
     }
     if (name == QLatin1String("get_project")) return okJson(C->projectState());

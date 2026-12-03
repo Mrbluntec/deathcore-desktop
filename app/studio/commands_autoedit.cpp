@@ -5,17 +5,19 @@
 // cerrar los huecos. Todo se decide con la medida del material, así que el
 // resultado es el mismo siempre que se ejecute sobre el mismo proyecto.
 //
-// LA MEDIDA. Sale de las miniaturas que ya están en caché (MediaStrips): aquí
-// no se decodifica vídeo. Pero la caché se puede estar llenando, y una fuente
-// a medio medir NO vale: el accessor entrega su última miniatura para los
-// instantes de más tarde, así que la medida sería inventada. Por eso sólo
-// entran en las reglas de material las fuentes MEDIDAS ENTERAS, y la orden
-// dice cuáles son: el plan es condicional y su alcance se publica.
+// LA MEDIDA. El vídeo se mide con las miniaturas que ya están en caché
+// (MediaStrips): aquí no se decodifica vídeo. El audio se mide con la onda,
+// que el visor también tiene calculada. Pero la caché se puede estar
+// llenando, y una fuente a medio medir NO vale: el accessor entrega su
+// última miniatura para los instantes de más tarde, así que la medida sería
+// inventada. Por eso sólo entran en las reglas de material las fuentes
+// MEDIDAS ENTERAS, y la orden dice cuáles son: el plan es condicional y su
+// alcance se publica.
 //
 // LA MECÁNICA. El plan se calcula en el núcleo, paso a paso, con la misma
-// mecánica que el motor (el recorte propaga a los vecinos): lo que la orden
-// anuncia es lo que sale. En modo "apply" se aplica entero dentro de UN
-// gesto: un paso de deshacer.
+// mecánica que el motor (el recorte propaga a los vecinos y las demás pistas
+// siguen el movimiento): lo que la orden anuncia es lo que sale. En modo
+// "apply" se aplica entero dentro de UN gesto: un paso de deshacer.
 #include "commands.h"
 #include "media_strips.h"
 #include "studio_controller.h"
@@ -41,11 +43,11 @@ using dcore::media::EditAction;
 using dcore::media::Shot;
 
 constexpr double kUs = 1e6;
+constexpr double kEnvelopeStep = 0.01; // la envolvente: un pico cada 10 ms
 
-CommandParam P(const char* name, const char* type, const QString& desc, bool required = false,
-               QStringList choices = {}) {
-    return CommandParam{QString::fromLatin1(name), QString::fromLatin1(type), desc, required,
-                        std::move(choices), {}};
+CommandParam P(
+    const char* name, const char* type, const QString& desc, bool required = false, QStringList choices = {}) {
+    return CommandParam{QString::fromLatin1(name), QString::fromLatin1(type), desc, required, std::move(choices), {}};
 }
 
 // Un clip de la línea de tiempo tal y como la publica el motor.
@@ -53,19 +55,17 @@ struct ClipInfo {
     quint32 id = 0;
     quint32 sourceId = 0;
     QString kind;
-    double start = 0;     // s, en la línea de tiempo
-    double duration = 0;  // s, en la línea de tiempo
-    double in = 0;        // s, en la fuente
-    int track = 0;
-    bool audio = false;
+    double start = 0;    // s, en la línea de tiempo
+    double duration = 0; // s, en la línea de tiempo
+    double in = 0;       // s, en la fuente
 };
 
 struct TrackInfo {
     int index = 0;
     bool audio = false;
     bool locked = false;
-    int clips = 0;
-    QString kind;   // "main", "layer", "text", "fx"…
+    QString kind; // "main", "layer", "text", "fx"…
+    std::vector<ClipInfo> clips;
 };
 
 struct MediaInfo {
@@ -76,8 +76,8 @@ struct MediaInfo {
     qint64 durationUs = 0;
 };
 
-std::vector<ClipInfo> readClips(const QVariantList& tracks, std::vector<TrackInfo>* trackInfos) {
-    std::vector<ClipInfo> out;
+std::vector<TrackInfo> readTracks(const QVariantList& tracks) {
+    std::vector<TrackInfo> out;
     for (const QVariant& tv : tracks) {
         const QVariantMap t = tv.toMap();
         TrackInfo ti;
@@ -85,10 +85,7 @@ std::vector<ClipInfo> readClips(const QVariantList& tracks, std::vector<TrackInf
         ti.audio = t.value(QStringLiteral("isAudio")).toBool();
         ti.locked = t.value(QStringLiteral("locked")).toBool();
         ti.kind = t.value(QStringLiteral("kind")).toString();
-        const QVariantList clipList = t.value(QStringLiteral("clips")).toList();
-        ti.clips = int(clipList.size());
-        if (trackInfos) trackInfos->push_back(ti);
-        for (const QVariant& cv : clipList) {
+        for (const QVariant& cv : t.value(QStringLiteral("clips")).toList()) {
             const QVariantMap c = cv.toMap();
             ClipInfo ci;
             ci.id = quint32(c.value(QStringLiteral("id")).toInt());
@@ -97,10 +94,9 @@ std::vector<ClipInfo> readClips(const QVariantList& tracks, std::vector<TrackInf
             ci.start = c.value(QStringLiteral("start")).toDouble() / kUs;
             ci.duration = c.value(QStringLiteral("duration")).toDouble() / kUs;
             ci.in = c.value(QStringLiteral("in")).toDouble() / kUs;
-            ci.track = ti.index;
-            ci.audio = ti.audio;
-            out.push_back(ci);
+            ti.clips.push_back(ci);
         }
+        out.push_back(std::move(ti));
     }
     return out;
 }
@@ -120,49 +116,48 @@ std::map<quint32, MediaInfo> readMedia(const QVariantList& media) {
     return out;
 }
 
-// La pista de imagen: la PRINCIPAL del motor si tiene clips; si no, la de
-// vídeo con más clips. El plan se decide sobre ella: es la que se monta, y
-// las capas y la música las coloca la persona.
-int pictureTrack(const std::vector<TrackInfo>& tracks) {
-    int main = -1;
-    int best = -1;
-    int bestClips = 0;
-    for (const TrackInfo& t : tracks) {
-        if (t.audio || t.clips <= 0) continue;
-        if (t.kind == QStringLiteral("main")) {
-            main = t.index;
-            break;
-        }
-        if (t.clips > bestClips) {
-            bestClips = t.clips;
-            best = t.index;
-        }
-    }
-    return main >= 0 ? main : best;
-}
-
-// La línea de tiempo sobre la que decide el planificador: una sola pista de
-// vídeo con los clips de la pista de imagen.
-dcore::Timeline buildProjection(const std::vector<ClipInfo>& clips) {
+// La línea de tiempo sobre la que decide el planificador: TODAS las pistas
+// (vídeo y audio), con su bloqueo y su tipo. La proyección tiene que ser
+// idéntica al motor, porque el recorte de una pista arrastra a las demás.
+dcore::Timeline buildProjection(const std::vector<TrackInfo>& tracks) {
     dcore::Timeline tl;
-    const dcore::TrackId tr = tl.addVideoTrack(dcore::TrackType::Main);
-    for (const ClipInfo& c : clips) {
-        if (c.duration <= 0 || c.start < 0 || c.in < 0) continue;
-        auto cp = std::make_unique<dcore::Clip>();
-        cp->id = c.id;
-        cp->sourceId = c.sourceId;
-        // El tipo importa: el motor acota el recorte al material disponible
-        // sólo en las fuentes de vídeo.
-        if (c.kind == QStringLiteral("text")) cp->sourceType = dcore::SourceType::Text;
-        else if (c.kind == QStringLiteral("video")) cp->sourceType = dcore::SourceType::Video;
-        else cp->sourceType = dcore::SourceType::Image;
-        cp->start = dcore::TimeUs(std::llround(c.start * kUs));
-        cp->in = dcore::TimeUs(std::llround(c.in * kUs));
-        cp->duration = dcore::TimeUs(std::llround(c.duration * kUs));
-        try {
-            tl.addClip(tr, std::move(cp), false, false);
-        } catch (const std::exception&) {
-            // Un clip con tiempos imposibles no puede estar en el plan.
+    int videoCount = 0;
+    int audioCount = 0;
+    for (const TrackInfo& t : tracks) {
+        if (t.audio)
+            audioCount = std::max(audioCount, t.index + 1);
+        else
+            videoCount = std::max(videoCount, t.index + 1);
+    }
+    std::vector<dcore::TrackId> videoIds;
+    std::vector<dcore::TrackId> audioIds;
+    for (int i = 0; i < videoCount; ++i)
+        videoIds.push_back(tl.addVideoTrack(i == 0 ? dcore::TrackType::Main : dcore::TrackType::Secondary));
+    for (int i = 0; i < audioCount; ++i) audioIds.push_back(tl.addAudioTrack());
+    for (const TrackInfo& t : tracks) {
+        const dcore::TrackId id = t.audio ? audioIds.at(size_t(t.index)) : videoIds.at(size_t(t.index));
+        if (t.audio)
+            tl.audioTracks()[size_t(t.index)]->locked = t.locked;
+        else
+            tl.videoTracks()[size_t(t.index)]->locked = t.locked;
+        for (const ClipInfo& c : t.clips) {
+            if (c.duration <= 0 || c.start < 0 || c.in < 0) continue;
+            auto cp = std::make_unique<dcore::Clip>();
+            cp->id = c.id;
+            cp->sourceId = c.sourceId;
+            cp->sourceType = dcore::SourceType::Video;
+            if (c.kind == QStringLiteral("text"))
+                cp->sourceType = dcore::SourceType::Text;
+            else if (c.kind != QStringLiteral("video"))
+                cp->sourceType = dcore::SourceType::Image;
+            cp->start = dcore::TimeUs(std::llround(c.start * kUs));
+            cp->in = dcore::TimeUs(std::llround(c.in * kUs));
+            cp->duration = dcore::TimeUs(std::llround(c.duration * kUs));
+            try {
+                tl.addClip(id, std::move(cp), t.audio, false);
+            } catch (const std::exception&) {
+                // Un clip con tiempos imposibles no puede estar en el plan.
+            }
         }
     }
     return tl;
@@ -237,7 +232,7 @@ std::vector<dcore::media::Sample> samplesOf(quint32 sourceId, double fromSec, do
     if (sourceId == 0 || toSec <= fromSec) return out;
     MediaStrips* strips = MediaStrips::instance();
     if (!strips) return out;
-    constexpr double kProbe = 0.025;   // más fino que el paso de las miniaturas
+    constexpr double kProbe = 0.025; // más fino que el paso de las miniaturas
     quint64 lastKey = 0;
     bool haveLast = false;
     bool havePrev = false;
@@ -246,13 +241,13 @@ std::vector<dcore::media::Sample> samplesOf(quint32 sourceId, double fromSec, do
         const QImage img = strips->thumbAt(sourceId, dcore::TimeUs(std::llround(t * kUs)));
         if (img.isNull()) continue;
         const quint64 key = img.cacheKey();
-        if (haveLast && key == lastKey) continue;   // la misma miniatura: ya está medida
+        if (haveLast && key == lastKey) continue; // la misma miniatura: ya está medida
         lastKey = key;
         haveLast = true;
         const Measure m = measureThumb(img);
         if (!m.ok) continue;
         dcore::media::Sample s;
-        s.t = t;              // el tiempo de la FUENTE
+        s.t = t; // el tiempo de la FUENTE
         s.luma = m.luma;
         s.contrast = m.contrast;
         s.motion = havePrev ? std::fabs(m.luma - prevLuma) : 0.0;
@@ -263,13 +258,75 @@ std::vector<dcore::media::Sample> samplesOf(quint32 sourceId, double fromSec, do
     return out;
 }
 
+// La envolvente de amplitud de un tramo de fuente: el pico cada 10 ms.
+// Sale de la onda que el visor ya tiene calculada; aquí no se decodifica nada.
+std::vector<double> envelopeOf(quint32 sourceId, double fromSec, double toSec) {
+    std::vector<double> out;
+    MediaStrips* strips = MediaStrips::instance();
+    if (!strips || sourceId == 0 || toSec <= fromSec) return out;
+    for (double t = fromSec; t < toSec; t += kEnvelopeStep) {
+        const float p = strips->peak(
+            sourceId, dcore::TimeUs(std::llround(t * kUs)), dcore::TimeUs(std::llround((t + kEnvelopeStep) * kUs)));
+        if (p < 0) return {}; // sin datos: no hay envolvente
+        out.push_back(double(p));
+    }
+    return out;
+}
+
+// Las tomas de voz: los tramos entre los silencios. El valor de cada uno es
+// lo que llueve (su energía media sobre el pico), para poder quitar la toma
+// mala. Los tiempos son de la FUENTE.
+std::vector<Shot> takesOf(const std::vector<double>& envelope, double sourceStart) {
+    std::vector<Shot> takes;
+    if (envelope.size() < 8) return takes;
+    double peak = 0.0;
+    for (double v : envelope) peak = std::max(peak, v);
+    if (peak <= 0.0) return takes;
+    const double silence = 0.02 * peak;                                   // el suelo del silencio
+    const size_t minSilence = size_t(std::max(1.0, 0.2 / kEnvelopeStep)); // 200 ms
+    size_t i = 0;
+    while (i < envelope.size()) {
+        while (i < envelope.size() && envelope[i] <= silence) ++i;
+        if (i >= envelope.size()) break;
+        const size_t begin = i;
+        double sum = 0.0;
+        size_t count = 0;
+        while (i < envelope.size()) {
+            if (envelope[i] <= silence) {
+                size_t j = i;
+                while (j < envelope.size() && envelope[j] <= silence) ++j;
+                if (j - i >= minSilence) break; // un silencio largo: la toma acaba
+                i = j;                          // un hueco corto: la toma sigue
+                continue;
+            }
+            sum += envelope[i];
+            ++count;
+            ++i;
+        }
+        if (count == 0) break;
+        Shot s;
+        s.start = sourceStart + double(begin) * kEnvelopeStep;
+        s.end = sourceStart + double(i) * kEnvelopeStep;
+        s.score = std::clamp((sum / double(count)) / peak, 0.0, 1.0);
+        s.bestFrom = s.start;
+        s.bestTo = s.end;
+        takes.push_back(s);
+    }
+    return takes;
+}
+
 QString kindName(EditAction::Kind k) {
     switch (k) {
-    case EditAction::Kind::Trim: return QStringLiteral("trim");
-    case EditAction::Kind::Remove: return QStringLiteral("remove");
-    case EditAction::Kind::CloseGap: return QStringLiteral("close_gap");
-    case EditAction::Kind::SnapToBeat: return QStringLiteral("snap_to_beat");
-    case EditAction::Kind::KeepOrder: return QStringLiteral("keep");
+    case EditAction::Kind::Trim:
+        return QStringLiteral("trim");
+    case EditAction::Kind::Remove:
+        return QStringLiteral("remove");
+    case EditAction::Kind::CloseGap:
+        return QStringLiteral("close_gap");
+    case EditAction::Kind::SnapToBeat:
+        return QStringLiteral("snap_to_beat");
+    case EditAction::Kind::KeepOrder:
+        return QStringLiteral("keep");
     }
     return QStringLiteral("keep");
 }
@@ -284,80 +341,112 @@ QVariantMap runAutoEdit(StudioController& S, const QVariantMap& a) {
     const double window = a.value(QStringLiteral("window"), 2.0).toDouble();
     QStringList rules = a.value(QStringLiteral("rules")).toStringList();
     if (rules.isEmpty())
-        rules = QStringList{ QStringLiteral("dedupe"), QStringLiteral("weak"),
-                             QStringLiteral("trim"), QStringLiteral("gaps"),
-                             QStringLiteral("beat") };
+        rules = QStringList{QStringLiteral("dedupe"), QStringLiteral("weak"), QStringLiteral("trim"),
+            QStringLiteral("gaps"), QStringLiteral("beat")};
 
-    std::vector<TrackInfo> trackInfos;
-    const std::vector<ClipInfo> clips = readClips(S.tracks(), &trackInfos);
-    if (clips.empty())
-        return Commands::fail(QStringLiteral("La línea de tiempo está vacía."));
-
+    const std::vector<TrackInfo> tracks = readTracks(S.tracks());
     const std::map<quint32, MediaInfo> media = readMedia(S.media());
-    const int picture = pictureTrack(trackInfos);
-    if (picture < 0)
-        return Commands::fail(QStringLiteral("No hay pista de vídeo con clips."));
+    size_t clipCount = 0;
+    for (const TrackInfo& t : tracks) clipCount += t.clips.size();
+    if (clipCount == 0) return Commands::fail(QStringLiteral("La línea de tiempo está vacía."));
 
-    // Los clips de la pista de imagen (y sólo ellos: el plan se decide sobre
-    // el montaje, no sobre las capas ni sobre la música).
-    std::vector<ClipInfo> pictureClips;
-    for (const ClipInfo& c : clips)
-        if (!c.audio && c.track == picture) pictureClips.push_back(c);
+    // La MÚSICA: la referencia. Marca el beat, así que no se toca; el resto
+    // de lo que suena sí (una toma mala se quita, un hueco se cierra).
+    // La música es el clip de audio que viene de un fichero de audio; si no
+    // hay ninguno, el clip de audio más largo.
+    const ClipInfo* longestAudio = nullptr;
+    const ClipInfo* audioFile = nullptr;
+    for (const TrackInfo& t : tracks) {
+        for (const ClipInfo& c : t.clips) {
+            if (!t.audio || c.duration <= 0) continue;
+            if (!longestAudio || c.duration > longestAudio->duration) longestAudio = &c;
+            const auto it = media.find(c.sourceId);
+            if (it != media.end() && it->second.kind == QStringLiteral("audio") && !audioFile) audioFile = &c;
+        }
+    }
+    const ClipInfo* music = audioFile ? audioFile : longestAudio;
 
-    // Los beats: los que da quien llama, o los que salen del tempo de la
-    // música que ya está en la línea de tiempo.
-    std::vector<double> beats;
+    // Los BEATS: desfases desde el inicio de la música, para que si la
+    // música se mueve (el recorte arrastra las pistas) los cortes van con
+    // ella. Sin lista ni tempo, se detectan en la onda de la música.
+    std::vector<double> beatOffsets;
+    QString beatNote;
+    MediaStrips* strips = MediaStrips::instance();
     if (a.contains(QStringLiteral("beats"))) {
-        for (const QVariant& v : a.value(QStringLiteral("beats")).toList())
-            beats.push_back(v.toDouble());
+        for (const QVariant& v : a.value(QStringLiteral("beats")).toList()) {
+            const double abs = v.toDouble();
+            beatOffsets.push_back(music ? abs - music->start : abs);
+        }
     } else {
         const double bpm = a.value(QStringLiteral("bpm")).toDouble();
-        const ClipInfo* music = nullptr;
-        for (const ClipInfo& c : clips)
-            if (c.audio && c.duration > 0 && (!music || c.duration > music->duration)) music = &c;
         if (bpm > 0.0 && music) {
             const double period = 60.0 / bpm;
-            for (double t = music->start; t < music->start + music->duration; t += period)
-                beats.push_back(t);
+            for (double t = 0.0; t < music->duration; t += period) beatOffsets.push_back(t);
+            beatNote = QStringLiteral("tempo dado: %1 lpm").arg(bpm);
+        } else if (music) {
+            const std::vector<double> env = envelopeOf(music->sourceId, music->in, music->in + music->duration);
+            const std::vector<double> detected = dcore::media::detectBeats(env, kEnvelopeStep);
+            if (detected.empty())
+                beatNote = QStringLiteral("no se han podido detectar los beats (la onda de la música "
+                                          "aún no está calculada)");
+            else
+                beatNote = QStringLiteral("%1 beats detectados").arg(detected.size());
+            for (double t : detected) beatOffsets.push_back(t);
         }
     }
 
     // La medida del material: primero se pide el análisis de cada fuente
     // (es idempotente), luego se comprueba cuáles están MEDIDAS ENTERAS.
-    // Sólo esas entran en las reglas de material.
+    // Sólo esas entran en las reglas de material del vídeo.
     std::map<uint32_t, qint64> sourceDurations;
     std::set<quint32> measured, unmeasured;
-    MediaStrips* strips = MediaStrips::instance();
-    for (const ClipInfo& c : pictureClips) {
-        if (c.sourceId == 0 || measured.count(c.sourceId) || unmeasured.count(c.sourceId)) continue;
-        // Una imagen no tiene plano ni movimiento: las reglas de material no
-        // le aplican (y no hay miniaturas que medir).
-        if (c.kind != QStringLiteral("video")) continue;
-        const auto it = media.find(c.sourceId);
-        // 0 = duración desconocida: el motor no acota el recorte (igual que
-        // aquí). Adivinarla sería mentir sobre el material.
-        const qint64 durUs = it == media.end() ? 0 : it->second.durationUs;
-        if (strips && it != media.end() && !it->second.path.isEmpty())
-            strips->analyze(c.sourceId, it->second.path, durUs);
-        sourceDurations[c.sourceId] = durUs;
-        if (coverageOf(c.sourceId, durUs).complete) measured.insert(c.sourceId);
-        else unmeasured.insert(c.sourceId);
+    for (const TrackInfo& t : tracks) {
+        for (const ClipInfo& c : t.clips) {
+            if (c.sourceId == 0 || measured.count(c.sourceId) || unmeasured.count(c.sourceId)) continue;
+            const auto it = media.find(c.sourceId);
+            // 0 = duración desconocida: el motor no acota el recorte (igual que
+            // aquí). Adivinarla sería mentir sobre el material.
+            const qint64 durUs = it == media.end() ? 0 : it->second.durationUs;
+            if (strips && it != media.end() && !it->second.path.isEmpty())
+                strips->analyze(c.sourceId, it->second.path, durUs);
+            sourceDurations[c.sourceId] = durUs;
+            if (c.kind != QStringLiteral("video")) continue; // una imagen no tiene plano
+            if (coverageOf(c.sourceId, durUs).complete)
+                measured.insert(c.sourceId);
+            else
+                unmeasured.insert(c.sourceId);
+        }
     }
 
-    // Los planos de cada clip medido, en tiempo de fuente.
+    // Los planos de cada clip: del vídeo, de las miniaturas; del audio, de
+    // la onda (las tomas de voz). Todo en tiempo de FUENTE.
     std::vector<ClipShots> clipShots;
-    for (const ClipInfo& c : pictureClips) {
-        if (!measured.count(c.sourceId)) continue;
-        const std::vector<dcore::media::Sample> s =
-            samplesOf(c.sourceId, c.in, c.in + c.duration);
-        if (s.size() < 2) continue;
-        const std::vector<dcore::media::Cut> cuts = dcore::media::detectMotionCuts(s, 0.10);
-        ClipShots cs;
-        cs.clipId = c.id;
-        cs.in = c.in;
-        cs.span = c.duration;
-        cs.shots = dcore::media::scoreShotsByMotion(s, dcore::media::cutTimes(cuts));
-        clipShots.push_back(std::move(cs));
+    for (const TrackInfo& t : tracks) {
+        for (const ClipInfo& c : t.clips) {
+            if (c.sourceId == 0) continue;
+            if (t.audio) {
+                const std::vector<double> env = envelopeOf(c.sourceId, c.in, c.in + c.duration);
+                const std::vector<Shot> takes = takesOf(env, c.in);
+                if (takes.empty()) continue;
+                ClipShots cs;
+                cs.clipId = c.id;
+                cs.in = c.in;
+                cs.span = c.duration;
+                cs.shots = takes;
+                clipShots.push_back(std::move(cs));
+                continue;
+            }
+            if (!measured.count(c.sourceId)) continue;
+            const std::vector<dcore::media::Sample> s = samplesOf(c.sourceId, c.in, c.in + c.duration);
+            if (s.size() < 2) continue;
+            const std::vector<dcore::media::Cut> cuts = dcore::media::detectMotionCuts(s, 0.10);
+            ClipShots cs;
+            cs.clipId = c.id;
+            cs.in = c.in;
+            cs.span = c.duration;
+            cs.shots = dcore::media::scoreShotsByMotion(s, dcore::media::cutTimes(cuts));
+            clipShots.push_back(std::move(cs));
+        }
     }
 
     // El plan: cada regla ve el resultado de la anterior, y cada acción se
@@ -371,10 +460,10 @@ QVariantMap runAutoEdit(StudioController& S, const QVariantMap& a) {
     r.minScore = minScore;
     r.beatTolerance = tolerance;
     r.windowSeconds = window;
+    r.musicClipId = music ? music->id : 0;
 
-    dcore::Timeline proj = buildProjection(pictureClips);
-    const dcore::media::EditPlan plan =
-        dcore::media::planAutoEdit(proj, clipShots, beats, r, sourceDurations);
+    dcore::Timeline proj = buildProjection(tracks);
+    const dcore::media::EditPlan plan = dcore::media::planAutoEdit(proj, clipShots, beatOffsets, r, sourceDurations);
 
     // Lo que el plan dice, acción por acción, con su motivo.
     QVariantList planOut;
@@ -391,35 +480,21 @@ QVariantMap runAutoEdit(StudioController& S, const QVariantMap& a) {
     }
 
     QStringList warnings;
-    for (const std::string& w : plan.warnings)
-        warnings << QString::fromStdString(w);
+    for (const std::string& w : plan.warnings) warnings << QString::fromStdString(w);
     if (!unmeasured.empty()) {
         QStringList names;
         for (quint32 id : unmeasured) {
             const auto it = media.find(id);
-            names << (it != media.end() && !it->second.name.isEmpty() ? it->second.name
-                                                                       : QString::number(id));
+            names << (it != media.end() && !it->second.name.isEmpty() ? it->second.name : QString::number(id));
         }
-        warnings << QStringLiteral(
-                        "Fuente(s) sin medir enteras (%1): sus clips no entran en las reglas de "
-                        "material (plano débil ni recorte). Vuelve a pedir el plan cuando termine "
-                        "el análisis.")
+        warnings << QStringLiteral("Fuente(s) sin medir enteras (%1): sus clips no entran en las reglas de "
+                                   "material (plano débil ni recorte). Vuelve a pedir el plan cuando termine "
+                                   "el análisis.")
                         .arg(names.join(QStringLiteral(", ")));
     }
-    if (r.beat && beats.empty())
-        warnings << QStringLiteral("No hay beats (ni lista ni música con tempo): la regla del beat no se aplica.");
-    // La música suelta: el motor arrastra las demás pistas al recortar, así que
-    // el beat se va de sitio. Con la pista bloqueada, la música se queda.
-    if (r.beat && !beats.empty()) {
-        for (const TrackInfo& t : trackInfos) {
-            if (!t.audio || t.locked) continue;
-            warnings << QStringLiteral(
-                            "La pista de audio no está bloqueada: al recortar, el motor arrastra las "
-                            "demás pistas y el beat se desplaza. Bloquea la pista de música para que "
-                            "el plan sea exacto.");
-            break;
-        }
-    }
+    if (r.beat && beatOffsets.empty())
+        warnings << QStringLiteral("No hay beats (ni lista, ni música con tempo, ni onda calculada): "
+                                   "la regla del beat no se aplica.");
 
     if (mode == QStringLiteral("apply") && !plan.actions.empty()) {
         // UN gesto: todo el plan es un paso de deshacer.
@@ -450,8 +525,7 @@ QVariantMap runAutoEdit(StudioController& S, const QVariantMap& a) {
     QStringList measuredNames;
     for (quint32 id : measured) {
         const auto it = media.find(id);
-        measuredNames << (it != media.end() && !it->second.name.isEmpty() ? it->second.name
-                                                                         : QString::number(id));
+        measuredNames << (it != media.end() && !it->second.name.isEmpty() ? it->second.name : QString::number(id));
     }
 
     QVariantMap extra;
@@ -464,7 +538,9 @@ QVariantMap runAutoEdit(StudioController& S, const QVariantMap& a) {
         for (const QString& s : warnings) w << s;
         return w;
     }());
-    extra["picture_track"] = picture;
+    extra["music"] = music ? music->id : 0;
+    extra["beats"] = int(beatOffsets.size());
+    extra["beat_note"] = beatNote;
     extra["measured_sources"] = QVariantList([&] {
         QVariantList v;
         for (const QString& s : measuredNames) v << s;
@@ -474,8 +550,7 @@ QVariantMap runAutoEdit(StudioController& S, const QVariantMap& a) {
         QVariantList v;
         for (quint32 id : unmeasured) {
             const auto it = media.find(id);
-            v << (it != media.end() && !it->second.name.isEmpty() ? it->second.name
-                                                                  : QString::number(id));
+            v << (it != media.end() && !it->second.name.isEmpty() ? it->second.name : QString::number(id));
         }
         return v;
     }());
@@ -488,20 +563,22 @@ QVariantMap runAutoEdit(StudioController& S, const QVariantMap& a) {
 void registerAutoEditCommands(Commands& R, StudioController& S) {
     StudioController* s = &S;
     R.add({"auto_edit", "Auto-edición por reglas", "Línea de tiempo",
-           "Edita el material con reglas medibles, sin modelo: quita los repetidos y los planos "
-           "débiles, recorta cada plano a su mejor momento, pone cada corte en el beat y cierra "
-           "los huecos. mode=plan sólo devuelve el plan (con el motivo de cada acción y el "
-           "alcance de la medida); mode=apply lo aplica entero en un paso de deshacer.",
-           {P("mode", "string", "plan (sólo devuelve el plan) o apply (lo aplica)", false,
-              QStringList{ QStringLiteral("plan"), QStringLiteral("apply") }),
-            P("beats", "array", "instantes del beat, en segundos"),
+        "Edita el material con reglas medibles, sin modelo: quita los repetidos y los planos "
+        "débiles, recorta cada plano a su mejor momento, pone cada corte en el beat y cierra "
+        "los huecos. Cubre TODAS las pistas: en el vídeo, las reglas de material; en el audio, "
+        "las tomas malas y los huecos — menos la música, que es la referencia del beat y no se "
+        "toca. mode=plan sólo devuelve el plan (con el motivo de cada acción y el alcance de "
+        "la medida); mode=apply lo aplica entero en un paso de deshacer.",
+        {P("mode", "string", "plan (sólo devuelve el plan) o apply (lo aplica)", false,
+             QStringList{QStringLiteral("plan"), QStringLiteral("apply")}),
+            P("beats", "array", "instantes del beat, en segundos (relativos a la música si la hay)"),
             P("bpm", "number", "tempo de la música de la línea de tiempo (si no hay lista de beats)"),
             P("rules", "array", "reglas a aplicar: dedupe, weak, trim, gaps, beat"),
             P("min_score", "number", "puntuación mínima de un plano (0.25 por defecto)"),
             P("tolerance", "number", "tolerancia del beat, en segundos (0.12 por defecto)"),
             P("window", "number", "duración máxima del recorte, en segundos (2.0 por defecto)")},
-           CmdTraits::Mutating | CmdTraits::Ai | CmdTraits::Palette,
-           [s](const QVariantMap& a) { return runAutoEdit(*s, a); }});
+        CmdTraits::Mutating | CmdTraits::Agent | CmdTraits::Palette,
+        [s](const QVariantMap& a) { return runAutoEdit(*s, a); }});
 }
 
 } // namespace dcore::studio

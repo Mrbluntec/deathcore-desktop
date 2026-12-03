@@ -46,7 +46,7 @@ struct CommandParam {
 enum class CmdTraits : uint8_t {
     None       = 0,
     Mutating   = 1 << 0,   // cambia el proyecto (cuenta para el historial de deshacer)
-    Ai         = 1 << 1,   // disponible para los agentes (el servidor MCP)
+    Agent         = 1 << 1,   // disponible para los agentes (el servidor MCP)
     Palette    = 1 << 2,   // aparece en ⌘K
     NeedsClip  = 1 << 3,   // en ⌘K, usa el clip seleccionado como "clip"
     // La orden lee un archivo de una ruta que da quien la llama. Para un agente
@@ -65,11 +65,11 @@ struct Command {
     QString category;             // Títulos, Animación, Línea de tiempo, Efectos, Proyecto…
     QString description;          // para la IA y como ayuda en ⌘K
     QList<CommandParam> params;
-    CmdTraits traits = CmdTraits::Mutating | CmdTraits::Ai | CmdTraits::Palette;
+    CmdTraits traits = CmdTraits::Mutating | CmdTraits::Agent | CmdTraits::Palette;
     std::function<QVariantMap(const QVariantMap&)> run;
 
     bool mutating() const   { return hasTrait(traits, CmdTraits::Mutating); }
-    bool ai() const         { return hasTrait(traits, CmdTraits::Ai); }
+    bool agent() const      { return hasTrait(traits, CmdTraits::Agent); }
     bool palette() const    { return hasTrait(traits, CmdTraits::Palette); }
     bool needsClip() const  { return hasTrait(traits, CmdTraits::NeedsClip); }
     bool fileAccess() const { return hasTrait(traits, CmdTraits::FileAccess); }

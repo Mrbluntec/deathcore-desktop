@@ -45,8 +45,8 @@ graph TD
 | `core/effects/deepglow2.*` + `render/effects/deepglow2.*` | Glow físico multi-nivel Kawase + umbral suave + anamórfico + `deepglow2.frag` | jarvis-code | ✓ (`dcore_deepglow2_tests` 20/20 · golden) |
 | `cmake/` + `app/studio/CMakeLists.txt` | compila desde una ruta CON ESPACIOS (filtro `._*`, `lrelease` propio) | jarvis-code | ✓ (3-dic) |
 | `app/studio/commands_*.cpp` | el registro de órdenes partido por dominios (109 en un fichero de 1583 líneas) | jarvis-code | ✓ (3-dic) |
-| `core/media/media_analysis.*` + `auto_edit.*` | lo que se MIDE del material y la auto-edición determinista (núcleo puro) | jarvis-code | ✓ / en curso |
-| `core/interchange/fcpxml.*` + `app/studio/perception.*` | FCPXML 1.10 y la percepción como orden del registro, no del asistente | jarvis-code | en curso |
+| `core/media/media_analysis.*` + `auto_edit.*` | lo que se MIDE del material y la auto-edición determinista (núcleo puro) | jarvis-code | ✓ (auto-edición: `90/90` en `dcore_auto_edit_tests`) |
+| `core/interchange/fcpxml.*` + `app/studio/perception.*` | FCPXML 1.10 y la percepción como orden del registro (capa compartida) | jarvis-code | en curso |
 | `tools/connect_mcp.sh` | registrar el editor como servidor MCP en Claude Code / Claude Desktop | jarvis-code | ✓ (3-dic) |
 
 ## Design Tokens activos (`app/studio/Theme.qml`)
@@ -81,29 +81,35 @@ graph TD
 - Estabilizador entrega C = S·A⁻¹: contra rampa suave, corrección ≈ identidad; video de prueba necesita temblor blanco por fotograma, no panéo suave ✓.
 - Planar cae a traslación con aviso: `rot.deg != 0` o recuadro <2×2 nodos; RANSAC <0,5 o <4 pares → identidad ✓.
 - Re-anclaje del pivote: `T'' = (D−I)·centro + C.t` en px analizados → raw → `deltaDisplay` → NDC. Con D=I queda C.t ✓.
+- Recorte por la CABERA: el hueco queda DELANTE (el material que se quitó) y los clips posteriores NO se mueven (Premiere sin ripple) ✓. Antes se desplazaban y se metían dentro del clip recortado ✗.
+- La sincronía entre pistas (`Timeline::rippleLinkedTracks`) tiene UNA sola implementación: la llama el motor Y la llama el planificador de la auto-edición. Copiarla es dejar dos reglas que derivan en silencio ✓.
+- El plan de auto-edición se calcula ACCIÓN A ACCIÓN sobre el estado real: si se calculara de golpe, los objetivos de las acciones siguientes quedarían anticuados ✗.
 
 ## Checkpoint ejecutivo (3 de diciembre de 2026)
 
 - **Verificado en Mac**: `38/38` suites ✓ · `118` golden idénticos ✓ · `capas: ok` ✓.
   Dos pruebas (expresiones y la de interfaz) son sensibles a la carga.
-- **`main` está 34 commits delante de `origin/main`** (sin push, por orden del Señor ✓).
+- **`main` está 39 commits delante de `origin/main`** (sin push, por orden del Señor ✓).
 
 ### Cerrado el 3 de diciembre (seis frentes; correcciones de auditoría en curso)
 
 - **MCP en vez del asistente embebido** ✓: la percepción vive ya en `app/studio/perception.{h,cpp}` ✓.
-- **Auto-edición determinista** ✓ (`core/media/{media_analysis,auto_edit}.*`) ·
-  **FCPXML 1.10** ✓ (`core/interchange/fcpxml.*`) · **Rotoscopia** ✓ (`clip.h` +
+  El asistente embebido se **retiró entero** (3-dic): `app/studio/ai/` y
+  `AssistantPanel.qml` ya no existen, la app no lee la llavero ni habla con
+  ningún modelo ✓, y su lugar lo ocupa el servidor MCP (`--mcp`: 8 herramientas
+  y 113 órdenes verificadas en vivo ✓).
+- **Auto-edición determinista** ✓ (`core/media/{media_analysis,auto_edit}.*`):
+  la orden `auto_edit` tiene dos modos —`plan` (no toca nada) y `apply` (UN
+  gesto, un paso de deshacer)—; cada acción lleva su `reason` ✓. El plan se
+  calcula acción a acción sobre el estado real ✓. `dcore_auto_edit_tests`
+  `90/90` ✓. Detalle en `ESTADO.md` ✓.
+- **FCPXML 1.10** ✓ (`core/interchange/fcpxml.*`) · **Rotoscopia** ✓ (`clip.h` +
   producción cableada ✓) · **Deshacer con nombre** ✓ (`snapshot_store.h` + el
   puente instalado ✓) · **Sable de luz** ✓ (`core/effects/saber.*`) ·
-  **Atajos editables** ✓ (`app/studio/ShortcutRegistry.qml`): los `77` `Shortcut {}`
-  de `Main/LayerTimeline/TimelinePanel/LogWindow` leen la secuencia del registro
-  (no escriben ninguna), el diálogo de atajos se reescribió (busca por nombre y
-  por tecla, reasigna, restablece y avisa de los conflictos) y la lista escrita
-  a mano que mentía sobre «⌘K» y «T» desapareció ✓. Persistencia en `QSettings`
-  (`shortcuts/<id>`) ✓. `tools/check_shortcuts.py` (prueba
-  `dcore_shortcut_registry_test`) falla si alguien escribe una secuencia a mano
-  o añade un atajo sin registrarlo ✓; `dcore_shortcut_tests` mueve la app de
-  verdad: reasigna, reinicia y comprueba que sobrevive y que se restablece ✓.
+  **Atajos editables** ✓ (`app/studio/ShortcutRegistry.qml`): un registro único
+  del que salen los `77` `Shortcut {}` y el diálogo, que ahora se busca, se
+  reasigna, se restablece y avisa de los conflictos; persiste en `QSettings` ✓
+  y `tools/check_shortcuts.py` falla si alguien escribe una secuencia a mano ✓.
 - **Auditoría independiente** (solo lectura): cinco APTO CON OBSERVACIONES y dos NO
   APTO (rotoscopia y deshacer: núcleo bien, producción sin cablear). Los dictámenes
   volvieron a su sesión dueña ✓ y se corrigieron ✓, incluido el GRAVE: la puerta
@@ -111,35 +117,16 @@ graph TD
 
 ### Cerrado en la tanda de noviembre
 
-- **Deep Glow 2 (`deep_glow`) + `21:9` + `Escala X/Y` + Pantalla de inicio + Icono** ✓:
-  pirámide Kawase/Jimenez en 6 niveles (`core/effects/deepglow2.*`, `render/effects/deepglow2.*`, `shaders/deepglow2.frag`, `20/20` en `dcore_deepglow2_tests`), selector `16:9`/`9:16`/`1:1`/`4:5`/`21:9` sin deformación de aspecto, botón de proporción en `Escala` (`scale` ↔ `scale_x`/`scale_y`), icono nativo (`app_icon.png`/`DeathcoreStudio.icns`), arranque con editor vacío y `ProjectHub.qml` con proyectos creados (`QSettings` `projects/recent`).
+- **Deep Glow 2** (`deep_glow`, 6 niveles Kawase/Jimenez ✓) · **21:9** y `Escala X/Y` ✓ · pantalla de inicio e icono ✓ · `ProjectHub.qml` con proyectos recientes ✓.
+- **Pack EffectCraft** (6 efectos GPU: `light_sweep`, `directional_blur`, `drop_shadow`, `linear_wipe`, `venetian_blinds`, `bend_it` ✓) + Z-order flotante ✓ + `Curva de easing`/`ScopesPanel`/EQ de audio ✓.
+- **UI de 5 espacios contextuales** (`Editar`·`Animar`·`Color`·`Audio`·`Subtítulos`) ✓, con cero avisos QML en vivo y `29/29` suites ✓.
+- **Partículas** (balística pura ✓ + GPU, 7 formas de sprite ✓) y **Stylize** (`motion_tile`, `brush_strokes` ✓).
+- **Estabilizador planar en la interfaz** ✓ (error medido: giro σ 0,41°, escala σ 0,015 ✓).
+- **La cola de render** ✓ (`f71dc79`) · **degradados y formas por sub-grupo** ✓ (`0b8c984`) · **recorrido guiado** ✓ (`c5582b7`) · **CI con GPU** ✓ (`397458b`).
+- **3D**: la cámara como capa ✓ (`a095542`) · la mezcla en el espacio de la cámara ✓ (`04830ea`) · las máscaras 3D con plano propio ✓ (`ba915be` + `70d5d82`).
+- **El recuadro y el punto del seguimiento** ✓ (`0527e28`).
 
-- **Pack Animador EffectCraft (6 efectos GPU) + Z-order flotante** ✓:
-  `light_sweep`, `directional_blur`, `drop_shadow`, `linear_wipe`,
-  `venetian_blinds`, `bend_it` (`shaders/*.frag`, `catalog.cpp`, `Theme.qml` ✓) y
-  `Curva de easing`/`ScopesPanel`/Audio EQ sobre `TransformOverlay` sin clics pasantes ✓.
-- **UI de 5 espacios de trabajo contextuales (`Editar` · `Animar` · `Color` · `Audio` · `Subtítulos`)** ✓ (`app/studio/{TopBar,Main,LibraryPanel,ViewerPanel,AudioPanel,SubtitlesPanel,InspectorPanel,TimelinePanel,StatusBar}.qml` ✓): cada pestaña reconfigura biblioteca, visor (easing overlay, split EQ multibanda con medidor L/R, márgenes de seguridad, tiras NLE/tiempo), inspector apilado/mezclador/subtítulos 3×3+4×2 y subvistas de línea de tiempo (`Gráfico de curvas`, `Índice`, `Marcadores`, `Subtítulos`) con cero avisos QML en vivo y `29/29` suites en verde ✓.
-- **Partículas (pulido ✓) + Stylize (`motion_tile`, `brush_strokes` ✓)**:
-  balística pura (`core/effects/particles.*` ✓, `36` comprobaciones ✓) y GPU
-  (`render/effects/particles.cpp` + `shaders/particles.*` ✓): **7 formas de
-  sprite** ✓, herencia de color ✓, tiempo relativo al clip ✓.
-- **El estabilizador PLANAR en la interfaz** ✓ (homografía completa: posición+
-  giro+escala ✓): malla de parches NCC → RANSAC ✓ → `addAndCorrect` (ventana
-  centrada ✓) → claves `rot/sx/sy` ARRIBA de las bases ✓; error medido con vídeo
-  sintético: giro σ 0,41°, escala σ 0,015 ✓.
-- **La cola de render** ✓ (`f71dc79`): exportador en hilo propio con cola,
-  progreso y cancelación ✓; el visor sigue vivo ✓ (`dcore_export_tests` ✓).
-- **Los degradados y las formas por sub-grupo** ✓ (`0b8c984`); golden `scene_shapes` ✓.
-- **La cámara como capa 3D** ✓ (`a095542`): pista `TrackType::Camera` ✓ +
-  `Clip::cam` ✓; proyecto v2 ✓. Golden `scene_3d_cam` / `scene_3d_cam_dof` ✓.
-- **El recuadro y el punto del seguimiento** ✓ (`0527e28`): overlay arrastrable ✓;
-  NDC ↔ porcentaje en `TrackerState` ✓.
-- **La mezcla 3D en el espacio de la cámara** ✓ (`04830ea`): fusión ≠ Normal
-  se mezcla como la ve la cámara ✓. Golden `scene_3d_blend` ✓.
-- **Las MÁSCARAS 3D** ✓ (`ba915be` + `70d5d82`): plano propio
-  `Mask::posZ/rotX/rotY` ✓; recorte DESPUÉS de la proyección ✓. Golden
-  `scene_3d_mask` ✓; interfaz `InspMasksTab.qml` + `set_mask` (MCP ✓).
-- **El recorrido guiado** ✓ (`c5582b7`) y **la CI con GPU** ✓ (`397458b`).
+Detalle de cada punto: `ESTADO.md` ✓.
 
 ### Lo que sigue abierto
 
@@ -151,8 +138,13 @@ graph TD
    cuenta ✓; hace falta el runner propio ✓).
 5. **La superficie MCP sustituye al asistente embebido** ✓ (3-dic): la
    percepción ya está en la capa compartida ✓; la puerta `FileAccess` cierra en
-   las DOS puertas ✓ (vive en `app/studio/perception.*`).
+   las DOS puertas ✓ (vive en `app/studio/perception.*`). El asistente embebido
+   se retiró entero (3-dic) ✓: ya no queda IA dentro de la app.
 6. **La rotoscopia** ✓ (3-dic: las muestras medidas van en `Mask::track` ✓ y el
    interruptor `followsTrack` llega al modelo, al proyecto y a la UI ✓) y **el
    deshacer con nombre** ✓ (el puente con el historial está instalado ✓: la
    interfaz muestra «Deshacer «%1»» ✓).
+7. **El formato del código** ✗ (a medias): `.clang-format` ya refleja el
+   estilo real del repo y `tools/check_format.sh` ya ignora los `._*` de macOS
+   ✓, pero el código heredado NO está normalizado (`225` ficheros se desvían) y
+   la CI sólo lo informa. Normalizarlo: por lotes, en su propio commit ✓.

@@ -10,8 +10,8 @@
 // métodos y un bucle de stdio. Lo que aporta aquí es el REGISTRO DE ÓRDENES
 // que ya tenemos (Commands): cada orden del editor es una herramienta, así
 // que un agente puede hacer exactamente lo mismo que la persona — ni más ni
-// menos (esa invariante ya se cumplía para el asistente de IA; ahora también
-// se cumple para MCP).
+// menos (esa invariante se cumple para las dos puertas: la persona y el
+// agente).
 //
 // Uso:  dcore_studio --mcp
 //       (desde un cliente MCP: {"mcpServers":{"deathcore":{"command":"..."}}})

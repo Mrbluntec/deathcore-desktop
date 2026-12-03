@@ -27,6 +27,11 @@ FILES="$(find core engine render platform app tools tests \
 
 bad=0
 for f in $FILES; do
+    # macOS escribe en exFAT unos ficheros.resource-fork ("._nombre") que no
+    # son código: se comprueban y fallan siempre.
+    case "$(basename "$f")" in
+        ._*) continue ;;
+    esac
     p="$ROOT/$f"
     if ! "$CLANG_FORMAT" --dry-run --Werror "$p" >/dev/null 2>&1; then
         bad=$((bad + 1))

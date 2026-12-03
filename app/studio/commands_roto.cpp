@@ -34,7 +34,7 @@ void registerRotoCommands(Commands& R, StudioController& S) {
            "es 0 para la primera ✓ (las de la pestaña MÁSCARAS ✓).",
            {clipP(), P("index", "integer", "número de máscara (0 = la primera)"),
             P("follow", "boolean", "encender (sí) o apagar (no) el seguimiento de la máscara")},
-           Mutating | Ai | NeedsClip,
+           Mutating | Agent | NeedsClip,
            [&S](const QVariantMap& a) {
                const int clipId = a.value(QStringLiteral("clip")).toInt();
                const int index = a.value(QStringLiteral("index")).toInt();

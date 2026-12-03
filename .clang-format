@@ -3,6 +3,14 @@
 # No había ninguna configuración de formato: cada editor aplicaba sus
 # valores por defecto y el estilo era una convención informal. Este archivo
 # la fija (y tools/check_format.sh puede comprobar que el código la sigue).
+#
+# Las opciones de aquí describen el estilo REAL del repo, no el que impose la
+# herramienta por defecto: el puntero va a la izquierda (`const Clip* c`), la
+# continuación de una línea rota va a cuatro columnas sin alinearse con el
+# paréntesis, y las funciones y los bloques cortos caben en una línea. Con
+# estos valores, `tools/check_format.sh` deja de señalar el repo entero (los
+# ficheros heredados que aún no están normalizados se normalizan por lotes,
+# con su propio commit).
 ---
 Language: Cpp
 BasedOnStyle: LLVM
@@ -11,14 +19,16 @@ TabWidth: 4
 UseTab: Never
 ColumnLimit: 120
 BreakBeforeBraces: Attach
-AllowShortFunctionsOnASingleLine: Inline
+AllowShortFunctionsOnASingleLine: All
 AllowShortIfStatementsOnASingleLine: WithoutElse
 AllowShortLoopsOnASingleLine: true
+AllowShortBlocksOnASingleLine: Always
 AllowShortLambdasOnASingleLine: All
-PointerAlignment: Right
+PointerAlignment: Left
+AlignAfterOpenBracket: DontAlign
+ContinuationIndentWidth: 4
 SortIncludes: false
 SpaceAfterCStyleCast: false
 IndentCaseLabels: false
 AccessModifierOffset: -2
 DerivePointerAlignment: false
-...

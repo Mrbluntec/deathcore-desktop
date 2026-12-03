@@ -32,7 +32,7 @@ void registerInterchangeCommands(Commands &R, StudioController &S) {
            "lo que no se pueda expresar (efectos, máscaras, 3D, transiciones) se avisa.",
            {P("name", "string", "nombre del archivo, sin extensión"),
             P("path", "string", "ruta completa del .fcpxml (si no, se usa la carpeta de exportación)")},
-           Ai,
+           Agent,
            [s](const QVariantMap &a) {
                QString name = a.value("name").toString().trimmed();
                if (name.isEmpty())

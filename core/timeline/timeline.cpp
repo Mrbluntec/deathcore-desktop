@@ -30,12 +30,10 @@ Track* Timeline::track(std::vector<std::unique_ptr<Track>>& v, TrackId id) {
 // se limita al hueco libre para respetar el invariante "sin solapes" — si no
 // cabe entero, ese track se corre lo que puede y nunca pisa al anterior;
 // (3) el orden relativo se conserva, así que no hace falta reordenar.
-static void rippleLinkedTracks(std::vector<std::unique_ptr<Track>>& video,
-                               std::vector<std::unique_ptr<Track>>& audio,
-                               const Track* origin, TimeUs from, TimeUs delta) {
+void Timeline::rippleLinkedTracks(const Track* origin, TimeUs from, TimeUs delta) {
     // Cualquier pista arrastra a las demás (sincronía); las bloqueadas no se mueven.
     if (!origin || delta == 0) return;
-    for (auto* tracks : {&video, &audio}) for (auto& tp : *tracks) {
+    for (auto* tracks : {&video_, &audio_}) for (auto& tp : *tracks) {
         Track* t = tp.get();
         if (!t || t == origin || t->locked || t->clips_.empty()) continue;
         TimeUs stayEnd = 0;
@@ -205,7 +203,7 @@ bool Timeline::removeClip(TrackId tr, ClipId id, bool ripple, bool isAudioTrack)
                 for (ClipId oid : orphans) tp->remove(oid);
             }
         }
-        rippleLinkedTracks(video_, audio_, t, c->end(), -d);
+        rippleLinkedTracks(t, c->end(), -d);
     }
     return true;
 }
@@ -233,7 +231,7 @@ bool Timeline::setClipSpeed(ClipId id, double speed, TimeUs sourceDuration) {
         std::stable_sort(track->clips_.begin(), track->clips_.end(),
             [](const auto& a, const auto& b) { return a->start < b->start; });
         track->refreshTransitions();
-        rippleLinkedTracks(video_, audio_, track.get(), oldEnd, delta);
+        rippleLinkedTracks(track.get(), oldEnd, delta);
         return true;
     }
     return false;
@@ -263,13 +261,16 @@ bool Timeline::trimClip(ClipId id, bool left, TimeUs boundary, TimeUs sourceDura
                     c.timeMap = c.timeMap.trimLeft(cut);
                 }
                 c.start = next; c.duration = oldEnd - next;
-                // Ripple Profesional: desplazamos los clips POSTERIORES a la izquierda para cerrar el hueco.
-                for (size_t i = idx + 1; i < track->clips_.size(); ++i)
-                    if (track->clips_[i]->start >= oldEnd)
-                        track->clips_[i]->moveTo(track->clips_[i]->start - cut);
+                // Recortar la CABERA acorta el clip por su final: el material
+                // que se quita es el de delante, y el clip se queda pegado a
+                // lo que tenía detrás. Los clips POSTERIORES NO se mueven
+                // (como en Premiere sin ripple): antes se desplazaban hacia
+                // la izquierda y se metían DENTRO del clip recortado, lo que
+                // rompía el invariante de "sin solapes" (wellFormed) y
+                // solapaba el material. El hueco que abre el recorte queda
+                // delante, que es donde está el material que se quitó.
                 std::stable_sort(track->clips_.begin(), track->clips_.end(),
                     [](const auto& a, const auto& b) { return a->start < b->start; });
-                rippleLinkedTracks(video_, audio_, track.get(), next, -cut);
             } else {
                 TimeUs upper = std::numeric_limits<TimeUs>::max() - c.start;
                 if (c.sourceType == SourceType::Video && sourceDuration > 0) {
@@ -289,7 +290,7 @@ bool Timeline::trimClip(ClipId id, bool left, TimeUs boundary, TimeUs sourceDura
                         track->clips_[i]->moveTo(track->clips_[i]->start + delta);
                 std::stable_sort(track->clips_.begin(), track->clips_.end(),
                     [](const auto& a, const auto& b) { return a->start < b->start; });
-                rippleLinkedTracks(video_, audio_, track.get(), oldEnd, delta);
+                rippleLinkedTracks(track.get(), oldEnd, delta);
             }
             track->refreshTransitions();
             return true;

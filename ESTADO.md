@@ -62,17 +62,42 @@ el visor, leer los scopes, ver y escuchar un clip, transcribir) sale de
 `ai/assistant.cpp` a la capa compartida (`app/studio/perception.{h,cpp}`) y
 vuelve al registro de órdenes, con la espera ACOTADA (el servidor MCP no se
 cuelga esperando al motor) ✓. La puerta `FileAccess` cierra ahora en las dos
-puertas ✓ (`dcore_mcp_tests` 13/13 ✓).
+puertas ✓ (`dcore_mcp_tests` 13/13 ✓). **El asistente embebido se retiró
+entero** (3-dic): `app/studio/ai/` y `AssistantPanel.qml` ya no existen; la app
+no lee la llavero de macOS ni manda nada a un modelo remoto, y todo lo que
+hacía se hace por MCP (`--mcp`), verificado en vivo ✓.
 
 ✓ **La auto-edición determinista** (`core/media/media_analysis.*`,
 `core/media/auto_edit.*`): se MIDE el material (cortes de plano, brillo,
-movimiento) y se deriva un plan de edición SIN modelo de lenguaje ✓. El plan se
-calcula **acción a acción sobre el estado real** (`planAutoEdit` ✓), porque el
-recorte del motor propaga y un plan calculado de golpe dejaba los objetivos de
-las acciones siguientes anticuados ✓. La medida sale de miniaturas en caché:
-sólo entran en las reglas de material las fuentes **medidas enteras** ✓, y la
-orden publica el alcance (`measured_sources`/`unmeasured_sources` ✓) y avisa de
-lo que quedó sin medir ✓. `dcore_auto_edit_tests` 64/64 ✓.
+movimiento) y se deriva un plan de edición SIN modelo de lenguaje ✓. La orden
+`auto_edit` tiene dos modos —`plan` (devuelve el plan y no toca nada) y `apply`
+(lo aplica en UN gesto, un paso de deshacer)—, y cada acción lleva su `reason` ✓.
+El plan se calcula **acción a acción sobre el estado real** (`planAutoEdit` ✓),
+porque el recorte del motor propaga y un plan calculado de golpe dejaba los
+objetivos de las acciones siguientes anticuados ✓. La medida sale de miniaturas
+en caché: sólo entran en las reglas de material las fuentes **medidas enteras** ✓,
+y la orden publica el alcance (`measured_sources`/`unmeasured_sources` ✓) y avisa
+de lo que quedó sin medir ✓. El alcance de cada regla (`RuleScope` ✓) separa
+vídeo de audio y deja la MÚSICA en paz: es la referencia del beat, así que si
+se moviera los cortes se quedarían sin beat ✓. `dcore_auto_edit_tests` 90/90 ✓.
+**Hallazgo propio**: recortar por la CABERA desplazaba los clips posteriores y
+los metía DENTRO del clip recortado (invariante de «sin solapes» roto) ✓;
+corregido en `core/timeline/timeline.cpp`: el hueco queda delante (como Premiere
+sin ripple) y lo de detrás no se mueve ✓.
+
+**Alcance ampliado (3-dic)**: las reglas cubren **todas** las pistas, no sólo la de
+imagen: en el audio se limpian las tomas malas y los huecos, y la música queda
+fuera de la regla pero no del cálculo ✓. Los beats son **desfases desde el inicio
+de la música**: si el recorte arrastra la música, los cortes van con ella ✓. Si la
+persona no da la lista de beats, se **detectan** en la onda (`detectBeats`:
+fuerza de ataques + autocorrelación, 60–180 lpm) ✓. El recorte respeta la
+**velocidad variable** del clip: los planos se miden en la fuente y el recorte se
+propone en el tiempo de la línea de tiempo, con el mapa de tiempo del clip ✓.
+La sincronía entre pistas se simula como en el motor (las pistas bloqueadas no se
+mueven) ✓. Pruebas: `dcore_auto_edit_tests` **90/90** ✓ (recorte por la cabeza
+sin solapes, sincronía y pista bloqueada, beats relativos a la música, detector
+sobre una envolvente sintética, regla de audio con la música intacta, y recorte
+con velocidad variable) ✓.
 
 ✓ **La exportación a FCPXML 1.10** (`core/interchange/fcpxml.*`): el formato con
 el que Resolve y Premiere abren una línea de tiempo ✓. FCPXML no tiene pistas:
@@ -96,6 +121,14 @@ guardado y en la UI ✓, y la orden `rotoscope_mask` ✓. `dcore_rotoscope_tests
 (`core/resilience/snapshot_store.h`), el motor lo publica ✓ y el puente con el
 historial está instalado ✓ (`studio_controller.cpp` → `Commands` → la interfaz,
 que muestra «Deshacer «%1»» ✓). `dcore_undo_label_tests` ✓.
+
+△ **El formato del código** (a medias): `.clang-format` ya refleja el estilo
+real del repo (puntero a la izquierda `Type* p`, continuación sin alinear,
+bloques cortos en una línea) ✓ y `tools/check_format.sh` ya ignora los ficheros
+`._*` que macOS escribe en exFAT ✓, pero el código heredado NO está
+normalizado: `225` ficheros se desvían (`bash tools/check_format.sh`) ✓. La CI
+lo informa sin bloquear (`continue-on-error`) ✓. Normalizar el resto es un
+cambio de estilo general: mejor por lotes, con su propio commit ✓.
 
 ✓ **Los atajos editables y buscables** (`app/studio/ShortcutRegistry.qml`): un
 registro único del que salen los elementos `Shortcut` y el diálogo, que ya no
@@ -541,7 +574,8 @@ nombra se comprobó contra el código ✓.
 a Imágenes/Deathcore Studio ✓).
 ✓ El diálogo de atajos ✓ y la bienvenida ✓ (`WelcomeDialog.qml` ✓, con la
 escena de ejemplo ✓).
-✓ El **servidor MCP** ✓ (`dcore_studio --mcp` ✓) y el asistente de IA ✓
+✓ El **servidor MCP** ✓ (`dcore_studio --mcp` ✓); el asistente de IA se retiró
+  (3-dic) y su lugar lo ocupa el MCP ✓
 (Claude, ChatGPT, Gemini, Ollama o cualquier API compatible con OpenAI ✓).
 ✓ El **CI** ✓: macOS con las validaciones de Vulkan ✓, el núcleo en Linux ✓ y
 en Windows ✓, la app en Windows ✓ (con `continue-on-error` ✗) y los

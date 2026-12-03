@@ -81,6 +81,13 @@ public:
     // estiran para tapar el hueco. La duración de la pista no cambia.
     bool slideClip(ClipId id, TimeUs newStart);
 
+    // La sincronía: cuando una pista se contrae o se expande, lo que empieza
+    // en o después de `from` en las OTRAS pistas se desplaza `delta` con ella
+    // (las bloqueadas no). Es pública porque el planificador de la
+    // auto-edición tiene que SIMULAR esta misma mecánica: si la copiara, el
+    // plan anunciaría un recorte y saldría otro en cuanto el motor cambiara.
+    void rippleLinkedTracks(const Track* origin, TimeUs from, TimeUs delta);
+
     TimeUs duration() const;
 
     // Memoria aproximada del proyecto (clips, claves animables y efectos).

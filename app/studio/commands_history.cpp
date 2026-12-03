@@ -19,7 +19,7 @@ void registerHistoryCommands(Commands& R, StudioController& S) {
     R.add({"history_labels", "Qué se puede deshacer", "Edición",
            "Devuelve el nombre de la acción que se va a deshacer y el de la que se va a rehacer "
            "(«Transformar», «Cámara»…). Vacío si no hay nada que deshacer.",
-           {}, Ai | Palette,
+           {}, Agent | Palette,
            [&R, &S](const QVariantMap&) {
                return Commands::ok({{"undo_label", R.undoLabel()},
                                      {"redo_label", R.redoLabel()},

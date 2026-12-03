@@ -110,7 +110,7 @@ static QJsonObject paramSchema(const CommandParam& p) {
 QJsonArray Commands::toolSchemas() const {
     QJsonArray out;
     for (const auto& c : list_) {
-        if (!c.ai()) continue;
+        if (!c.agent()) continue;
         QJsonObject props;
         QJsonArray req;
         for (const auto& p : c.params) {
@@ -208,7 +208,15 @@ QJsonObject Commands::projectState() const {
                                           {"opacity", r2(m.value("opacity").toDouble())},
                                           {"inverted", m.value("inverted").toBool()},
                                           {"offset_x", offsetSummary(m.value("px_keys"))},
-                                          {"offset_y", offsetSummary(m.value("py_keys"))}});
+                                          {"offset_y", offsetSummary(m.value("py_keys"))},
+                                          // La ROTOSCOPIA ✓: el interruptor va en el
+                                          // estado ✓ (sale del MODELO ✓, no se
+                                          // deduce de las claves ✗): quien
+                                          // conduce la app (un agente por MCP ✓)
+                                          // tiene que PODER VER si la máscara
+                                          // sigue al rasgo ✓.
+                                          {"followsTrack", m.value("followsTrack").toBool()},
+                                          {"track_samples", m.value("trackSamples").toInt()}});
                 }
                 o["masks"] = ma;
             }
