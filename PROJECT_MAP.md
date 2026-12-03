@@ -84,24 +84,22 @@ graph TD
 
 ## Checkpoint ejecutivo (3 de diciembre de 2026)
 
-- **Verificado en Mac**: `36/36` suites ✓ · `118` golden idénticos ✓ · `capas: ok` ✓.
-  Dos pruebas (expresiones y la de interfaz) son sensibles a la carga: con seis
-  compilaciones en paralelo fallan; en solitario pasan ✓.
-- **`main` está 31 commits delante de `origin/main`** (sin push, por orden del Señor ✓).
+- **Verificado en Mac**: `38/38` suites ✓ · `118` golden idénticos ✓ · `capas: ok` ✓.
+  Dos pruebas (expresiones y la de interfaz) son sensibles a la carga.
+- **`main` está 34 commits delante de `origin/main`** (sin push, por orden del Señor ✓).
 
 ### Cerrado el 3 de diciembre (seis frentes; correcciones de auditoría en curso)
 
 - **MCP en vez del asistente embebido** ✓: la percepción vive ya en `app/studio/perception.{h,cpp}` ✓.
 - **Auto-edición determinista** ✓ (`core/media/{media_analysis,auto_edit}.*`) ·
-  **FCPXML 1.10** ✓ (`core/interchange/fcpxml.*`) · **Rotoscopia** ✓ (`clip.h`) ·
-  **Deshacer con nombre** ✓ (`snapshot_store.h`) · **Sable de luz** ✓
-  (`core/effects/saber.*` + `shaders/saber.frag`).
-- **Auditoría independiente** (solo lectura): cinco APTO CON OBSERVACIONES, dos NO
-  APTO (rotoscopia y deshacer: núcleo bien, producción sin cablear) y un GRAVE: la
-  puerta `FileAccess` no cerraba en el MCP (exfiltración) ✓ **corregido el 3-dic**
-  (la comprobación vive en `app/studio/perception.*` y la usan el MCP y el
-  asistente). Los dictámenes volvieron a su sesión dueña; las correcciones están
-  en curso ✗.
+  **FCPXML 1.10** ✓ (`core/interchange/fcpxml.*`) · **Rotoscopia** ✓ (`clip.h` +
+  producción cableada ✓) · **Deshacer con nombre** ✓ (`snapshot_store.h` + el
+  puente instalado ✓) · **Sable de luz** ✓ (`core/effects/saber.*`) ·
+  **Atajos editables** ✓ (`ShortcutRegistry.qml`).
+- **Auditoría independiente** (solo lectura): cinco APTO CON OBSERVACIONES y dos NO
+  APTO (rotoscopia y deshacer: núcleo bien, producción sin cablear). Los dictámenes
+  volvieron a su sesión dueña ✓ y se corrigieron ✓, incluido el GRAVE: la puerta
+  `FileAccess` no cerraba en el MCP (exfiltración) ✓.
 
 ### Cerrado en la tanda de noviembre
 
@@ -145,9 +143,8 @@ graph TD
    cuenta ✓; hace falta el runner propio ✓).
 5. **La superficie MCP sustituye al asistente embebido** ✓ (3-dic): la
    percepción ya está en la capa compartida ✓; la puerta `FileAccess` cierra en
-   las DOS puertas ✓ (vive en `app/studio/perception.*`: biblioteca de medios o
-   zona del proyecto para leer, solo la zona para escribir).
-6. **La rotoscopia** ✗ (núcleo ✓: la máscara ya sabe seguir al rasgo medido;
-   falta cablear la producción: la muestra no llega a `Mask::track` ✗) y **el
-   deshacer con nombre** ✗ (el motor ya etiqueta cada paso ✓; falta instalar
-   el puente con el historial ✗).
+   las DOS puertas ✓ (vive en `app/studio/perception.*`).
+6. **La rotoscopia** ✓ (3-dic: las muestras medidas van en `Mask::track` ✓ y el
+   interruptor `followsTrack` llega al modelo, al proyecto y a la UI ✓) y **el
+   deshacer con nombre** ✓ (el puente con el historial está instalado ✓: la
+   interfaz muestra «Deshacer «%1»» ✓).
