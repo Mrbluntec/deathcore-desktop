@@ -1,4 +1,4 @@
-# Deathcore Studio · Estado verificado (2026-11-24)
+# Deathcore Studio · Estado verificado (2026-12-03)
 
 Qué **está** y qué **falta**, comprobado **en el código** y no en la memoria de nadie:
 
@@ -11,18 +11,20 @@ Qué **está** y qué **falta**, comprobado **en el código** y no en la memoria
 ## Cómo se comprobó
 
 ```
-DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure   → 30/30 suites
+DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure   → 38/38 suites
 bash tools/golden.sh                                              → 118 casos idénticos
 python3 tools/check_layers.py                                    → capas: ok
-./build/dcore_render_still --list-effects                        → 106 efectos
+./build/dcore_render_still --list-effects                        → 107 efectos
 ```
 
-Las 27 suites: núcleo, JSON, pool de hilos, edición, transformación 3D,
+Las 38 suites: núcleo, JSON, pool de hilos, edición, transformación 3D,
 tracker de un punto, tracker planar y estabilización de cámara, historial temporal, audio (DSP, sonoridad, sidechain,
 multicanal), color, alfa, Lottie, subtítulos, formas (CPU y GPU), expresiones,
 video, rasterizado de caminos en la GPU, paridad de los 32 modos de fusión, un fotograma real dibujado con las
 capas de validación, el smoke de render, el golden, la interfaz por `--action`,
-el protocolo MCP y las traducciones.
+el protocolo MCP, las traducciones, el análisis del material, la auto-edición,
+la exportación FCPXML, la rotoscopia, el historial con nombre, el sable de luz
+y los atajos.
 
 Convención: ✓ está, ✗ falta.
 
@@ -36,11 +38,86 @@ Convención: ✓ está, ✗ falta.
 | 1 | Máscara vectorial por capa | **Hecha** | — |
 | 2 | Sistema de formas completo | **Hecha** | — (los degradados, el recorte y la fusión por sub-grupo, y el camino de una parte: 31 de octubre ✓) |
 | 3 | 3D (capas, cámaras, luces, fusión) | **Hecha** | — (la fusión 3D, en el espacio de la cámara, el 31 de octubre ✓) |
-| 4 | Rotoscopia y trackers | **A medias** | la rotoscopia (máscara perseguidora ✓, estabilizador de posición ✓ y planar completo ✓ en interfaz) |
+| 4 | Rotoscopia y trackers | **Hecha** | — (la rotoscopia, con la muestra medida en `Mask::track` ✓, el 3 de diciembre ✓) |
 | 5 | Texto fino | **Hecha** | — |
-| 6 | Familias de efectos | **Continua** | *animate* ✗, las partículas (1.ª rebanada ✓), el relleno consciente del contenido ✗, los CC de pago ✗ |
+| 6 | Familias de efectos | **Continua** | *animate* ✗, las partículas (1.ª rebanada ✓), el sable de luz ✓ (3-dic), el relleno consciente del contenido ✗, los CC de pago ✗ |
 | 7 | Audio fino | **Hecha** | el audio anidado en las precomposiciones sin aplanar |
 | 8 | El programa como programa | **Casi hecha** | la app en Windows y el onboarding con proyecto de ejemplo |
+
+---
+
+## Lo que se movió el 3 de diciembre (verificado en el código)
+
+Seis frentes nuevos más el de los atajos, todos con su prueba. Salieron de una
+**auditoría independiente** (de sólo lectura, hecha por otro agente: quien
+audita no produce) que dictaminó cinco «apto con observaciones», dos «no apto»
+—la rotoscopia y el deshacer con nombre, porque el núcleo estaba bien pero la
+producción no cableada— y un hallazgo **grave**: la puerta `FileAccess` vivía
+sólo en el asistente, así que por MCP se podía importar y mirar cualquier
+archivo del disco. Los seis dictámenes volvieron a la sesión dueña de cada
+fichero y se corrigieron ✓.
+
+✓ **La superficie MCP sustituye al asistente embebido**: la percepción (mirar
+el visor, leer los scopes, ver y escuchar un clip, transcribir) sale de
+`ai/assistant.cpp` a la capa compartida (`app/studio/perception.{h,cpp}`) y
+vuelve al registro de órdenes, con la espera ACOTADA (el servidor MCP no se
+cuelga esperando al motor) ✓. La puerta `FileAccess` cierra ahora en las dos
+puertas ✓ (`dcore_mcp_tests` 13/13 ✓).
+
+✓ **La auto-edición determinista** (`core/media/media_analysis.*`,
+`core/media/auto_edit.*`): se MIDE el material (cortes de plano, brillo,
+movimiento) y se deriva un plan de edición SIN modelo de lenguaje ✓. El plan se
+calcula **acción a acción sobre el estado real** (`planAutoEdit` ✓), porque el
+recorte del motor propaga y un plan calculado de golpe dejaba los objetivos de
+las acciones siguientes anticuados ✓. La medida sale de miniaturas en caché:
+sólo entran en las reglas de material las fuentes **medidas enteras** ✓, y la
+orden publica el alcance (`measured_sources`/`unmeasured_sources` ✓) y avisa de
+lo que quedó sin medir ✓. `dcore_auto_edit_tests` 64/64 ✓.
+
+✓ **La exportación a FCPXML 1.10** (`core/interchange/fcpxml.*`): el formato con
+el que Resolve y Premiere abren una línea de tiempo ✓. FCPXML no tiene pistas:
+las de más encima y las de audio son líneas ANCLADAS (`<spine lane="n">`) ✓; los
+tiempos son racionales exactos (`1/30s`, `1001/30000s` en NTSC, con el helper
+de `core/time/frame_rate.h` ✓) y la ruta lleva `%20` ✓. Avisa de todo lo que no
+tiene equivalente (efectos propios, máscaras, 3D, cambio de velocidad…) ✓.
+`dcore_fcpxml_tests` 77/77 ✓. **HUECO declarado**: nadie ha abierto un `.fcpxml`
+en Resolve o Premiere ✓.
+
+✓ **El sable de luz** (`core/effects/saber.*`, `render/effects/saber.*`,
+`shaders/saber.frag`): la matemática en el núcleo y el pintado en la GPU ✓, con
+el bloque de push coincidente campo por campo entre C++ y GLSL ✓ (60 B). Golden:
+sin casos nuevos (no altera un solo hash existente ✓). `dcore_saber_tests` 86/86 ✓.
+
+✓ **La rotoscopia**: la máscara sigue al rasgo medido ✓, con las muestras en
+`Mask::track` ✓, el interruptor `followsTrack` en el modelo, en el proyecto
+guardado y en la UI ✓, y la orden `rotoscope_mask` ✓. `dcore_rotoscope_tests` ✓.
+
+✓ **El deshacer con nombre**: cada paso del historial lleva su nombre ✓
+(`core/resilience/snapshot_store.h`), el motor lo publica ✓ y el puente con el
+historial está instalado ✓ (`studio_controller.cpp` → `Commands` → la interfaz,
+que muestra «Deshacer «%1»» ✓). `dcore_undo_label_tests` ✓.
+
+✓ **Los atajos editables y buscables** (`app/studio/ShortcutRegistry.qml`): un
+registro único del que salen los elementos `Shortcut` y el diálogo, que ya no
+es una lista escrita a mano ✓; se busca, se reasigna y se restablece ✓, y la
+asignación persiste ✓ (`dcore_shortcut_tests` ✓).
+
+Y tres **arreglos de fondo** que estaban escondidos:
+· El extractor de traducciones llevaba roto desde el 10 de noviembre (`lupdate`
+recibía los `.ts` como fuentes en vez de con `-ts`): los catálogos estaban
+congelados y la puerta del CI pasaba sin poder fallar ✓. Corregido y
+regenerados (439 cadenas nuevas) ✓.
+· `tools/golden.sh` comparaba en silencio con un `build/` configurado para la
+ruta ANTERIOR del repo (dibujaba con un binario de otro código) ✓: ahora se
+niega con el motivo ✓.
+· `cmake/shaders.cmake` compilaba como shaders los ficheros AppleDouble (`._*`)
+que macOS escribe en el volumen exFAT ✓.
+
+**Verificado en Mac**: `38/38` suites con `DCORE_REQUIRE_GPU=1` ✓ · `118` casos
+golden idénticos ✓ · `capas: ok` ✓ · los `.spv` versionados coinciden con los
+que compila el build ✓. Dos pruebas (expresiones y la de interfaz) son
+sensibles a la carga de la máquina: con varias compilaciones en paralelo fallan
+y en solitario pasan ✓.
 
 ---
 
@@ -259,7 +336,7 @@ EXACTA ✓, no una aproximación por puntos ✓). Caso golden `scene_3d_blend` �
 **se siguen guardando** ✓ (`project_io` ✓ los escribe siempre ✓), así que el
 3D→2D→3D no los pierde ✗.
 
-## Fase 4 · Rotoscopia y trackers — **a medias**
+## Fase 4 · Rotoscopia y trackers — **hecha**
 
 ✓ **El tracker de un punto** está, y es núcleo puro (`core/tracking/` ✓: sin
 GPU ni plataforma ✓, solo la biblioteca estándar ✓):
@@ -391,8 +468,10 @@ con identidad ✓. `clear_tracking` también borra giro/escala del rango ✓.
 blanco): giro err σ 0,41°, escala err σ 0,015, la cuadrícula del render
 estática ✓; el signo del giro fijado empíricamente ✓ (`rot = baseRot − θ_C` ✓).
 
-✗ Falta lo demás de la fase: la **rotoscopia** ✗ (lo único que hay es
-el «shake» como comportamiento ✓).
+✗ Falta lo demás de la fase: la **rotoscopia** ✓ (3 de diciembre: la máscara
+persigue al rasgo medido, con las muestras en `Mask::track` ✓, el interruptor
+`followsTrack` en el modelo, en el proyecto y en la UI ✓, y la orden
+`rotoscope_mask` ✓).
 
 ## Fase 5 · Texto fino — **hecha**
 
@@ -528,7 +607,7 @@ y `download_voice_model` ✓.
    de la cámara ✓, en su propio shader ✓).
 3. ~~**La interfaz del tracker planar y del estabilizador**~~ ✓ (hecho el 10
    de noviembre ✓: el planar completo —giro+escala— en la pestaña y en la
-   orden `stabilize_motion planar` ✓; falta la rotoscopia ✗).
+   orden `stabilize_motion planar` ✓; la rotoscopia, el 3 de diciembre ✓).
 4. **La copia cero del decodificador a la GPU** ✗ y el preview sin copia a la
    CPU ✗ (33 MB por fotograma a 4K ✗).
 5. **El fotograma en vuelo** ✗ (el pipeline de render es síncrono ✗).
