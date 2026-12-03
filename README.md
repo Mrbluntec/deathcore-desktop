@@ -11,7 +11,7 @@ memoria de nadie), está en [`ESTADO.md`](ESTADO.md) ✓. En corto:
 
 | Qué | Estado |
 |---|---|
-| Suites de prueba | **25/25 en verde** (`DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure`) |
+| Suites de prueba | **38/38 en verde** (`DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure`) |
 | Regresión visual | **118 casos** con hash exacto de píxeles (`bash tools/golden.sh`) |
 | Catálogo | **96 efectos** (55 del catálogo + 24 *looks* + 16 del pack + las ruedas de color) |
 | 3D | capas, cámara 3D, luz puntual, profundidad de campo y proyección perspectiva exacta ✓ |
@@ -19,7 +19,7 @@ memoria de nadie), está en [`ESTADO.md`](ESTADO.md) ✓. En corto:
 | Trackers | el de un punto ✓ (núcleo puro: pirámide, correlación y seguimiento) |
 | Audio | mezcla, EQ, sidechain, sonoridad EBU R128 y multicanal BS.775 ✓ |
 | Interfaz | Qt Quick 6 con el inspector **por pestañas** ✓; servidor MCP ✓; exportación a Lottie ✓ |
-| CI | macOS, núcleo en Linux y Windows, sanitizers ASan/UBSan/TSan ✓ |
+| CI | macOS, núcleo en Linux y Windows, app en Windows ✓ (en `continue-on-error`) |
 
 Lo que falta, por dependencia: los grupos de formas en el editor (2.1), la
 **fusión 3D**, el tracker planar y la rotoscopia, la **copia cero** del
@@ -85,7 +85,7 @@ cmake --build build -j 8
 ctest --test-dir build --output-on-failure
 ```
 
-Resultado esperado: `100% tests passed, 0 tests failed out of 26` (núcleo 122, JSON 43,
+Resultado esperado: `100% tests passed, 0 tests failed out of 38` (núcleo 122, JSON 43,
 pool de hilos 8, edición 198, transformación 3D, tracker de un punto (39 comprobaciones),
 historial temporal de fotogramas,
 rasterizado de caminos en GPU, lector de video 1777, un fotograma real dibujado en la
