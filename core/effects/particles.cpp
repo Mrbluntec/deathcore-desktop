@@ -6,6 +6,8 @@
 //   3. la balística cerrada — posición en t sin integrar fotograma a
 //      fotograma, más la turbulencia como desplazamiento por octavas.
 #include "particles.h"
+// M_PI no lo da MinGW (el núcleo tiene que compilar en cualquier plataforma).
+#include "../util/pi.h"
 #include <cmath>
 #include <algorithm>
 
