@@ -87,6 +87,14 @@ QProcessEnvironment enrichedEnv() {
     const QString extra = home + QStringLiteral("/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin");
     const QString cur = env.value(QStringLiteral("PATH"));
     env.insert(QStringLiteral("PATH"), cur.isEmpty() ? extra : (extra + QLatin1Char(':') + cur));
+    // Evita que un proxy del sistema intercepte 127.0.0.1 / localhost al hablar con el servidor MCP en vivo.
+    auto addNoProxy = [&](const QString& key) {
+        const QString prev = env.value(key);
+        const QString base = QStringLiteral("127.0.0.1,localhost,::1");
+        env.insert(key, prev.isEmpty() ? base : (base + QLatin1Char(',') + prev));
+    };
+    addNoProxy(QStringLiteral("NO_PROXY"));
+    addNoProxy(QStringLiteral("no_proxy"));
     return env;
 }
 
@@ -599,13 +607,23 @@ bool MagicController::disconnectCodex() {
 }
 
 bool MagicController::connectAntigravity() {
+    // 1) Antigravity App: ~/.gemini/antigravity/mcp_config.json ("serverUrl")
     QJsonObject cfg = readJsonFile(antigravityConfigPath());
     QJsonObject servers = cfg.value(QStringLiteral("mcpServers")).toObject();
     servers.insert(QStringLiteral("deathcore"), QJsonObject{
         {"serverUrl", serverEndpoint()},
     });
     cfg.insert(QStringLiteral("mcpServers"), servers);
-    return writeJsonFileAtomic(antigravityConfigPath(), cfg, &lastError_);
+    if (!writeJsonFileAtomic(antigravityConfigPath(), cfg, &lastError_)) return false;
+
+    // 2) Antigravity / Gemini CLI (agy): ~/.gemini/settings.json ("httpUrl")
+    QJsonObject gcfg = readJsonFile(geminiSettingsPath());
+    QJsonObject gservers = gcfg.value(QStringLiteral("mcpServers")).toObject();
+    gservers.insert(QStringLiteral("deathcore"), QJsonObject{
+        {"httpUrl", serverEndpoint()},
+    });
+    gcfg.insert(QStringLiteral("mcpServers"), gservers);
+    return writeJsonFileAtomic(geminiSettingsPath(), gcfg, &lastError_);
 }
 
 bool MagicController::disconnectAntigravity() {
@@ -613,7 +631,17 @@ bool MagicController::disconnectAntigravity() {
     QJsonObject servers = cfg.value(QStringLiteral("mcpServers")).toObject();
     servers.remove(QStringLiteral("deathcore"));
     cfg.insert(QStringLiteral("mcpServers"), servers);
-    return writeJsonFileAtomic(antigravityConfigPath(), cfg, &lastError_);
+    if (!writeJsonFileAtomic(antigravityConfigPath(), cfg, &lastError_)) return false;
+
+    bool exists = false;
+    QJsonObject gcfg = readJsonFile(geminiSettingsPath(), &exists);
+    if (exists) {
+        QJsonObject gservers = gcfg.value(QStringLiteral("mcpServers")).toObject();
+        gservers.remove(QStringLiteral("deathcore"));
+        gcfg.insert(QStringLiteral("mcpServers"), gservers);
+        return writeJsonFileAtomic(geminiSettingsPath(), gcfg, &lastError_);
+    }
+    return true;
 }
 
 void MagicController::runClaudeCodeMcp(const QStringList& args) {
