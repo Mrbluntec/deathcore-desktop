@@ -88,10 +88,16 @@ bool generateVideoProxy(const std::string& originalPath, const std::string& targ
     const VideoInfo info = vs.info();
     if (info.width == 0 || info.height == 0) return fail("el original no declara su tamaño");
 
-    // 2. Tamaño del proxy: un cuarto de línea en píxeles de visualización (corrige SAR anamórfico), siempre par.
-    int w2 = int(info.displayWidth()) / 4, h2 = int(info.displayHeight()) / 4;
-    w2 = std::max(2, w2 & ~1);
-    h2 = std::max(2, h2 & ~1);
+    // 2. Tamaño del proxy: media resolución (máx. 1280 px de lado mayor, mín. 640 px
+    //    si el original llega a eso), siempre par y con SAR corregido.
+    //    Antes era 1/4 (320×180 en 720p), que al reencuadrar en 9:16 quedaba pixelado.
+    const int dispW = int(info.displayWidth()), dispH = int(info.displayHeight());
+    const int major = std::max(dispW, dispH);
+    double scale = 0.5;
+    if (major * scale > 1280.0) scale = 1280.0 / double(major);
+    if (major >= 640 && major * scale < 640.0) scale = 640.0 / double(major);
+    int w2 = std::max(2, int(std::lround(dispW * scale)) & ~1);
+    int h2 = std::max(2, int(std::lround(dispH * scale)) & ~1);
 
     // 3. Colorimetría del original: se mira el PRIMER fotograma ANTES de
     //    escribir la cabecera (después ya no cabe cambiarla). Con ella, el
@@ -132,10 +138,8 @@ bool generateVideoProxy(const std::string& originalPath, const std::string& targ
         ctx->gop_size = int(ctx->framerate.num / ctx->framerate.den) * 2;
         ctx->max_b_frames = 0;                 // sin B: la marca de tiempo es directa
         ctx->pix_fmt = fmt;
-        // 0,08 bits por píxel, con un mínimo: por debajo de eso el
-        // codificador del sistema rechaza el flujo ✗ (a un cuarto de línea el
-        // cálculo sale bajísimo ✗).
-        ctx->bit_rate = std::max<int64_t>(200000, int64_t(w2) * h2 * av_q2d(ctx->framerate) * 0.08);
+        // 0,22 bits por píxel (mín. 2.5 Mb/s): nítido para editar y reencuadrar sin bloques.
+        ctx->bit_rate = std::max<int64_t>(2500000, int64_t(w2) * h2 * av_q2d(ctx->framerate) * 0.22);
         if (!simple) {
             // El codificador del sistema va con calidad constante (QSCALE ✓).
             // OJO: QSCALE y LOW_DELAY JUNTOS lo hacen negarse ✗ (con los dos,
@@ -209,7 +213,7 @@ bool generateVideoProxy(const std::string& originalPath, const std::string& targ
 
     // 5. Escalador y búferes.
     SwsContext* sws = sws_getContext(int(info.width), int(info.height), AV_PIX_FMT_NV12,
-                                      w2, h2, ctx->pix_fmt, SWS_BILINEAR, nullptr, nullptr, nullptr);
+                                      w2, h2, ctx->pix_fmt, SWS_BICUBIC, nullptr, nullptr, nullptr);
     if (!sws) {
         avformat_free_context(oc);
         return fail("no se pudo crear el escalador");

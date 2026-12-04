@@ -51,12 +51,16 @@ void ProxyManager::setCacheDir(const QString& dir) {
 
 bool ProxyManager::deservesProxy(int width, int height) {
     const int major = std::max(width, height);
-    return major >= 1280;      // por debajo de 720p, decodificar es más rápido que generar
+    // 720p y 1080p se decodifican por hardware en < 1 ms y mantener el original
+    // evita perder nitidez al reencuadrar (p. ej. 16:9 dentro de 9:16).
+    // Solo se crea proxy automático para clips mayores a 1080p (2.7K / 4K / 6K).
+    return major > 1920;
 }
 
 QString ProxyManager::keyFor(const QString& originalPath) {
     const QFileInfo fi(originalPath);
     QCryptographicHash h(QCryptographicHash::Sha1);
+    h.addData("v2_hd_proxy");   // invalida proxies viejos de 1/4 (320x180)
     h.addData(fi.absoluteFilePath().toUtf8());
     h.addData(QByteArray::number(fi.size()));
     h.addData(QByteArray::number(fi.lastModified().toSecsSinceEpoch()));

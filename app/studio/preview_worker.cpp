@@ -687,7 +687,16 @@ void PreviewWorker::setPlaying(bool playing) {
     if (!session_) playing = false;
     if (playing == playing_) return;
     playing_ = playing;
-    if (!playing) logPlayStats();
+    if (!playing) {
+        logPlayStats();
+        // Al pausar, volver siempre al 100% de nitidez para editar y colorizar.
+        if (adaptiveScale_ < 1.0) {
+            adaptiveScale_ = 1.0;
+            avgFrameMs_ = 0;
+            applyPreviewSize();
+            dirty_ = true;
+        }
+    }
     else { play_ = PlayStats{}; play_.clock.start(); play_.from = position_; }
     logAt(AppLog::Info, "Reproducción", (playing ? QStringLiteral("Reproducir desde %1") : QStringLiteral("Pausa en %1")).arg(secs(position_)));
     if (!playing && avMaxDrift_ > 0)
@@ -2425,7 +2434,8 @@ void PreviewWorker::dropComps() {
 // exportación no se tocan (el vídeo exportado es siempre a resolución
 // completa).
 void PreviewWorker::updateAdaptiveQuality(double frameMs) {
-    if (!renderer_ || frameMs <= 0) return;
+    // Solo degradar resolución durante reproducción continua (nunca en pausa o saltos).
+    if (!renderer_ || !playing_ || frameMs <= 0) return;
     avgFrameMs_ = avgFrameMs_ <= 0 ? frameMs : (avgFrameMs_ * 0.85 + frameMs * 0.15);
 
     const double fps = std::max(1.0, double(fps_));
@@ -2433,10 +2443,10 @@ void PreviewWorker::updateAdaptiveQuality(double frameMs) {
     const int64_t now = clock_.nsecsElapsed() / 1000;   // µs
     if (now - lastQualityChange_ < 500'000) return;     // no cambiar más de una vez cada 0,5 s
 
-    if (avgFrameMs_ > budget * 1.15 && adaptiveScale_ > 0.26) {
-        adaptiveScale_ = std::max(0.25, adaptiveScale_ * 0.5);
-    } else if (avgFrameMs_ < budget * 0.55 && adaptiveScale_ < 1.0) {
-        adaptiveScale_ = std::min(1.0, adaptiveScale_ * 2.0);
+    if (avgFrameMs_ > budget * 1.25 && adaptiveScale_ > 0.51) {
+        adaptiveScale_ = 0.5;
+    } else if (avgFrameMs_ < budget * 0.65 && adaptiveScale_ < 1.0) {
+        adaptiveScale_ = 1.0;
     } else {
         return;
     }
