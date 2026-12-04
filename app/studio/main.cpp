@@ -12,6 +12,7 @@
 #include <QJsonObject>
 #include "fx_thumbs.h"
 #include "app_log.h"
+#include "magic_controller.h"
 #include "mcp_server.h"
 #include "vosk_transcriber.h"
 #include <QTextStream>
@@ -173,10 +174,18 @@ int main(int argc, char* argv[]) {
         "move:clip:s | trim:clip:left|right:s | track:clip:n | speed:clip:x | undo | redo | log | logfilter:nivel[:texto]", "acción");
     QCommandLineOption profileOpt("profile", "Perfil aislado (ajustes, registros y autoguardado propios).", "nombre");
     QCommandLineOption mcpOpt("mcp", "Habla MCP (Model Context Protocol) por la entrada/salida estandar: la app queda como servidor de herramientas para un agente.");
+    QCommandLineOption bridgeOpt("bridge", "Con --mcp: reenvía stdin/stdout al servidor MCP HTTP de la ventana viva de Deathcore Studio (y la abre si está cerrada).");
+    QCommandLineOption fromOpt("from", "Con --mcp --bridge: identifica qué cliente conecta (claude-app, codex, antigravity).", "cliente");
     QCommandLineOption voskOpt("vosk-transcribe", "Modo interno: transcribe un audio con el motor de voz (la app lo llama en un proceso aparte, para que una biblioteca ajena no tumbe la app).",
         "idioma|pcm");
-    cli.addOptions({profileOpt, videoOpt, sizeOpt, captureOpt, captureLogOpt, afterOpt, assetsOpt, effectOpt, seekOpt, playOpt, actionOpt, mcpOpt, voskOpt});
+    cli.addOptions({profileOpt, videoOpt, sizeOpt, captureOpt, captureLogOpt, afterOpt, assetsOpt, effectOpt, seekOpt, playOpt, actionOpt, mcpOpt, bridgeOpt, fromOpt, voskOpt});
     cli.process(app);
+
+    // Puente stdio -> HTTP: sin ventana ni motor Vulkan; habla con la instancia viva.
+    if (cli.isSet(mcpOpt) && cli.isSet(bridgeOpt)) {
+        return dcore::studio::McpServer::runStdioBridge(
+            dcore::studio::McpServer::kDefaultHttpPort, cli.value(fromOpt));
+    }
 
     // El modo de transcripción: sin ventana y sin interfaz (lo llama la propia
     // app en un proceso aparte ✓).
@@ -246,6 +255,12 @@ int main(int argc, char* argv[]) {
             if (w->isVisible()) { w->requestActivate(); w->raise(); }
         }
         AppLog::post(AppLog::Info, QStringLiteral("MCP"), QStringLiteral("Servidor MCP escuchando por la entrada/salida estándar."));
+    } else if (!isAutomated) {
+        // Modo escritorio normal: servidor MCP HTTP en vivo (127.0.0.1:47930/mcp)
+        // conectado al controlador Magic para ver en tiempo real lo que editan
+        // Claude, Claude Code, ChatGPT/Codex y Antigravity.
+        mcp = std::make_unique<dcore::studio::McpServer>(&engine, &app);
+        dcore::studio::MagicController::instance()->attachServer(mcp.get());
     }
 
     // Acciones de prueba: recorren el mismo camino que la interfaz (señales en

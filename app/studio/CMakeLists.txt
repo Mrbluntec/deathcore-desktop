@@ -29,6 +29,7 @@ qt_add_qml_module(dcore_studio
         text_render.h text_render.cpp text_letters.cpp
         vosk_transcriber.h vosk_transcriber.cpp
         shape_render.h shape_render.cpp
+        shader_elements.h shader_elements.cpp
         mask_render.h mask_render.cpp
         preview_worker_masks.cpp
         preview_worker_tracks.cpp
@@ -50,6 +51,7 @@ qt_add_qml_module(dcore_studio
         commands_roto.cpp commands_history.cpp commands_workspace.cpp
         perception.h perception.cpp
         mcp_server.h mcp_server.cpp
+        magic_controller.h magic_controller.cpp
         timeline_layout.h timeline_layout.cpp
         timeline_canvas.h timeline_canvas.cpp
     QML_FILES
@@ -113,6 +115,9 @@ qt_add_qml_module(dcore_studio
         InspClipTab.qml
         TrackInspector.qml
         ProjectHub.qml
+        MagicPopover.qml
+        MagicOverlay.qml
+        ShapePenOverlay.qml
     RESOURCES
         fonts/Manrope-Variable.ttf
         fonts/IBMPlexMono-Regular.ttf

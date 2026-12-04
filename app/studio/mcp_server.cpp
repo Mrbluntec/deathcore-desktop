@@ -9,13 +9,19 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QHostAddress>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QProcess>
 #include <QQuickWindow>
 #include <QQmlApplicationEngine>
 #include <QStandardPaths>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QThread>
 #include <QTimer>
+#include <QUrl>
+#include <QUuid>
 #include <QWindow>
 #include <iostream>
 
@@ -65,17 +71,360 @@ struct RpcError : std::runtime_error {
     int code;
 };
 
+QString normalizeAgentName(const QString& raw, const QString& fromHeader = {}) {
+    const QString s = (raw.isEmpty() ? fromHeader : raw).trimmed().toLower();
+    if (s.contains(QLatin1String("antigravity")) || s.contains(QLatin1String("gemini")) || s.contains(QLatin1String("agy")))
+        return QStringLiteral("Antigravity");
+    if (s.contains(QLatin1String("claude-code")) || s.contains(QLatin1String("claude code")))
+        return QStringLiteral("Claude Code");
+    if (s.contains(QLatin1String("claude")))
+        return QStringLiteral("Claude");
+    if (s.contains(QLatin1String("codex")) || s.contains(QLatin1String("chatgpt")) || s.contains(QLatin1String("openai")))
+        return QStringLiteral("Codex");
+    if (!raw.trimmed().isEmpty()) return raw.trimmed();
+    if (!fromHeader.trimmed().isEmpty()) return fromHeader.trimmed();
+    return QStringLiteral("Asistente");
+}
+
+struct ActionMeta {
+    QString label;
+    QString area;   // "timeline" | "viewer" | "inspector" | "library"
+    int clipId = 0;
+    bool mutating = false;
+};
+
+ActionMeta describeToolAction(const QString& toolName, const QJsonObject& toolParams) {
+    ActionMeta m;
+    if (toolName == QLatin1String("get_project")) {
+        m.label = QStringLiteral("Leyendo proyecto");
+        m.area = QStringLiteral("timeline");
+        return m;
+    }
+    if (toolName == QLatin1String("get_catalog")) {
+        m.label = QStringLiteral("Consultando catálogo");
+        m.area = QStringLiteral("library");
+        return m;
+    }
+    if (toolName == QLatin1String("list_commands") || toolName == QLatin1String("describe_command")) {
+        m.label = QStringLiteral("Explorando herramientas");
+        m.area = QStringLiteral("inspector");
+        return m;
+    }
+    if (toolName == QLatin1String("screenshot")) {
+        m.label = QStringLiteral("Observando el visor");
+        m.area = QStringLiteral("viewer");
+        return m;
+    }
+    if (toolName == QLatin1String("undo")) {
+        m.label = QStringLiteral("Deshaciendo cambio");
+        m.area = QStringLiteral("timeline");
+        m.mutating = true;
+        return m;
+    }
+    if (toolName == QLatin1String("redo")) {
+        m.label = QStringLiteral("Rehaciendo cambio");
+        m.area = QStringLiteral("timeline");
+        m.mutating = true;
+        return m;
+    }
+    if (toolName == QLatin1String("execute_command")) {
+        const QString cmdName = toolParams.value(QStringLiteral("command")).toString();
+        const QJsonObject p = toolParams.value(QStringLiteral("params")).toObject();
+        m.clipId = p.value(QStringLiteral("clip")).toInt(p.value(QStringLiteral("id")).toInt(0));
+        const Command* cmd = Commands::instance()->find(cmdName);
+        m.mutating = cmd ? cmd->mutating() : true;
+        m.label = (cmd && !cmd->title.isEmpty()) ? cmd->title : cmdName;
+        const QString cat = cmd ? cmd->category.toLower() : QString();
+        if (cmdName.contains(QLatin1String("effect")) || cmdName.contains(QLatin1String("color")) ||
+            cmdName.contains(QLatin1String("grade")) || cmdName.contains(QLatin1String("key")) ||
+            cmdName.contains(QLatin1String("transform")) || cmdName.contains(QLatin1String("text")) ||
+            cmdName.contains(QLatin1String("mask")) || cmdName.contains(QLatin1String("audio")) ||
+            cat.contains(QLatin1String("efecto")) || cat.contains(QLatin1String("color")) ||
+            cat.contains(QLatin1String("inspector"))) {
+            m.area = QStringLiteral("inspector");
+        } else if (cmdName.contains(QLatin1String("look_at")) || cmdName.contains(QLatin1String("canvas")) ||
+                   cmdName.contains(QLatin1String("viewer")) || cmdName.contains(QLatin1String("play"))) {
+            m.area = QStringLiteral("viewer");
+        } else if (cmdName.contains(QLatin1String("import")) || cmdName.contains(QLatin1String("media")) ||
+                   cmdName.contains(QLatin1String("watch_clip")) || cmdName.contains(QLatin1String("catalog"))) {
+            m.area = QStringLiteral("library");
+        } else {
+            m.area = QStringLiteral("timeline");
+        }
+        return m;
+    }
+    m.label = toolName;
+    m.area = QStringLiteral("viewer");
+    return m;
+}
+
+bool isLoopbackHost(const QString& hostHeader) {
+    const QString h = hostHeader.section(QLatin1Char(':'), 0, 0).trimmed().toLower();
+    return h == QLatin1String("127.0.0.1") || h == QLatin1String("localhost") || h == QLatin1String("[::1]");
+}
+
+void writeHttpResponse(QTcpSocket* sock, const QByteArray& statusLine, const QByteArray& body,
+                       const QList<QPair<QByteArray, QByteArray>>& extraHeaders = {}) {
+    if (!sock || sock->state() != QAbstractSocket::ConnectedState) return;
+    QByteArray out = "HTTP/1.1 " + statusLine + "\r\n";
+    out += "Content-Length: " + QByteArray::number(body.size()) + "\r\n";
+    out += "Connection: close\r\n";
+    for (const auto& h : extraHeaders)
+        out += h.first + ": " + h.second + "\r\n";
+    out += "\r\n";
+    out += body;
+    sock->write(out);
+    sock->flush();
+    sock->disconnectFromHost();
+}
+
 } // namespace
 
 McpServer::McpServer(QQmlApplicationEngine* engine, QObject* parent) : QObject(parent), engine_(engine) {}
 
 McpServer::~McpServer() {
+    stopHttp();
     if (running_) running_->store(false);
-    // El hilo lector puede estar bloqueado en getline() esperando más
-    // entrada: no se puede joinsar sin cerrar stdin. Se suelta (detach) y el
-    // hilo solo comparte el flag y un QPointer, de modo que no toca este
-    // objeto si ya está destruido.
     if (reader_.joinable()) reader_.detach();
+}
+
+bool McpServer::startHttp(quint16 port) {
+    if (http_ && http_->isListening()) return true;
+    if (!http_) {
+        http_ = new QTcpServer(this);
+        connect(http_, &QTcpServer::newConnection, this, &McpServer::onHttpConnection);
+    }
+    httpError_.clear();
+    if (!http_->listen(QHostAddress::LocalHost, port)) {
+        // Si el puerto habitual lo tiene otra copia, intentar un puerto libre.
+        if (port != 0 && http_->listen(QHostAddress::LocalHost, 0)) {
+            httpPort_ = http_->serverPort();
+            httpError_ = QStringLiteral("Otra copia de Deathcore Studio usa el puerto %1; esta escucha en %2.")
+                             .arg(port).arg(httpPort_);
+            AppLog::post(AppLog::Info, QStringLiteral("MCP"), httpError_);
+            emit httpStateChanged();
+            return true;
+        }
+        httpPort_ = 0;
+        httpError_ = http_->errorString();
+        AppLog::post(AppLog::Warning, QStringLiteral("MCP"),
+                     QStringLiteral("No se pudo abrir el servidor HTTP MCP en 127.0.0.1:%1: %2")
+                         .arg(port).arg(httpError_));
+        emit httpStateChanged();
+        return false;
+    }
+    httpPort_ = http_->serverPort();
+    AppLog::post(AppLog::Info, QStringLiteral("MCP"),
+                 QStringLiteral("Servidor MCP HTTP en vivo escuchando en %1").arg(httpEndpoint()));
+    emit httpStateChanged();
+    return true;
+}
+
+void McpServer::stopHttp() {
+    if (!http_) return;
+    const bool was = http_->isListening();
+    http_->close();
+    httpPort_ = 0;
+    if (was) {
+        AppLog::post(AppLog::Info, QStringLiteral("MCP"), QStringLiteral("Servidor MCP HTTP detenido."));
+        emit httpStateChanged();
+    }
+}
+
+bool McpServer::httpRunning() const {
+    return http_ && http_->isListening();
+}
+
+QString McpServer::httpEndpoint() const {
+    if (httpPort_ == 0) return QStringLiteral("http://127.0.0.1:%1/mcp").arg(kDefaultHttpPort);
+    return QStringLiteral("http://127.0.0.1:%1/mcp").arg(httpPort_);
+}
+
+void McpServer::onHttpConnection() {
+    while (http_ && http_->hasPendingConnections()) {
+        QTcpSocket* sock = http_->nextPendingConnection();
+        if (!sock) continue;
+        auto buf = std::make_shared<QByteArray>();
+        connect(sock, &QTcpSocket::disconnected, sock, &QObject::deleteLater);
+        connect(sock, &QTcpSocket::readyRead, this, [this, sock, buf] {
+            buf->append(sock->readAll());
+            if (buf->size() > 32 * 1024 * 1024) {
+                writeHttpResponse(sock, "413 Payload Too Large", {});
+                return;
+            }
+            const int headerEnd = buf->indexOf("\r\n\r\n");
+            if (headerEnd < 0) return;
+
+            const QByteArray head = buf->left(headerEnd);
+            const QList<QByteArray> lines = head.split('\n');
+            if (lines.isEmpty()) {
+                writeHttpResponse(sock, "400 Bad Request", {});
+                return;
+            }
+            const QList<QByteArray> reqLine = lines.first().trimmed().split(' ');
+            if (reqLine.size() < 2) {
+                writeHttpResponse(sock, "400 Bad Request", {});
+                return;
+            }
+            const QString method = QString::fromLatin1(reqLine[0]);
+            const QString path = QString::fromLatin1(reqLine[1]);
+
+            QHash<QString, QString> headers;
+            for (int i = 1; i < lines.size(); ++i) {
+                const QByteArray l = lines[i].trimmed();
+                const int colon = l.indexOf(':');
+                if (colon > 0)
+                    headers.insert(QString::fromLatin1(l.left(colon)).trimmed().toLower(),
+                                   QString::fromLatin1(l.mid(colon + 1)).trimmed());
+            }
+            const int contentLen = headers.value(QStringLiteral("content-length")).toInt();
+            const int bodyStart = headerEnd + 4;
+            if (buf->size() < bodyStart + contentLen) return;  // esperar resto del cuerpo
+
+            // Seguridad: solo localhost (ninguna página web externa puede entrar).
+            if (!isLoopbackHost(headers.value(QStringLiteral("host")))) {
+                writeHttpResponse(sock, "403 Forbidden", {});
+                return;
+            }
+            const QString origin = headers.value(QStringLiteral("origin"));
+            if (!origin.isEmpty()) {
+                const QUrl ou(origin);
+                if (!isLoopbackHost(ou.host())) {
+                    writeHttpResponse(sock, "403 Forbidden", {});
+                    return;
+                }
+            }
+
+            if (path == QLatin1String("/health")) {
+                writeHttpResponse(sock, "200 OK", R"({"ok":true,"app":"deathcore-studio"})",
+                                  {{"Content-Type", "application/json"}});
+                return;
+            }
+            if (!path.startsWith(QLatin1String("/mcp"))) {
+                writeHttpResponse(sock, "404 Not Found", {});
+                return;
+            }
+            if (method == QLatin1String("DELETE")) {
+                const QString sid = headers.value(QStringLiteral("mcp-session-id"));
+                if (!sid.isEmpty()) sessions_.remove(sid);
+                writeHttpResponse(sock, "200 OK", {});
+                return;
+            }
+            if (method != QLatin1String("POST")) {
+                writeHttpResponse(sock, "405 Method Not Allowed", {}, {{"Allow", "POST, DELETE"}});
+                return;
+            }
+
+            PendingHttp item;
+            item.socket = sock;
+            item.body = buf->mid(bodyStart, contentLen);
+            item.method = method;
+            item.path = path;
+            item.sessionId = headers.value(QStringLiteral("mcp-session-id"));
+            item.fromClient = headers.value(QStringLiteral("x-deathcore-from"));
+
+            if (handling_) {
+                queuedHttp_.append(item);
+                return;
+            }
+            handling_ = true;
+            processHttp(item);
+            handling_ = false;
+            drainQueues();
+        });
+    }
+}
+
+void McpServer::processHttp(const PendingHttp& item) {
+    if (!item.socket) return;
+    QJsonParseError err{};
+    const QJsonDocument doc = QJsonDocument::fromJson(item.body, &err);
+    if (err.error != QJsonParseError::NoError || !doc.isObject()) {
+        const QByteArray payload = QJsonDocument(QJsonObject{
+            {"jsonrpc", "2.0"}, {"id", QJsonValue::Null},
+            {"error", QJsonObject{{"code", -32700}, {"message", "JSON inválido: " + err.errorString()}}}
+        }).toJson(QJsonDocument::Compact);
+        writeHttpResponse(item.socket, "400 Bad Request", payload, {{"Content-Type", "application/json"}});
+        return;
+    }
+
+    const QJsonObject req = doc.object();
+    const QJsonValue id = req.value(QStringLiteral("id"));
+    const QString method = req.value(QStringLiteral("method")).toString();
+    const QJsonObject params = req.value(QStringLiteral("params")).toObject();
+
+    QString sid = item.sessionId;
+    if (sid.isEmpty()) sid = QUuid::createUuid().toString(QUuid::WithoutBraces);
+
+    if (method == QLatin1String("initialize")) {
+        const QString clientName = params.value(QStringLiteral("clientInfo")).toObject()
+                                       .value(QStringLiteral("name")).toString();
+        const QString normalized = normalizeAgentName(clientName, item.fromClient);
+        sessions_.insert(sid, normalized);
+        AppLog::post(AppLog::Info, QStringLiteral("MCP"),
+                     QStringLiteral("Cliente HTTP conectado: %1 (sesión %2)").arg(normalized, sid.left(8)));
+        emit clientConnected(sid, normalized);
+    } else if (!sessions_.contains(sid) && !item.fromClient.isEmpty()) {
+        const QString normalized = normalizeAgentName(QString(), item.fromClient);
+        sessions_.insert(sid, normalized);
+        emit clientConnected(sid, normalized);
+    }
+    const QString agentName = sessions_.value(sid, normalizeAgentName(QString(), item.fromClient));
+
+    // Notificación (sin id) → 202 Accepted
+    if (id.isNull() || id.isUndefined()) {
+        if (method == QLatin1String("notifications/initialized")) {
+            AppLog::post(AppLog::Info, QStringLiteral("MCP"),
+                         QStringLiteral("Cliente HTTP listo: %1").arg(agentName));
+        }
+        writeHttpResponse(item.socket, "202 Accepted", {}, {{"Mcp-Session-Id", sid.toUtf8()}});
+        return;
+    }
+
+    QJsonObject result;
+    QString error;
+    int code = 0;
+    try {
+        result = handle(req, agentName);
+    } catch (const RpcError& e) {
+        code = e.code;
+        error = QString::fromUtf8(e.what());
+    } catch (const std::exception& e) {
+        code = -32000;
+        error = QString::fromUtf8(e.what());
+    }
+
+    QJsonObject resp;
+    if (code == 0) {
+        resp = QJsonObject{{"jsonrpc", "2.0"}, {"id", id}, {"result", result}};
+    } else {
+        resp = QJsonObject{{"jsonrpc", "2.0"}, {"id", id},
+                           {"error", QJsonObject{{"code", code}, {"message", error}}}};
+    }
+    const QByteArray payload = QJsonDocument(resp).toJson(QJsonDocument::Compact);
+    writeHttpResponse(item.socket, "200 OK", payload, {
+        {"Content-Type", "application/json"},
+        {"Mcp-Session-Id", sid.toUtf8()},
+    });
+}
+
+void McpServer::drainQueues() {
+    if (!queued_.isEmpty()) {
+        const QString next = queued_.takeFirst();
+        QMetaObject::invokeMethod(this, "onLine", Qt::QueuedConnection, Q_ARG(QString, next));
+    } else if (!queuedHttp_.isEmpty()) {
+        const PendingHttp next = queuedHttp_.takeFirst();
+        QMetaObject::invokeMethod(this, [this, next] {
+            if (handling_) {
+                queuedHttp_.prepend(next);
+                return;
+            }
+            handling_ = true;
+            processHttp(next);
+            handling_ = false;
+            drainQueues();
+        }, Qt::QueuedConnection);
+    }
 }
 
 bool McpServer::start() {
@@ -124,10 +473,7 @@ void McpServer::onLine(const QString& line) {
     handling_ = true;
     processLine(line);
     handling_ = false;
-    if (!queued_.isEmpty()) {
-        const QString next = queued_.takeFirst();
-        QMetaObject::invokeMethod(this, "onLine", Qt::QueuedConnection, Q_ARG(QString, next));
-    }
+    drainQueues();
     // maybeQuit va AQUÍ, no al final de processLine: si hay una petición en
     // cola, la app no se puede ir antes de responderla.
     maybeQuit();
@@ -160,7 +506,7 @@ void McpServer::processLine(const QString& line) {
     QString error;
     int code = 0;
     try {
-        result = handle(req);
+        result = handle(req, QStringLiteral("MCP"));
     } catch (const RpcError& e) {
         code = e.code;
         error = QString::fromUtf8(e.what());
@@ -184,7 +530,7 @@ void McpServer::maybeQuit() {
     if (eof_.load() && read_.load() <= answered_.load()) QCoreApplication::quit();
 }
 
-QJsonObject McpServer::handle(const QJsonObject& req) {
+QJsonObject McpServer::handle(const QJsonObject& req, const QString& agentName) {
     const QString method = req.value("method").toString();
     const QJsonObject params = req.value("params").toObject();
 
@@ -204,7 +550,7 @@ QJsonObject McpServer::handle(const QJsonObject& req) {
     }
     if (method == QLatin1String("ping")) return QJsonObject{};
     if (method == QLatin1String("tools/list")) return toolList();
-    if (method == QLatin1String("tools/call")) return toolCall(params);
+    if (method == QLatin1String("tools/call")) return toolCall(params, agentName);
     if (method == QLatin1String("resources/list")) {
         return QJsonObject{{"resources", QJsonArray{
             QJsonObject{{"uri", "deathcore://project"}, {"name", "Estado del proyecto"},
@@ -312,15 +658,22 @@ QVariantMap McpServer::callCommand(const QString& name, const QJsonObject& param
     return res;
 }
 
-QJsonObject McpServer::toolCall(const QJsonObject& args) {
+QJsonObject McpServer::toolCall(const QJsonObject& args, const QString& agentName) {
     const QString name = args.value("name").toString();
     const QJsonObject params = args.value("arguments").toObject();
     Commands* C = Commands::instance();
+    const ActionMeta meta = describeToolAction(name, params);
+    const QString cmdName = name == QLatin1String("execute_command") ? params.value("command").toString() : name;
+    emit activityEvent(agentName, name, cmdName, meta.label, meta.area, meta.clipId, meta.mutating, false, true);
 
-    auto okJson = [](const QJsonObject& o) {
-        return textContent(QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact)));
+    auto finish = [&](const QJsonObject& res, bool ok) {
+        emit activityEvent(agentName, name, cmdName, meta.label, meta.area, meta.clipId, meta.mutating, true, ok);
+        return res;
     };
-    auto err = [](const QString& why) { return textContent(why, true); };
+    auto okJson = [&](const QJsonObject& o) {
+        return finish(textContent(QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact))), true);
+    };
+    auto err = [&](const QString& why) { return finish(textContent(why, true), false); };
 
     if (name == QLatin1String("list_commands")) {
         const QString filter = params.value("filter").toString();
@@ -369,7 +722,7 @@ QJsonObject McpServer::toolCall(const QJsonObject& args) {
         // adivinar si era un fallo o un resultado.
         if (!error.isEmpty())
             return err(QString::fromUtf8(QJsonDocument(QJsonObject{{"ok", false}, {"error", error}}).toJson(QJsonDocument::Compact)));
-        return toolResult(res);
+        return finish(toolResult(res), true);
     }
     if (name == QLatin1String("get_project")) return okJson(C->projectState());
     if (name == QLatin1String("get_catalog")) return okJson(C->catalog());
@@ -402,6 +755,162 @@ QJsonObject McpServer::toolCall(const QJsonObject& args) {
         return okJson(QJsonObject{{"path", path}});
     }
     return err(QStringLiteral("herramienta desconocida: %1").arg(name));
+}
+
+int McpServer::runStdioBridge(quint16 port, const QString& fromClient) {
+    QString sessionId;
+    QByteArray heldHello;
+    bool launched = false;
+
+    auto postOnce = [&](const QByteArray& body, int* statusOut) -> QByteArray {
+        *statusOut = 0;
+        QTcpSocket sock;
+        sock.connectToHost(QHostAddress::LocalHost, port);
+        if (!sock.waitForConnected(1500)) return {};
+
+        QByteArray req = "POST /mcp HTTP/1.1\r\n";
+        req += "Host: 127.0.0.1:" + QByteArray::number(port) + "\r\n";
+        req += "Content-Type: application/json\r\n";
+        req += "Accept: application/json\r\n";
+        if (!sessionId.isEmpty()) req += "Mcp-Session-Id: " + sessionId.toUtf8() + "\r\n";
+        if (!fromClient.isEmpty()) req += "X-Deathcore-From: " + fromClient.toUtf8() + "\r\n";
+        req += "Content-Length: " + QByteArray::number(body.size()) + "\r\n";
+        req += "Connection: close\r\n\r\n";
+        req += body;
+
+        sock.write(req);
+        if (!sock.waitForBytesWritten(5000)) return {};
+
+        QByteArray raw;
+        while (sock.waitForReadyRead(600000)) {
+            raw.append(sock.readAll());
+        }
+        raw.append(sock.readAll());
+        const int sep = raw.indexOf("\r\n\r\n");
+        if (sep < 0) return {};
+        const QByteArray head = raw.left(sep);
+        const QList<QByteArray> lines = head.split('\n');
+        if (!lines.isEmpty()) {
+            const QList<QByteArray> parts = lines.first().trimmed().split(' ');
+            if (parts.size() >= 2) *statusOut = parts[1].toInt();
+        }
+        for (int i = 1; i < lines.size(); ++i) {
+            const QByteArray l = lines[i].trimmed();
+            if (l.toLower().startsWith("mcp-session-id:"))
+                sessionId = QString::fromUtf8(l.mid(15).trimmed());
+        }
+        return raw.mid(sep + 4);
+    };
+
+    auto launchGui = [&] {
+        if (launched) return;
+        launched = true;
+#ifdef Q_OS_MAC
+        // Sube hasta el .app si estamos dentro de Contents/MacOS/
+        QString bin = QCoreApplication::applicationFilePath();
+        const int idx = bin.indexOf(QLatin1String(".app/"));
+        if (idx > 0) {
+            const QString bundle = bin.left(idx + 4);
+            QProcess::startDetached(QStringLiteral("/usr/bin/open"), {QStringLiteral("-g"), QStringLiteral("-a"), bundle});
+            return;
+        }
+#endif
+        QProcess::startDetached(QCoreApplication::applicationFilePath(), {});
+    };
+
+    auto emitLine = [](const QByteArray& json) {
+        QByteArray out = json;
+        out.replace('\n', ' ');
+        std::fwrite(out.constData(), 1, size_t(out.size()), stdout);
+        std::fputc('\n', stdout);
+        std::fflush(stdout);
+    };
+
+    std::string line;
+    while (std::getline(std::cin, line)) {
+        const QByteArray data = QByteArray::fromStdString(line).trimmed();
+        if (data.isEmpty()) continue;
+        const QJsonObject obj = QJsonDocument::fromJson(data).object();
+        const QJsonValue id = obj.value(QStringLiteral("id"));
+        const QString method = obj.value(QStringLiteral("method")).toString();
+        const bool needsGui = (method == QLatin1String("tools/call") || method == QLatin1String("resources/read"));
+
+        if (!needsGui) {
+            int status = 0;
+            const QByteArray body = postOnce(data, &status);
+            if (status == 200) {
+                if (!id.isNull() && !id.isUndefined()) emitLine(body);
+                continue;
+            }
+            if (status == 202) continue;
+            if (status == 0) {
+                if (method == QLatin1String("initialize")) {
+                    heldHello = data;
+                    if (!id.isNull() && !id.isUndefined()) {
+                        writeLine(QJsonObject{
+                            {"jsonrpc", "2.0"}, {"id", id},
+                            {"result", QJsonObject{
+                                {"protocolVersion", kProtocolVersions[0]},
+                                {"capabilities", QJsonObject{{"tools", QJsonObject{{"listChanged", false}}}}},
+                                {"serverInfo", QJsonObject{{"name", "deathcore-studio"}, {"version", "0.1.0"}}},
+                            }}
+                        });
+                    }
+                    continue;
+                }
+                if (method == QLatin1String("ping") && !id.isNull() && !id.isUndefined()) {
+                    writeLine(QJsonObject{{"jsonrpc", "2.0"}, {"id", id}, {"result", QJsonObject{}}});
+                    continue;
+                }
+                if (method == QLatin1String("tools/list") && !id.isNull() && !id.isUndefined()) {
+                    McpServer tmp(nullptr);
+                    writeLine(QJsonObject{{"jsonrpc", "2.0"}, {"id", id}, {"result", tmp.toolList()}});
+                    continue;
+                }
+                if (id.isNull() || id.isUndefined()) continue;
+            } else if (!body.isEmpty() && !id.isNull() && !id.isUndefined()) {
+                emitLine(body);
+                continue;
+            }
+        }
+
+        // tools/call o resources/read: esperar hasta ~20s a que abra Deathcore Studio.
+        QByteArray reply;
+        for (int attempt = 0; attempt < 80; ++attempt) {
+            if (!heldHello.isEmpty()) {
+                int hs = 0;
+                postOnce(heldHello, &hs);
+                if (hs == 0) {
+                    launchGui();
+                    QThread::msleep(250);
+                    continue;
+                }
+                heldHello.clear();
+            }
+            int status = 0;
+            const QByteArray body = postOnce(data, &status);
+            if (status == 200) { reply = body; launched = false; break; }
+            if (status == 202) { launched = false; break; }
+            if (status == 0) {
+                launchGui();
+                QThread::msleep(250);
+                continue;
+            }
+            reply = body;
+            break;
+        }
+        if (reply.isEmpty() && !id.isNull() && !id.isUndefined()) {
+            writeLine(QJsonObject{
+                {"jsonrpc", "2.0"}, {"id", id},
+                {"error", QJsonObject{{"code", -32000},
+                                      {"message", "Deathcore Studio no responde en 127.0.0.1:" + QString::number(port) +
+                                                  ". Abre Deathcore Studio y activa el servidor MCP en Magic."}}}
+            });
+        } else if (!reply.isEmpty() && !id.isNull() && !id.isUndefined()) {
+            emitLine(reply);
+        }
+    }
+    return 0;
 }
 
 } // namespace dcore::studio

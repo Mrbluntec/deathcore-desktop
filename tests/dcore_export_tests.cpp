@@ -290,6 +290,48 @@ int main(int argc, char** argv) {
     else std::printf("  (sin clip de prueba: la parte de las dos tuberías se omite)\n");
 #endif
 
+    // ── 5. nuevos formatos profesionales (DNxHR, QTRLE alfa, GIF, EXR, WAV) ──
+    {
+        auto probarFormato = [&](const std::string& fmt, const std::string& ruta, bool soloAudio, bool esSecuencia) {
+            Exporter e;
+            ExportSettings s;
+            s.path = ruta;
+            s.format = fmt;
+            s.width = 320; s.height = 180; s.fps = 24;
+            s.audio = soloAudio;
+            s.quality = 1;
+            s.startUs = 0; s.endUs = 250'000;   // 6 fotogramas
+            auto tl = std::make_shared<Timeline>();
+            std::string error;
+            const bool beg = e.begin(s, tl, [](SourceId) { return std::string(); }, &error);
+            check(beg, ("begin() " + fmt + (beg ? "" : " (" + error + ")")).c_str());
+            if (!beg) return;
+            if (!soloAudio) {
+                for (int64_t i = 0; i < e.totalFrames(); ++i) {
+                    std::vector<uint8_t>* buf = e.acquire();
+                    if (!buf) break;
+                    // Semitransparente para ejercer el canal alfa en QTRLE / EXR.
+                    for (size_t p = 0; p + 3 < buf->size(); p += 4) {
+                        (*buf)[p + 0] = 64; (*buf)[p + 1] = 128; (*buf)[p + 2] = 32; (*buf)[p + 3] = 128;
+                    }
+                    e.submit(buf);
+                }
+            }
+            const bool fin = e.finish(&error);
+            check(fin, ("finish() " + fmt + (fin ? "" : " (" + error + ")")).c_str());
+            if (esSecuencia) {
+                check(existe(ruta + "/frame_00000." + fmt), ("frame_00000." + fmt + " generado").c_str());
+            } else {
+                check(existe(ruta), ("archivo " + fmt + " generado").c_str());
+            }
+        };
+        probarFormato("dnxhr", carpeta + "/master_dnxhr.mov", false, false);
+        probarFormato("qtrle", carpeta + "/alpha_qtrle.mov", false, false);
+        probarFormato("gif",   carpeta + "/anim.gif", false, false);
+        probarFormato("exr",   carpeta + "/seq_exr", false, true);
+        probarFormato("wav",   carpeta + "/audio_24bit.wav", true, false);
+    }
+
     std::filesystem::remove_all(carpeta, ec);
     std::printf("dcore_export_tests: %d comprobaciones, %d fallos\n", g_checks, g_fail);
     return g_fail ? 1 : 0;

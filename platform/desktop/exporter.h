@@ -30,8 +30,10 @@ struct ExportSettings {
     uint32_t width = 1920, height = 1080; // pares
     double fps = 30;
     bool hevc = false;                    // false = H.264 (máxima compatibilidad)
-    // "prores" = ProRes 4444 (MOV, con alfa) · "png" = secuencia de PNG en una
-    // carpeta (sin audio). Vacío = H.264/HEVC según `hevc`.
+    // "prores" = ProRes 4444 (MOV, con alfa) · "prores422" = ProRes 422 (MOV, 10 bits)
+    // "dnxhr" = Avid DNxHR (MOV) · "qtrle" = QuickTime Animation (MOV, sin pérdida con alfa)
+    // "gif" = GIF animado · "png" = secuencia PNG · "exr" = secuencia OpenEXR (con alfa)
+    // "wav" = solo audio WAV 24-bit. Vacío = H.264/HEVC según `hevc`.
     std::string format;
     // Los fotogramas llegan en 16 bits por canal (RGBA64LE) y salen a 10 bits:
     // es lo que permite que el video conserve la precisión de una fuente de
@@ -96,6 +98,7 @@ public:
 
     int64_t encodedFrames() const { return encoded_.load(); }
     TimeUs audioDoneUs() const { return audioUs_.load(); }
+    bool audioOnly() const { return audioOnly_; }
     bool failed() const { return failed_.load(); }
     const std::string& videoEncoderName() const { return videoEncName_; }
     const std::string& audioEncoderName() const { return audioEncName_; }
@@ -104,10 +107,15 @@ public:
 private:
     struct Impl;
     void videoLoop();
-    // Secuencia de PNG (una imagen por fotograma, sin audio).
+    // Secuencia de PNG / OpenEXR (una imagen por fotograma, sin audio).
     bool beginPngSequence(const ExportSettings& s, std::shared_ptr<const Timeline> tl, PathLookup paths, std::string* error);
     void pngLoop();
-    std::string folder_;          // carpeta de la secuencia de PNG
+    bool beginExrSequence(const ExportSettings& s, std::shared_ptr<const Timeline> tl, PathLookup paths, std::string* error);
+    void exrLoop();
+    // Exportación de solo audio (WAV 24-bit, sin dibujo GPU).
+    bool beginWavAudio(const ExportSettings& s, std::shared_ptr<const Timeline> tl, PathLookup paths, std::string* error);
+    std::string folder_;          // carpeta de la secuencia de imágenes
+    bool audioOnly_ = false;
     void audioLoop();
     // Mide la sonoridad del programa en un pase previo (solo mezcla, sin
     // codificar) y deja la ganancia calculada en loudnessGainDb_.

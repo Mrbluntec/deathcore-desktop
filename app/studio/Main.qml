@@ -8,8 +8,8 @@ import DeathcoreStudio
 
 ApplicationWindow {
     id: win
-    width: 1440
-    height: 900
+    width: Studio.testMode ? 1440 : 1708
+    height: Studio.testMode ? 900 : 1208
     minimumWidth: 1280
     minimumHeight: 720
     visible: true
@@ -17,6 +17,41 @@ ApplicationWindow {
     color: Theme.ink
     font.family: Theme.sans
     font.pixelSize: Theme.fontBase
+
+    // Persistencia de tamaño y posición de la ventana (por defecto 1708×1208 en (167, 39)).
+    Settings {
+        id: winSettings
+        category: "window"
+        property int x: 167
+        property int y: 39
+        property int width: 1708
+        property int height: 1208
+    }
+    property bool winGeoReady: false
+    function saveWindowGeometry() {
+        if (Studio.testMode || !winGeoReady || win.visibility !== Window.Windowed) return
+        if (win.width >= win.minimumWidth && win.height >= win.minimumHeight) {
+            winSettings.x = Math.round(win.x)
+            winSettings.y = Math.round(win.y)
+            winSettings.width = Math.round(win.width)
+            winSettings.height = Math.round(win.height)
+        }
+    }
+    function restoreWindowGeometry() {
+        if (!Studio.testMode) {
+            const maxW = Math.max(minimumWidth, Screen.desktopAvailableWidth)
+            const maxH = Math.max(minimumHeight, Screen.desktopAvailableHeight)
+            win.width = Math.max(minimumWidth, Math.min(maxW, winSettings.width))
+            win.height = Math.max(minimumHeight, Math.min(maxH, winSettings.height))
+            win.x = Math.max(0, Math.min(maxW - 120, winSettings.x))
+            win.y = Math.max(0, Math.min(maxH - 80, winSettings.y))
+        }
+        winGeoReady = true
+    }
+    onXChanged: saveWindowGeometry()
+    onYChanged: saveWindowGeometry()
+    onWidthChanged: saveWindowGeometry()
+    onHeightChanged: saveWindowGeometry()
 
     property int selectedClipId: 0
     // La pista elegida por su cabecera (-1 = ninguna). Elegir un clip la suelta
@@ -188,6 +223,7 @@ ApplicationWindow {
     }
     onVisibleChanged: Qt.callLater(ensureNativeMenu)
     Component.onCompleted: {
+        restoreWindowGeometry()
         Qt.callLater(ensureNativeMenu)
         // La bienvenida, solo la PRIMERA vez (se recuerda en los ajustes).
         // Hay que esperar a que la ventana esté visible: si no, el diálogo
@@ -241,6 +277,7 @@ ApplicationWindow {
                 selectedClipId: win.selectedClipId
                 onSelectClip: (id) => win.select(id)
                 onImportRequested: fileDialog.open()
+                onPenToolRequested: viewer.activeMotionTool = "pen"
             }
             ViewerPanel {
                 id: viewer
@@ -533,6 +570,12 @@ ApplicationWindow {
         onAccepted: win.save(action)
         onDiscarded: win.perform(action)
     }
+    // Capa Magic: cursor animado del asistente y estado en tiempo real
+    MagicOverlay {
+        id: magicOverlay
+        objectName: "magicOverlay"
+    }
+
     // Recuperar el trabajo de una sesión que terminó mal
     ConfirmDialog {
         id: recovery

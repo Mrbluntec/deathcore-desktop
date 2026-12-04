@@ -12,10 +12,12 @@ Rectangle {
     id: lib
     signal importRequested()
     signal selectClip(int id)
+    signal penToolRequested()
     property int workspace: 0
     property int tab: 0
     property int selectedClipId: 0
     property int selectedMediaId: 0
+    property string elementGroup: "shapes"     // shapes | shaders | presets
     readonly property bool mediaFocused: mediaGrid.activeFocus || audioMediaList.activeFocus
 
     property string mediaCategory: "all"       // all | video | image | audio | comp
@@ -33,8 +35,8 @@ Rectangle {
 
     readonly property var tabTitles: {
         switch (workspace) {
-        case 0: return [qsTr("Medios"), qsTr("Transiciones"), qsTr("Títulos"), qsTr("Efectos"), qsTr("Plantillas")]
-        case 1: return [qsTr("Medios"), qsTr("Efectos"), qsTr("Ajustes")]
+        case 0: return [qsTr("Medios"), qsTr("Transiciones"), qsTr("Títulos"), qsTr("Efectos"), qsTr("Elementos")]
+        case 1: return [qsTr("Medios"), qsTr("Efectos"), qsTr("Elementos")]
         case 2: return [qsTr("Medios"), qsTr("Efectos"), qsTr("Looks")]
         case 3: return [qsTr("Audio del proyecto"), qsTr("Efectos de audio")]
         case 4: return [qsTr("Transcripción"), qsTr("Subtítulos"), qsTr("Estilos")]
@@ -686,9 +688,17 @@ Rectangle {
             Text {
                 text: lib.workspace === 0 && lib.tab === 2 ? qsTr("TÍTULOS Y GRÁFICOS EN EL CABEZAL")
                     : lib.workspace === 2 ? qsTr("AJUSTES DE COLOR Y LOOKS")
-                    : qsTr("PLANTILLAS Y AJUSTES RÁPIDOS")
+                    : qsTr("FIGURAS, SHADERS Y ELEMENTOS")
                 color: Theme.text2
                 font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.Bold }
+            }
+            RowLayout {
+                visible: (lib.workspace === 0 && lib.tab === 4) || (lib.workspace === 1 && lib.tab === 2)
+                Layout.fillWidth: true
+                spacing: 6
+                ChoiceChip { text: qsTr("Figuras"); current: lib.elementGroup === "shapes"; onClicked: lib.elementGroup = "shapes" }
+                ChoiceChip { text: qsTr("Shaders"); current: lib.elementGroup === "shaders"; onClicked: lib.elementGroup = "shaders" }
+                ChoiceChip { text: qsTr("Plantillas"); current: lib.elementGroup === "presets"; onClicked: lib.elementGroup = "presets" }
             }
             ListView {
                 Layout.fillWidth: true
@@ -709,6 +719,28 @@ Rectangle {
                         { title: qsTr("Look Cinemático"), desc: qsTr("Curva fílmica con suaves sombras elevadas"), run: () => Studio.addEffect(lib.selectedClipId, "cinematic") },
                         { title: qsTr("Grano de película"), desc: qsTr("Textura orgánica de 35 mm"), run: () => Studio.addEffect(lib.selectedClipId, "film_grain") },
                         { title: qsTr("Viñeta suave"), desc: qsTr("Oscurece las esquinas para centrar la mirada"), run: () => Studio.addEffect(lib.selectedClipId, "vignette") }
+                    ]
+                    if (lib.elementGroup === "shapes") return [
+                        { title: qsTr("✒ Dibujar con Pluma (Pen Tool)"), desc: qsTr("Crea cualquier figura Bézier personalizada en el visor"), run: () => lib.penToolRequested() },
+                        { title: qsTr("Rectángulo"), desc: qsTr("Forma geométrica con relleno, borde y degradado"), run: () => Studio.addShape({ type: "rect", style: { w: 0.45, h: 0.28, fill: true, fillColor: "#ff8b5cf6" } }) },
+                        { title: qsTr("Rectángulo redondeado"), desc: qsTr("Tarjeta o cápsula suave con esquinas redondeadas"), run: () => Studio.addShape({ type: "rect", style: { w: 0.50, h: 0.22, cornerRadius: 0.08, fill: true, fillColor: "#ff06d6a0" } }) },
+                        { title: qsTr("Círculo / Elipse"), desc: qsTr("Círculo vectorial perfecto o elipse animable"), run: () => Studio.addShape({ type: "ellipse", style: { w: 0.34, h: 0.34, fill: true, fillColor: "#ff5ab4ff" } }) },
+                        { title: qsTr("Triángulo"), desc: qsTr("Polígono regular de 3 lados editable"), run: () => Studio.addShape({ type: "polygon", style: { w: 0.36, h: 0.36, points: 3, fill: true, fillColor: "#ffffb547" } }) },
+                        { title: qsTr("Pentágono"), desc: qsTr("Polígono regular de 5 lados"), run: () => Studio.addShape({ type: "polygon", style: { w: 0.36, h: 0.36, points: 5, fill: true, fillColor: "#ffff5a6e" } }) },
+                        { title: qsTr("Hexágono"), desc: qsTr("Polígono regular de 6 lados"), run: () => Studio.addShape({ type: "polygon", style: { w: 0.36, h: 0.36, points: 6, fill: true, fillColor: "#ff8b5cf6" } }) },
+                        { title: qsTr("Estrella (5 puntas)"), desc: qsTr("Estrella vectorial con radio interior ajustable"), run: () => Studio.addShape({ type: "star", style: { w: 0.38, h: 0.38, points: 5, fill: true, fillColor: "#ffffb547" } }) },
+                        { title: qsTr("Flecha animada"), desc: qsTr("Flecha con Trim Path de entrada"), run: () => Studio.addShape({ type: "arrow", style: { w: 0.48, h: 0.14, stroke: true, strokeColor: "#ffffffff", strokeWidth: 8, draw: "in" } }) },
+                        { title: qsTr("Línea / Separador"), desc: qsTr("Trazo limpio con animación de dibujado"), run: () => Studio.addShape({ type: "line", style: { w: 0.55, h: 0.02, stroke: true, strokeColor: "#ff06d6a0", strokeWidth: 6, draw: "in" } }) }
+                    ]
+                    if (lib.elementGroup === "shaders") return [
+                        { title: qsTr("Aurora Mesh"), desc: qsTr("Degradado orgánico animado multicolor en tiempo real"), run: () => Studio.addShaderElement("aurora") },
+                        { title: qsTr("Plasma / Nebulosa"), desc: qsTr("Flujo cromático procedural de energía"), run: () => Studio.addShaderElement("plasma") },
+                        { title: qsTr("Retícula Cyber 3D"), desc: qsTr("Horizonte synthwave en perspectiva con neón"), run: () => Studio.addShaderElement("cyber_grid") },
+                        { title: qsTr("Ondas Líquidas"), desc: qsTr("Superficie fluida iridiscente con brillos especulares"), run: () => Studio.addShaderElement("liquid_waves") },
+                        { title: qsTr("Campo de Estrellas (Alfa)"), desc: qsTr("Estrellas en paralaje con transparencia para superponer"), run: () => Studio.addShaderElement("starfield") },
+                        { title: qsTr("Pulso Neón (Alfa)"), desc: qsTr("Anillos concéntricos luminosos con canal alfa"), run: () => Studio.addShaderElement("neon_rings") },
+                        { title: qsTr("Rayos de Luz (Alfa)"), desc: qsTr("Haces volumétricos radiales ideales en modo Pantalla/Añadir"), run: () => Studio.addShaderElement("light_rays") },
+                        { title: qsTr("Halftone / Scanlines"), desc: qsTr("Trama de puntos animada + líneas CRT retro"), run: () => Studio.addShaderElement("halftone_scan") }
                     ]
                     return [
                         { title: qsTr("Suavizar keyframes (Easy Ease · F9)"), desc: qsTr("Curva cúbica natural en las claves del clip"), run: () => { if (lib.selectedClipId > 0) Studio.setKeyInterp(lib.selectedClipId, -1, "*", 2, true) } },

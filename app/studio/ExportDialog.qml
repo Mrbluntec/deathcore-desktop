@@ -26,8 +26,8 @@ Popup {
         Object.assign({ label: "720p" }, dims(720)), Object.assign({ label: "1080p" }, dims(1080)), Object.assign({ label: "4K" }, dims(2160))
     ]
     property int fps: 30
-    property bool hevc: false
-    // "h264" · "hevc" · "prores" · "png" (secuencia de imágenes).
+    readonly property bool hevc: format === "hevc"
+    // "h264" · "hevc" · "prores" · "prores422" · "dnxhr" · "qtrle" · "gif" · "png" · "exr" · "wav"
     property string format: "h264"
     property int quality: 1
     property bool audio: true
@@ -50,14 +50,20 @@ Popup {
     // La extensión depende del formato (ProRes va en .mov; la secuencia de
     // PNG es una carpeta).
     readonly property string baseName: name.trim().length ? name.trim() : "video"
-    readonly property bool isSequence: format === "png"
+    readonly property bool isSequence: format === "png" || format === "exr"
+    readonly property bool isAudioOnly: format === "wav"
+    readonly property bool noAudioFmt: isSequence || format === "gif"
+    readonly property string ext: (format === "prores" || format === "prores422" || format === "dnxhr" || format === "qtrle") ? ".mov"
+                                : (format === "gif" ? ".gif" : (format === "wav" ? ".wav" : ".mp4"))
     readonly property string path: isSequence
         ? folder + "/" + baseName
-        : folder + "/" + baseName + (format === "prores" || format === "prores422" ? ".mov" : ".mp4")
+        : folder + "/" + baseName + ext
     readonly property double seconds: (workOnly && hasWork ? Studio.workEnd - Studio.workStart : Studio.duration) / 1e6
     readonly property double estBytes: format === "png"
-        ? res.w * res.h * 4 * fps * seconds            // PNG sin comprimir (aprox.)
-        : (Studio.exportBitrate(res.w, res.h, fps, hevc, quality, format) + (audio ? (quality >= 2 ? 320000 : 192000) : 0)) * seconds / 8
+        ? res.w * res.h * 4 * fps * seconds
+        : (format === "exr" ? res.w * res.h * 8 * fps * seconds
+        : (format === "wav" ? 48000 * 2 * 3 * seconds
+        : (Studio.exportBitrate(res.w, res.h, fps, hevc, quality, format) + (audio && !noAudioFmt ? (quality >= 2 ? 320000 : 192000) : 0)) * seconds / 8))
 
     function openSetup() {
         if (Studio.exporting) { phase = "running"; open(); return }
@@ -81,7 +87,7 @@ Popup {
     }
     function start() {
         phase = "running"
-        const m = { path: path, width: res.w, height: res.h, fps: fps, hevc: hevc, format: format, quality: quality, audio: audio && !isSequence }
+        const m = { path: path, width: res.w, height: res.h, fps: fps, hevc: hevc, format: format, quality: quality, audio: isAudioOnly || (audio && !noAudioFmt) }
         if (workOnly && hasWork) { m.start = Studio.workStart; m.end = Studio.workEnd }
         // Normalización de sonoridad: solo si hay audio en el archivo.
         if (loudness && m.audio) { m.loudness = true; m.loudnessTarget = loudnessTarget }
@@ -214,7 +220,7 @@ Popup {
                 }
                 Text {
                     text: dlg.isSequence ? qsTr("(carpeta)")
-                        : (dlg.format === "prores" || dlg.format === "prores422" ? ".mov" : ".mp4")
+                        : dlg.ext
                     color: Theme.text3; font { family: Theme.mono; pixelSize: Theme.fontSmall }
                 }
                 TextButton { kind: "secondary"; text: qsTr("Carpeta…"); onClicked: folderDialog.open() }
@@ -267,14 +273,23 @@ Popup {
                     Layout.fillWidth: true
                     spacing: Theme.s2
                     Choice { text: "H.264"; sub: qsTr("se abre en todas partes"); checked: dlg.format === "h264"; onClicked: dlg.format = "h264" }
-                    Choice { text: "HEVC (H.265)"; sub: qsTr("un tercio más liviano"); checked: dlg.format === "hevc"; onClicked: dlg.format = "hevc" }
+                    Choice { text: "HEVC (H.265)"; sub: qsTr("más liviano, QuickTime"); checked: dlg.format === "hevc"; onClicked: dlg.format = "hevc" }
+                    Choice { text: "GIF"; sub: qsTr("animado para web"); checked: dlg.format === "gif"; onClicked: dlg.format = "gif" }
                 }
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: Theme.s2
-                    Choice { text: "ProRes 4444"; sub: qsTr("con alfa, para composición"); checked: dlg.format === "prores"; onClicked: dlg.format = "prores" }
-                    Choice { text: "ProRes 422"; sub: qsTr("10 bits, por hardware"); checked: dlg.format === "prores422"; onClicked: dlg.format = "prores422" }
-                    Choice { text: qsTr("Secuencia PNG"); sub: qsTr("una imagen por fotograma"); checked: dlg.format === "png"; onClicked: dlg.format = "png" }
+                    Choice { text: "ProRes 4444"; sub: qsTr("con alfa, composición"); checked: dlg.format === "prores"; onClicked: dlg.format = "prores" }
+                    Choice { text: "ProRes 422"; sub: qsTr("10 bits, hardware"); checked: dlg.format === "prores422"; onClicked: dlg.format = "prores422" }
+                    Choice { text: "DNxHR"; sub: qsTr("Avid / Resolve / Premiere"); checked: dlg.format === "dnxhr"; onClicked: dlg.format = "dnxhr" }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.s2
+                    Choice { text: "QT Animation"; sub: qsTr("sin pérdida con alfa"); checked: dlg.format === "qtrle"; onClicked: dlg.format = "qtrle" }
+                    Choice { text: qsTr("Secuencia PNG"); sub: qsTr("con alfa"); checked: dlg.format === "png"; onClicked: dlg.format = "png" }
+                    Choice { text: qsTr("Secuencia EXR"); sub: qsTr("float32 VFX con alfa"); checked: dlg.format === "exr"; onClicked: dlg.format = "exr" }
+                    Choice { text: "Audio WAV"; sub: qsTr("solo audio 24-bit"); checked: dlg.format === "wav"; onClicked: dlg.format = "wav" }
                 }
             }
 
@@ -299,12 +314,12 @@ Popup {
                 Layout.fillWidth: true
                 CheckBox {
                     id: audioBox
-                    // Una secuencia de imágenes no lleva audio.
-                    enabled: !dlg.isSequence
-                    checked: dlg.audio && !dlg.isSequence
+                    enabled: !dlg.noAudioFmt && !dlg.isAudioOnly
+                    checked: dlg.isAudioOnly || (dlg.audio && !dlg.noAudioFmt)
                     onToggled: dlg.audio = checked
-                    text: dlg.isSequence ? qsTr("Una secuencia de imágenes no lleva audio")
-                                         : qsTr("Incluir audio (AAC)")
+                    text: dlg.isAudioOnly ? qsTr("Audio PCM 24-bit estéreo (48 kHz)")
+                        : (dlg.noAudioFmt ? qsTr("Este formato no lleva audio")
+                                          : qsTr("Incluir audio (AAC)"))
                     Accessible.name: text
                     indicator: Rectangle {
                         x: audioBox.leftPadding; anchors.verticalCenter: parent.verticalCenter

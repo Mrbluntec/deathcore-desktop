@@ -254,6 +254,68 @@ Rectangle {
                 }
             }
         }
+        // Botón Magic: conecta Claude / Claude Code, ChatGPT / Codex y Antigravity
+        // y muestra las ediciones del asistente en tiempo real.
+        AbstractButton {
+            id: magicBtn
+            objectName: "magicButton"
+            Layout.preferredHeight: 32
+            Layout.preferredWidth: magicRow.implicitWidth + 22
+            hoverEnabled: true
+            focusPolicy: Qt.StrongFocus
+            Accessible.name: qsTr("Magic — Asistentes IA en tiempo real")
+            ToolTip.visible: hovered && !magicPop.visible
+            ToolTip.delay: 400
+            ToolTip.text: Magic.running
+                          ? qsTr("%1 está editando en tiempo real").arg(Magic.runningAgent)
+                          : qsTr("Magic · Conectar Claude, Codex y Antigravity")
+            onClicked: magicPop.visible ? magicPop.close() : magicPop.open()
+
+            contentItem: Row {
+                id: magicRow
+                anchors.centerIn: parent
+                spacing: 6
+                Text {
+                    text: "✦"
+                    color: Magic.running || Magic.liveActive ? Magic.liveColor : "#c084fc"
+                    font.pixelSize: 13
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: Magic.running ? (Magic.runningAgent || qsTr("Magic…")) : qsTr("Magic")
+                    color: Theme.text1
+                    font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: Font.Bold }
+                }
+                Rectangle {
+                    visible: Magic.running || Magic.liveActive || Magic.connectedCount > 0
+                    width: 6; height: 6; radius: 3
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: Magic.running || Magic.liveActive ? Magic.liveColor : Theme.interactive
+                    SequentialAnimation on opacity {
+                        running: Magic.running || Magic.liveBusy
+                        loops: Animation.Infinite
+                        NumberAnimation { from: 1.0; to: 0.25; duration: 450 }
+                        NumberAnimation { from: 0.25; to: 1.0; duration: 450 }
+                    }
+                }
+            }
+            background: Rectangle {
+                radius: Theme.radiusButton
+                color: (Magic.running || magicPop.visible) ? Theme.accentTint
+                       : (magicBtn.hovered ? "#2c2250" : Theme.surface2)
+                border.width: magicBtn.visualFocus ? 2 : 1
+                border.color: magicBtn.visualFocus ? Theme.interactive
+                              : ((Magic.running || Magic.liveActive || magicPop.visible) ? Theme.accent : Theme.lineStrong)
+            }
+
+            MagicPopover {
+                id: magicPop
+                objectName: "magicPopover"
+                y: magicBtn.height + 8
+                x: magicBtn.width - width
+            }
+        }
         IconButton { name: "help"; tip: qsTr("Atajos de teclado (?)"); size: 32; onClicked: bar.helpRequested() }
         TextButton { kind: "primary"; text: qsTr("Exportar"); onClicked: bar.exportRequested() }
     }

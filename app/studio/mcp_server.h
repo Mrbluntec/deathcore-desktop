@@ -16,41 +16,87 @@
 // Uso:  dcore_studio --mcp
 //       (desde un cliente MCP: {"mcpServers":{"deathcore":{"command":"..."}}})
 #pragma once
+#include <QHash>
+#include <QJsonObject>
 #include <QObject>
 #include <QPointer>
-#include <QJsonObject>
-#include <QVariantMap>
 #include <QStringList>
+#include <QVariantMap>
 #include <atomic>
 #include <memory>
 #include <thread>
 
 class QQmlApplicationEngine;
+class QTcpServer;
+class QTcpSocket;
 
 namespace dcore::studio {
 
 class McpServer : public QObject {
     Q_OBJECT
 public:
+    static constexpr quint16 kDefaultHttpPort = 47930;
+
     explicit McpServer(QQmlApplicationEngine* engine, QObject* parent = nullptr);
     ~McpServer() override;
 
-    // Arranca el hilo lector de stdin. Devuelve false si no se pudo.
+    // Transporte stdio (dcore_studio --mcp): arranca el hilo lector de stdin.
     bool start();
     bool running() const { return running_ && running_->load(); }
+
+    // Transporte HTTP local (127.0.0.1:47930/mcp): permite que Claude,
+    // Claude Code, ChatGPT/Codex y Antigravity editen la ventana ABIERTA
+    // en tiempo real.
+    bool startHttp(quint16 port = kDefaultHttpPort);
+    void stopHttp();
+    bool httpRunning() const;
+    quint16 httpPort() const { return httpPort_; }
+    QString httpEndpoint() const;
+    QString httpError() const { return httpError_; }
+
+    // Puente stdio -> HTTP (dcore_studio --mcp --bridge [--from <cliente>]):
+    // sin ventana ni motor; reenvía cada línea JSON-RPC a la instancia viva y
+    // la abre en segundo plano cuando llega el primer tools/call.
+    static int runStdioBridge(quint16 port = kDefaultHttpPort, const QString& fromClient = {});
+
     // Escribe una línea JSON en stdout (respuestas y avisos).
     static void writeLine(const QJsonObject& obj);
+
+signals:
+    void httpStateChanged();
+    void clientConnected(const QString& sessionId, const QString& agentName);
+    void activityEvent(const QString& agentName,
+                       const QString& toolName,
+                       const QString& commandName,
+                       const QString& label,
+                       const QString& targetArea,
+                       int clipId,
+                       bool mutating,
+                       bool finished,
+                       bool ok);
 
 private slots:
     // Llega en el hilo principal (conexión en cola desde el hilo lector).
     void onLine(const QString& line);
+    void onHttpConnection();
 
 private:
-    QJsonObject handle(const QJsonObject& req);
+    struct PendingHttp {
+        QPointer<QTcpSocket> socket;
+        QByteArray body;
+        QString method;
+        QString path;
+        QString sessionId;
+        QString fromClient;
+    };
+
+    QJsonObject handle(const QJsonObject& req, const QString& agentName);
     void processLine(const QString& line);
+    void processHttp(const PendingHttp& req);
+    void drainQueues();
     void maybeQuit();
     QJsonObject toolList();
-    QJsonObject toolCall(const QJsonObject& args);
+    QJsonObject toolCall(const QJsonObject& args, const QString& agentName);
     QVariantMap callCommand(const QString& name, const QJsonObject& params, QString* error);
 
     QQmlApplicationEngine* engine_ = nullptr;
@@ -59,16 +105,17 @@ private:
     // meterse dentro. El servidor atiende de una en una.
     bool handling_ = false;
     QStringList queued_;
+    QList<PendingHttp> queuedHttp_;
     std::thread reader_;
     std::shared_ptr<std::atomic<bool>> running_;
-    // Peticiones leídas y peticiones respondidas. Cuando el cliente cierra la
-    // entrada estándar hay que TERMINAR de responderlas antes de salir: si no,
-    // la app se va con las respuestas en el aire y el cliente no ve nada.
-    //
-    // Se cuentan por separado (y no "pendientes = leídas - respondidas")
-    // porque el lector y el hilo principal avanzan a la vez: con un único
-    // contador, este podía llegar a 0 a mitad de lectura y la app se iba
-    // solapando las peticiones siguientes.
+
+    // Servidor HTTP local (loopback)
+    QTcpServer* http_ = nullptr;
+    quint16 httpPort_ = 0;
+    QString httpError_;
+    QHash<QString, QString> sessions_;  // sessionId -> agentName
+
+    // Peticiones leídas y peticiones respondidas (stdio).
     std::atomic<int> read_{0};
     std::atomic<int> answered_{0};
     std::atomic<bool> eof_{false};

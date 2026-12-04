@@ -492,6 +492,17 @@ Rectangle {
                 anchors { right: parent.right; top: parent.top; margins: Theme.s3 }
             }
 
+            // Herramienta Pluma vectorial (crear figuras Bézier directamente en el visor)
+            ShapePenOverlay {
+                anchors.fill: parent
+                z: 8
+                active: viewer.activeMotionTool === "pen"
+                frame: Qt.rect(previewWrap.x + preview.x + preview.frameRect.x,
+                               previewWrap.y + preview.y + preview.frameRect.y,
+                               preview.frameRect.width, preview.frameRect.height)
+                onFinished: viewer.activeMotionTool = "select"
+            }
+
             // Manijas de transformación (mapeadas sobre previewWrap)
             TransformOverlay {
                 anchors.fill: parent
@@ -730,6 +741,7 @@ Rectangle {
                 ChoiceChip { text: "}"; current: false; Layout.fillWidth: false; onClicked: Studio.setWorkArea(Studio.workStart, Studio.position); ToolTip.text: qsTr("Marcar fin de área de trabajo (Out)") }
                 Item { Layout.fillWidth: true }
                 ChoiceChip { text: qsTr("✂ Dividir (⌘K)"); current: false; Layout.fillWidth: false; onClicked: Studio.split(viewer.selectedClipId) }
+                ChoiceChip { text: qsTr("✒ Pluma"); current: viewer.activeMotionTool === "pen"; Layout.fillWidth: false; onClicked: viewer.activeMotionTool = viewer.activeMotionTool === "pen" ? "select" : "pen" }
                 ChoiceChip { text: qsTr("⇥ Recortar In (Q)"); current: false; Layout.fillWidth: false; enabled: !!viewer.selClip; onClicked: { Studio.beginGesture(); Studio.trimClip(viewer.selectedClipId, true, Studio.position); Studio.endGesture(true) } }
                 ChoiceChip { text: qsTr("⇤ Recortar Out (W)"); current: false; Layout.fillWidth: false; enabled: !!viewer.selClip; onClicked: { Studio.beginGesture(); Studio.trimClip(viewer.selectedClipId, false, Studio.position); Studio.endGesture(true) } }
             }
@@ -743,6 +755,7 @@ Rectangle {
                 IconButton { name: "move"; size: 28; tip: qsTr("Transformar posición"); checked: viewer.activeMotionTool === "move"; onClicked: viewer.activeMotionTool = "move" }
                 IconButton { name: "text"; size: 28; tip: qsTr("Añadir título en el cabezal (T)"); onClicked: Studio.addText() }
                 IconButton { name: "shape"; size: 28; tip: qsTr("Añadir forma rectángulo en el cabezal"); onClicked: Studio.addShape({ type: "rect", style: { w: 0.4, h: 0.25 } }) }
+                ChoiceChip { text: qsTr("✒ Pluma"); current: viewer.activeMotionTool === "pen"; Layout.fillWidth: false; onClicked: viewer.activeMotionTool = viewer.activeMotionTool === "pen" ? "select" : "pen" }
                 IconButton { name: "camera"; size: 28; tip: qsTr("Añadir cámara 3D"); onClicked: Studio.addCamera({}) }
                 Item { Layout.fillWidth: true }
                 ChoiceChip { text: qsTr("Capas"); current: Studio.layerMode; Layout.fillWidth: false; onClicked: Studio.setLayerMode(!Studio.layerMode) }

@@ -199,6 +199,7 @@ public slots:
     void grabFrames(int seq, const QVariantList& timesUs);   // hoja de contactos (ver un tramo)
     // formas animadas (preview_worker_shapes.cpp)
     void addShape(const QVariantMap& opts);
+    void addShaderElement(const QString& preset, const QVariantMap& opts = {});
     void setShapeStyle(quint32 clipId, const QVariantMap& changes);
     // El camino libre de una forma (type == "path"), editable en el lienzo:
     // coordenadas en fracciones del lado corto, con el origen en el centro.
@@ -369,6 +370,7 @@ private:
     std::unique_ptr<EditSession> makeSession();
     static QVariantList describeBehaviors(const Clip& c);
     SourceId shapeSource(const ShapeStyle& s, SourceId reuse);
+    SourceId shaderSource(const QString& preset, SourceId reuse = 0);
     bool refreshShape(Clip& c, bool force);
     // Mutar el camino libre y rehacer la fuente en un solo paso de deshacer.
     void editShapePath(quint32 clipId, const std::function<void(dcore::Path&)>& fn, const QString& what);

@@ -325,8 +325,9 @@ public:
     // gráfica de animación: mover/cambiar/quitar UNA clave (value NaN = no cambiar)
     Q_INVOKABLE void editKey(int clipId, const QString& prop, double fromUs, double toUs, double value, bool remove = false);
     Q_INVOKABLE void setKeyInterpAt(int clipId, const QString& prop, int mode, double atUs);                     // frameGrabbed(n, imagen) con el fotograma del visor
-    // formas animadas
+    // formas animadas y elementos de shader
     Q_INVOKABLE void addShape(const QVariantMap& opts);
+    Q_INVOKABLE void addShaderElement(const QString& preset, const QVariantMap& opts = {});
     Q_INVOKABLE void setShapeStyle(int clipId, const QVariantMap& changes);
     // Las máscaras vectoriales de una capa (After Effects ✓).
     Q_INVOKABLE void addMask(int clipId);
@@ -587,6 +588,7 @@ signals:
     void reqSolo(const QVariantList& ids);
     void reqEditKey(quint32 clipId, const QString& prop, qint64 fromUs, qint64 toUs, double value, bool remove);
     void reqAddShape(const QVariantMap& opts);
+    void reqAddShaderElement(const QString& preset, const QVariantMap& opts);
     void reqSetShapeStyle(quint32 clipId, const QVariantMap& changes);
     void reqAddMask(quint32 clipId);
     void reqSetMask(quint32 clipId, int index, const QVariantMap& changes);

@@ -13,36 +13,26 @@ bool ExportRun::preparar(VulkanContext& ctx, const std::string& assetsDir, Deskt
                          const std::map<SourceId, std::string>& videosOriginales) {
     ctx_ = &ctx;
     assets_ = assetsDir;
-    // El dibujante de la exportación: el tamaño del destino ✓, las mismas
-    // imágenes en la GPU (compartidas con el visor ✓, sin duplicar memoria) y
-    // SU PROPIA tubería de decodificación, con los ORIGINALES ✓: el visor
-    // sigue leyendo su proxy mientras la exportación lee el original, a la
-    // vez ✓ (antes compartían tubería y había que cambiar el archivo de la
-    // fuente en los límites de la exportación, con el visor congelado).
-    dibujo = std::make_unique<DesktopRenderer>();
-    if (!dibujo->initExport(ctx, assetsDir, ajustes.width, ajustes.height, visor, videosOriginales)) {
-        motivo = "gpuPreparar";     // el motor lo traduce (el motivo va a la interfaz)
-        return false;
+    const bool soloAudio = (ajustes.format == "wav");
+    if (!soloAudio) {
+        dibujo = std::make_unique<DesktopRenderer>();
+        if (!dibujo->initExport(ctx, assetsDir, ajustes.width, ajustes.height, visor, videosOriginales)) {
+            motivo = "gpuPreparar";
+            return false;
+        }
+        dibujo->setDisplayTransfer(ajustes.hdr ? 0 : ajustes.transfer);
+        dibujo->setWideDisplay(ajustes.wide);
+        dibujo->setMotionBlur(TimeUs(0.5e6 / ajustes.fps), 16);
+        dibujo->setBackground(fondo[0], fondo[1], fondo[2], fondo[3]);
+        dibujo->setNested([this](SourceId s) { return lineasComp.count(s) > 0; },
+                          [this](SourceId s, TimeUs t, uint32_t w, uint32_t h, SourceFrame* f) {
+                              return dibujarComp(s, t, w, h, f, 0);
+                          });
+        if (!lectora.create(ctx, ajustes.width, ajustes.height, ajustes.wide)) {
+            motivo = "gpuMemoria";
+            return false;
+        }
     }
-    // En HDR se exporta la señal PQ/HLG tal cual (transfer 0): la conversión a
-    // SDR es solo para la pantalla.
-    dibujo->setDisplayTransfer(ajustes.hdr ? 0 : ajustes.transfer);
-    dibujo->setWideDisplay(ajustes.wide);
-    dibujo->setMotionBlur(TimeUs(0.5e6 / ajustes.fps), 16);   // 180°, calidad de entrega
-    dibujo->setBackground(fondo[0], fondo[1], fondo[2], fondo[3]);
-    // Las precomposiciones: las suyas (foto al empezar) y con dibujantes
-    // PROPIOS — el hilo de la cola no puede tocar los del visor ✓.
-    dibujo->setNested([this](SourceId s) { return lineasComp.count(s) > 0; },
-                      [this](SourceId s, TimeUs t, uint32_t w, uint32_t h, SourceFrame* f) {
-                          return dibujarComp(s, t, w, h, f, 0);
-                      });
-    if (!lectora.create(ctx, ajustes.width, ajustes.height, ajustes.wide)) {
-        motivo = "gpuMemoria";      // el motor lo traduce
-        return false;
-    }
-    // El codificador: el motor lo abre aquí (en su hilo) y la cola solo
-    // bombea fotogramas ✓ (el codificador y el audio ya trabajan en sus
-    // propios hilos).
     std::string error;
     if (!exportador.begin(ajustes, lineaAudio ? lineaAudio : linea,
                           [this](SourceId id) {
@@ -59,6 +49,22 @@ bool ExportRun::preparar(VulkanContext& ctx, const std::string& assetsDir, Deskt
 }
 
 void ExportRun::bompear() {
+    if (exportador.audioOnly()) {
+        // Solo audio (WAV): no hay fotogramas GPU que bombear; esperar a audioLoop.
+        const TimeUs dur = std::max<TimeUs>(1, ajustes.endUs - ajustes.startUs);
+        while (!exportador.failed()) {
+            if (cancelar && cancelar->load()) { ok = false; motivo = "cancelada"; break; }
+            const TimeUs hecho = exportador.audioDoneUs();
+            if (progreso) {
+                const double pct = std::min(1.0, double(hecho) / double(dur));
+                progreso(int64_t(pct * 100), 100, 0.0, -1.0, exportador.bytesWritten());
+            }
+            if (hecho >= dur) { ok = true; break; }
+            std::this_thread::sleep_for(std::chrono::milliseconds(60));
+        }
+        cerrar();
+        return;
+    }
     const int64_t total = exportador.totalFrames();
     auto ultimoAviso = std::chrono::steady_clock::now();
     for (;;) {

@@ -1527,10 +1527,9 @@ void PreviewWorker::setPendingUndoLabel(const QString& label) {
 // Las fuentes de VIDEO que usa una línea de tiempo: la exportación tiene que
 // leerlas del ORIGINAL (el visor, del proxy ✓).
 static void collectVideoSources(const Timeline& tl, std::set<SourceId>& out) {
+    // Solo pistas de video: las pistas de audio nunca pasan por el dibujante
+    // de video (su sonido se mezcla aparte con lineaAudio + rutas).
     for (const auto& track : tl.videoTracks())
-        for (const auto& c : track->clips_)
-            if (c->sourceType == SourceType::Video) out.insert(c->sourceId);
-    for (const auto& track : tl.audioTracks())
         for (const auto& c : track->clips_)
             if (c->sourceType == SourceType::Video) out.insert(c->sourceId);
 }
@@ -1965,8 +1964,8 @@ bool PreviewWorker::prepararExport(const QVariantMap& m) {
     s.width = uint32_t(std::max(16, m.value("width", 1920).toInt()));
     s.height = uint32_t(std::max(16, m.value("height", 1080).toInt()));
     s.fps = std::max(1.0, m.value("fps", fps_).toDouble());
-    s.hevc = m.value("hevc", false).toBool();
     s.format = m.value("format", "").toString().toStdString();
+    s.hevc = m.value("hevc", false).toBool() || (s.format == "hevc");
     s.quality = m.value("quality", 1).toInt();
     s.audio = m.value("audio", true).toBool();
     s.ducking = ducking_;
@@ -1976,10 +1975,9 @@ bool PreviewWorker::prepararExport(const QVariantMap& m) {
     s.loudnessNormalize = m.value("loudness", false).toBool();
     s.loudnessTarget = float(m.value("loudnessTarget", -14.0).toDouble());
     s.loudnessCeiling = float(m.value("loudnessCeiling", -1.0).toDouble());
-    // El ProRes con el espacio de trabajo con margen: los fotogramas van en
-    // 16 bits por canal y salen a 10 bits (el H.264/HEVC son de 8 bits).
-    s.wide = (s.format == "prores") && floatWorkspace_;
-    s.hdr = s.wide && projectTransfer() > 0;
+    // ProRes 4444 y OpenEXR aprovechan los 16 bits por canal del espacio flotante.
+    s.wide = (s.format == "prores" || s.format == "exr") && floatWorkspace_;
+    s.hdr = (s.format == "prores") && s.wide && projectTransfer() > 0;
     s.transfer = projectTransfer();
 
     const QString path = QString::fromStdString(s.path);
@@ -2020,7 +2018,7 @@ bool PreviewWorker::prepararExport(const QVariantMap& m) {
     std::map<SourceId, std::string> originales;
     for (SourceId id : usadas) {
         auto it = sources_.find(id);
-        if (it != sources_.end() && !it->second.path.isEmpty())
+        if (it != sources_.end() && it->second.kind == QLatin1String("video") && !it->second.path.isEmpty())
             originales[id] = it->second.path.toStdString();
     }
     // El fondo del lienzo y el relevo con el visor.

@@ -3,6 +3,7 @@
 // generada que se pinta en cada fotograma. Cada orden = un paso de deshacer.
 #include "preview_worker.h"
 #include "app_log.h"
+#include "shader_elements.h"
 #include "shape_render.h"
 #include <algorithm>
 
@@ -267,6 +268,13 @@ void PreviewWorker::removeShapePoint(quint32 clipId, int point) {
 
 // Tras recortar o al abrir: la salida del trazo se cuenta desde el final.
 bool PreviewWorker::refreshShape(Clip& c, bool force) {
+    QString shaderId;
+    if (isShaderClipString(c.text.bitmapPath, &shaderId)) {
+        if (force || !sources_.count(c.sourceId)) {
+            if (const SourceId src = shaderSource(shaderId, 0)) c.sourceId = src;
+        }
+        return true;
+    }
     ShapeStyle s;
     if (!ShapeStyle::fromClip(c, &s)) return false;
     const double d = double(c.duration) / 1e6;
@@ -277,4 +285,55 @@ bool PreviewWorker::refreshShape(Clip& c, bool force) {
     }
     applyAnimation(c, s.anim, ctx_.get());
     return true;
+}
+
+SourceId PreviewWorker::shaderSource(const QString& preset, SourceId reuse) {
+    const SourceId id = reuse && renderer_->isGenerator(reuse) ? reuse : renderer_->allocateId();
+    const QString key = preset;
+    renderer_->setGenerator(id, [key](TimeUs local, uint32_t W, uint32_t H, std::vector<uint8_t>& out) {
+        return renderShaderElement(key, double(local) / 1e6, W, H, out.data());
+    }, true);
+    sources_[id] = {shaderElementName(preset), "shader", 0, tr("Shader procedural"), QStringLiteral("shader:") + preset};
+    return id;
+}
+
+void PreviewWorker::addShaderElement(const QString& preset, const QVariantMap& opts) {
+    if (!session_ || preset.isEmpty()) return;
+    const TimeUs at = opts.contains(QStringLiteral("startUs"))
+        ? std::max<TimeUs>(0, opts.value(QStringLiteral("startUs")).toLongLong())
+        : position_;
+    const TimeUs dur = std::clamp<TimeUs>(opts.value(QStringLiteral("durationUs"), qlonglong(5'000'000)).toLongLong(),
+                                          200'000, 600'000'000);
+    const SourceId src = shaderSource(preset, 0);
+    auto snap = session_->snapshot();
+    TrackId track = 1;
+    if (snap->videoTracks().empty()) track = 0;
+    else {
+        const auto& v = snap->videoTracks();
+        track = TrackId(v.size());
+        for (size_t i = 1; i < v.size(); ++i) {
+            bool busy = false;
+            for (auto& c : v[i]->clips_) if (c->start < at + dur && c->end() > at) { busy = true; break; }
+            if (!busy) { track = TrackId(i); break; }
+        }
+    }
+    ClipId id = 0;
+    session_->edit([&](Timeline& tl) {
+        while (tl.videoTracks().size() <= track)
+            tl.addVideoTrack(tl.videoTracks().empty() ? TrackType::Main : TrackType::Secondary);
+        auto c = std::make_unique<Clip>();
+        c->id = tl.nextClipId();
+        c->sourceId = src;
+        c->sourceType = SourceType::Video;
+        c->start = at;
+        c->duration = dur;
+        c->text.bitmapPath = std::string("shader:") + preset.toStdString();
+        if (Clip* added = tl.addClip(track, std::move(c))) id = added->id;
+        return id != 0;
+    });
+    if (!id) return;
+    logEdit(QStringLiteral("Elemento Shader (%1) en %2 s (pista V%3)")
+                .arg(shaderElementName(preset)).arg(double(at) / 1e6, 0, 'f', 2).arg(track + 1));
+    publish();
+    emit clipCreated(id);
 }

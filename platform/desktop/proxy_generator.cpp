@@ -239,7 +239,13 @@ bool generateVideoProxy(const std::string& originalPath, const std::string& targ
         const TimeUs ptsUs = TimeUs(double(i) * 1e6 / fps);
         VideoFrame vf{};
         if (vs.frameAt(ptsUs, &vf) == VideoSource::Result::Error) break;   // fin del archivo
-        if (vf.layout != VideoFrame::Layout::Nv12) { ok = false; why = "formato inesperado"; break; }
+        if (vf.layout != VideoFrame::Layout::Nv12) {
+            // ProRes 4444 / QTRLE con canal alfa: H.264 perdería la transparencia,
+            // así que se mantiene el original en el visor sin aviso de error.
+            ok = false;
+            why = "canal alfa (se usa el original)";
+            break;
+        }
         uint8_t* dst[4] = {frame->data[0], frame->data[1], frame->data[2], frame->data[3]};
         int dstStride[4] = {frame->linesize[0], frame->linesize[1], frame->linesize[2], frame->linesize[3]};
         const uint8_t* src[4] = {vf.plane0, vf.plane1, nullptr, nullptr};
