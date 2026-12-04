@@ -1,4 +1,4 @@
-// ESCRITORIO · Estudio: implementación del lienzo nativo de línea de tiempo.
+// ESCRITORIO · Estudio: implementación del lienzo nativo de línea de tiempo (Fase 1 + Fase 2).
 #include "timeline_canvas.h"
 #include "media_strips.h"
 #include "studio_controller.h"
@@ -12,6 +12,7 @@
 #include <QWheelEvent>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace dcore::studio {
 
@@ -19,19 +20,19 @@ namespace {
 
 // Tokens de Theme.qml (Deathcore Studio)
 const QColor kInk(0x06, 0x09, 0x0f);
+const QColor kSubBg(0x09, 0x0c, 0x14);
 const QColor kSurface0(0x0b, 0x0e, 0x17);
 const QColor kSurface1(0x10, 0x15, 0x20);
 const QColor kSurface2(0x16, 0x1d, 0x2b);
-const QColor kSurface3(0x1e, 0x27, 0x38);
 const QColor kLine(148, 180, 235, 22);
 const QColor kLineStrong(148, 180, 235, 44);
 const QColor kText1(0xf3, 0xf4, 0xf8);
-const QColor kText2(0xb4, 0xb9, 0xc8);
 const QColor kText3(0x8b, 0x91, 0xa3);
 const QColor kInteractive(0x06, 0xd6, 0xa0);
 const QColor kAccent(0x8b, 0x5c, 0xf6);
 const QColor kDanger(0xff, 0x5a, 0x6e);
 const QColor kSnap(0xff, 0xb5, 0x47);
+const QColor kCyan(0x38, 0xbd, 0xf8);
 
 QColor clipFillColor(const QString& clipKind, const QString& trackKind) {
     if (clipKind == QLatin1String("text") || trackKind == QLatin1String("text")) return QColor(0x43, 0x24, 0x7a);
@@ -47,7 +48,14 @@ QColor clipAccentColor(const QString& clipKind, const QString& trackKind) {
     if (clipKind == QLatin1String("audio") || trackKind == QLatin1String("audio")) return kInteractive;
     if (clipKind == QLatin1String("comp") || trackKind == QLatin1String("layer")) return kAccent;
     if (clipKind == QLatin1String("shape")) return QColor(0xc0, 0x84, 0xfc);
-    return QColor(0x38, 0xbd, 0xf8);
+    return kCyan;
+}
+
+QColor keyframeColor(int interpMode) {
+    if (interpMode == 0) return kCyan;        // lineal
+    if (interpMode == 1) return kText3;       // mantener (hold)
+    if (interpMode >= 5) return kAccent;      // pasarse / muelle / rebote
+    return kSnap;                             // suave / acelerar / frenar
 }
 
 double niceRulerStep(double pps) {
@@ -73,6 +81,7 @@ QString formatRulerTime(double sec) {
 }
 
 constexpr double kEdgeHitPx = 7.0;
+constexpr double kKeyHitPx = 7.0;
 constexpr double kSnapThresholdPx = 8.0;
 
 } // namespace
@@ -86,7 +95,6 @@ TimelineCanvas::TimelineCanvas(QQuickItem* parent) : QQuickPaintedItem(parent) {
     autoscrollTimer_.setInterval(16);
     connect(&autoscrollTimer_, &QTimer::timeout, this, &TimelineCanvas::tickAutoscroll);
 
-    // Repintar automáticamente cuando llegan miniaturas o formas de onda en segundo plano.
     if (auto* strips = MediaStrips::instance()) {
         connect(strips, &MediaStrips::updated, this, [this](quint32) { update(); });
     }
@@ -206,19 +214,87 @@ double TimelineCanvas::rowY(int modelIndex) const {
     return layout_.rows()[static_cast<size_t>(modelIndex)].y;
 }
 
+bool TimelineCanvas::rowHasKeyframes(int modelIndex) const {
+    if (modelIndex < 0 || modelIndex >= static_cast<int>(layout_.rows().size())) return false;
+    return layout_.rows()[static_cast<size_t>(modelIndex)].hasKeyframes;
+}
+
+bool TimelineCanvas::rowExpanded(int modelIndex) const {
+    if (modelIndex < 0 || modelIndex >= static_cast<int>(layout_.rows().size())) return false;
+    return layout_.rows()[static_cast<size_t>(modelIndex)].expanded;
+}
+
+void TimelineCanvas::toggleRowExpanded(int modelIndex) {
+    if (expandedRows_.contains(modelIndex)) expandedRows_.remove(modelIndex);
+    else expandedRows_.insert(modelIndex);
+    rebuildLayout();
+    update();
+}
+
+QVariantList TimelineCanvas::subRowsModel() const {
+    QVariantList out;
+    out.reserve(static_cast<qsizetype>(layout_.subRows().size()));
+    for (const auto& sub : layout_.subRows()) {
+        out.push_back(QVariantMap{
+            {QStringLiteral("parentModelIndex"), sub.parentModelIndex},
+            {QStringLiteral("clipId"), sub.clipId},
+            {QStringLiteral("propKey"), sub.propKey},
+            {QStringLiteral("propLabel"), sub.propLabel},
+            {QStringLiteral("y"), sub.y},
+            {QStringLiteral("height"), sub.height},
+            {QStringLiteral("keyCount"), int(sub.keys.size())},
+        });
+    }
+    return out;
+}
+
 void TimelineCanvas::rebuildLayout() {
-    layout_.rebuild(rows_, rowHeight_);
+    layout_.rebuild(rows_, rowHeight_, expandedRows_);
     emit layoutChanged();
 }
 
 TimelineCanvas::Hit TimelineCanvas::hitTest(const QPointF& pos) const {
     Hit h;
+    // 1. Regla y marcadores
     if (pos.y() <= TimelineLayout::kRulerHeight) {
+        if (pos.y() <= 15.0) {
+            for (int mi = 0; mi < markers_.size(); ++mi) {
+                const double mx = TimelineLayout::xOf(markers_[mi].toMap().value(QStringLiteral("t")).toDouble(), pps_, scrollX_);
+                if (std::abs(pos.x() - mx) <= 7.0) {
+                    h.kind = HitKind::Marker;
+                    h.markerIndex = mi;
+                    return h;
+                }
+            }
+        }
         h.kind = HitKind::Ruler;
         return h;
     }
 
     const double contentY = pos.y() - TimelineLayout::kRulerHeight + scrollY_;
+
+    // 2. Sub-filas de propiedades (keyframes individuales)
+    const int subIdx = layout_.subRowIndexAtY(contentY);
+    if (subIdx >= 0) {
+        const auto& sub = layout_.subRows()[static_cast<size_t>(subIdx)];
+        for (const QVariant& kv : sub.keys) {
+            const QVariantList tuple = kv.toList();
+            if (tuple.isEmpty()) continue;
+            const double kt = tuple[0].toDouble();
+            const double kx = TimelineLayout::xOf(kt, pps_, scrollX_);
+            if (std::abs(pos.x() - kx) <= kKeyHitPx) {
+                h.kind = HitKind::PropKeyframe;
+                h.subRowIndex = subIdx;
+                h.clipId = sub.clipId;
+                h.propKey = sub.propKey;
+                h.keyTimeUs = kt;
+                return h;
+            }
+        }
+        return h;
+    }
+
+    // 3. Pistas y clips
     const int rowIdx = layout_.rowIndexAtY(contentY);
     if (rowIdx < 0) return h;
     h.rowIndex = rowIdx;
@@ -237,6 +313,20 @@ TimelineCanvas::Hit TimelineCanvas::hitTest(const QPointF& pos) const {
         h.clipId = c.value(QStringLiteral("id")).toInt();
         h.clip = c;
 
+        // Comprobar diamantes de keyframes resumen en el borde inferior del clip
+        const double clipBottomContentY = row.y + row.height - 4.0;
+        if (std::abs(contentY - (clipBottomContentY - 6.0)) <= 7.0) {
+            for (const QVariant& kv : c.value(QStringLiteral("keyframes")).toList()) {
+                const double kt = kv.toDouble();
+                const double kx = TimelineLayout::xOf(kt, pps_, scrollX_);
+                if (std::abs(pos.x() - kx) <= kKeyHitPx) {
+                    h.kind = HitKind::ClipKeyframe;
+                    h.keyTimeUs = kt;
+                    return h;
+                }
+            }
+        }
+
         // Comprobar zona de transición al final del clip
         const double transDur = c.value(QStringLiteral("transitionDur")).toDouble();
         if (c.value(QStringLiteral("transitionOut")).toInt() > 0 && transDur > 0.0 && i + 1 < row.clips.size()) {
@@ -254,7 +344,6 @@ TimelineCanvas::Hit TimelineCanvas::hitTest(const QPointF& pos) const {
         const double clipW = x1 - x0;
         if (clipW >= 18.0) {
             if (pos.x() - x0 <= kEdgeHitPx) {
-                // ¿Hay un clip adyacente pegado a la izquierda? -> RollEdge
                 if (i > 0) {
                     const QVariantMap prev = row.clips[i - 1].toMap();
                     const double prevEnd = prev.value(QStringLiteral("start")).toDouble() +
@@ -336,10 +425,19 @@ double TimelineCanvas::snapTime(double candidateUs, int ignoreClipId, bool* snap
 void TimelineCanvas::hoverMoveEvent(QHoverEvent* e) {
     if (drag_.mode != DragMode::None) return;
     const Hit h = hitTest(e->position());
-    if (h.kind == HitKind::Ruler) {
+    const bool hoverChanged = (h.kind != hover_.kind || h.clipId != hover_.clipId ||
+                               h.subRowIndex != hover_.subRowIndex ||
+                               std::abs(h.keyTimeUs - hover_.keyTimeUs) > 1.0);
+    hover_ = h;
+
+    if (h.kind == HitKind::Marker) {
+        setCursor(Qt::PointingHandCursor);
+    } else if (h.kind == HitKind::Ruler) {
         setCursor(Qt::IBeamCursor);
     } else if (tool_ == QLatin1String("cut")) {
         setCursor(Qt::CrossCursor);
+    } else if (h.kind == HitKind::ClipKeyframe || h.kind == HitKind::PropKeyframe) {
+        setCursor(Qt::SizeHorCursor);
     } else if (h.kind == HitKind::TrimLeft || h.kind == HitKind::TrimRight || h.kind == HitKind::RollEdge) {
         setCursor(Qt::SplitHCursor);
     } else if (h.kind == HitKind::ClipBody || h.kind == HitKind::Transition) {
@@ -347,10 +445,18 @@ void TimelineCanvas::hoverMoveEvent(QHoverEvent* e) {
     } else {
         setCursor(Qt::ArrowCursor);
     }
+
+    if (hoverChanged) update();
 }
 
 void TimelineCanvas::hoverLeaveEvent(QHoverEvent*) {
-    if (drag_.mode == DragMode::None) setCursor(Qt::ArrowCursor);
+    if (drag_.mode == DragMode::None) {
+        setCursor(Qt::ArrowCursor);
+        if (hover_.kind != HitKind::None) {
+            hover_ = Hit{};
+            update();
+        }
+    }
 }
 
 void TimelineCanvas::mousePressEvent(QMouseEvent* e) {
@@ -360,6 +466,10 @@ void TimelineCanvas::mousePressEvent(QMouseEvent* e) {
     const Hit h = hitTest(pos);
 
     if (e->button() == Qt::RightButton) {
+        if (h.kind == HitKind::Marker && h.markerIndex >= 0) {
+            emit markerClicked(h.markerIndex, pos.x(), pos.y());
+            return;
+        }
         if (h.clipId > 0) {
             if (selectedClipId_ != h.clipId) emit clipSelected(h.clipId);
             emit clipContextMenuRequested(h.clipId, pos.x(), pos.y());
@@ -368,6 +478,12 @@ void TimelineCanvas::mousePressEvent(QMouseEvent* e) {
     }
 
     if (e->button() != Qt::LeftButton) return;
+
+    // Clic en marcador de la regla
+    if (h.kind == HitKind::Marker && h.markerIndex >= 0) {
+        emit markerClicked(h.markerIndex, pos.x(), pos.y());
+        return;
+    }
 
     // Clic en regla: mover cabezal (scrub)
     if (h.kind == HitKind::Ruler) {
@@ -380,7 +496,25 @@ void TimelineCanvas::mousePressEvent(QMouseEvent* e) {
         return;
     }
 
-    // Herramienta cuchilla: cortar directamente en el punto del clic
+    // Arrastrar keyframe de propiedad (sub-fila) o resumen del clip
+    if (h.kind == HitKind::PropKeyframe || h.kind == HitKind::ClipKeyframe) {
+        emit clipSelected(h.clipId);
+        drag_ = DragState{};
+        drag_.mode = (h.kind == HitKind::PropKeyframe) ? DragMode::PropKeyframe : DragMode::ClipKeyframe;
+        drag_.clipId = h.clipId;
+        drag_.propKey = h.propKey;
+        drag_.currentKeyUs = h.keyTimeUs;
+        drag_.startX = pos.x();
+        drag_.startY = pos.y();
+        drag_.lastX = pos.x();
+        drag_.lastY = pos.y();
+        drag_.pressUs = TimelineLayout::usOf(pos.x(), pps_, scrollX_);
+        autoscrollTimer_.start();
+        emit dragChanged();
+        return;
+    }
+
+    // Herramienta cuchilla
     if (tool_ == QLatin1String("cut") && h.clipId > 0) {
         bool sn = false;
         double guide = 0.0;
@@ -390,7 +524,7 @@ void TimelineCanvas::mousePressEvent(QMouseEvent* e) {
         return;
     }
 
-    // Espacio vacío: iniciar selección por lazo (marquee) y mover cabezal si sólo fue clic
+    // Espacio vacío: selección por lazo (marquee)
     if (h.clipId <= 0) {
         drag_ = DragState{};
         drag_.mode = DragMode::Marquee;
@@ -404,7 +538,7 @@ void TimelineCanvas::mousePressEvent(QMouseEvent* e) {
         return;
     }
 
-    // Selección simple o múltiple (Shift+clic)
+    // Selección múltiple (Shift+clic)
     if (e->modifiers() & Qt::ShiftModifier) {
         QVariantList next = selection_;
         if (next.isEmpty() && selectedClipId_ > 0) next.push_back(selectedClipId_);
@@ -419,7 +553,7 @@ void TimelineCanvas::mousePressEvent(QMouseEvent* e) {
     emit selectionUpdated({});
     emit clipSelected(h.clipId);
 
-    // Iniciar arrastre (Move, TrimLeft, TrimRight, Roll o Slide con Alt)
+    // Iniciar arrastre de clip (Move, TrimLeft, TrimRight, Roll o Slide con Alt)
     drag_ = DragState{};
     drag_.clipId = h.clipId;
     drag_.neighborId = h.neighborId;
@@ -479,9 +613,21 @@ void TimelineCanvas::updateDrag(const QPointF& pos) {
     bool snapped = false;
     double guide = 0.0;
 
-    if (drag_.mode == DragMode::Move) {
+    if (drag_.mode == DragMode::PropKeyframe) {
+        const double targetUs = snapTime(std::max(0.0, curUs), -1, &snapped, &guide);
+        if (std::abs(targetUs - drag_.currentKeyUs) >= 1000.0) {
+            S->editKey(drag_.clipId, drag_.propKey, drag_.currentKeyUs, targetUs,
+                       std::numeric_limits<double>::quiet_NaN(), false);
+            drag_.currentKeyUs = targetUs;
+        }
+    } else if (drag_.mode == DragMode::ClipKeyframe) {
+        const double targetUs = snapTime(std::max(0.0, curUs), -1, &snapped, &guide);
+        if (std::abs(targetUs - drag_.currentKeyUs) >= 1000.0) {
+            S->moveKeyframes(drag_.clipId, drag_.currentKeyUs, targetUs);
+            drag_.currentKeyUs = targetUs;
+        }
+    } else if (drag_.mode == DragMode::Move) {
         double targetStart = std::max(0.0, drag_.origStartUs + deltaUs);
-        // Comprobar snap tanto del inicio como del final del clip
         bool snStart = false, snEnd = false;
         double gStart = 0.0, gEnd = 0.0;
         const double candStart = snapTime(targetStart, drag_.clipId, &snStart, &gStart);
@@ -497,7 +643,6 @@ void TimelineCanvas::updateDrag(const QPointF& pos) {
         }
         S->moveClip(drag_.clipId, targetStart);
 
-        // Cambio de pista vertical si el ratón entra en otra pista compatible
         const double contentY = pos.y() - TimelineLayout::kRulerHeight + scrollY_;
         const int targetRow = layout_.rowIndexAtY(contentY);
         int nextDrop = -1;
@@ -581,6 +726,18 @@ void TimelineCanvas::finishDrag(bool commit) {
 void TimelineCanvas::mouseDoubleClickEvent(QMouseEvent* e) {
     if (e->button() != Qt::LeftButton) return;
     const Hit h = hitTest(e->position());
+    if (h.kind == HitKind::PropKeyframe && h.clipId > 0) {
+        // Doble clic en un keyframe de propiedad: borrarlo
+        if (auto* S = StudioController::instance()) {
+            S->editKey(h.clipId, h.propKey, h.keyTimeUs, h.keyTimeUs,
+                       std::numeric_limits<double>::quiet_NaN(), true);
+        }
+        return;
+    }
+    if (h.kind == HitKind::Marker && h.markerIndex >= 0) {
+        emit markerClicked(h.markerIndex, e->position().x(), e->position().y());
+        return;
+    }
     if (h.kind == HitKind::Transition && h.clipId > 0 && h.neighborId > 0) {
         emit transitionRequested(h.clipId, h.neighborId);
         return;
@@ -639,12 +796,11 @@ void TimelineCanvas::paint(QPainter* p) {
 
     p->fillRect(QRectF(0, 0, w, h), kInk);
 
-    // Pistas y clips (recortados bajo la regla)
     p->save();
     p->setClipRect(QRectF(0, TimelineLayout::kRulerHeight, w, std::max(0.0, h - TimelineLayout::kRulerHeight)));
     paintTracks(p, w, h);
+    paintSubRows(p, w, h);
 
-    // Selección por lazo (marquee)
     if (drag_.mode == DragMode::Marquee && drag_.moved && !marqueeRect_.isNull()) {
         p->fillRect(marqueeRect_, QColor(kInteractive.red(), kInteractive.green(), kInteractive.blue(), 34));
         p->setPen(QPen(kInteractive, 1.0));
@@ -652,20 +808,16 @@ void TimelineCanvas::paint(QPainter* p) {
     }
     p->restore();
 
-    // Regla superior (fija, no scrollea en Y)
     paintRuler(p, w);
 
-    // Línea guía magnética de snapping
     if (hasSnapGuide_) {
         const double gx = TimelineLayout::xOf(snapGuideUs_, pps_, scrollX_);
         if (gx >= 0.0 && gx <= w) {
-            QPen pen(kSnap, 1.0, Qt::DashLine);
-            p->setPen(pen);
+            p->setPen(QPen(kSnap, 1.0, Qt::DashLine));
             p->drawLine(QPointF(gx, 0.0), QPointF(gx, h));
         }
     }
 
-    // Cabezal de reproducción
     paintPlayhead(p, h);
 }
 
@@ -673,7 +825,6 @@ void TimelineCanvas::paintRuler(QPainter* p, double w) const {
     const double rh = TimelineLayout::kRulerHeight;
     p->fillRect(QRectF(0, 0, w, rh), kSurface0);
 
-    // Área de trabajo (In / Out)
     if (workEndUs_ > workStartUs_) {
         const double wx0 = std::max(0.0, TimelineLayout::xOf(workStartUs_, pps_, scrollX_));
         const double wx1 = std::min(w, TimelineLayout::xOf(workEndUs_, pps_, scrollX_));
@@ -684,7 +835,6 @@ void TimelineCanvas::paintRuler(QPainter* p, double w) const {
         }
     }
 
-    // Ticks adaptativos
     const double stepSec = niceRulerStep(pps_);
     const double startSec = std::max(0.0, std::floor(TimelineLayout::usOf(0.0, pps_, scrollX_) / 1e6 / stepSec) * stepSec);
     const double endSec = TimelineLayout::usOf(w, pps_, scrollX_) / 1e6 + stepSec;
@@ -701,7 +851,6 @@ void TimelineCanvas::paintRuler(QPainter* p, double w) const {
         p->setPen(kText3);
         p->drawText(QPointF(x + 4.0, rh - 12.0), formatRulerTime(t));
 
-        // Sub-ticks
         const int sub = 4;
         p->setPen(kLine);
         for (int k = 1; k < sub; ++k) {
@@ -710,23 +859,30 @@ void TimelineCanvas::paintRuler(QPainter* p, double w) const {
         }
     }
 
-    // Marcadores de composición
-    for (const QVariant& mv : markers_) {
-        const QVariantMap m = mv.toMap();
+    for (int mi = 0; mi < markers_.size(); ++mi) {
+        const QVariantMap m = markers_[mi].toMap();
         const double mx = TimelineLayout::xOf(m.value(QStringLiteral("t")).toDouble(), pps_, scrollX_);
         if (mx < -20.0 || mx > w + 20.0) continue;
+        const bool hot = (hover_.kind == HitKind::Marker && hover_.markerIndex == mi);
         QPainterPath pin;
-        pin.moveTo(mx - 4.0, 2.0);
-        pin.lineTo(mx + 4.0, 2.0);
-        pin.lineTo(mx + 4.0, 8.0);
-        pin.lineTo(mx, 12.0);
-        pin.lineTo(mx - 4.0, 8.0);
+        pin.moveTo(mx - 4.5, 2.0);
+        pin.lineTo(mx + 4.5, 2.0);
+        pin.lineTo(mx + 4.5, 8.5);
+        pin.lineTo(mx, 13.0);
+        pin.lineTo(mx - 4.5, 8.5);
         pin.closeSubpath();
-        p->fillPath(pin, kSnap);
+        p->fillPath(pin, hot ? kText1 : kSnap);
         const QString name = m.value(QStringLiteral("name")).toString();
         if (!name.isEmpty()) {
-            p->setPen(kSnap);
-            p->drawText(QPointF(mx + 6.0, 10.0), name.left(18));
+            const QString tag = name.left(18);
+            const QFontMetricsF fm(f);
+            const double tw = fm.horizontalAdvance(tag) + 8.0;
+            const QRectF pill(mx + 6.0, 1.5, tw, 12.5);
+            p->fillRect(pill, QColor(kSurface0.red(), kSurface0.green(), kSurface0.blue(), 235));
+            p->setPen(QPen(hot ? kText1 : QColor(kSnap.red(), kSnap.green(), kSnap.blue(), 140), 0.8));
+            p->drawRoundedRect(pill, 3.0, 3.0);
+            p->setPen(hot ? kText1 : kSnap);
+            p->drawText(pill.adjusted(4.0, 0.0, -2.0, 0.0), Qt::AlignVCenter | Qt::AlignLeft, tag);
         }
     }
 
@@ -738,7 +894,6 @@ void TimelineCanvas::paintTracks(QPainter* p, double w, double h) const {
     const double visStartUs = TimelineLayout::usOf(-20.0, pps_, scrollX_);
     const double visEndUs = TimelineLayout::usOf(w + 20.0, pps_, scrollX_);
 
-    // Divisor entre pistas de vídeo y de audio (estilo Moga Video Edit)
     if (layout_.hasDivider()) {
         const double dy = TimelineLayout::kRulerHeight + layout_.dividerY() - scrollY_;
         p->fillRect(QRectF(0, dy, w, TimelineLayout::kDivider), kSurface0);
@@ -760,13 +915,66 @@ void TimelineCanvas::paintTracks(QPainter* p, double w, double h) const {
             p->drawRect(QRectF(0.5, ry + 0.5, w - 1.0, row.height - 1.0));
         }
 
-        // Separador inferior de pista
         p->setPen(kLine);
         p->drawLine(QPointF(0, ry + row.height), QPointF(w, ry + row.height));
 
-        // Clips de la pista
         for (const QVariant& cv : row.clips) {
             paintClip(p, row, cv.toMap(), visStartUs, visEndUs);
+        }
+    }
+}
+
+void TimelineCanvas::paintSubRows(QPainter* p, double w, double h) const {
+    for (int si = 0; si < static_cast<int>(layout_.subRows().size()); ++si) {
+        const auto& sub = layout_.subRows()[static_cast<size_t>(si)];
+        const double sy = TimelineLayout::kRulerHeight + sub.y - scrollY_;
+        if (sy + sub.height < TimelineLayout::kRulerHeight || sy > h) continue;
+
+        p->fillRect(QRectF(0, sy, w, sub.height), kSubBg);
+        const double midY = sy + sub.height * 0.5;
+        p->setPen(kLine);
+        p->drawLine(QPointF(0, sy + sub.height), QPointF(w, sy + sub.height));
+
+        // Conectar claves consecutivas con una línea tenue
+        double prevX = -1e9;
+        for (const QVariant& kv : sub.keys) {
+            const QVariantList tuple = kv.toList();
+            if (tuple.isEmpty()) continue;
+            const double kt = tuple[0].toDouble();
+            const double kx = TimelineLayout::xOf(kt, pps_, scrollX_);
+            if (prevX > -1e8 && kx >= 0.0 && prevX <= w) {
+                p->setPen(QPen(QColor(kSnap.red(), kSnap.green(), kSnap.blue(), 80), 1.0));
+                p->drawLine(QPointF(prevX, midY), QPointF(kx, midY));
+            }
+            prevX = kx;
+        }
+
+        // Diamantes de keyframes coloreados por curva de interpolación
+        for (const QVariant& kv : sub.keys) {
+            const QVariantList tuple = kv.toList();
+            if (tuple.isEmpty()) continue;
+            const double kt = tuple[0].toDouble();
+            const int interp = tuple.size() >= 3 ? tuple[2].toInt() : 2;
+            const double kx = TimelineLayout::xOf(kt, pps_, scrollX_);
+            if (kx < -10.0 || kx > w + 10.0) continue;
+
+            const bool hot = (hover_.kind == HitKind::PropKeyframe && hover_.subRowIndex == si &&
+                              std::abs(hover_.keyTimeUs - kt) < 1500.0);
+            const bool activeDrag = (drag_.mode == DragMode::PropKeyframe && drag_.clipId == sub.clipId &&
+                                     drag_.propKey == sub.propKey && std::abs(drag_.currentKeyUs - kt) < 1500.0);
+            const double r = (hot || activeDrag) ? 5.2 : 4.2;
+
+            QPainterPath d;
+            d.moveTo(kx, midY - r);
+            d.lineTo(kx + r, midY);
+            d.lineTo(kx, midY + r);
+            d.lineTo(kx - r, midY);
+            d.closeSubpath();
+            p->fillPath(d, activeDrag ? kInteractive : keyframeColor(interp));
+            if (hot || activeDrag) {
+                p->setPen(QPen(kText1, 1.2));
+                p->drawPath(d);
+            }
         }
     }
 }
@@ -796,11 +1004,9 @@ void TimelineCanvas::paintClip(QPainter* p, const TimelineRow& row, const QVaria
     p->fillPath(clipPath, clipFillColor(kind, row.kind));
     p->setClipPath(clipPath);
 
-    // Barra superior de acento (2px)
     const QColor accent = clipAccentColor(kind, row.kind);
     p->fillRect(QRectF(rect.left(), rect.top(), rect.width(), 2.0), accent);
 
-    // Contenido visual: tira de miniaturas de vídeo y forma de onda (MediaStrips)
     const double headerH = rect.height() >= 34.0 ? 18.0 : rect.height();
     const QRectF bodyRect(rect.left() + 1.0, rect.top() + headerH, rect.width() - 2.0, std::max(0.0, rect.height() - headerH - 1.0));
     const quint32 srcId = static_cast<quint32>(std::max(0, clip.value(QStringLiteral("source")).toInt()));
@@ -829,7 +1035,6 @@ void TimelineCanvas::paintClip(QPainter* p, const TimelineRow& row, const QVaria
 
             if (isAudioClip || strips->hasAudio(srcId)) {
                 const double waveH = isAudioClip ? bodyRect.height() : std::min(16.0, bodyRect.height() * 0.4);
-                const double waveTop = bodyRect.bottom() - waveH;
                 const double visLeft = std::max(bodyRect.left(), 0.0);
                 const double visRight = std::min(bodyRect.right(), width());
                 p->setPen(QPen(QColor(kInteractive.red(), kInteractive.green(), kInteractive.blue(), isAudioClip ? 200 : 140), 1.0));
@@ -843,7 +1048,6 @@ void TimelineCanvas::paintClip(QPainter* p, const TimelineRow& row, const QVaria
                         p->drawLine(QPointF(px, bodyRect.bottom() - 1.0), QPointF(px, bodyRect.bottom() - 1.0 - bh));
                     }
                 }
-                (void)waveTop;
             }
         }
     }
@@ -885,27 +1089,33 @@ void TimelineCanvas::paintClip(QPainter* p, const TimelineRow& row, const QVaria
         p->drawRect(tr);
     }
 
-    // Diamantes de keyframes del clip
-    const QVariantList keys = clip.value(QStringLiteral("keys")).toList();
+    // Diamantes de keyframes resumen del clip (arrastrables con moveKeyframes)
+    const QVariantList keys = clip.value(QStringLiteral("keyframes")).toList();
     if (!keys.isEmpty()) {
         const double ky = rect.bottom() - 6.0;
         for (const QVariant& kv : keys) {
-            const double kt = kv.toMap().value(QStringLiteral("t")).toDouble();
+            const double kt = kv.toDouble();
             const double kx = TimelineLayout::xOf(kt, pps_, scrollX_);
             if (kx < rect.left() || kx > rect.right()) continue;
+            const bool hot = (hover_.kind == HitKind::ClipKeyframe && hover_.clipId == id &&
+                              std::abs(hover_.keyTimeUs - kt) < 1500.0);
+            const double r = hot ? 4.8 : 3.8;
             QPainterPath d;
-            d.moveTo(kx, ky - 3.5);
-            d.lineTo(kx + 3.5, ky);
-            d.lineTo(kx, ky + 3.5);
-            d.lineTo(kx - 3.5, ky);
+            d.moveTo(kx, ky - r);
+            d.lineTo(kx + r, ky);
+            d.lineTo(kx, ky + r);
+            d.lineTo(kx - r, ky);
             d.closeSubpath();
-            p->fillPath(d, kSnap);
+            p->fillPath(d, hot ? kInteractive : kSnap);
+            if (hot) {
+                p->setPen(QPen(kText1, 1.0));
+                p->drawPath(d);
+            }
         }
     }
 
     p->restore();
 
-    // Borde exterior de selección
     const QPen borderPen(selected ? kText1 : (inSel ? kInteractive : QColor(255, 255, 255, 34)),
                          (selected || inSel) ? 1.8 : 1.0);
     p->setPen(borderPen);
@@ -916,7 +1126,6 @@ void TimelineCanvas::paintPlayhead(QPainter* p, double h) const {
     const double px = TimelineLayout::xOf(playheadUs_, pps_, scrollX_);
     if (px < -10.0 || px > width() + 10.0) return;
 
-    // Cabeza del playhead en la regla
     QPainterPath cap;
     cap.moveTo(px - 6.0, 2.0);
     cap.lineTo(px + 6.0, 2.0);
@@ -926,7 +1135,6 @@ void TimelineCanvas::paintPlayhead(QPainter* p, double h) const {
     cap.closeSubpath();
     p->fillPath(cap, kDanger);
 
-    // Línea vertical nítida
     p->setPen(QPen(kDanger, 1.5));
     p->drawLine(QPointF(px, 15.0), QPointF(px, h));
 }

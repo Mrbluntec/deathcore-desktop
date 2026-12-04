@@ -89,9 +89,29 @@ Rectangle {
                 Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: Theme.line }
                 Rectangle { width: 3; height: parent.height; color: Theme.trackColor(head.modelData.kind); opacity: head.modelData.placeholder ? 0.35 : 1 }
 
+                // Desplegable de sub-filas de keyframes (Fase 2)
+                AbstractButton {
+                    id: expBtn
+                    visible: !!root.canvas && !head.modelData.placeholder && root.canvas.rowHasKeyframes(index)
+                    anchors { left: parent.left; leftMargin: 5; verticalCenter: parent.verticalCenter }
+                    width: 16; height: 20
+                    hoverEnabled: true
+                    readonly property bool expanded: !!root.canvas && root.canvas.rowExpanded(index)
+                    ToolTip.visible: hovered; ToolTip.delay: 450
+                    ToolTip.text: expanded ? qsTr("Ocultar propiedades animadas") : qsTr("Desplegar propiedades animadas (keyframes)")
+                    onClicked: if (root.canvas) root.canvas.toggleRowExpanded(index)
+                    background: Rectangle { radius: 3; color: expBtn.hovered ? Theme.surface2 : "transparent" }
+                    contentItem: Text {
+                        text: expBtn.expanded ? "▾" : "▸"
+                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                        font { family: Theme.sans; pixelSize: 10; weight: Font.Bold }
+                        color: expBtn.expanded ? Theme.snap : (expBtn.hovered ? Theme.text1 : Theme.text3)
+                    }
+                }
+
                 // Título y metadatos
                 Column {
-                    anchors { left: parent.left; leftMargin: 10; right: btnsRow.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                    anchors { left: parent.left; leftMargin: expBtn.visible ? 22 : 10; right: btnsRow.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
                     spacing: 2
                     Text {
                         width: parent.width
@@ -207,6 +227,48 @@ Rectangle {
                             font { family: Theme.mono; pixelSize: 10; weight: Font.Bold }
                             color: lockBtn.on ? Theme.snap : (lockBtn.hovered ? Theme.text2 : Theme.text4)
                         }
+                    }
+                }
+            }
+        }
+
+        // Sub-filas desplegadas de propiedades animadas (sincronizadas al píxel con TimelineCanvas)
+        Repeater {
+            model: root.canvas ? root.canvas.subRowsModel : []
+            delegate: Rectangle {
+                id: subHead
+                required property var modelData
+                x: 0
+                y: subHead.modelData.y - root.scrollY
+                width: parent.width
+                height: subHead.modelData.height
+                color: "#090c14"
+
+                Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: Theme.line }
+                Rectangle { width: 2; height: parent.height; x: 12; color: Theme.snap; opacity: 0.45 }
+
+                Text {
+                    anchors { left: parent.left; leftMargin: 22; right: keyBtn.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                    elide: Text.ElideRight
+                    text: subHead.modelData.propLabel
+                    color: Theme.text2
+                    font { family: Theme.sans; pixelSize: Theme.fontMeta }
+                }
+
+                AbstractButton {
+                    id: keyBtn
+                    anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                    width: 20; height: 18
+                    hoverEnabled: true
+                    ToolTip.visible: hovered; ToolTip.delay: 450
+                    ToolTip.text: qsTr("Poner o quitar keyframe en el cabezal")
+                    onClicked: Studio.toggleKeyframe(subHead.modelData.clipId, -1, subHead.modelData.propKey)
+                    background: Rectangle { radius: 3; color: keyBtn.hovered ? Theme.surface2 : "transparent" }
+                    contentItem: Text {
+                        text: "◆"
+                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                        font { family: Theme.sans; pixelSize: 10 }
+                        color: keyBtn.hovered ? Theme.interactive : Theme.snap
                     }
                 }
             }

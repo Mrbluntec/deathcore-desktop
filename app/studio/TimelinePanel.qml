@@ -802,6 +802,7 @@ Rectangle {
                     onSelectionUpdated: (ids) => { tl.selection = ids }
                     onEditTextRequested: (clipId) => tl.editTextRequested(clipId)
                     onTransitionRequested: (aId, bId) => tl.transitionRequested(aId, bId)
+                    onMarkerClicked: (idx, mx, my) => markerPopup.openFor(idx, mx, my)
                     onClipContextMenuRequested: (clipId, mx, my) => {
                         for (let r = 0; r < tl.rows.length; ++r) {
                             const row = tl.rows[r]
@@ -846,6 +847,80 @@ Rectangle {
                     })
                 }
                 onFitRequested: tl.fitZoom()
+            }
+        }
+    }
+
+    // ── panel flotante de marcador (estilo Moga Video Edit) ──────────
+    Popup {
+        id: markerPopup
+        property int markerIndex: -1
+        property real markerTimeUs: 0
+        width: 248
+        padding: 10
+        modal: false
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+        function openFor(idx, mx, my) {
+            const list = Studio.markers || []
+            if (idx < 0 || idx >= list.length) return
+            markerIndex = idx
+            markerTimeUs = list[idx].t || 0
+            markerNameField.text = list[idx].name || ""
+            x = Math.max(8, Math.min(tl.width - width - 8, Theme.trackHeaderWidth + mx - width / 2))
+            y = Math.max(40, Math.min(tl.height - 120, 74))
+            open()
+            markerNameField.forceActiveFocus()
+            markerNameField.selectAll()
+        }
+        function commitName() {
+            const list = (Studio.markers || []).slice()
+            if (markerIndex < 0 || markerIndex >= list.length) return
+            list[markerIndex] = { t: list[markerIndex].t, name: markerNameField.text.trim() }
+            Studio.setMarkers(list)
+            close()
+        }
+        function removeMarker() {
+            const list = (Studio.markers || []).slice()
+            if (markerIndex < 0 || markerIndex >= list.length) return
+            list.splice(markerIndex, 1)
+            Studio.setMarkers(list)
+            close()
+        }
+
+        background: Rectangle {
+            radius: Theme.radiusCard
+            color: Theme.surface2
+            border { width: 1; color: Theme.lineStrong }
+        }
+        contentItem: ColumnLayout {
+            spacing: 8
+            RowLayout {
+                Layout.fillWidth: true
+                Text {
+                    text: qsTr("Marcador · %1").arg(Studio.timecode(markerPopup.markerTimeUs))
+                    color: Theme.snap
+                    font { family: Theme.mono; pixelSize: Theme.fontMeta; weight: Font.DemiBold }
+                    Layout.fillWidth: true
+                }
+            }
+            TextField {
+                id: markerNameField
+                Layout.fillWidth: true
+                placeholderText: qsTr("Nombre del marcador…")
+                color: Theme.text1
+                font { family: Theme.sans; pixelSize: Theme.fontSmall }
+                background: Rectangle { radius: Theme.radiusControl; color: Theme.surface0; border { width: 1; color: markerNameField.activeFocus ? Theme.interactive : Theme.line } }
+                onAccepted: markerPopup.commitName()
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                TextButton { text: qsTr("Ir"); onClicked: { Studio.seek(markerPopup.markerTimeUs); markerPopup.close() } }
+                TextButton { text: qsTr("Eliminar"); kind: "danger"; onClicked: markerPopup.removeMarker() }
+                Item { Layout.fillWidth: true }
+                TextButton { text: qsTr("Guardar"); kind: "primary"; onClicked: markerPopup.commitName() }
             }
         }
     }

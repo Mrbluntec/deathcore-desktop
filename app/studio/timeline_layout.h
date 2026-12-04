@@ -1,10 +1,11 @@
 // ESCRITORIO · Estudio: geometría vertical compartida entre el lienzo de la
 // línea de tiempo (TimelineCanvas) y las cabeceras de pista (TimelineTrackHeaders).
 //
-// Inspirado en TimelineLayout.swift de Moga Video Edit: una única fuente de
-// verdad para que las pistas del lienzo y sus cabeceras nunca puedan quedar
-// desalineadas.
+// Fase 2: soporta sub-filas desplegables de propiedades animadas (keyframes)
+// debajo de cada pista, manteniendo alineación exacta al píxel entre cabeceras
+// y lienzo.
 #pragma once
+#include <QSet>
 #include <QString>
 #include <QVariantList>
 #include <QVariantMap>
@@ -20,6 +21,8 @@ struct TimelineRow {
     bool locked = false;
     bool muted = false;
     bool ducked = false;
+    bool hasKeyframes = false;
+    bool expanded = false;
     QString kind;
     QString label;
     QString name;
@@ -28,25 +31,39 @@ struct TimelineRow {
     QVariantList clips;
 };
 
+struct TimelineSubRow {
+    int parentModelIndex = 0;
+    int clipId = 0;
+    QString propKey;          // "pos_x", "scale_x", "opacity", ...
+    QString propLabel;        // etiqueta legible ("Posición X", ...)
+    double y = 0.0;
+    double height = 24.0;
+    QVariantList keys;        // [[t_us, value, interp_mode], ...]
+};
+
 class TimelineLayout {
 public:
     static constexpr double kRulerHeight = 28.0;
     static constexpr double kGap = 1.0;
     static constexpr double kDivider = 9.0;
+    static constexpr double kSubRowHeight = 24.0;
     static constexpr double kMinRowHeight = 36.0;
     static constexpr double kMaxRowHeight = 112.0;
     static constexpr double kDefaultRowHeight = 64.0;
     static constexpr double kLeftPad = 14.0;
 
-    void rebuild(const QVariantList& tracks, double rowHeight);
+    void rebuild(const QVariantList& tracks, double rowHeight, const QSet<int>& expandedRows = {});
 
     const std::vector<TimelineRow>& rows() const { return rows_; }
+    const std::vector<TimelineSubRow>& subRows() const { return subRows_; }
     double dividerY() const { return dividerY_; }
     bool hasDivider() const { return hasDivider_; }
     double contentHeight() const { return contentHeight_; }
 
-    // Devuelve el índice dentro de rows() o -1 si está fuera.
+    // Devuelve el índice dentro de rows() o -1 si está fuera (o en una sub-fila).
     int rowIndexAtY(double contentY) const;
+    // Devuelve el índice dentro de subRows() o -1 si no está en una sub-fila.
+    int subRowIndexAtY(double contentY) const;
     const TimelineRow* rowForTrack(int trackIndex, bool isAudio) const;
 
     static double xOf(double us, double pps, double scrollX) {
@@ -59,6 +76,7 @@ public:
 
 private:
     std::vector<TimelineRow> rows_;
+    std::vector<TimelineSubRow> subRows_;
     double dividerY_ = -1.0;
     bool hasDivider_ = false;
     double contentHeight_ = 0.0;

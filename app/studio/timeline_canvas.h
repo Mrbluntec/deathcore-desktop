@@ -1,15 +1,14 @@
 // ESCRITORIO · Estudio: lienzo único nativo de la línea de tiempo en C++/Qt 6.
 //
-// Equivalente en Qt Quick 6 a TimelineCanvas.swift de Moga Video Edit:
-// dibuja regla, área de trabajo, marcadores, pistas, clips (con miniaturas de
-// MediaStrips y ondas de audio), transiciones, keyframes, selección por lazo,
-// guías de snapping y cabezal en un único QQuickPaintedItem, con hit-testing
-// geométrico centralizado y autoscroll al arrastrar.
+// Fase 1: dibujo directo QPainter, hit-test, snapping, autoscroll, trim/roll/slide/marquee.
+// Fase 2: sub-filas desplegables de propiedades, arrastre y borrado directo de
+// keyframes (clip y propiedad), y selección de marcadores en la regla.
 #pragma once
 #include "timeline_layout.h"
 #include <QPointF>
 #include <QQuickPaintedItem>
 #include <QRectF>
+#include <QSet>
 #include <QTimer>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
@@ -41,6 +40,7 @@ class TimelineCanvas : public QQuickPaintedItem {
     Q_PROPERTY(bool hasDivider READ hasDivider NOTIFY layoutChanged)
     Q_PROPERTY(int dropTargetRow READ dropTargetRow NOTIFY dragChanged)
     Q_PROPERTY(bool dragging READ dragging NOTIFY dragChanged)
+    Q_PROPERTY(QVariantList subRowsModel READ subRowsModel NOTIFY layoutChanged)
 
 public:
     explicit TimelineCanvas(QQuickItem* parent = nullptr);
@@ -83,8 +83,12 @@ public:
     bool hasDivider() const { return layout_.hasDivider(); }
     int dropTargetRow() const { return dropTargetRow_; }
     bool dragging() const { return drag_.mode != DragMode::None; }
+    QVariantList subRowsModel() const;
 
     Q_INVOKABLE double rowY(int modelIndex) const;
+    Q_INVOKABLE bool rowHasKeyframes(int modelIndex) const;
+    Q_INVOKABLE bool rowExpanded(int modelIndex) const;
+    Q_INVOKABLE void toggleRowExpanded(int modelIndex);
 
 signals:
     void dataChanged();
@@ -100,12 +104,13 @@ signals:
     void clipContextMenuRequested(int clipId, double x, double y);
     void editTextRequested(int clipId);
     void transitionRequested(int aId, int bId);
+    void markerClicked(int markerIndex, double x, double y);
     void zoomRequested(double factor, double anchorX);
     void scrollDeltaRequested(double dx, double dy);
 
 protected:
     void hoverMoveEvent(QHoverEvent* e) override;
-    void hoverLeaveEvent(QHoverEvent* e) override;
+    void hoverLeaveEvent(QHoverEvent*) override;
     void mousePressEvent(QMouseEvent* e) override;
     void mouseMoveEvent(QMouseEvent* e) override;
     void mouseReleaseEvent(QMouseEvent* e) override;
@@ -113,16 +118,20 @@ protected:
     void wheelEvent(QWheelEvent* e) override;
 
 private:
-    enum class HitKind { None, Ruler, ClipBody, TrimLeft, TrimRight, RollEdge, Transition };
+    enum class HitKind { None, Ruler, Marker, ClipBody, TrimLeft, TrimRight, RollEdge, Transition, ClipKeyframe, PropKeyframe };
     struct Hit {
         HitKind kind = HitKind::None;
         int rowIndex = -1;
+        int subRowIndex = -1;
         int clipId = 0;
         int neighborId = 0;       // para RollEdge / Transition
+        int markerIndex = -1;     // para Marker
+        double keyTimeUs = 0.0;   // para ClipKeyframe / PropKeyframe
+        QString propKey;          // para PropKeyframe
         QVariantMap clip;
     };
 
-    enum class DragMode { None, Scrub, Move, TrimLeft, TrimRight, Roll, Slide, Marquee };
+    enum class DragMode { None, Scrub, Move, TrimLeft, TrimRight, Roll, Slide, Marquee, ClipKeyframe, PropKeyframe };
     struct DragState {
         DragMode mode = DragMode::None;
         int clipId = 0;
@@ -134,6 +143,8 @@ private:
         double startY = 0.0;
         double origStartUs = 0.0;
         double origDurationUs = 0.0;
+        double currentKeyUs = 0.0;
+        QString propKey;
         double pressUs = 0.0;
         double lastX = 0.0;
         double lastY = 0.0;
@@ -150,12 +161,14 @@ private:
 
     void paintRuler(QPainter* p, double w) const;
     void paintTracks(QPainter* p, double w, double h) const;
+    void paintSubRows(QPainter* p, double w, double h) const;
     void paintClip(QPainter* p, const TimelineRow& row, const QVariantMap& clip,
                    double visStartUs, double visEndUs) const;
     void paintPlayhead(QPainter* p, double h) const;
 
     TimelineLayout layout_;
     QVariantList rows_;
+    QSet<int> expandedRows_;
     int selectedClipId_ = 0;
     QVariantList selection_;
     QString tool_ = QStringLiteral("select");
@@ -172,6 +185,7 @@ private:
     QVariantList markers_;
 
     DragState drag_;
+    Hit hover_;
     int dropTargetRow_ = -1;
     bool hasSnapGuide_ = false;
     double snapGuideUs_ = 0.0;
