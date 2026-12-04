@@ -50,6 +50,8 @@ qt_add_qml_module(dcore_studio
         commands_roto.cpp commands_history.cpp commands_workspace.cpp
         perception.h perception.cpp
         mcp_server.h mcp_server.cpp
+        timeline_layout.h timeline_layout.cpp
+        timeline_canvas.h timeline_canvas.cpp
     QML_FILES
         Main.qml
         ManualDialog.qml
@@ -63,6 +65,8 @@ qt_add_qml_module(dcore_studio
         InspectorPanel.qml
         TimelinePanel.qml
         TimelineRuler.qml
+        TimelineTrackHeaders.qml
+        TimelineRangeBars.qml
         StatusBar.qml
         IconButton.qml
         TextButton.qml

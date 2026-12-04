@@ -35,26 +35,35 @@ Rectangle {
     property real lockedDurationSec: 0
     readonly property real durationSec: lockedDurationSec > 0 ? lockedDurationSec : Math.max(0.001, Studio.duration / 1e6)
     readonly property real activeLaneWidth: Math.max(160,
-        Studio.layerMode ? (layerTl.width - layerTl.leftW) : scroller.width)
+        Studio.layerMode ? (layerTl.width - layerTl.leftW) : (tlCanvas ? tlCanvas.width : width - Theme.trackHeaderWidth))
     readonly property real pps: Math.max(1, (activeLaneWidth - 44) / durationSec * zoom)   // píxeles por segundo
+    property real scrollX: 0
+    property real scrollY: 0
+    readonly property real totalContentWidth: Math.max(activeLaneWidth, durationSec * pps + 120)
+    readonly property real maxScrollX: Math.max(0, totalContentWidth - activeLaneWidth)
+    readonly property real maxScrollY: tlCanvas ? Math.max(0, tlCanvas.contentHeight - Math.max(1, tlCanvas.height - tlCanvas.rulerHeight)) : 0
+    function clampScroll() {
+        scrollX = Math.max(0, Math.min(scrollX, maxScrollX))
+        scrollY = Math.max(0, Math.min(scrollY, maxScrollY))
+    }
     function fitZoom() {
         zoom = 1.0
-        scroller.contentX = 0
+        scrollX = 0
         if (layerTl) layerTl.resetScroll()
     }
     onZoomChanged: {
         if (zoom <= 1.01) {
-            scroller.contentX = 0
+            scrollX = 0
             if (layerTl) layerTl.resetScroll()
         } else {
             Qt.callLater(() => {
-                scroller.contentX = Math.max(0, Math.min(scroller.contentX, Math.max(0, scroller.contentWidth - scroller.width)))
+                clampScroll()
                 if (layerTl) layerTl.clampScroll()
             })
         }
     }
-    readonly property int rowHeight: 76   // alto para ver miniaturas y onda dentro del clip
-    readonly property int rulerHeight: 32
+    property real rowHeight: 64   // escalable desde RowScaleBar (36–112 px)
+    readonly property int rulerHeight: 28
     readonly property var rows: hasAudioTracks ? Studio.tracks
         : Studio.tracks.concat([{ index: -1, label: "A1", name: qsTr("Música y voz"), kind: "audio", isAudio: true, clips: [], placeholder: true }])
 
@@ -728,492 +737,115 @@ Rectangle {
             }
         }
 
-        RowLayout {
+        ColumnLayout {
             visible: tl.viewMode === "timeline" && !Studio.layerMode
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: 0
 
-            // ── cabeceras de pista ──────────────────────────────
-            Rectangle {
-                Layout.preferredWidth: Theme.trackHeaderWidth
-                Layout.fillHeight: true
-                color: Theme.surface0
-                clip: true
-                Rectangle { anchors { right: parent.right; top: parent.top; bottom: parent.bottom } width: 1; color: Theme.line }
-                Column {
-                    anchors { left: parent.left; right: parent.right; rightMargin: 1 }
-                    y: -scroller.contentY                  // sigue al desplazamiento vertical de las pistas
-                    Item { width: parent.width; height: tl.rulerHeight }
-                    Repeater {
-                        model: tl.rows
-                        delegate: Rectangle {
-                            id: head
-                            required property var modelData
-                            required property int index
-                            width: parent.width
-                            height: tl.rowHeight
-                            readonly property bool chosen: !head.modelData.placeholder && tl.selectedTrack === head.modelData.index
-                                                           && tl.selectedTrackAudio === !!head.modelData.isAudio
-                            color: tl.drag && tl.drag.row === index && tl.drag.row !== tl.drag.fromRow ? Theme.surface2
-                                 : chosen ? Theme.surface3 : (headMa.containsMouse && !head.modelData.placeholder ? Theme.surface1 : "transparent")
-                            // Clic en la cabecera: el inspector muestra la PISTA
-                            // (va debajo de los botones: estos ganan el clic).
-                            MouseArea {
-                                id: headMa
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                enabled: !head.modelData.placeholder
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: tl.selectTrack(head.modelData.index, !!head.modelData.isAudio)
-                            }
-                            Rectangle {
-                                visible: head.chosen
-                                anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
-                                width: 2; color: Theme.interactive
-                            }
-                            Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: Qt.rgba(1, 1, 1, 0.04) }
-                            Rectangle { width: 3; height: parent.height; color: Theme.trackColor(head.modelData.kind); opacity: head.modelData.placeholder ? 0.35 : 1 }
-                            Column {
-                                anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter }
-                                spacing: 2
-                                Text {
-                                    text: head.modelData.label + " · " + head.modelData.name
-                                    color: head.modelData.placeholder ? Theme.text3 : Theme.text1
-                                    font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: Font.DemiBold }
-                                }
-                                Text {
-                                    text: head.modelData.placeholder ? qsTr("Música y voz") : (head.modelData.locked ? qsTr("Bloqueada · %n clip(s)", "", head.modelData.clips.length) : qsTr("%n clip(s)", "", head.modelData.clips.length))
-                                    color: head.modelData.locked ? Theme.snap : Theme.text3
-                                    font { family: Theme.sans; pixelSize: Theme.fontMeta }
-                                }
-                            }
-                            // candado: una pista bloqueada no se corre cuando otra cierra un hueco
-                            AbstractButton {
-                                id: lockBtn
-                                visible: !head.modelData.placeholder
-                                anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
-                                width: 24; height: 24
-                                focusPolicy: Qt.StrongFocus
-                                hoverEnabled: true
-                                readonly property bool on: !!head.modelData.locked
-                                Accessible.role: Accessible.CheckBox
-                                Accessible.checked: on
-                                Accessible.name: on ? qsTr("Desbloquear la pista %1").arg(head.modelData.label) : qsTr("Bloquear la pista %1").arg(head.modelData.label)
-                                ToolTip.visible: hovered
-                                ToolTip.delay: 500
-                                ToolTip.text: on ? qsTr("Pista bloqueada: no se mueve al cerrar huecos en otras pistas") : qsTr("Bloquear: que no se mueva al cerrar huecos en otras pistas")
-                                onClicked: Studio.setTrackLocked(head.modelData.index, !!head.modelData.isAudio, !on)
-                                background: Rectangle { radius: 5; color: lockBtn.hovered || lockBtn.visualFocus ? Theme.surface2 : "transparent"; border { width: lockBtn.visualFocus ? 2 : 0; color: Theme.interactive } }
-                                contentItem: Item {
-                                    readonly property color ink: lockBtn.on ? Theme.snap : (lockBtn.hovered ? Theme.text2 : Theme.text4)
-                                    // arco
-                                    Rectangle {
-                                        x: lockBtn.on ? 7 : 10; y: lockBtn.on ? 4 : 0; width: 10; height: 10; radius: 5
-                                        color: "transparent"; border { width: 2; color: parent.ink }
-                                        Behavior on y { NumberAnimation { duration: Theme.quick } }
-                                        Behavior on x { NumberAnimation { duration: Theme.quick } }
-                                    }
-                                    // cuerpo
-                                    Rectangle { x: 5; y: 10; width: 14; height: 10; radius: 2; color: parent.ink }
-                                }
-                            }
-                            // «cede»: esta pista es la música que baja cuando hay
-                            // voz (sidechain). Lo usa el mezclador del núcleo.
-                            AbstractButton {
-                                id: duckBtn
-                                visible: !head.modelData.placeholder
-                                anchors { right: parent.right; rightMargin: 36; verticalCenter: parent.verticalCenter }
-                                width: 24; height: 24
-                                focusPolicy: Qt.StrongFocus
-                                hoverEnabled: true
-                                readonly property bool on: !!head.modelData.ducked
-                                Accessible.role: Accessible.CheckBox
-                                Accessible.checked: on
-                                Accessible.name: on ? qsTr("La pista %1 deja de ceder ante la voz").arg(head.modelData.label)
-                                                   : qsTr("Hacer que la pista %1 ceda ante la voz").arg(head.modelData.label)
-                                ToolTip.visible: hovered
-                                ToolTip.delay: 500
-                                ToolTip.text: on ? qsTr("Esta pista es música: baja cuando hay voz (con el ducking activado)")
-                                                : qsTr("Marcar como música: baja cuando hay voz (con el ducking activado)")
-                                onClicked: Studio.setTrackDucked(head.modelData.index, !!head.modelData.isAudio, !on)
-                                background: Rectangle { radius: 5; color: duckBtn.hovered || duckBtn.visualFocus ? Theme.surface2 : "transparent"; border { width: duckBtn.visualFocus ? 2 : 0; color: Theme.interactive } }
-                                contentItem: Text {
-                                    text: "▼"
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-                                    font { family: Theme.sans; pixelSize: 11 }
-                                    color: duckBtn.on ? Theme.snap : (duckBtn.hovered ? Theme.text2 : Theme.text4)
-                                }
-                            }
-                            // track target (Premiere): botón numérico que marca la pista
-                            // destino para operaciones como "pegar aquí" o precomponer.
-                            // Solo pistas de vídeo reales (no placeholders).
-                            AbstractButton {
-                                id: tgt
-                                visible: !head.modelData.placeholder && (head.modelData.kind === "main" || head.modelData.kind === "layer")
-                                anchors { right: parent.right; rightMargin: 66; verticalCenter: parent.verticalCenter }
-                                width: 22; height: 22
-                                focusPolicy: Qt.StrongFocus
-                                hoverEnabled: true
-                                property bool active: head.modelData.index == Studio.activeTrackTarget
-                                Accessible.role: Accessible.RadioButton
-                                Accessible.checked: active
-                                Accessible.name: active ? qsTr("Pista %1 activa como objetivo").arg(head.modelData.label) : qsTr("Hacer pista %1 objetivo").arg(head.modelData.label)
-                                ToolTip.visible: hovered
-                                ToolTip.delay: 500
-                                ToolTip.text: active ? qsTr("Objetivo activo: nueva operación va aquí") : qsTr("Clic para seleccionar esta pista como objetivo")
-                                onClicked: Studio.setActiveTrackTarget(head.modelData.index)
-                                background: Rectangle { radius: 4; color: tgt.hovered || tgt.visualFocus ? Theme.surface2 : "transparent"; border { width: tgt.visualFocus ? 2 : 0; color: Theme.interactive } }
-                                contentItem: Text {
-                                    text: head.modelData.index + 1
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-                                    font { family: Theme.mono; pixelSize: 11; weight: tgt.active ? Font.Bold : Font.Normal }
-                                    color: tgt.active ? Theme.snap : (tgt.hovered ? Theme.text2 : Theme.text4)
-                                }
-                            }
-                        }
+            // Seguimiento automático del cabezal cuando se reproduce con zoom
+            Connections {
+                target: Studio
+                function onPositionChanged() {
+                    if (Studio.layerMode || tl.viewMode !== "timeline" || tl.zoom <= 1.01 || tlCanvas.dragging) return
+                    const x = 14 + (Studio.position / 1e6) * tl.pps
+                    const margin = Math.min(36, tlCanvas.width * 0.08)
+                    if (x > tl.scrollX + tlCanvas.width - margin) {
+                        tl.scrollX = Math.max(0, Math.min(tl.maxScrollX, x - (tlCanvas.width - margin)))
+                    } else if (x < tl.scrollX) {
+                        tl.scrollX = Math.max(0, Math.min(tl.maxScrollX, x - margin))
                     }
                 }
             }
 
-            // ── área de pistas ──────────────────────────────────
-            Flickable {
-                id: scroller
+            RowLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                clip: true
-                contentWidth: tl.zoom <= 1.01 ? scroller.width : Math.max(scroller.width, tl.xOf(Studio.duration) + 120)
-                contentHeight: Math.max(height, tl.rulerHeight + tl.rows.length * tl.rowHeight + 12)
-                boundsBehavior: Flickable.StopAtBounds
-                interactive: false                       // el desplazamiento va por rueda y barra
-                ScrollBar.horizontal: ScrollBar {
-                    policy: scroller.contentWidth > scroller.width + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
-                    contentItem: Rectangle { implicitHeight: 6; radius: 3; color: Theme.surface3 }
-                }
-                ScrollBar.vertical: ScrollBar {
-                    policy: scroller.contentHeight > scroller.height + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
-                    contentItem: Rectangle { implicitWidth: 6; radius: 3; color: Theme.surface3 }
-                }
-                function scrollBy(dx, dy) {
-                    contentX = Math.max(0, Math.min(contentWidth - width, contentX + dx))
-                    contentY = Math.max(0, Math.min(contentHeight - height, contentY + dy))
+                spacing: 0
+
+                TimelineTrackHeaders {
+                    id: trackHeaders
+                    Layout.preferredWidth: Theme.trackHeaderWidth
+                    Layout.fillHeight: true
+                    rows: tl.rows
+                    canvas: tlCanvas
+                    rulerHeight: tlCanvas.rulerHeight
+                    rowHeight: tl.rowHeight
+                    scrollY: tl.scrollY
+                    selectedTrack: tl.selectedTrack
+                    selectedTrackAudio: tl.selectedTrackAudio
+                    dropTargetRow: tlCanvas.dropTargetRow
+                    onSelectTrack: (idx, isAudio) => tl.selectTrack(idx, isAudio)
                 }
 
-                WheelHandler {
-                    acceptedModifiers: Qt.ControlModifier | Qt.MetaModifier
-                    onWheel: (ev) => tl.zoomBy(ev.angleDelta.y > 0 ? 1.15 : 1 / 1.15)
-                }
-                // Trackpad: los dos ejes tal cual. Rueda: horizontal, salvo que
-                // las pistas no quepan a lo alto; con ⇧ siempre horizontal.
-                WheelHandler {
-                    acceptedModifiers: Qt.NoModifier
-                    onWheel: (ev) => {
-                        const tall = scroller.contentHeight > scroller.height + 1
-                        if (ev.pixelDelta.x !== 0 || ev.pixelDelta.y !== 0) {
-                            const vertical = tall && Math.abs(ev.pixelDelta.y) > Math.abs(ev.pixelDelta.x)
-                            scroller.scrollBy(vertical ? 0 : -(ev.pixelDelta.x || ev.pixelDelta.y), vertical ? -ev.pixelDelta.y : 0)
-                        } else if (tall) scroller.scrollBy(-ev.angleDelta.x / 2, -ev.angleDelta.y / 2)
-                        else scroller.scrollBy(-ev.angleDelta.y / 2, 0)
-                    }
-                }
-                WheelHandler {
-                    acceptedModifiers: Qt.ShiftModifier
-                    onWheel: (ev) => scroller.scrollBy(-(ev.angleDelta.y || ev.angleDelta.x) / 2 - ev.pixelDelta.y, 0)
-                }
-
-                // Al llegar el cabezal al borde derecho (con zoom activo), desplaza de forma
-                // continua la parte oculta hacia adelante; si vuelve atrás/buclea, lo sigue.
-                Connections {
-                    target: Studio
-                    function onPositionChanged() {
-                        if (Studio.layerMode || tl.zoom <= 1.01) return
-                        const maxX = Math.max(0, scroller.contentWidth - scroller.width)
-                        if (maxX <= 0) return
-                        const x = tl.xOf(Studio.position)
-                        const margin = Math.min(36, scroller.width * 0.08)
-                        if (x > scroller.contentX + scroller.width - margin) {
-                            scroller.contentX = Math.max(0, Math.min(maxX, x - (scroller.width - margin)))
-                        } else if (x < scroller.contentX) {
-                            scroller.contentX = Math.max(0, Math.min(maxX, x - margin))
-                        }
-                    }
-                }
-
-                // regla
-                TimelineRuler {
-                    id: ruler
-                    y: scroller.contentY                   // fija arriba al desplazar a lo alto
-                    z: 3
-                    width: scroller.contentWidth
-                    height: tl.rulerHeight
+                TimelineCanvas {
+                    id: tlCanvas
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    rows: tl.rows
+                    selectedClipId: tl.selectedClipId
+                    selection: tl.selection
+                    tool: tl.tool
+                    snapping: tl.snapping
                     pps: tl.pps
-                    timeFormat: "mmss"
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.IBeamCursor
-                        onPressed: (m) => Studio.seek(tl.usOf(m.x))
-                        onPositionChanged: (m) => { if (pressed) Studio.seek(tl.usOf(m.x)) }
-                    }
-                }
+                    scrollX: tl.scrollX
+                    scrollY: tl.scrollY
+                    rowHeight: tl.rowHeight
+                    durationUs: Studio.duration
+                    playheadUs: Studio.position
+                    workStartUs: Studio.workStart
+                    workEndUs: Studio.workEnd
+                    fps: Studio.fps
+                    markers: Studio.markers
 
-                // pistas (solo dibujo)
-                Column {
-                    id: rowsColumn
-                    y: tl.rulerHeight
-                    width: scroller.contentWidth
-                    Repeater {
-                        model: tl.rows
-                        delegate: Item {
-                            id: row
-                            required property var modelData
-                            required property int index
-                            width: scroller.contentWidth
-                            height: tl.rowHeight
-                            Rectangle {
-                                anchors.fill: parent
-                                color: Theme.surface1
-                                visible: tl.drag !== null && tl.drag.row === row.index && tl.drag.row !== tl.drag.fromRow && !row.modelData.placeholder
-                                border { width: 1; color: Theme.interactive }
-                            }
-                            Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: Qt.rgba(1, 1, 1, 0.04) }
-                            Repeater {
-                                model: row.modelData.clips
-                                delegate: Rectangle {
-                                    id: clipItem
-                                    required property var modelData
-                                    readonly property bool selected: tl.selectedClipId === modelData.id
-                                    x: tl.xOf(modelData.start)
-                                    y: 6
-                                    width: Math.max(4, tl.xOf(modelData.duration))
-                                    height: row.height - 12
-                                    radius: Theme.radiusClip
-                                    readonly property bool inSelection: tl.selection.indexOf(modelData.id) >= 0
-                                    color: tl.clipColor(modelData.kind, row.modelData.kind)
-                                    opacity: modelData.hidden || modelData.muted ? 0.45 : 1
-                                    border.width: selected || inSelection ? 2 : 1
-                                    border.color: selected ? Theme.text1 : (inSelection ? Theme.interactive : Qt.rgba(1, 1, 1, 0.12))
-                                    activeFocusOnTab: true
-                                    Accessible.role: Accessible.Button
-                                    Accessible.name: qsTr("Clip %1 en %2, desde %3").arg(modelData.name).arg(row.modelData.name).arg(Studio.timecode(modelData.start))
-                                    Keys.onSpacePressed: tl.selectClip(modelData.id)
-                                    Rectangle { anchors.fill: parent; radius: parent.radius; color: "transparent"; border { width: 2; color: Theme.interactive } visible: clipItem.activeFocus && !clipItem.selected }
-                                    Rectangle {
-                                        anchors { left: parent.left; right: parent.right; top: parent.top; margins: 1 }
-                                        height: 18
-                                        radius: Theme.radiusClip
-                                        color: Qt.rgba(10 / 255, 11 / 255, 15 / 255, 0.55)
-                                        clip: true
-                                        Row {
-                                            anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
-                                            spacing: 6
-                                            Text {
-                                                visible: clipItem.modelData.kind === "text" || clipItem.modelData.kind === "comp" || clipItem.modelData.kind === "image" || clipItem.modelData.kind === "shape"
-                                                text: clipItem.modelData.kind === "text" ? "T" : (clipItem.modelData.kind === "comp" ? "▣" : (clipItem.modelData.kind === "shape" ? "◆" : "◩"))
-                                                color: clipItem.modelData.kind === "text" ? "#ffcf6e" : (clipItem.modelData.kind === "comp" ? "#c9b2ff" : Theme.text2)
-                                                font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.Black }
-                                            }
-                                            Text {
-                                                text: (clipItem.modelData.kind === "text" && clipItem.modelData.text ? "“" + clipItem.modelData.text.text.split("\n")[0] + "”" : clipItem.modelData.name) + (clipItem.modelData.speed && Math.abs(clipItem.modelData.speed - 1) > 0.01 ? "  " + clipItem.modelData.speed.toFixed(2) + "×" : "")
-                                                color: Theme.text1
-                                                font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.DemiBold }
-                                            }
-                                            Repeater {
-                                                model: clipItem.modelData.effects
-                                                delegate: Rectangle {
-                                                    required property string modelData
-                                                    height: 14; width: fxT.implicitWidth + 10; radius: 3
-                                                    anchors.verticalCenter: parent.verticalCenter
-                                                    color: "#5c1f3e"
-                                                    Text { id: fxT; anchors.centerIn: parent; text: Theme.effectLabel(parent.modelData); color: "#ffd0e6"; font { family: Theme.sans; pixelSize: 9; weight: Font.Bold } }
-                                                }
-                                            }
-                                        }
-                                    }
-                                    // miniaturas del video y onda de su audio (tramo de fuente que usa el clip)
-                                    ClipStrip {
-                                        visible: (clipItem.modelData.kind === "video" || clipItem.modelData.kind === "audio") && clipItem.width > 8
-                                        thumbs: clipItem.modelData.kind !== "audio"
-                                        x: 1; y: 19
-                                        width: parent.width - 2
-                                        height: parent.height - 20
-                                        sourceId: clipItem.modelData.source || 0
-                                        inUs: clipItem.modelData["in"]
-                                        spanUs: clipItem.modelData.duration * (clipItem.modelData.speed || 1)
-                                        waveColor: Theme.trackColor("audio")
-                                    }
-                                    // tramo del cruce: al final de este clip, o centrado en el corte
-                                    // (mitad sobre el siguiente: este clip se dibuja encima)
-                                    z: modelData.transitionOut > 0 && modelData.transitionAlign ? 1 : 0
-                                    Rectangle {
-                                        visible: clipItem.modelData.transitionOut > 0
-                                        x: parent.width - (clipItem.modelData.transitionAlign ? width / 2 : width)
-                                        y: 19
-                                        width: Math.min(parent.width, tl.xOf(clipItem.modelData.transitionDur))
-                                        height: parent.height - 20
-                                        radius: Theme.radiusClip
-                                        color: Qt.rgba(1, 1, 1, 0.14)
-                                        border { width: 1; color: Qt.rgba(1, 1, 1, 0.35) }
-                                    }
-                                    // keyframes reales de posición, escala, giro y opacidad
-                                    Repeater {
-                                        model: clipItem.modelData.keyframes
-                                        delegate: Rectangle {
-                                            required property real modelData
-                                            readonly property bool dragging: !!tl.drag && tl.drag.mode === "key" && tl.drag.clipId === clipItem.modelData.id && Math.abs(tl.drag.keyAt - modelData) < 1500
-                                            width: dragging ? 10 : 8; height: width; rotation: 45
-                                            border { width: dragging ? 1 : 0; color: Theme.interactive }
-                                            x: Math.min(clipItem.width - 10, Math.max(2, tl.xOf(modelData - clipItem.modelData.start) - 4))
-                                            y: clipItem.height - 13
-                                            color: Theme.text1
-                                        }
-                                    }
-                                    // asas de recorte visibles en el seleccionado
-                                    Rectangle { visible: clipItem.selected && clipItem.width > 30; x: 0; width: 6; height: parent.height; radius: 2; color: Theme.text1 }
-                                    Rectangle { visible: clipItem.selected && clipItem.width > 30; x: parent.width - 6; width: 6; height: parent.height; radius: 2; color: Theme.text1 }
+                    onClipSelected: (clipId) => tl.selectClip(clipId)
+                    onSelectionUpdated: (ids) => { tl.selection = ids }
+                    onEditTextRequested: (clipId) => tl.editTextRequested(clipId)
+                    onTransitionRequested: (aId, bId) => tl.transitionRequested(aId, bId)
+                    onClipContextMenuRequested: (clipId, mx, my) => {
+                        for (let r = 0; r < tl.rows.length; ++r) {
+                            const row = tl.rows[r]
+                            if (!row || !row.clips) continue
+                            for (const c of row.clips) {
+                                if (c.id === clipId) {
+                                    clipMenu.openFor(c, r, Math.max(0, ((mx + tl.scrollX - 14) / Math.max(1, tl.pps)) * 1e6))
+                                    return
                                 }
                             }
-                            // cuadrito de transición en cada corte entre clips pegados
-                            Repeater {
-                                model: tl.junctions(row.modelData.clips)
-                                delegate: Rectangle {
-                                    id: jq
-                                    required property var modelData
-                                    readonly property bool has: modelData.a.transitionOut > 0
-                                    readonly property bool hovered: !!gesture.hover && !!gesture.hover.junction && gesture.hover.junction.a.id === modelData.a.id
-                                    x: tl.xOf(modelData.at) - width / 2
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: hovered ? 20 : 16
-                                    height: width
-                                    radius: 4
-                                    color: has ? Theme.interactive : (hovered ? Theme.text1 : Theme.surface3)
-                                    border { width: 1; color: has ? Theme.ink : Theme.lineStrong }
-                                    Accessible.role: Accessible.Button
-                                    Accessible.name: has ? qsTr("Transición %1: editar").arg(Theme.transitionLabel(modelData.a.transitionOut))
-                                                         : qsTr("Añadir transición entre %1 y %2").arg(modelData.a.name).arg(modelData.b.name)
-                                    Text {
-                                        anchors.centerIn: parent
-                                        visible: !jq.has
-                                        text: "+"
-                                        color: jq.hovered ? Theme.ink : Theme.text2
-                                        font { family: Theme.sans; pixelSize: 13; weight: Font.Bold }
-                                    }
-                                    // con transición: dos triángulos que se cruzan
-                                    Canvas {
-                                        anchors.fill: parent
-                                        anchors.margins: 4
-                                        visible: jq.has
-                                        onPaint: {
-                                            const c = getContext("2d"); c.reset()
-                                            c.fillStyle = "#0a0b0f"
-                                            c.beginPath(); c.moveTo(0, 0); c.lineTo(width, height); c.lineTo(0, height); c.closePath(); c.fill()
-                                            c.globalAlpha = 0.45
-                                            c.beginPath(); c.moveTo(0, 0); c.lineTo(width, 0); c.lineTo(width, height); c.closePath(); c.fill()
-                                        }
-                                    }
-                                    ToolTip.visible: hovered
-                                    ToolTip.text: has ? qsTr("%1 · %2 s · clic para cambiar").arg(Theme.transitionLabel(modelData.a.transitionOut)).arg((modelData.a.transitionDur / 1e6).toFixed(2))
-                                                      : qsTr("Añadir transición")
-                                }
-                            }
-                            Text {
-                                visible: !!row.modelData.placeholder
-                                x: scroller.contentX + 12
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: qsTr("Arrastra aquí música o locución (mp3, wav, m4a…) desde la biblioteca. El audio de cada video ya va dentro de su clip.")
-                                color: Theme.text4
-                                font { family: Theme.sans; pixelSize: Theme.fontMeta }
-                            }
                         }
                     }
+                    onZoomRequested: (factor, anchorX) => {
+                        const oldPps = tl.pps
+                        const anchorSec = (anchorX + tl.scrollX - 14) / Math.max(1, oldPps)
+                        const nextZoom = Math.max(1.0, Math.min(24.0, tl.zoom * factor))
+                        tl.zoom = nextZoom
+                        Qt.callLater(() => {
+                            const newX = 14 + anchorSec * tl.pps - anchorX
+                            tl.scrollX = Math.max(0, Math.min(tl.maxScrollX, newX))
+                        })
+                    }
+                    onScrollDeltaRequested: (dx, dy) => {
+                        tl.scrollX = Math.max(0, Math.min(tl.maxScrollX, tl.scrollX + dx))
+                        tl.scrollY = Math.max(0, Math.min(tl.maxScrollY, tl.scrollY + dy))
+                    }
                 }
+            }
 
-                // gesto único sobre todas las pistas
-                MouseArea {
-                    id: gesture
-                    objectName: "timelineGesture"
-                    y: tl.rulerHeight
-                    width: scroller.contentWidth
-                    height: tl.rows.length * tl.rowHeight
-                    hoverEnabled: true
-                    preventStealing: true
-                    cursorShape: {
-                        if (tl.drag) return tl.drag.mode === "move" || tl.drag.mode === "key" ? Qt.ClosedHandCursor : Qt.SizeHorCursor
-                        const h = hover
-                        if (h && h.junction) return Qt.PointingHandCursor
-                        if (h && h.key >= 0) return Qt.PointingHandCursor
-                        if (!h || !h.clip) return Qt.ArrowCursor
-                        if (tl.tool === "cut") return Qt.IBeamCursor
-                        return h.edge ? Qt.SizeHorCursor : Qt.OpenHandCursor
-                    }
-                    property var hover: null
-                    property real cutX: -1
-
-                    onPositionChanged: (m) => {
-                        if (!tl.drag) {
-                            const cy = m.y + tl.rulerHeight
-                            hover = tl.hit(m.x, cy)
-                            if (hover && hover.clip) hover.key = tl.keyAt(hover.clip, hover.row, m.x, cy)
-                            cutX = tl.tool === "cut" && hover && hover.clip ? m.x : -1
-                            return
-                        }
-                        tl.dragMoveTo(m.x, m.y)
-                    }
-                    onExited: { if (!tl.drag) { hover = null; cutX = -1 } }
-                    onDoubleClicked: (m) => {
-                        const h = tl.hit(m.x, m.y + tl.rulerHeight)
-                        if (!h || !h.clip) return
-                        if (h.clip.kind === "comp") Studio.openComp(h.clip.source)
-                        else if (h.clip.kind === "text") tl.editTextRequested(h.clip.id)
-                    }
-                    acceptedButtons: Qt.LeftButton | Qt.RightButton
-                    onPressed: (m) => { tl.beginDrag(m.x, m.y, m.button, m.modifiers) }
-                    onReleased: { tl.endDrag() }
-                    onCanceled: {
-                        if (tl.drag) Studio.endGesture(false)
-                        tl.drag = null
-                        tl.snapTime = -1
-                        tl.lockedDurationSec = 0
-                    }
+            TimelineRangeBars {
+                Layout.fillWidth: true
+                headerWidth: Theme.trackHeaderWidth
+                rowHeight: tl.rowHeight
+                viewStart: tl.totalContentWidth > 0 ? tl.scrollX / tl.totalContentWidth : 0
+                viewSpan: tl.totalContentWidth > 0 ? Math.min(1.0, tlCanvas.width / tl.totalContentWidth) : 1.0
+                onRowHeightEdited: (h) => { tl.rowHeight = h; tl.clampScroll() }
+                onRangeEdited: (st, sp) => {
+                    const nextZoom = Math.max(1.0, Math.min(24.0, 1.0 / Math.max(0.04, sp)))
+                    tl.zoom = nextZoom
+                    Qt.callLater(() => {
+                        tl.scrollX = Math.max(0, Math.min(tl.maxScrollX, st * tl.totalContentWidth))
+                    })
                 }
-
-                // guía del imán
-                Rectangle {
-                    visible: tl.snapTime >= 0 && tl.drag !== null
-                    x: tl.xOf(tl.snapTime)
-                    y: tl.rulerHeight
-                    width: 1
-                    height: tl.rows.length * tl.rowHeight
-                    color: Theme.snap
-                }
-                // vista previa del corte
-                Rectangle {
-                    visible: gesture.cutX >= 0
-                    x: gesture.cutX
-                    y: tl.rulerHeight
-                    width: 2
-                    height: tl.rows.length * tl.rowHeight
-                    color: Theme.interactive
-                }
-
-                // cabezal
-                Item {
-                    x: tl.xOf(Studio.position)
-                    y: scroller.contentY
-                    z: 4
-                    height: scroller.height
-                    width: 1
-                    Rectangle { x: -1; width: 2; height: parent.height; color: Theme.text1 }
-                    Canvas {
-                        x: -6; width: 12; height: 14
-                        onPaint: {
-                            const c = getContext("2d")
-                            c.fillStyle = "#f3f4f8"
-                            c.beginPath(); c.moveTo(0, 0); c.lineTo(12, 0); c.lineTo(12, 8); c.lineTo(6, 14); c.lineTo(0, 8); c.closePath(); c.fill()
-                        }
-                    }
-                }
+                onFitRequested: tl.fitZoom()
             }
         }
     }
