@@ -178,5 +178,5 @@ Detalle de cada punto: `ESTADO.md` ✓.
 6. **La rotoscopia** ✓ (3-dic: las muestras medidas van en `Mask::track` ✓ y el interruptor `followsTrack` llega al modelo, al proyecto y a la UI ✓) y **el deshacer con nombre** ✓ (el puente con el historial está instalado ✓: la interfaz muestra «Deshacer «%1»» ✓).
 7. **El formato del código** ✗ (a medias): `.clang-format` ya refleja el
    estilo real del repo y `tools/check_format.sh` ya ignora los `._*` de macOS
-   ✓, pero el código heredado NO está normalizado (`225` ficheros) y la CI sólo
+   ✓, pero el código heredado NO está normalizado (`231` ficheros) y la CI sólo
    lo informa. Normalizarlo: por lotes, en su propio commit ✓.
