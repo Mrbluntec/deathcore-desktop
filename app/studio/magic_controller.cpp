@@ -180,6 +180,7 @@ MagicController::MagicController(QObject* parent) : QObject(parent) {
     QSettings s;
     serverEnabled_ = s.value(QStringLiteral("magic/serverEnabled"), true).toBool();
     showLiveWork_ = s.value(QStringLiteral("magic/showLiveWork"), true).toBool();
+    allowLiveImport_ = s.value(QStringLiteral("magic/allowLiveImport"), true).toBool();
     activeTab_ = s.value(QStringLiteral("magic/tab"), QStringLiteral("claude")).toString();
 
     lingerTimer_.setSingleShot(true);
@@ -214,6 +215,7 @@ void MagicController::attachServer(McpServer* server) {
     if (serverEnabled_ && !server_->httpRunning()) {
         server_->startHttp(McpServer::kDefaultHttpPort);
     }
+    server_->setAllowLiveImport(allowLiveImport_);
     emit serverChanged();
 }
 
@@ -245,6 +247,14 @@ void MagicController::setShowLiveWork(bool on) {
     if (showLiveWork_ == on) return;
     showLiveWork_ = on;
     QSettings().setValue(QStringLiteral("magic/showLiveWork"), on);
+    emit settingsChanged();
+}
+
+void MagicController::setAllowLiveImport(bool on) {
+    if (allowLiveImport_ == on) return;
+    allowLiveImport_ = on;
+    QSettings().setValue(QStringLiteral("magic/allowLiveImport"), on);
+    if (server_) server_->setAllowLiveImport(on);
     emit settingsChanged();
 }
 

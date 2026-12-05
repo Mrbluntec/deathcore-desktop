@@ -158,6 +158,30 @@ ActionMeta describeToolAction(const QString& toolName, const QJsonObject& toolPa
     return m;
 }
 
+bool isAllowedMediaFile(const QString& path, QString* why) {
+    const QFileInfo fi(path);
+    if (!fi.exists() || !fi.isFile()) {
+        if (why) *why = QStringLiteral("El archivo no existe: %1").arg(path);
+        return false;
+    }
+    static const QStringList kAllowedExt{
+        QStringLiteral("mp4"), QStringLiteral("mov"), QStringLiteral("m4v"), QStringLiteral("mkv"),
+        QStringLiteral("webm"), QStringLiteral("avi"), QStringLiteral("mts"), QStringLiteral("mxf"),
+        QStringLiteral("mp3"), QStringLiteral("wav"), QStringLiteral("m4a"), QStringLiteral("aac"),
+        QStringLiteral("flac"), QStringLiteral("ogg"), QStringLiteral("aif"), QStringLiteral("aiff"),
+        QStringLiteral("png"), QStringLiteral("jpg"), QStringLiteral("jpeg"), QStringLiteral("webp"),
+        QStringLiteral("heic"), QStringLiteral("tif"), QStringLiteral("tiff"), QStringLiteral("gif"),
+        QStringLiteral("exr"), QStringLiteral("svg"), QStringLiteral("json"), QStringLiteral("srt"),
+        QStringLiteral("vtt"), QStringLiteral("cube"), QStringLiteral("lut"),
+    };
+    const QString ext = fi.suffix().toLower();
+    if (!kAllowedExt.contains(ext)) {
+        if (why) *why = QStringLiteral("Tipo de archivo no permitido para importar por MCP: .%1").arg(ext);
+        return false;
+    }
+    return true;
+}
+
 bool isLoopbackHost(const QString& hostHeader) {
     const QString h = hostHeader.section(QLatin1Char(':'), 0, 0).trimmed().toLower();
     return h == QLatin1String("127.0.0.1") || h == QLatin1String("localhost") || h == QLatin1String("[::1]");
@@ -385,7 +409,7 @@ void McpServer::processHttp(const PendingHttp& item) {
     QString error;
     int code = 0;
     try {
-        result = handle(req, agentName);
+        result = handle(req, agentName, true);
     } catch (const RpcError& e) {
         code = e.code;
         error = QString::fromUtf8(e.what());
@@ -506,7 +530,7 @@ void McpServer::processLine(const QString& line) {
     QString error;
     int code = 0;
     try {
-        result = handle(req, QStringLiteral("MCP"));
+        result = handle(req, QStringLiteral("MCP"), false);
     } catch (const RpcError& e) {
         code = e.code;
         error = QString::fromUtf8(e.what());
@@ -530,7 +554,7 @@ void McpServer::maybeQuit() {
     if (eof_.load() && read_.load() <= answered_.load()) QCoreApplication::quit();
 }
 
-QJsonObject McpServer::handle(const QJsonObject& req, const QString& agentName) {
+QJsonObject McpServer::handle(const QJsonObject& req, const QString& agentName, bool liveHttp) {
     const QString method = req.value("method").toString();
     const QJsonObject params = req.value("params").toObject();
 
@@ -550,7 +574,7 @@ QJsonObject McpServer::handle(const QJsonObject& req, const QString& agentName) 
     }
     if (method == QLatin1String("ping")) return QJsonObject{};
     if (method == QLatin1String("tools/list")) return toolList();
-    if (method == QLatin1String("tools/call")) return toolCall(params, agentName);
+    if (method == QLatin1String("tools/call")) return toolCall(params, agentName, liveHttp);
     if (method == QLatin1String("resources/list")) {
         return QJsonObject{{"resources", QJsonArray{
             QJsonObject{{"uri", "deathcore://project"}, {"name", "Estado del proyecto"},
@@ -614,7 +638,7 @@ QJsonObject McpServer::toolList() {
     return QJsonObject{{"tools", tools}};
 }
 
-QVariantMap McpServer::callCommand(const QString& name, const QJsonObject& params, QString* error) {
+QVariantMap McpServer::callCommand(const QString& name, const QJsonObject& params, QString* error, bool liveHttp) {
     Commands* C = Commands::instance();
     const Command* cmd = C->find(name);
     if (!cmd) {
@@ -640,15 +664,26 @@ QVariantMap McpServer::callCommand(const QString& name, const QJsonObject& param
             return {};
         }
     }
-    // La puerta de las rutas. Aquí no hay una persona que confirme: un
-    // cliente puede pedir cualquier ruta. Las órdenes con el rasgo FileAccess
-    // solo pueden tocar un archivo que la persona ya importó al proyecto, y
-    // las que escriben, solo dentro de la zona del proyecto. Es la MISMA
-    // comprobación que hacen las dos puertas (por eso vive en perception.*).
-    const PathVerdict gate = checkCommandPath(*cmd, params.toVariantMap());
-    if (!gate.allowed) {
-        *error = gate.reason;
-        return {};
+    // En control en vivo (servidor HTTP de escritorio) con allowLiveImport_ activo,
+    // permitimos importar archivos multimedia reales del disco (validando extensión
+    // multimedia y existencia), manteniendo la puerta estricta para --mcp stdio y
+    // para cualquier escritura fuera de la zona del proyecto.
+    const bool isLiveMediaImport = liveHttp && allowLiveImport_ &&
+        (name == QLatin1String("import_media") || name == QLatin1String("import_lottie") ||
+         name == QLatin1String("import_subtitles") || name == QLatin1String("load_lut"));
+    if (isLiveMediaImport) {
+        const QString p = params.value(QStringLiteral("path")).toString().trimmed();
+        QString why;
+        if (!isAllowedMediaFile(p, &why)) {
+            *error = why;
+            return {};
+        }
+    } else {
+        const PathVerdict gate = checkCommandPath(*cmd, params.toVariantMap());
+        if (!gate.allowed) {
+            *error = gate.reason;
+            return {};
+        }
     }
     const QVariantMap res = C->run(name, params.toVariantMap());
     if (!res.value("ok").toBool()) {
@@ -658,7 +693,7 @@ QVariantMap McpServer::callCommand(const QString& name, const QJsonObject& param
     return res;
 }
 
-QJsonObject McpServer::toolCall(const QJsonObject& args, const QString& agentName) {
+QJsonObject McpServer::toolCall(const QJsonObject& args, const QString& agentName, bool liveHttp) {
     const QString name = args.value("name").toString();
     const QJsonObject params = args.value("arguments").toObject();
     Commands* C = Commands::instance();
@@ -713,7 +748,7 @@ QJsonObject McpServer::toolCall(const QJsonObject& args, const QString& agentNam
     if (name == QLatin1String("execute_command")) {
         const QString cmd = params.value("command").toString();
         QString error;
-        const QVariantMap res = callCommand(cmd, params.value("params").toObject(), &error);
+        const QVariantMap res = callCommand(cmd, params.value("params").toObject(), &error, liveHttp);
         // El fallo de una orden viaja en la MISMA forma que el acierto: un
         // JSON {"ok":false,"error":…} dentro del bloque de texto. Así el
         // cliente lo parsea igual que el resultado y sabe POR QUÉ no se hizo

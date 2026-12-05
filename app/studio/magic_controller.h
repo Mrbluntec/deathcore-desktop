@@ -26,6 +26,7 @@ class MagicController : public QObject {
     Q_PROPERTY(QString serverError READ serverError NOTIFY serverChanged)
 
     Q_PROPERTY(bool showLiveWork READ showLiveWork WRITE setShowLiveWork NOTIFY settingsChanged)
+    Q_PROPERTY(bool allowLiveImport READ allowLiveImport WRITE setAllowLiveImport NOTIFY settingsChanged)
     Q_PROPERTY(QString activeTab READ activeTab WRITE setActiveTab NOTIFY settingsChanged)
     Q_PROPERTY(QString prompt READ prompt WRITE setPrompt NOTIFY promptChanged)
 
@@ -69,6 +70,8 @@ public:
 
     bool showLiveWork() const { return showLiveWork_; }
     void setShowLiveWork(bool on);
+    bool allowLiveImport() const { return allowLiveImport_; }
+    void setAllowLiveImport(bool on);
     QString activeTab() const { return activeTab_; }
     void setActiveTab(const QString& tab);
     QString prompt() const { return prompt_; }
@@ -143,6 +146,7 @@ private:
     QPointer<McpServer> server_;
     bool serverEnabled_ = true;
     bool showLiveWork_ = true;
+    bool allowLiveImport_ = true;
     QString activeTab_ = QStringLiteral("claude");
     QString prompt_;
 

@@ -53,6 +53,8 @@ public:
     quint16 httpPort() const { return httpPort_; }
     QString httpEndpoint() const;
     QString httpError() const { return httpError_; }
+    void setAllowLiveImport(bool allow) { allowLiveImport_ = allow; }
+    bool allowLiveImport() const { return allowLiveImport_; }
 
     // Puente stdio -> HTTP (dcore_studio --mcp --bridge [--from <cliente>]):
     // sin ventana ni motor; reenvía cada línea JSON-RPC a la instancia viva y
@@ -90,14 +92,14 @@ private:
         QString fromClient;
     };
 
-    QJsonObject handle(const QJsonObject& req, const QString& agentName);
+    QJsonObject handle(const QJsonObject& req, const QString& agentName, bool liveHttp);
     void processLine(const QString& line);
     void processHttp(const PendingHttp& req);
     void drainQueues();
     void maybeQuit();
     QJsonObject toolList();
-    QJsonObject toolCall(const QJsonObject& args, const QString& agentName);
-    QVariantMap callCommand(const QString& name, const QJsonObject& params, QString* error);
+    QJsonObject toolCall(const QJsonObject& args, const QString& agentName, bool liveHttp);
+    QVariantMap callCommand(const QString& name, const QJsonObject& params, QString* error, bool liveHttp);
 
     QQmlApplicationEngine* engine_ = nullptr;
     // Una orden que espera al motor (mirar, medir, escuchar) abre un bucle de
@@ -113,6 +115,7 @@ private:
     QTcpServer* http_ = nullptr;
     quint16 httpPort_ = 0;
     QString httpError_;
+    bool allowLiveImport_ = true;
     QHash<QString, QString> sessions_;  // sessionId -> agentName
 
     // Peticiones leídas y peticiones respondidas (stdio).

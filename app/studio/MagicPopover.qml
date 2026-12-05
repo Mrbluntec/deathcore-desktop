@@ -638,6 +638,21 @@ Popup {
         RowLayout {
             Layout.fillWidth: true
             spacing: 8
+            Text {
+                Layout.fillWidth: true
+                text: qsTr("Permitir importar medios por MCP en vivo")
+                color: Theme.text2
+                font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.DemiBold }
+            }
+            AppSwitch {
+                checked: Magic.allowLiveImport
+                onToggled: Magic.allowLiveImport = checked
+                Accessible.name: qsTr("Permitir importar medios por MCP en vivo")
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 0
