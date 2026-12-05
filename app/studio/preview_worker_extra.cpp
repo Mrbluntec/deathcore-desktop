@@ -5,6 +5,7 @@
 #include "preview_worker.h"
 #include "app_log.h"
 #include "media_strips.h"
+#include "model3d_render.h"
 #include "text_render.h"
 #include "../../platform/desktop/audio_decoder.h"
 #include "../../platform/desktop/gpu_transfer.h"
@@ -80,15 +81,25 @@ SourceId PreviewWorker::registerMedia(const QString& path, QString* why) {
 
 void PreviewWorker::importMedia(const QString& path) {
     if (!session_) return;
+    const QString abs = QFileInfo(path).absoluteFilePath();
     const QString ext = QFileInfo(path).suffix().toLower();
     if (ext == QLatin1String("obj") || ext == QLatin1String("glb")) {
-        addModel3D(QFileInfo(path).absoluteFilePath());
+        // Registrar el modelo 3D en la Biblioteca sin bajarlo automáticamente a la línea de tiempo.
+        Model3DStyle s;
+        s.source = abs;
+        const SourceId src = model3DSource(s, 0);
+        if (!src) return;
+        publish();
+        emit notice(tr("Modelo 3D importado a la Biblioteca: %1 (doble clic o Insertar para añadir al timeline)").arg(QFileInfo(abs).fileName()), false);
         return;
     }
     QString why;
     const SourceId id = registerMedia(path, &why);
     if (!id) { emit notice(why, true); publish(); return; }
-    addSourceToTimeline(id);
+    // Flujo Premiere / After Effects: importar deja el medio en la Biblioteca (y listo en Origen)
+    // sin bajarlo automáticamente a la línea de tiempo.
+    publish();
+    emit notice(tr("Importado a la Biblioteca: %1 (doble clic o Insertar para añadir al timeline)").arg(QFileInfo(abs).fileName()), false);
 }
 
 // Primera pista (de vídeo ≥ 1 o de audio) libre en [a, b); si ninguna, una nueva.

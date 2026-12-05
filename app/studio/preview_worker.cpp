@@ -948,6 +948,7 @@ void PreviewWorker::addSourceToTimeline(quint32 sourceId) {
     if (it == sources_.end()) return;
     ClipId id = 0;
     if (it->second.kind == "missing") { emit notice(tr("%1 no está en el disco.").arg(it->second.name), true); return; }
+    if (it->second.kind == "model3d") { addModel3D(it->second.path); return; }
     if (layerMode_ && it->second.kind == "video" && session_->snapshot()->videoTracks().size() > 0) { addSourceAsLayer(sourceId); return; }   // capa nueva arriba
     if (it->second.kind == "video") id = session_->appendVideoClip(sourceId);
     else if (it->second.kind == "audio") {
