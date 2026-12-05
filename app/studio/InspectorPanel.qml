@@ -388,8 +388,8 @@ Rectangle {
                         columns: 2
                         columnSpacing: 8
                         rowSpacing: 8
-                        ChoiceChip { iconName: "text"; text: qsTr("Nuevo texto"); sub: qsTr("Título animable"); onClicked: Studio.addText() }
-                        ChoiceChip { iconName: "shape"; text: qsTr("Forma"); sub: qsTr("Vectorial"); onClicked: Studio.addShape({ type: "rect", style: { w: 0.35, h: 0.22 } }) }
+                        ChoiceChip { iconName: "text"; text: qsTr("Letras 3D"); sub: qsTr("Texto extruido"); onClicked: Studio.addText3D("DEATHCORE") }
+                        ChoiceChip { iconName: "shape"; text: qsTr("Forma"); sub: qsTr("Vectorial → 3D"); onClicked: Studio.addShape({ type: "star", style: { w: 0.36, h: 0.36, points: 5, fill: true, fillColor: "#ffb547" } }) }
                         ChoiceChip { iconName: "cube"; text: qsTr("Cubo 3D"); sub: qsTr("PBR animable"); onClicked: Studio.addModel3D("primitive:cube", {}) }
                         ChoiceChip { iconName: "sparkle"; text: qsTr("Shader"); sub: qsTr("Fondo Aurora"); onClicked: Studio.addShaderElement("aurora", {}) }
                     }

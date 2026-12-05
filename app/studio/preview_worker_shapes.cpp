@@ -8,6 +8,8 @@
 #include "shader_elements.h"
 #include "shape_render.h"
 #include <QHash>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <algorithm>
 
 using namespace dcore;
@@ -485,4 +487,73 @@ void PreviewWorker::setModel3DStyle(quint32 clipId, const QVariantMap& changes) 
         return true;
     });
     publish();
+}
+
+void PreviewWorker::addText3D(const QString& text, const QVariantMap& opts) {
+    QJsonObject o;
+    o[QStringLiteral("text")] = text.isEmpty() ? QStringLiteral("DEATHCORE") : text;
+    o[QStringLiteral("font")] = opts.value(QStringLiteral("font"), QStringLiteral("Manrope")).toString();
+    o[QStringLiteral("bold")] = opts.value(QStringLiteral("bold"), true).toBool();
+    o[QStringLiteral("depth")] = opts.value(QStringLiteral("depth"), 0.28).toDouble();
+    o[QStringLiteral("frontColor")] = opts.value(QStringLiteral("frontColor"), QStringLiteral("#f5f7fb")).toString();
+    o[QStringLiteral("sideColor")] = opts.value(QStringLiteral("sideColor"), QStringLiteral("#8b5cf6")).toString();
+    const QString src = QStringLiteral("text3d:") + QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact));
+    QVariantMap m = opts;
+    if (!m.contains(QStringLiteral("rotY"))) m[QStringLiteral("rotY")] = -18.0;
+    if (!m.contains(QStringLiteral("rotX"))) m[QStringLiteral("rotX")] = 8.0;
+    if (!m.contains(QStringLiteral("spinSpeed"))) m[QStringLiteral("spinSpeed")] = 0.0;
+    addModel3D(src, m);
+}
+
+void PreviewWorker::extrudeClipTo3D(quint32 clipId, double depth) {
+    if (!session_) return;
+    auto snap = session_->snapshot();
+    const Clip* c = EditSession::findClip(*snap, clipId);
+    if (!c) return;
+
+    QVariantMap opts;
+    opts[QStringLiteral("startUs")] = qlonglong(c->start);
+    opts[QStringLiteral("durationUs")] = qlonglong(c->duration);
+    opts[QStringLiteral("rotX")] = 10.0;
+    opts[QStringLiteral("rotY")] = -20.0;
+    opts[QStringLiteral("spinSpeed")] = 18.0;
+
+    // 1. Texto 2D → Letras 3D extruidas
+    TextStyle ts;
+    if (TextStyle::fromClip(*c, &ts)) {
+        opts[QStringLiteral("font")] = ts.family;
+        opts[QStringLiteral("bold")] = ts.weight >= 600;
+        opts[QStringLiteral("depth")] = depth;
+        opts[QStringLiteral("frontColor")] = ts.color.name();
+        opts[QStringLiteral("sideColor")] = QStringLiteral("#8b5cf6");
+        addText3D(ts.text, opts);
+        return;
+    }
+
+    // 2. Forma 2D (incluye trazados libres de Pluma Bézier) → Figura 3D extruida
+    ShapeStyle ss;
+    if (ShapeStyle::fromClip(*c, &ss)) {
+        QJsonObject o;
+        o[QStringLiteral("shape")] = QJsonObject::fromVariantMap(ss.toMap());
+        o[QStringLiteral("depth")] = depth;
+        o[QStringLiteral("frontColor")] = ss.fillColor.name();
+        o[QStringLiteral("sideColor")] = ss.fillColor.darker(150).name();
+        const QString src = QStringLiteral("shape3d:") + QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact));
+        addModel3D(src, opts);
+        return;
+    }
+
+    // 3. Imagen / Logo PNG → Objeto 3D extruido con textura frontal original
+    auto sit = sources_.find(c->sourceId);
+    if (sit != sources_.end() && sit->second.kind == QLatin1String("image") && !sit->second.path.isEmpty()) {
+        QJsonObject o;
+        o[QStringLiteral("path")] = sit->second.path;
+        o[QStringLiteral("depth")] = depth;
+        o[QStringLiteral("sideColor")] = QStringLiteral("#3b4256");
+        const QString src = QStringLiteral("image3d:") + QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact));
+        addModel3D(src, opts);
+        return;
+    }
+
+    emit notice(tr("Selecciona un Texto, Forma o Imagen/Logo para extruirlo a 3D."), true);
 }

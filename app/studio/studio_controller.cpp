@@ -152,6 +152,8 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
     connect(this, &StudioController::reqAddShaderElement, W, &PreviewWorker::addShaderElement);
     connect(this, &StudioController::reqAddModel3D, W, &PreviewWorker::addModel3D);
     connect(this, &StudioController::reqSetModel3DStyle, W, &PreviewWorker::setModel3DStyle);
+    connect(this, &StudioController::reqAddText3D, W, &PreviewWorker::addText3D);
+    connect(this, &StudioController::reqExtrudeClipTo3D, W, &PreviewWorker::extrudeClipTo3D);
     connect(this, &StudioController::reqSetShapeStyle, W, &PreviewWorker::setShapeStyle);
     connect(this, &StudioController::reqAddMask, W, &PreviewWorker::addMask);
     connect(this, &StudioController::reqAddMaskPath, W, &PreviewWorker::addMaskPath);
@@ -567,6 +569,8 @@ void StudioController::addShape(const QVariantMap& opts) { emit reqAddShape(opts
 void StudioController::addShaderElement(const QString& preset, const QVariantMap& opts) { emit reqAddShaderElement(preset, opts); }
 void StudioController::addModel3D(const QString& source, const QVariantMap& opts) { emit reqAddModel3D(source, opts); }
 void StudioController::setModel3DStyle(int clipId, const QVariantMap& changes) { if (clipId > 0) emit reqSetModel3DStyle(quint32(clipId), changes); }
+void StudioController::addText3D(const QString& text, const QVariantMap& opts) { emit reqAddText3D(text, opts); }
+void StudioController::extrudeClipTo3D(int clipId, double depth) { if (clipId > 0) emit reqExtrudeClipTo3D(quint32(clipId), depth); }
 void StudioController::setShapeStyle(int id, const QVariantMap& m) { if (id > 0) emit reqSetShapeStyle(quint32(id), m); }
 void StudioController::addMask(int clipId) { if (clipId > 0) emit reqAddMask(quint32(clipId)); }
 void StudioController::addMaskPath(int clipId, const QVariantList& path) { if (clipId > 0) emit reqAddMaskPath(quint32(clipId), path); }

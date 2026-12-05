@@ -31,6 +31,7 @@ qt_add_qml_module(dcore_studio
         shape_render.h shape_render.cpp
         shader_elements.h shader_elements.cpp
         model3d_render.h model3d_render.cpp
+        extrude3d.h extrude3d.cpp
         mask_render.h mask_render.cpp
         preview_worker_masks.cpp
         preview_worker_tracks.cpp

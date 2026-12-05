@@ -813,6 +813,8 @@ Rectangle {
                         { title: qsTr("Línea / Separador"), desc: qsTr("Trazo limpio con animación de dibujado"), run: () => Studio.addShape({ type: "line", style: { w: 0.55, h: 0.02, stroke: true, strokeColor: "#ff06d6a0", strokeWidth: 6, draw: "in" } }) }
                     ]
                     if (lib.elementGroup === "3d") return [
+                        { title: qsTr("Letras 3D (Texto extruido)"), desc: qsTr("Crea texto 3D sólido con luz PBR, bisel y rotación animable"), run: () => Studio.addText3D("DEATHCORE") },
+                        { title: qsTr("Extrudir gráfico seleccionado a 3D"), desc: qsTr("Convierte el Texto, Forma, Pluma o Logo PNG seleccionado en objeto 3D"), run: () => { if (lib.selectedClipId > 0) Studio.extrudeClipTo3D(lib.selectedClipId, 0.28) } },
                         { title: qsTr("Importar modelo .OBJ / .GLB…"), desc: qsTr("Carga cualquier malla 3D con materiales y texturas PBR"), run: () => lib.importRequested() },
                         { title: qsTr("Cubo 3D"), desc: qsTr("Primitiva 3D animable con iluminación PBR y canal alfa"), run: () => Studio.addModel3D("primitive:cube") },
                         { title: qsTr("Esfera 3D"), desc: qsTr("Esfera suave 3D con brillo especular y rim Fresnel"), run: () => Studio.addModel3D("primitive:sphere") },

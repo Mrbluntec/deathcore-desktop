@@ -17,7 +17,83 @@ ColumnLayout {
     readonly property bool isCamLayer: !!pane.insp.clipData && pane.insp.clipData.kind === "camera"
     readonly property bool isModel3D: !!pane.insp.clipData && pane.insp.clipData.kind === "model3d" && !!pane.insp.clipData.model3d
     readonly property var m3d: isModel3D ? pane.insp.clipData.model3d : null
+    readonly property bool canExtrude: !!pane.insp.clipData && (pane.insp.clipData.kind === "text" || pane.insp.clipData.kind === "shape" || pane.insp.clipData.kind === "image")
+    readonly property bool isText3D: isModel3D && !!m3d.source && String(m3d.source).indexOf("text3d:") === 0
+    readonly property var text3DData: {
+        if (!isText3D) return null
+        try { return JSON.parse(String(m3d.source).slice(7)) } catch (e) { return null }
+    }
+    property real extrudeDepth: 0.28
     function setM3D(k, v) { const o = {}; o[k] = v; Studio.setModel3DStyle(pane.insp.clipId, o) }
+    function updateText3D(changes) {
+        if (!text3DData) return
+        const next = Object.assign({}, text3DData, changes)
+        setM3D("source", "text3d:" + JSON.stringify(next))
+    }
+
+    // Conversión 1-clic de cualquier gráfico 2D (Texto, Forma, Pluma o Logo PNG) a 3D extruido
+    InspSection {
+        key: "3d.extrude"
+        visible: pane.canExtrude
+        title: qsTr("Extrudir gráfico a 3D")
+        accent: true
+        Text {
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            text: qsTr("Convierte este texto, forma o logo PNG en una malla 3D real con volumen, iluminación PBR y rotación animable.")
+            color: Theme.text3
+            font { family: Theme.sans; pixelSize: Theme.fontMeta }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 4
+            Text { text: qsTr("Grosor:"); color: Theme.text2; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
+            ChoiceChip { text: qsTr("Fino"); current: Math.abs(pane.extrudeDepth - 0.16) < 0.02; onClicked: pane.extrudeDepth = 0.16 }
+            ChoiceChip { text: qsTr("Normal"); current: Math.abs(pane.extrudeDepth - 0.28) < 0.02; onClicked: pane.extrudeDepth = 0.28 }
+            ChoiceChip { text: qsTr("Grueso"); current: Math.abs(pane.extrudeDepth - 0.50) < 0.02; onClicked: pane.extrudeDepth = 0.50 }
+        }
+        ChoiceChip {
+            Layout.fillWidth: true
+            iconName: "cube"
+            current: true
+            text: qsTr("Convertir a 3D ahora")
+            onClicked: Studio.extrudeClipTo3D(pane.insp.clipId, pane.extrudeDepth)
+        }
+    }
+
+    // Editor en vivo para Letras 3D (texto, grosor y colores frontal/canto)
+    InspSection {
+        key: "3d.text3d"
+        visible: pane.isText3D && !!pane.text3DData
+        title: qsTr("Letras 3D · Contenido")
+        accent: true
+        TextField {
+            Layout.fillWidth: true
+            text: pane.text3DData ? (pane.text3DData.text || "") : ""
+            placeholderText: qsTr("Escribe tus letras 3D…")
+            color: Theme.text1
+            font { family: Theme.sans; pixelSize: Theme.fontBase; weight: Font.Bold }
+            background: Rectangle { radius: 6; color: Theme.ink; border.color: parent.activeFocus ? Theme.accent : Theme.lineStrong }
+            onEditingFinished: pane.updateText3D({ text: text })
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 4
+            Text { text: qsTr("Grosor:"); color: Theme.text2; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
+            ChoiceChip { text: qsTr("Fino"); current: pane.text3DData && Math.abs((pane.text3DData.depth || 0.28) - 0.16) < 0.04; onClicked: pane.updateText3D({ depth: 0.16 }) }
+            ChoiceChip { text: qsTr("Normal"); current: pane.text3DData && Math.abs((pane.text3DData.depth || 0.28) - 0.28) < 0.04; onClicked: pane.updateText3D({ depth: 0.28 }) }
+            ChoiceChip { text: qsTr("Grueso"); current: pane.text3DData && Math.abs((pane.text3DData.depth || 0.28) - 0.50) < 0.04; onClicked: pane.updateText3D({ depth: 0.50 }) }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 4
+            Text { text: qsTr("Estilo:"); color: Theme.text2; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
+            ChoiceChip { text: qsTr("Neón"); current: false; onClicked: pane.updateText3D({ frontColor: "#f5f7fb", sideColor: "#8b5cf6" }) }
+            ChoiceChip { text: qsTr("Oro"); current: false; onClicked: pane.updateText3D({ frontColor: "#ffd166", sideColor: "#b45309" }) }
+            ChoiceChip { text: qsTr("Esmeralda"); current: false; onClicked: pane.updateText3D({ frontColor: "#06d6a0", sideColor: "#0f766e" }) }
+            ChoiceChip { text: qsTr("Cromo"); current: false; onClicked: pane.updateText3D({ frontColor: "#e2e8f0", sideColor: "#475569" }) }
+        }
+    }
 
     InspSection {
         key: "3d.model"

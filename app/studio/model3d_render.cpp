@@ -1,4 +1,5 @@
 #include "model3d_render.h"
+#include "extrude3d.h"
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -143,7 +144,11 @@ bool Model3DStyle::fromClip(const dcore::Clip& c, Model3DStyle* out) {
 
 std::shared_ptr<const PreparedModel3D> loadPreparedModel3D(const QString& source, QString* error) {
     auto prep = std::make_shared<PreparedModel3D>();
-    if (source.startsWith(QLatin1String("primitive:"))) {
+    if (source.startsWith(QLatin1String("text3d:")) ||
+        source.startsWith(QLatin1String("shape3d:")) ||
+        source.startsWith(QLatin1String("image3d:"))) {
+        return loadExtrudedModel3D(source, error);
+    } else if (source.startsWith(QLatin1String("primitive:"))) {
         const QString kind = source.mid(10);
         prep->mesh = dcore::makePrimitiveMesh(kind.toStdString());
         prep->displayName = primitiveLabel(kind);

@@ -203,6 +203,8 @@ public slots:
     void addShaderElement(const QString& preset, const QVariantMap& opts = {});
     void addModel3D(const QString& source, const QVariantMap& opts = {});
     void setModel3DStyle(quint32 clipId, const QVariantMap& changes);
+    void addText3D(const QString& text, const QVariantMap& opts = {});
+    void extrudeClipTo3D(quint32 clipId, double depth = 0.28);
     void setShapeStyle(quint32 clipId, const QVariantMap& changes);
     // El camino libre de una forma (type == "path"), editable en el lienzo:
     // coordenadas en fracciones del lado corto, con el origen en el centro.
