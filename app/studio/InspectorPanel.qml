@@ -177,11 +177,11 @@ Rectangle {
             Layout.fillHeight: true
             spacing: 0
 
-            // Barra de secciones del Inspector con scroll horizontal suave (sin recortar pestañas)
+            // Barra única de secciones del Inspector con iconos SVG + etiqueta + contador (scroll suave)
             Rectangle {
                 visible: ip.tabs.length > 0
                 Layout.fillWidth: true
-                Layout.preferredHeight: 34
+                Layout.preferredHeight: 38
                 color: Theme.surface1
                 Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: Theme.line }
                 Flickable {
@@ -200,27 +200,36 @@ Rectangle {
                                 id: subTabBtn
                                 required property var modelData
                                 readonly property bool on: ip.current === modelData.id
-                                implicitHeight: 24; leftPadding: 9; rightPadding: 9
+                                implicitHeight: 28; leftPadding: 9; rightPadding: 9
                                 hoverEnabled: true
                                 onClicked: ip.showTab(modelData.id)
+                                ToolTip.visible: hovered
+                                ToolTip.delay: 400
+                                ToolTip.text: modelData.sub || modelData.label
                                 contentItem: Row {
-                                    spacing: 4
+                                    spacing: 5
+                                    IconImage {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        source: "icons/" + modelData.icon + ".svg"
+                                        sourceSize: Qt.size(13, 13)
+                                        color: subTabBtn.on ? (modelData.accent || Theme.accentLight) : (subTabBtn.hovered ? Theme.text1 : Theme.text3)
+                                    }
                                     Text {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: modelData.label
-                                        color: subTabBtn.on ? Theme.text1 : Theme.text3
-                                        font { family: Theme.sans; pixelSize: 11; weight: subTabBtn.on ? Font.Bold : Font.DemiBold }
+                                        color: subTabBtn.on ? Theme.text1 : (subTabBtn.hovered ? Theme.text2 : Theme.text3)
+                                        font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: subTabBtn.on ? Font.Bold : Font.DemiBold }
                                     }
                                     Text {
                                         visible: !!(modelData.badge && modelData.badge.length > 0)
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: modelData.badge || ""
                                         color: Theme.interactive
-                                        font { family: Theme.mono; pixelSize: 9; weight: Font.Bold }
+                                        font { family: Theme.mono; pixelSize: 10; weight: Font.Bold }
                                     }
                                 }
                                 background: Rectangle {
-                                    radius: 5
+                                    radius: 6
                                     color: subTabBtn.on ? Theme.accentTint : (subTabBtn.hovered ? Theme.surface2 : "transparent")
                                     border.color: subTabBtn.on ? Theme.accent : "transparent"
                                 }
@@ -405,10 +414,10 @@ Rectangle {
             }
         }
 
-        // ── riel de pestañas ────────────────────────────────────────
+        // ── riel de pestañas (oculto: unificado en la barra superior con iconos + texto) ──
         Rectangle {
-            visible: railModel.count > 1
-            Layout.preferredWidth: 48
+            visible: false
+            Layout.preferredWidth: 0
             Layout.fillHeight: true
             color: Theme.surface1
             Rectangle { anchors { left: parent.left; top: parent.top; bottom: parent.bottom } width: 1; color: Theme.line }

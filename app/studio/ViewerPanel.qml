@@ -738,13 +738,13 @@ Rectangle {
                 Text { text: "In " + Studio.timecode(Studio.workStart); color: Theme.text3; font { family: Theme.mono; pixelSize: 10 } }
                 Text { text: "Out " + Studio.timecode(Studio.workEnd > 0 ? Studio.workEnd : Studio.duration); color: Theme.text3; font { family: Theme.mono; pixelSize: 10 } }
                 Text { text: "Dur " + Studio.timecode(Math.max(0, (Studio.workEnd > 0 ? Studio.workEnd : Studio.duration) - Studio.workStart)); color: "#b9a0ff"; font { family: Theme.mono; pixelSize: 10 } }
-                ChoiceChip { text: "{"; current: false; Layout.fillWidth: false; onClicked: Studio.setWorkArea(Studio.position, Studio.workEnd > Studio.position ? Studio.workEnd : Studio.duration); ToolTip.text: qsTr("Marcar inicio de área de trabajo (In)") }
-                ChoiceChip { text: "}"; current: false; Layout.fillWidth: false; onClicked: Studio.setWorkArea(Studio.workStart, Studio.position); ToolTip.text: qsTr("Marcar fin de área de trabajo (Out)") }
+                ChoiceChip { text: qsTr("In"); current: false; Layout.fillWidth: false; onClicked: Studio.setWorkArea(Studio.position, Studio.workEnd > Studio.position ? Studio.workEnd : Studio.duration); ToolTip.text: qsTr("Marcar inicio de área de trabajo (In)") }
+                ChoiceChip { text: qsTr("Out"); current: false; Layout.fillWidth: false; onClicked: Studio.setWorkArea(Studio.workStart, Studio.position); ToolTip.text: qsTr("Marcar fin de área de trabajo (Out)") }
                 Item { Layout.fillWidth: true }
-                ChoiceChip { text: qsTr("✂ Dividir (⌘K)"); current: false; Layout.fillWidth: false; onClicked: Studio.split(viewer.selectedClipId) }
-                ChoiceChip { text: qsTr("✒ Pluma"); current: viewer.activeMotionTool === "pen"; Layout.fillWidth: false; onClicked: viewer.activeMotionTool = viewer.activeMotionTool === "pen" ? "select" : "pen" }
-                ChoiceChip { text: qsTr("⇥ Recortar In (Q)"); current: false; Layout.fillWidth: false; enabled: !!viewer.selClip; onClicked: { Studio.beginGesture(); Studio.trimClip(viewer.selectedClipId, true, Studio.position); Studio.endGesture(true) } }
-                ChoiceChip { text: qsTr("⇤ Recortar Out (W)"); current: false; Layout.fillWidth: false; enabled: !!viewer.selClip; onClicked: { Studio.beginGesture(); Studio.trimClip(viewer.selectedClipId, false, Studio.position); Studio.endGesture(true) } }
+                ChoiceChip { iconName: "split"; text: qsTr("Dividir"); current: false; Layout.fillWidth: false; onClicked: Studio.split(viewer.selectedClipId); ToolTip.text: qsTr("Dividir clip en el cabezal (⌘K)") }
+                ChoiceChip { iconName: "shape"; text: qsTr("Pluma"); current: viewer.activeMotionTool === "pen"; Layout.fillWidth: false; onClicked: viewer.activeMotionTool = viewer.activeMotionTool === "pen" ? "select" : "pen"; ToolTip.text: qsTr("Pluma Bézier: dibujar figuras, máscaras y shaders") }
+                ChoiceChip { iconName: "cut"; text: qsTr("Recortar In"); current: false; Layout.fillWidth: false; enabled: !!viewer.selClip; ToolTip.text: qsTr("Recortar entrada del clip hasta el cabezal (Q)"); onClicked: { Studio.beginGesture(); Studio.trimClip(viewer.selectedClipId, true, Studio.position); Studio.endGesture(true) } }
+                ChoiceChip { iconName: "cut"; text: qsTr("Recortar Out"); current: false; Layout.fillWidth: false; enabled: !!viewer.selClip; ToolTip.text: qsTr("Recortar salida del clip desde el cabezal (W)"); onClicked: { Studio.beginGesture(); Studio.trimClip(viewer.selectedClipId, false, Studio.position); Studio.endGesture(true) } }
             }
 
             // 1: ANIMAR — herramientas de moción, máscaras, tracking y curvas
@@ -756,14 +756,14 @@ Rectangle {
                 IconButton { name: "move"; size: 28; tip: qsTr("Transformar posición"); checked: viewer.activeMotionTool === "move"; onClicked: viewer.activeMotionTool = "move" }
                 IconButton { name: "text"; size: 28; tip: qsTr("Añadir título en el cabezal (T)"); onClicked: Studio.addText() }
                 IconButton { name: "shape"; size: 28; tip: qsTr("Añadir forma rectángulo en el cabezal"); onClicked: Studio.addShape({ type: "rect", style: { w: 0.4, h: 0.25 } }) }
-                ChoiceChip { text: qsTr("✒ Pluma"); current: viewer.activeMotionTool === "pen"; Layout.fillWidth: false; onClicked: viewer.activeMotionTool = viewer.activeMotionTool === "pen" ? "select" : "pen" }
+                ChoiceChip { iconName: "shape"; text: qsTr("Pluma"); current: viewer.activeMotionTool === "pen"; Layout.fillWidth: false; onClicked: viewer.activeMotionTool = viewer.activeMotionTool === "pen" ? "select" : "pen"; ToolTip.text: qsTr("Pluma Bézier: figuras, máscaras y shaders") }
                 IconButton { name: "camera"; size: 28; tip: qsTr("Añadir cámara 3D"); onClicked: Studio.addCamera({}) }
                 Item { Layout.fillWidth: true }
-                ChoiceChip { text: qsTr("Capas"); current: Studio.layerMode; Layout.fillWidth: false; onClicked: Studio.setLayerMode(!Studio.layerMode) }
-                ChoiceChip { text: qsTr("Máscaras"); current: TrackerState.mode === false && viewer.activeMask >= 0 && !!viewer.selClip && (viewer.selClip.masks || []).length > 0; Layout.fillWidth: false; onClicked: if (viewer.selectedClipId > 0) Studio.addMask(viewer.selectedClipId) }
-                ChoiceChip { text: qsTr("Tracking"); current: TrackerState.mode; Layout.fillWidth: false; onClicked: { if (TrackerState.mode) TrackerState.end(); else if (viewer.selectedClipId > 0) { TrackerState.begin(); TrackerState.clipId = viewer.selectedClipId; TrackerState.cw = Studio.frameWidth; TrackerState.ch = Studio.frameHeight } } }
-                ChoiceChip { text: qsTr("Curva de easing"); current: viewer.easingCardOpen; Layout.fillWidth: false; onClicked: viewer.easingCardOpen = !viewer.easingCardOpen }
-                ChoiceChip { text: qsTr("Gráfico de curvas"); current: false; Layout.fillWidth: false; onClicked: viewer.openGraphRequested() }
+                ChoiceChip { iconName: "layers"; text: qsTr("Capas"); current: Studio.layerMode; Layout.fillWidth: false; onClicked: Studio.setLayerMode(!Studio.layerMode); ToolTip.text: qsTr("Alternar vista de Capas estilo After Effects") }
+                ChoiceChip { iconName: "mask"; text: qsTr("Máscara"); current: TrackerState.mode === false && viewer.activeMask >= 0 && !!viewer.selClip && (viewer.selClip.masks || []).length > 0; Layout.fillWidth: false; onClicked: if (viewer.selectedClipId > 0) Studio.addMask(viewer.selectedClipId); ToolTip.text: qsTr("Añadir máscara al clip seleccionado") }
+                ChoiceChip { iconName: "target"; text: qsTr("Tracking"); current: TrackerState.mode; Layout.fillWidth: false; ToolTip.text: qsTr("Seguir movimiento de un punto en el video"); onClicked: { if (TrackerState.mode) TrackerState.end(); else if (viewer.selectedClipId > 0) { TrackerState.begin(); TrackerState.clipId = viewer.selectedClipId; TrackerState.cw = Studio.frameWidth; TrackerState.ch = Studio.frameHeight } } }
+                ChoiceChip { iconName: "anim"; text: qsTr("Easing"); current: viewer.easingCardOpen; Layout.fillWidth: false; onClicked: viewer.easingCardOpen = !viewer.easingCardOpen; ToolTip.text: qsTr("Suavizado rápido de fotogramas clave") }
+                ChoiceChip { iconName: "keyframe"; text: qsTr("Curvas"); current: false; Layout.fillWidth: false; onClicked: viewer.openGraphRequested(); ToolTip.text: qsTr("Abrir Editor de Gráficas de Animación") }
             }
 
             // 2: COLOR — utilidades rápidas de etalonaje
@@ -800,9 +800,9 @@ Rectangle {
                 visible: viewer.workspace === 4
                 anchors { fill: parent; leftMargin: Theme.s3; rightMargin: Theme.s3 }
                 spacing: 8
-                ChoiceChip { text: qsTr("✂ Dividir subtítulo"); current: false; Layout.fillWidth: false; enabled: !!viewer.selClip; onClicked: Studio.split(viewer.selectedClipId) }
-                ChoiceChip { text: qsTr("+ Nuevo subtítulo"); current: false; Layout.fillWidth: false; onClicked: Studio.addText() }
-                ChoiceChip { text: qsTr("Eliminar"); current: false; Layout.fillWidth: false; enabled: !!viewer.selClip; onClicked: Studio.removeClip(viewer.selectedClipId, false) }
+                ChoiceChip { iconName: "split"; text: qsTr("Dividir"); current: false; Layout.fillWidth: false; enabled: !!viewer.selClip; onClicked: Studio.split(viewer.selectedClipId) }
+                ChoiceChip { iconName: "plus"; text: qsTr("Nuevo subtítulo"); current: false; Layout.fillWidth: false; onClicked: Studio.addText() }
+                ChoiceChip { iconName: "trash"; text: qsTr("Eliminar"); current: false; Layout.fillWidth: false; enabled: !!viewer.selClip; onClicked: Studio.removeClip(viewer.selectedClipId, false) }
                 Item { Layout.fillWidth: true }
                 Text { text: qsTr("Ajustar tiempo:"); color: Theme.text3; font { family: Theme.sans; pixelSize: 10 } }
                 ChoiceChip { text: "−1,0 s"; current: false; Layout.fillWidth: false; enabled: !!viewer.selClip; onClicked: viewer.nudgeTime(-1.0) }

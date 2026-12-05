@@ -112,11 +112,12 @@ ColumnLayout {
     }
     RowLayout {
         Layout.fillWidth: true
-        spacing: 2
-        ChoiceChip { text: qsTr("Valor"); current: !ge.speedGraph; onClicked: ge.speedGraph = false }
-        ChoiceChip { text: qsTr("Velocidad"); current: ge.speedGraph; onClicked: { ge.speedGraph = true; ge.penMode = false } }
+        spacing: 4
+        ChoiceChip { iconName: "anim"; text: qsTr("Valor"); current: !ge.speedGraph; onClicked: ge.speedGraph = false }
+        ChoiceChip { iconName: "clock"; text: qsTr("Velocidad"); current: ge.speedGraph; onClicked: { ge.speedGraph = true; ge.penMode = false } }
         ChoiceChip {
-            text: qsTr("✒ Pluma")
+            iconName: "shape"
+            text: qsTr("Pluma")
             current: ge.penMode
             onClicked: { ge.penMode = !ge.penMode; if (ge.penMode) ge.speedGraph = false }
             ToolTip.text: qsTr("Haz clic en cualquier punto de la gráfica para añadir claves Easy Ease directamente")

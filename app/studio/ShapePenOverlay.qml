@@ -319,12 +319,14 @@ Item {
             spacing: 6
 
             ChoiceChip {
+                iconName: "shape"
                 text: qsTr("Figura")
                 current: pen.penMode === "shape"
                 Layout.fillWidth: false
                 onClicked: { pen.penMode = "shape"; penCanvas.requestPaint() }
             }
             ChoiceChip {
+                iconName: "mask"
                 text: qsTr("Máscara")
                 current: pen.penMode === "mask"
                 enabled: pen.clipId > 0
@@ -333,6 +335,7 @@ Item {
                 ToolTip.text: pen.clipId > 0 ? qsTr("Trazar máscara Bézier sobre el clip seleccionado") : qsTr("Selecciona primero un clip para crear una máscara")
             }
             ChoiceChip {
+                iconName: "sparkle"
                 text: qsTr("Shader")
                 current: pen.penMode === "shader"
                 Layout.fillWidth: false
@@ -341,10 +344,12 @@ Item {
             }
             ChoiceChip {
                 visible: pen.penMode === "shader"
-                text: pen.shaderPresetLabel() + " ↻"
+                iconName: "sync"
+                text: pen.shaderPresetLabel()
                 current: false
                 Layout.fillWidth: false
                 onClicked: pen.cycleShaderPreset()
+                ToolTip.text: qsTr("Cambiar estilo de shader")
             }
 
             Rectangle { width: 1; height: 18; color: Theme.line }

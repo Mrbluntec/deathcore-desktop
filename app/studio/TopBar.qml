@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Controls.impl
 import QtQuick.Layouts
 import DeathcoreStudio
 
@@ -88,13 +89,19 @@ Rectangle {
                 spacing: 4
                 Accessible.role: Accessible.PageTabList
                 Repeater {
-                    model: [qsTr("Editar"), qsTr("Animar"), qsTr("Color"), qsTr("Audio"), qsTr("Subtítulos")]
+                    model: [
+                        { label: qsTr("Editar"),     icon: "cut" },
+                        { label: qsTr("Animar"),     icon: "anim" },
+                        { label: qsTr("Color"),      icon: "color" },
+                        { label: qsTr("Audio"),      icon: "volume" },
+                        { label: qsTr("Subtítulos"), icon: "captions" }
+                    ]
                     delegate: Rectangle {
                         id: tab
-                        required property string modelData
+                        required property var modelData
                         required property int index
                         readonly property bool current: bar.workspace === index
-                        width: label.implicitWidth + 28
+                        width: tabRowInner.implicitWidth + 24
                         height: 32
                         radius: Theme.radiusControl
                         color: current ? "#241c3d" : (ma.containsMouse ? Theme.surface2 : "transparent")
@@ -102,15 +109,25 @@ Rectangle {
                         border.color: tab.activeFocus ? Theme.interactive : (current ? Theme.accent : "transparent")
                         activeFocusOnTab: true
                         Accessible.role: Accessible.PageTab
-                        Accessible.name: modelData
+                        Accessible.name: modelData.label
                         Accessible.selected: current
                         Keys.onSpacePressed: bar.workspace = index
-                        Text {
-                            id: label
+                        Row {
+                            id: tabRowInner
                             anchors.centerIn: parent
-                            text: tab.modelData
-                            color: tab.current ? Theme.text1 : (ma.containsMouse ? Theme.text2 : Theme.text3)
-                            font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: tab.current ? Font.Bold : Font.DemiBold }
+                            spacing: 6
+                            IconImage {
+                                anchors.verticalCenter: parent.verticalCenter
+                                source: "icons/" + tab.modelData.icon + ".svg"
+                                sourceSize: Qt.size(14, 14)
+                                color: tab.current ? Theme.accentLight : (ma.containsMouse ? Theme.text1 : Theme.text3)
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: tab.modelData.label
+                                color: tab.current ? Theme.text1 : (ma.containsMouse ? Theme.text2 : Theme.text3)
+                                font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: tab.current ? Font.Bold : Font.DemiBold }
+                            }
                         }
                         Rectangle {
                             visible: tab.current
@@ -135,12 +152,24 @@ Rectangle {
             ToolTip.delay: 400
             ToolTip.text: qsTr("Personalizar paneles y pestañas (estilo After Effects / Premiere)")
             contentItem: Row {
-                spacing: 5
+                spacing: 6
+                IconImage {
+                    anchors.verticalCenter: parent.verticalCenter
+                    source: "icons/layers.svg"
+                    sourceSize: Qt.size(14, 14)
+                    color: layoutBtn.hovered ? Theme.accentLight : Theme.text2
+                }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: qsTr("Paneles ▾")
+                    text: qsTr("Paneles")
                     color: layoutBtn.hovered ? Theme.text1 : Theme.text2
-                    font { family: Theme.sans; pixelSize: 11; weight: Font.DemiBold }
+                    font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: Font.DemiBold }
+                }
+                IconImage {
+                    anchors.verticalCenter: parent.verticalCenter
+                    source: "icons/chevron-down.svg"
+                    sourceSize: Qt.size(11, 11)
+                    color: Theme.text3
                 }
             }
             background: Rectangle {

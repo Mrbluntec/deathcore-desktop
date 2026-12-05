@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Controls.impl
 import QtQuick.Layouts
 import QtMultimedia
 import DeathcoreStudio
@@ -168,28 +169,28 @@ Rectangle {
                 mipmap: true
             }
 
-            // Tarjeta visual para Audio o Modelo 3D o Comp
+            // Tarjeta visual para Audio o Modelo 3D o Comp (iconos SVG nítidos)
             Column {
                 anchors.centerIn: parent
                 spacing: 8
                 visible: !!srcMon.currentMedia && !srcMon.isImage && !(srcMon.kind === "video" && srcMon.isPlayable)
-                Text {
+                IconImage {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: srcMon.kind === "audio" ? "♫" : (srcMon.isModel3D ? "◆ 3D" : "▣")
+                    source: srcMon.kind === "audio" ? "icons/volume.svg" : (srcMon.isModel3D ? "icons/cube.svg" : "icons/film.svg")
+                    sourceSize: Qt.size(36, 36)
                     color: srcMon.kind === "audio" ? Theme.interactive : Theme.accentLight
-                    font { family: Theme.sans; pixelSize: 30; weight: Font.Bold }
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: srcMon.currentMedia ? srcMon.currentMedia.name : ""
                     color: Theme.text1
-                    font { family: Theme.sans; pixelSize: 12; weight: Font.Bold }
+                    font { family: Theme.sans; pixelSize: Theme.fontBase; weight: Font.Bold }
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: srcMon.currentMedia ? (srcMon.currentMedia.detail || "") : ""
                     color: Theme.text3
-                    font { family: Theme.mono; pixelSize: 10 }
+                    font { family: Theme.mono; pixelSize: Theme.fontMeta }
                 }
             }
 
@@ -343,33 +344,31 @@ Rectangle {
                 Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 18; color: Theme.line }
 
                 ChoiceChip {
-                    text: "{"
+                    text: qsTr("In")
                     current: srcMon.markInMs >= 0
                     enabled: srcMon.isPlayable
                     Layout.fillWidth: false
-                    ToolTip.text: qsTr("Marcar entrada (In)")
+                    ToolTip.text: qsTr("Marcar punto de entrada (In)")
                     onClicked: {
                         srcMon.markInMs = player.position
                         if (srcMon.markOutMs > 0 && srcMon.markOutMs <= srcMon.markInMs) srcMon.markOutMs = -1
                     }
                 }
                 ChoiceChip {
-                    text: "}"
+                    text: qsTr("Out")
                     current: srcMon.markOutMs > 0
                     enabled: srcMon.isPlayable
                     Layout.fillWidth: false
-                    ToolTip.text: qsTr("Marcar salida (Out)")
+                    ToolTip.text: qsTr("Marcar punto de salida (Out)")
                     onClicked: {
                         srcMon.markOutMs = player.position
                         if (srcMon.markInMs >= 0 && srcMon.markInMs >= srcMon.markOutMs) srcMon.markInMs = 0
                     }
                 }
-                ChoiceChip {
+                IconButton {
                     visible: srcMon.markInMs >= 0 || srcMon.markOutMs > 0
-                    text: "×"
-                    current: false
-                    Layout.fillWidth: false
-                    ToolTip.text: qsTr("Limpiar In / Out")
+                    name: "close"; size: 24
+                    tip: qsTr("Limpiar puntos In / Out")
                     onClicked: { srcMon.markInMs = -1; srcMon.markOutMs = -1 }
                 }
 
@@ -392,12 +391,20 @@ Rectangle {
                             Studio.addSourceToTimeline(srcMon.currentMedia.id)
                         }
                     }
-                    contentItem: Text {
-                        text: qsTr("⬇ Insertar")
-                        color: insertBtn.enabled ? Theme.ink : Theme.text4
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                        font { family: Theme.sans; pixelSize: 11; weight: Font.Bold }
+                    contentItem: Row {
+                        spacing: 5
+                        IconImage {
+                            anchors.verticalCenter: parent.verticalCenter
+                            source: "icons/import.svg"
+                            sourceSize: Qt.size(13, 13)
+                            color: insertBtn.enabled ? Theme.ink : Theme.text4
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: qsTr("Insertar")
+                            color: insertBtn.enabled ? Theme.ink : Theme.text4
+                            font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.Bold }
+                        }
                     }
                     background: Rectangle {
                         radius: 5

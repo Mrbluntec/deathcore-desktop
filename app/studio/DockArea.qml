@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Controls.impl
 import QtQuick.Layouts
 import DeathcoreStudio
 
@@ -105,26 +106,33 @@ Rectangle {
                                     anchors.centerIn: parent
                                     spacing: 6
 
+                                    IconImage {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        source: "icons/" + tabBtn.info.icon + ".svg"
+                                        sourceSize: Qt.size(13, 13)
+                                        color: tabBtn.current ? Theme.accentLight : (tMa.containsMouse ? Theme.text1 : Theme.text3)
+                                    }
+
                                     Text {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: tabBtn.info.label
                                         color: tabBtn.current ? Theme.text1 : (tMa.containsMouse ? Theme.text2 : Theme.text3)
-                                        font { family: Theme.sans; pixelSize: 11; weight: tabBtn.current ? Font.Bold : Font.DemiBold }
+                                        font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: tabBtn.current ? Font.Bold : Font.DemiBold }
                                     }
 
-                                    // Botón cerrar pestaña (×)
+                                    // Botón cerrar pestaña (SVG)
                                     Rectangle {
                                         visible: dock.tabs.length > 0 && (tMa.containsMouse || tabBtn.current)
                                         anchors.verticalCenter: parent.verticalCenter
-                                        width: 14
-                                        height: 14
+                                        width: 15
+                                        height: 15
                                         radius: 3
                                         color: closeMa.containsMouse ? Theme.surface3 : "transparent"
-                                        Text {
+                                        IconImage {
                                             anchors.centerIn: parent
-                                            text: "×"
+                                            source: "icons/close.svg"
+                                            sourceSize: Qt.size(10, 10)
                                             color: closeMa.containsMouse ? Theme.text1 : Theme.text3
-                                            font { family: Theme.sans; pixelSize: 11; weight: Font.Bold }
                                         }
                                         MouseArea {
                                             id: closeMa
@@ -161,19 +169,18 @@ Rectangle {
                 // Botón "+" para añadir cualquier panel como pestaña en este Dock
                 AbstractButton {
                     id: addTabBtn
-                    Layout.preferredWidth: 24
+                    Layout.preferredWidth: 26
                     Layout.preferredHeight: 24
                     hoverEnabled: true
                     onClicked: addMenu.popup(addTabBtn, 0, addTabBtn.height + 2)
                     ToolTip.visible: hovered
                     ToolTip.delay: 400
                     ToolTip.text: qsTr("Añadir pestaña a este panel (estilo After Effects)")
-                    contentItem: Text {
-                        text: "+"
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                        color: addTabBtn.hovered ? Theme.text1 : Theme.text2
-                        font { family: Theme.sans; pixelSize: 14; weight: Font.Bold }
+                    contentItem: IconImage {
+                        anchors.centerIn: parent
+                        source: "icons/plus.svg"
+                        sourceSize: Qt.size(13, 13)
+                        color: addTabBtn.hovered ? Theme.accentLight : Theme.text2
                     }
                     background: Rectangle {
                         radius: 4

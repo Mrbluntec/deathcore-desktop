@@ -134,19 +134,19 @@ ColumnLayout {
                 }
                 contentItem: Column {
                     anchors.centerIn: parent
-                    spacing: 1
-                    Text {
+                    spacing: 2
+                    IconImage {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: pane.scaleLinked ? "🔗" : "⛓"
-                        opacity: pane.scaleLinked ? 1.0 : 0.55
-                        font.pixelSize: 12
+                        source: pane.scaleLinked ? "icons/lock.svg" : "icons/unlock.svg"
+                        sourceSize: Qt.size(13, 13)
+                        color: pane.scaleLinked ? Theme.accentLight : Theme.text3
                     }
                     Text {
                         visible: !pane.scaleLinked
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: "X·Y"
                         color: Theme.text3
-                        font { family: Theme.mono; pixelSize: 8 }
+                        font { family: Theme.mono; pixelSize: 9 }
                     }
                 }
                 background: Rectangle {

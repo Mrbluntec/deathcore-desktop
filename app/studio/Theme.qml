@@ -4,20 +4,20 @@ import QtQuick
 // Tokens de diseño de Deathcore Studio (lienzo "Sistema"). Ningún componente
 // usa valores sueltos: color, tipo, espacio, radio y tiempo salen de aquí.
 QtObject {
-    // superficies (obsidian navy exacto de las referencias)
+    // superficies (obsidian navy de estudio con bordes más legibles)
     readonly property color ink: "#06090f"
     readonly property color surface0: "#0b0e17"
-    readonly property color surface1: "#101520"
-    readonly property color surface2: "#161d2b"
-    readonly property color surface3: "#1e2738"
-    readonly property color line: Qt.rgba(148 / 255, 180 / 255, 235 / 255, 0.08)
-    readonly property color lineStrong: Qt.rgba(165 / 255, 195 / 255, 248 / 255, 0.16)
+    readonly property color surface1: "#111622"
+    readonly property color surface2: "#182030"
+    readonly property color surface3: "#212c40"
+    readonly property color line: Qt.rgba(160 / 255, 190 / 255, 245 / 255, 0.11)
+    readonly property color lineStrong: Qt.rgba(175 / 255, 205 / 255, 255 / 255, 0.22)
 
-    // texto (contraste sobre surface0: 17,4 · 9,8 · 6,1 · 3,2)
-    readonly property color text1: "#f3f4f8"
-    readonly property color text2: "#b4b9c8"
-    readonly property color text3: "#8b91a3"
-    readonly property color text4: "#5d6275"     // solo estados inactivos
+    // texto (alto contraste sobre surface0 para lectura sin fatiga)
+    readonly property color text1: "#f5f7fb"
+    readonly property color text2: "#c8cddc"
+    readonly property color text3: "#98a0b5"
+    readonly property color text4: "#666d82"     // solo estados inactivos
 
     // papeles (violeta para controles activos · esmeralda solo para Play / Export / Timecode / Audio)
     readonly property color interactive: "#06d6a0"

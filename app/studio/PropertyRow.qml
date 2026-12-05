@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Controls.impl
 import QtQuick.Layouts
 import DeathcoreStudio
 
@@ -51,7 +52,7 @@ RowLayout {
     }
 
     Layout.fillWidth: true
-    Layout.preferredHeight: 34
+    Layout.preferredHeight: 36
     spacing: 6
 
     component NavArrow: Text {
@@ -65,19 +66,19 @@ RowLayout {
         MouseArea { id: nm; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; enabled: na.target >= 0; onClicked: Studio.seek(na.target) }
     }
 
-    // ⏱ Cronómetro estilo After Effects (activa/desactiva animación en el cabezal)
+    // Cronómetro SVG estilo After Effects (activa/desactiva animación en el cabezal)
     Item {
         id: watchBtn
-        Layout.preferredWidth: 16
+        Layout.preferredWidth: 18
         Layout.preferredHeight: 22
         Accessible.role: Accessible.Button
         Accessible.name: row.animated ? qsTr("Animación activa en %1").arg(row.label) : qsTr("Activar animación (cronómetro) en %1").arg(row.label)
-        Text {
+        IconImage {
             anchors.centerIn: parent
-            text: "⏱"
+            source: "icons/clock.svg"
+            sourceSize: Qt.size(14, 14)
             color: row.animated ? Theme.interactive : (wm.containsMouse ? Theme.text1 : Theme.text3)
-            opacity: row.animated ? 1.0 : (wm.containsMouse ? 0.95 : 0.55)
-            font { pixelSize: 12 }
+            opacity: row.animated ? 1.0 : (wm.containsMouse ? 0.95 : 0.65)
         }
         MouseArea {
             id: wm
