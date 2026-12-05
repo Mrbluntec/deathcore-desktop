@@ -325,12 +325,15 @@ public:
     // gráfica de animación: mover/cambiar/quitar UNA clave (value NaN = no cambiar)
     Q_INVOKABLE void editKey(int clipId, const QString& prop, double fromUs, double toUs, double value, bool remove = false);
     Q_INVOKABLE void setKeyInterpAt(int clipId, const QString& prop, int mode, double atUs);                     // frameGrabbed(n, imagen) con el fotograma del visor
-    // formas animadas y elementos de shader
+    // formas animadas, elementos de shader y modelos 3D
     Q_INVOKABLE void addShape(const QVariantMap& opts);
     Q_INVOKABLE void addShaderElement(const QString& preset, const QVariantMap& opts = {});
+    Q_INVOKABLE void addModel3D(const QString& source, const QVariantMap& opts = {});
+    Q_INVOKABLE void setModel3DStyle(int clipId, const QVariantMap& changes);
     Q_INVOKABLE void setShapeStyle(int clipId, const QVariantMap& changes);
     // Las máscaras vectoriales de una capa (After Effects ✓).
     Q_INVOKABLE void addMask(int clipId);
+    Q_INVOKABLE void addMaskPath(int clipId, const QVariantList& path);
     Q_INVOKABLE void setMask(int clipId, int index, const QVariantMap& changes);
     Q_INVOKABLE void removeMask(int clipId, int index);
     // El camino de la máscara, editable ✓.
@@ -589,8 +592,11 @@ signals:
     void reqEditKey(quint32 clipId, const QString& prop, qint64 fromUs, qint64 toUs, double value, bool remove);
     void reqAddShape(const QVariantMap& opts);
     void reqAddShaderElement(const QString& preset, const QVariantMap& opts);
+    void reqAddModel3D(const QString& source, const QVariantMap& opts);
+    void reqSetModel3DStyle(quint32 clipId, const QVariantMap& changes);
     void reqSetShapeStyle(quint32 clipId, const QVariantMap& changes);
     void reqAddMask(quint32 clipId);
+    void reqAddMaskPath(quint32 clipId, const QVariantList& path);
     void reqSetMask(quint32 clipId, int index, const QVariantMap& changes);
     void reqRemoveMask(quint32 clipId, int index);
     void reqEditMaskPoint(quint32 clipId, int maskIndex, int point, double x, double y);

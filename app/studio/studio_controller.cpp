@@ -149,8 +149,11 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
     connect(this, &StudioController::reqFence, W, &PreviewWorker::fence);
     connect(this, &StudioController::reqAddShape, W, &PreviewWorker::addShape);
     connect(this, &StudioController::reqAddShaderElement, W, &PreviewWorker::addShaderElement);
+    connect(this, &StudioController::reqAddModel3D, W, &PreviewWorker::addModel3D);
+    connect(this, &StudioController::reqSetModel3DStyle, W, &PreviewWorker::setModel3DStyle);
     connect(this, &StudioController::reqSetShapeStyle, W, &PreviewWorker::setShapeStyle);
     connect(this, &StudioController::reqAddMask, W, &PreviewWorker::addMask);
+    connect(this, &StudioController::reqAddMaskPath, W, &PreviewWorker::addMaskPath);
     connect(this, &StudioController::reqSetMask, W, &PreviewWorker::setMask);
     connect(this, &StudioController::reqRemoveMask, W, &PreviewWorker::removeMask);
     connect(this, &StudioController::reqEditMaskPoint, W, &PreviewWorker::editMaskPoint);
@@ -560,8 +563,11 @@ void StudioController::setKeyAt(int id, int fx, const QString& prop, double at, 
 void StudioController::stagger(const QVariantList& ids, double stepUs) { if (ids.size() > 1) emit reqStagger(ids, qint64(stepUs)); }
 void StudioController::addShape(const QVariantMap& opts) { emit reqAddShape(opts); }
 void StudioController::addShaderElement(const QString& preset, const QVariantMap& opts) { emit reqAddShaderElement(preset, opts); }
+void StudioController::addModel3D(const QString& source, const QVariantMap& opts) { emit reqAddModel3D(source, opts); }
+void StudioController::setModel3DStyle(int clipId, const QVariantMap& changes) { if (clipId > 0) emit reqSetModel3DStyle(quint32(clipId), changes); }
 void StudioController::setShapeStyle(int id, const QVariantMap& m) { if (id > 0) emit reqSetShapeStyle(quint32(id), m); }
 void StudioController::addMask(int clipId) { if (clipId > 0) emit reqAddMask(quint32(clipId)); }
+void StudioController::addMaskPath(int clipId, const QVariantList& path) { if (clipId > 0) emit reqAddMaskPath(quint32(clipId), path); }
 void StudioController::setMask(int clipId, int index, const QVariantMap& changes) { if (clipId > 0) emit reqSetMask(quint32(clipId), index, changes); }
 void StudioController::removeMask(int clipId, int index) { if (clipId > 0) emit reqRemoveMask(quint32(clipId), index); }
 void StudioController::editMaskPoint(int clipId, int maskIndex, int point, double x, double y) { if (clipId > 0) emit reqEditMaskPoint(quint32(clipId), maskIndex, point, x, y); }

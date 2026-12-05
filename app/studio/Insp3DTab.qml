@@ -15,6 +15,72 @@ ColumnLayout {
     readonly property var light: Studio.composition && Studio.composition.light ? Studio.composition.light : null
     // Fase B1: la capa elegida ES la cámara de la composición.
     readonly property bool isCamLayer: !!pane.insp.clipData && pane.insp.clipData.kind === "camera"
+    readonly property bool isModel3D: !!pane.insp.clipData && pane.insp.clipData.kind === "model3d" && !!pane.insp.clipData.model3d
+    readonly property var m3d: isModel3D ? pane.insp.clipData.model3d : null
+    function setM3D(k, v) { const o = {}; o[k] = v; Studio.setModel3DStyle(pane.insp.clipId, o) }
+
+    InspSection {
+        key: "3d.model"
+        visible: pane.isModel3D
+        title: qsTr("Modelo 3D (.obj / .glb)")
+        accent: true
+
+        component M3DSlider: RowLayout {
+            property string label: ""
+            property real val: 0
+            property real from: 0
+            property real to: 100
+            property string unit: ""
+            signal edited(real v)
+            Layout.fillWidth: true
+            spacing: 6
+            Text {
+                Layout.preferredWidth: 86
+                text: label
+                color: Theme.text2
+                font { family: Theme.sans; pixelSize: Theme.fontMeta }
+            }
+            Slider {
+                Layout.fillWidth: true
+                from: parent.from
+                to: parent.to
+                value: parent.val
+                onMoved: parent.edited(value)
+            }
+            Text {
+                Layout.preferredWidth: 46
+                horizontalAlignment: Text.AlignRight
+                text: Math.round(val * 10) / 10 + unit
+                color: Theme.text3
+                font { family: Theme.mono; pixelSize: 10 }
+            }
+        }
+
+        M3DSlider { label: qsTr("Giro X"); from: -180; to: 180; unit: "°"; val: pane.m3d ? pane.m3d.rotX : 0; onEdited: (v) => pane.setM3D("rotX", v) }
+        M3DSlider { label: qsTr("Giro Y"); from: -180; to: 180; unit: "°"; val: pane.m3d ? pane.m3d.rotY : 0; onEdited: (v) => pane.setM3D("rotY", v) }
+        M3DSlider { label: qsTr("Giro Z"); from: -180; to: 180; unit: "°"; val: pane.m3d ? pane.m3d.rotZ : 0; onEdited: (v) => pane.setM3D("rotZ", v) }
+        M3DSlider { label: qsTr("Rotación auto"); from: -180; to: 180; unit: "°/s"; val: pane.m3d ? pane.m3d.spinSpeed : 0; onEdited: (v) => pane.setM3D("spinSpeed", v) }
+        M3DSlider { label: qsTr("Escala 3D"); from: 0.2; to: 3.0; unit: "×"; val: pane.m3d ? pane.m3d.scale : 1.0; onEdited: (v) => pane.setM3D("scale", v) }
+        M3DSlider { label: qsTr("Luz ángulo"); from: -180; to: 180; unit: "°"; val: pane.m3d ? pane.m3d.lightAzimuth : 40; onEdited: (v) => pane.setM3D("lightAzimuth", v) }
+        M3DSlider { label: qsTr("Luz altura"); from: -80; to: 80; unit: "°"; val: pane.m3d ? pane.m3d.lightElevation : 42; onEdited: (v) => pane.setM3D("lightElevation", v) }
+        M3DSlider { label: qsTr("Intensidad luz"); from: 0.1; to: 3.0; unit: ""; val: pane.m3d ? pane.m3d.lightIntensity : 1.35; onEdited: (v) => pane.setM3D("lightIntensity", v) }
+        M3DSlider { label: qsTr("Metálico"); from: 0.0; to: 1.0; unit: ""; val: pane.m3d && pane.m3d.metallic >= 0 ? pane.m3d.metallic : 0.2; onEdited: (v) => pane.setM3D("metallic", v) }
+        M3DSlider { label: qsTr("Rugosidad"); from: 0.08; to: 1.0; unit: ""; val: pane.m3d && pane.m3d.roughness >= 0 ? pane.m3d.roughness : 0.4; onEdited: (v) => pane.setM3D("roughness", v) }
+        RowLayout {
+            Layout.fillWidth: true
+            Text {
+                Layout.preferredWidth: 86
+                text: qsTr("Alambre")
+                color: Theme.text2
+                font { family: Theme.sans; pixelSize: Theme.fontMeta }
+            }
+            AppSwitch {
+                checked: !!(pane.m3d && pane.m3d.wireframe)
+                onToggled: pane.setM3D("wireframe", checked)
+                Accessible.name: qsTr("Modo alambre 3D")
+            }
+        }
+    }
 
     InspSection {
         key: "3d.layer"

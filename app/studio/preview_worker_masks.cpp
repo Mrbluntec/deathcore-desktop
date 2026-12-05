@@ -1,5 +1,6 @@
 #include "preview_worker.h"
 #include "mask_render.h"
+#include "path_painter.h"
 #include "app_log.h"
 #include <QImage>
 #include <algorithm>
@@ -141,6 +142,24 @@ void PreviewWorker::addMask(quint32 clipId) {
     });
     if (ok) {
         logEdit(QStringLiteral("Máscara añadida a %1").arg(clipLabel(clipId)));
+        publish();
+    }
+}
+
+void PreviewWorker::addMaskPath(quint32 clipId, const QVariantList& path) {
+    if (!session_ || path.size() < 2) return;
+    bool ok = false;
+    session_->edit([&](Timeline& tl) {
+        Clip* c = EditSession::findClipMut(tl, clipId);
+        if (!c) return false;
+        Mask m;
+        m.path = pathFromVariant(path);
+        c->masks.push_back(std::move(m));
+        ok = true;
+        return true;
+    });
+    if (ok) {
+        logEdit(QStringLiteral("Máscara Bézier dibujada con Pluma en %1").arg(clipLabel(clipId)));
         publish();
     }
 }

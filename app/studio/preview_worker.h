@@ -200,6 +200,8 @@ public slots:
     // formas animadas (preview_worker_shapes.cpp)
     void addShape(const QVariantMap& opts);
     void addShaderElement(const QString& preset, const QVariantMap& opts = {});
+    void addModel3D(const QString& source, const QVariantMap& opts = {});
+    void setModel3DStyle(quint32 clipId, const QVariantMap& changes);
     void setShapeStyle(quint32 clipId, const QVariantMap& changes);
     // El camino libre de una forma (type == "path"), editable en el lienzo:
     // coordenadas en fracciones del lado corto, con el origen en el centro.
@@ -247,6 +249,7 @@ public slots:
     // le pasan al renderizador ✓ (que recorta el alfa de la capa).
     void refreshMasks(const Timeline& tl, TimeUs head);
     void addMask(quint32 clipId);
+    void addMaskPath(quint32 clipId, const QVariantList& path);
     void setMask(quint32 clipId, int index, const QVariantMap& changes);
     void removeMask(quint32 clipId, int index);
     // El camino de la máscara, editable (en el espacio de la capa ✓).
@@ -371,6 +374,7 @@ private:
     static QVariantList describeBehaviors(const Clip& c);
     SourceId shapeSource(const ShapeStyle& s, SourceId reuse);
     SourceId shaderSource(const QString& preset, SourceId reuse = 0);
+    SourceId model3DSource(const struct Model3DStyle& s, SourceId reuse = 0);
     bool refreshShape(Clip& c, bool force);
     // Mutar el camino libre y rehacer la fuente en un solo paso de deshacer.
     void editShapePath(quint32 clipId, const std::function<void(dcore::Path&)>& fn, const QString& what);

@@ -14,6 +14,7 @@
 #include "media_strips.h"
 #include "proxy_manager.h"
 #include "text_render.h"
+#include "model3d_render.h"
 #include "expressions.h"
 #include <QCoreApplication>
 #include <QDateTime>
@@ -557,6 +558,8 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
             }
         }
         if (ShapeStyle::fromClip(c, &ss)) { m["kind"] = QStringLiteral("shape"); m["shape"] = ss.toMap(); m["anim"] = ss.anim.toMap(); m["name"] = sources_.count(c.sourceId) ? sources_.at(c.sourceId).name : tr("Forma"); }
+        Model3DStyle m3d;
+        if (Model3DStyle::fromClip(c, &m3d)) { m["kind"] = QStringLiteral("model3d"); m["model3d"] = m3d.toMap(); m["name"] = sources_.count(c.sourceId) ? sources_.at(c.sourceId).name : tr("Modelo 3D"); }
         if (!c.behaviors.empty()) m["behaviors"] = describeBehaviors(c);
         // Las máscaras vectoriales de la capa (para el inspector ✓).
         if (!c.masks.empty()) {

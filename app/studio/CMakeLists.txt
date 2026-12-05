@@ -30,6 +30,7 @@ qt_add_qml_module(dcore_studio
         vosk_transcriber.h vosk_transcriber.cpp
         shape_render.h shape_render.cpp
         shader_elements.h shader_elements.cpp
+        model3d_render.h model3d_render.cpp
         mask_render.h mask_render.cpp
         preview_worker_masks.cpp
         preview_worker_tracks.cpp

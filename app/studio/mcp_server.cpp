@@ -173,6 +173,7 @@ bool isAllowedMediaFile(const QString& path, QString* why) {
         QStringLiteral("heic"), QStringLiteral("tif"), QStringLiteral("tiff"), QStringLiteral("gif"),
         QStringLiteral("exr"), QStringLiteral("svg"), QStringLiteral("json"), QStringLiteral("srt"),
         QStringLiteral("vtt"), QStringLiteral("cube"), QStringLiteral("lut"),
+        QStringLiteral("obj"), QStringLiteral("glb"),
     };
     const QString ext = fi.suffix().toLower();
     if (!kAllowedExt.contains(ext)) {

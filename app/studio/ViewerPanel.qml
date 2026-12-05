@@ -492,11 +492,12 @@ Rectangle {
                 anchors { right: parent.right; top: parent.top; margins: Theme.s3 }
             }
 
-            // Herramienta Pluma vectorial (crear figuras Bézier directamente en el visor)
+            // Herramienta Pluma vectorial (crear figuras Bézier, máscaras y shaders en el visor)
             ShapePenOverlay {
                 anchors.fill: parent
                 z: 8
                 active: viewer.activeMotionTool === "pen"
+                clipId: viewer.selectedClipId
                 frame: Qt.rect(previewWrap.x + preview.x + preview.frameRect.x,
                                previewWrap.y + preview.y + preview.frameRect.y,
                                preview.frameRect.width, preview.frameRect.height)

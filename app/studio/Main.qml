@@ -360,7 +360,7 @@ ApplicationWindow {
         id: fileDialog
         title: qsTr("Importar medios")
         fileMode: FileDialog.OpenFiles
-        nameFilters: [qsTr("Medios (*.mp4 *.mov *.m4v *.mkv *.webm *.avi *.mp3 *.wav *.m4a *.aac *.flac *.ogg *.aif *.aiff *.png *.jpg *.jpeg *.webp *.heic *.tif *.tiff)"),
+        nameFilters: [qsTr("Medios (*.mp4 *.mov *.m4v *.mkv *.webm *.avi *.mp3 *.wav *.m4a *.aac *.flac *.ogg *.aif *.aiff *.png *.jpg *.jpeg *.webp *.heic *.tif *.tiff *.obj *.glb)"),
                       qsTr("Video (*.mp4 *.mov *.m4v *.mkv *.webm *.avi)"), qsTr("Audio (*.mp3 *.wav *.m4a *.aac *.flac *.ogg *.aif *.aiff)"),
                       qsTr("Imagen (*.png *.jpg *.jpeg *.webp *.heic *.tif *.tiff)"), qsTr("Todos los archivos (*)")]
         onAccepted: { for (const f of selectedFiles) Studio.importMedia(f) }

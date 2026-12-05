@@ -3,8 +3,11 @@
 // generada que se pinta en cada fotograma. Cada orden = un paso de deshacer.
 #include "preview_worker.h"
 #include "app_log.h"
+#include "model3d_render.h"
+#include "path_painter.h"
 #include "shader_elements.h"
 #include "shape_render.h"
+#include <QHash>
 #include <algorithm>
 
 using namespace dcore;
@@ -275,6 +278,13 @@ bool PreviewWorker::refreshShape(Clip& c, bool force) {
         }
         return true;
     }
+    Model3DStyle m3d;
+    if (Model3DStyle::fromClip(c, &m3d)) {
+        if (force || !sources_.count(c.sourceId)) {
+            if (const SourceId src = model3DSource(m3d, 0)) c.sourceId = src;
+        }
+        return true;
+    }
     ShapeStyle s;
     if (!ShapeStyle::fromClip(c, &s)) return false;
     const double d = double(c.duration) / 1e6;
@@ -328,6 +338,14 @@ void PreviewWorker::addShaderElement(const QString& preset, const QVariantMap& o
         c->start = at;
         c->duration = dur;
         c->text.bitmapPath = std::string("shader:") + preset.toStdString();
+        if (opts.contains(QStringLiteral("maskPath"))) {
+            const dcore::Path mp = pathFromVariant(opts.value(QStringLiteral("maskPath")));
+            if (mp.vertices.size() >= 3) {
+                Mask mk;
+                mk.path = mp;
+                c->masks.push_back(std::move(mk));
+            }
+        }
         if (Clip* added = tl.addClip(track, std::move(c))) id = added->id;
         return id != 0;
     });
@@ -336,4 +354,100 @@ void PreviewWorker::addShaderElement(const QString& preset, const QVariantMap& o
                 .arg(shaderElementName(preset)).arg(double(at) / 1e6, 0, 'f', 2).arg(track + 1));
     publish();
     emit clipCreated(id);
+}
+
+// Caché de mallas 3D cargadas para no re-parsear .obj/.glb al mover deslizadores.
+static std::shared_ptr<const PreparedModel3D> cachedModel3D(const QString& source, QString* error = nullptr) {
+    static QHash<QString, std::shared_ptr<const PreparedModel3D>> cache;
+    if (auto it = cache.find(source); it != cache.end() && it.value()) return it.value();
+    auto loaded = loadPreparedModel3D(source, error);
+    if (loaded) cache.insert(source, loaded);
+    return loaded;
+}
+
+SourceId PreviewWorker::model3DSource(const Model3DStyle& s, SourceId reuse) {
+    QString err;
+    auto prep = cachedModel3D(s.source, &err);
+    if (!prep) {
+        emit notice(err.isEmpty() ? tr("No se pudo cargar el modelo 3D.") : err, true);
+        return 0;
+    }
+    const SourceId id = reuse && renderer_->isGenerator(reuse) ? reuse : renderer_->allocateId();
+    const Model3DStyle copy = s;
+    const bool animated = std::fabs(copy.spinSpeed) > 1e-4;
+    renderer_->setGenerator(id, [prep, copy](TimeUs local, uint32_t W, uint32_t H, std::vector<uint8_t>& out) {
+        return renderModel3DFrame(*prep, copy, double(local) / 1e6, W, H, out.data());
+    }, animated);
+    sources_[id] = {prep->displayName, "model3d", 0,
+                    tr("Modelo 3D · %1 triángulos").arg(qulonglong(prep->mesh.triangleCount())),
+                    s.source};
+    return id;
+}
+
+void PreviewWorker::addModel3D(const QString& source, const QVariantMap& opts) {
+    if (!session_ || source.isEmpty()) return;
+    Model3DStyle s = Model3DStyle::fromMap(opts);
+    s.source = source;
+    if (!opts.contains(QStringLiteral("spinSpeed")) && source.startsWith(QLatin1String("primitive:")))
+        s.spinSpeed = 24.0;   // giro suave por defecto en primitivas
+    const SourceId src = model3DSource(s, 0);
+    if (!src) return;
+
+    const TimeUs at = opts.contains(QStringLiteral("startUs"))
+        ? std::max<TimeUs>(0, opts.value(QStringLiteral("startUs")).toLongLong())
+        : position_;
+    const TimeUs dur = std::clamp<TimeUs>(opts.value(QStringLiteral("durationUs"), qlonglong(5'000'000)).toLongLong(),
+                                          200'000, 600'000'000);
+    auto snap = session_->snapshot();
+    TrackId track = 1;
+    if (snap->videoTracks().empty()) track = 0;
+    else {
+        const auto& v = snap->videoTracks();
+        track = TrackId(v.size());
+        for (size_t i = 1; i < v.size(); ++i) {
+            bool busy = false;
+            for (auto& c : v[i]->clips_) if (c->start < at + dur && c->end() > at) { busy = true; break; }
+            if (!busy) { track = TrackId(i); break; }
+        }
+    }
+    ClipId id = 0;
+    session_->edit([&](Timeline& tl) {
+        while (tl.videoTracks().size() <= track)
+            tl.addVideoTrack(tl.videoTracks().empty() ? TrackType::Main : TrackType::Secondary);
+        auto c = std::make_unique<Clip>();
+        c->id = tl.nextClipId();
+        c->sourceId = src;
+        c->sourceType = SourceType::Video;
+        c->start = at;
+        c->duration = dur;
+        c->layer3d.is3D = true;   // nace listo para animarse en el espacio 3D
+        c->text.bitmapPath = s.toClipString();
+        if (Clip* added = tl.addClip(track, std::move(c))) id = added->id;
+        return id != 0;
+    });
+    if (!id) return;
+    logEdit(QStringLiteral("Modelo 3D (%1) en %2 s (pista V%3)")
+                .arg(sources_[src].name).arg(double(at) / 1e6, 0, 'f', 2).arg(track + 1));
+    publish();
+    emit clipCreated(id);
+}
+
+void PreviewWorker::setModel3DStyle(quint32 clipId, const QVariantMap& changes) {
+    if (!session_) return;
+    auto snap = session_->snapshot();
+    const Clip* c = EditSession::findClip(*snap, clipId);
+    Model3DStyle s;
+    if (!c || !Model3DStyle::fromClip(*c, &s)) return;
+    s = Model3DStyle::fromMap(changes, s);
+    const SourceId src = model3DSource(s, c->sourceId);
+    if (!src) return;
+    const std::string encoded = s.toClipString();
+    session_->edit([&](Timeline& tl) {
+        Clip* mc = EditSession::findClipMut(tl, clipId);
+        if (!mc) return false;
+        mc->sourceId = src;
+        mc->text.bitmapPath = encoded;
+        return true;
+    });
+    publish();
 }

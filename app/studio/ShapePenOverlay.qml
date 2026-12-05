@@ -3,12 +3,24 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import DeathcoreStudio
 
-// Herramienta Pluma (Pen Tool) en el visor para crear figuras vectoriales Bézier
-// (Shape de tipo "path") directamente sobre el lienzo: clic = esquina,
-// clic y arrastre = curva suave con tangentes, clic en el primer punto = cerrar figura.
+// Herramienta Pluma (Pen Tool) unificada en el visor:
+//   - Figura: crea una capa vectorial Bézier (Shape "path")
+//   - Máscara: recorta el clip seleccionado con la curva Bézier trazada
+//   - Shader: crea un shader procedural animado recortado por la curva Bézier
 Item {
     id: pen
     property bool active: false
+    property int clipId: 0
+    property string penMode: "shape" // "shape" | "mask" | "shader"
+    property string shaderPreset: "aurora"
+    readonly property var shaderPresets: [
+        { id: "aurora",       label: qsTr("Aurora") },
+        { id: "plasma",       label: qsTr("Plasma") },
+        { id: "cyber_grid",   label: qsTr("Cyber Grid") },
+        { id: "liquid_waves", label: qsTr("Ondas") },
+        { id: "neon_rings",   label: qsTr("Pulso Neón") },
+        { id: "light_rays",   label: qsTr("Rayos") }
+    ]
     property rect frame: Qt.rect(0, 0, 1, 1)
     signal finished()
 
@@ -41,8 +53,41 @@ Item {
         penCanvas.requestPaint()
     }
 
+    function toMaskPath(closed) {
+        const compW = Math.max(1, Studio.frameWidth)
+        const compH = Math.max(1, Studio.frameHeight)
+        const u = Math.min(compW, compH)
+        const list = []
+        for (let i = 0; i < points.length; ++i) {
+            const p = points[i]
+            list.push({
+                x: compW * 0.5 + p.x * u,
+                y: compH * 0.5 + p.y * u,
+                inX: p.inX * u,
+                inY: p.inY * u,
+                outX: p.outX * u,
+                outY: p.outY * u,
+                closed: (i === 0) ? closed : false
+            })
+        }
+        return list
+    }
+
     function commit(closed) {
-        if (points.length < (closed ? 3 : 2)) {
+        const minPts = (penMode === "mask" || penMode === "shader" || closed) ? 3 : 2
+        if (points.length < minPts) {
+            reset()
+            pen.finished()
+            return
+        }
+        if (penMode === "mask") {
+            if (pen.clipId > 0) Studio.addMaskPath(pen.clipId, toMaskPath(true))
+            reset()
+            pen.finished()
+            return
+        }
+        if (penMode === "shader") {
+            Studio.addShaderElement(pen.shaderPreset, { maskPath: toMaskPath(true) })
             reset()
             pen.finished()
             return
@@ -71,6 +116,22 @@ Item {
         })
         reset()
         pen.finished()
+    }
+
+    function cycleShaderPreset() {
+        for (let i = 0; i < shaderPresets.length; ++i) {
+            if (shaderPresets[i].id === shaderPreset) {
+                shaderPreset = shaderPresets[(i + 1) % shaderPresets.length].id
+                return
+            }
+        }
+        shaderPreset = shaderPresets[0].id
+    }
+
+    function shaderPresetLabel() {
+        for (let i = 0; i < shaderPresets.length; ++i)
+            if (shaderPresets[i].id === shaderPreset) return shaderPresets[i].label
+        return qsTr("Aurora")
     }
 
     onActiveChanged: if (!active) reset()
@@ -108,7 +169,11 @@ Item {
                     ctx.bezierCurveTo(c1.x, c1.y, c2.x, c2.y, bp.x, bp.y)
                 }
                 ctx.closePath()
-                ctx.fillStyle = "rgba(139, 92, 246, 0.22)"
+                ctx.fillStyle = pen.penMode === "mask"
+                                ? "rgba(6, 214, 160, 0.22)"
+                                : (pen.penMode === "shader"
+                                   ? "rgba(56, 189, 248, 0.24)"
+                                   : "rgba(139, 92, 246, 0.22)")
                 ctx.fill()
             }
 
@@ -250,25 +315,57 @@ Item {
 
         RowLayout {
             id: barRow
-            anchors { fill: parent; leftMargin: 12; rightMargin: 8 }
-            spacing: 8
+            anchors { fill: parent; leftMargin: 10; rightMargin: 8 }
+            spacing: 6
+
+            ChoiceChip {
+                text: qsTr("Figura")
+                current: pen.penMode === "shape"
+                Layout.fillWidth: false
+                onClicked: { pen.penMode = "shape"; penCanvas.requestPaint() }
+            }
+            ChoiceChip {
+                text: qsTr("Máscara")
+                current: pen.penMode === "mask"
+                enabled: pen.clipId > 0
+                Layout.fillWidth: false
+                onClicked: { pen.penMode = "mask"; penCanvas.requestPaint() }
+                ToolTip.text: pen.clipId > 0 ? qsTr("Trazar máscara Bézier sobre el clip seleccionado") : qsTr("Selecciona primero un clip para crear una máscara")
+            }
+            ChoiceChip {
+                text: qsTr("Shader")
+                current: pen.penMode === "shader"
+                Layout.fillWidth: false
+                onClicked: { pen.penMode = "shader"; penCanvas.requestPaint() }
+                ToolTip.text: qsTr("Crear shader procedural animado recortado con esta forma Bézier")
+            }
+            ChoiceChip {
+                visible: pen.penMode === "shader"
+                text: pen.shaderPresetLabel() + " ↻"
+                current: false
+                Layout.fillWidth: false
+                onClicked: pen.cycleShaderPreset()
+            }
+
+            Rectangle { width: 1; height: 18; color: Theme.line }
 
             Text {
                 text: pen.points.length === 0
-                      ? qsTr("Pluma: haz clic en el lienzo (arrastra para curvas Bézier)")
-                      : qsTr("Pluma · %1 puntos").arg(pen.points.length)
-                color: Theme.text1
+                      ? qsTr("Clic = vértice · arrastrar = Bézier")
+                      : qsTr("%1 pts").arg(pen.points.length)
+                color: Theme.text2
                 font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.DemiBold }
             }
             ChoiceChip {
                 visible: pen.points.length >= 3
-                text: qsTr("Cerrar figura")
+                text: pen.penMode === "mask" ? qsTr("Aplicar máscara")
+                      : (pen.penMode === "shader" ? qsTr("Crear shader") : qsTr("Cerrar figura"))
                 current: true
                 Layout.fillWidth: false
                 onClicked: pen.commit(true)
             }
             ChoiceChip {
-                visible: pen.points.length >= 2
+                visible: pen.penMode === "shape" && pen.points.length >= 2
                 text: qsTr("Trazo abierto")
                 current: false
                 Layout.fillWidth: false
@@ -276,13 +373,13 @@ Item {
             }
             ChoiceChip {
                 visible: pen.points.length > 0
-                text: qsTr("Deshacer punto")
+                text: qsTr("Deshacer")
                 current: false
                 Layout.fillWidth: false
                 onClicked: { pen.points = pen.points.slice(0, pen.points.length - 1); penCanvas.requestPaint() }
             }
             ChoiceChip {
-                text: qsTr("Salir (Esc)")
+                text: qsTr("Esc")
                 current: false
                 Layout.fillWidth: false
                 onClicked: { pen.reset(); pen.finished() }

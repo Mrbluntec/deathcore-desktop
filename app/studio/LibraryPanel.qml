@@ -695,8 +695,9 @@ Rectangle {
             RowLayout {
                 visible: (lib.workspace === 0 && lib.tab === 4) || (lib.workspace === 1 && lib.tab === 2)
                 Layout.fillWidth: true
-                spacing: 6
+                spacing: 5
                 ChoiceChip { text: qsTr("Figuras"); current: lib.elementGroup === "shapes"; onClicked: lib.elementGroup = "shapes" }
+                ChoiceChip { text: qsTr("3D"); current: lib.elementGroup === "3d"; onClicked: lib.elementGroup = "3d" }
                 ChoiceChip { text: qsTr("Shaders"); current: lib.elementGroup === "shaders"; onClicked: lib.elementGroup = "shaders" }
                 ChoiceChip { text: qsTr("Plantillas"); current: lib.elementGroup === "presets"; onClicked: lib.elementGroup = "presets" }
             }
@@ -731,6 +732,15 @@ Rectangle {
                         { title: qsTr("Estrella (5 puntas)"), desc: qsTr("Estrella vectorial con radio interior ajustable"), run: () => Studio.addShape({ type: "star", style: { w: 0.38, h: 0.38, points: 5, fill: true, fillColor: "#ffffb547" } }) },
                         { title: qsTr("Flecha animada"), desc: qsTr("Flecha con Trim Path de entrada"), run: () => Studio.addShape({ type: "arrow", style: { w: 0.48, h: 0.14, stroke: true, strokeColor: "#ffffffff", strokeWidth: 8, draw: "in" } }) },
                         { title: qsTr("Línea / Separador"), desc: qsTr("Trazo limpio con animación de dibujado"), run: () => Studio.addShape({ type: "line", style: { w: 0.55, h: 0.02, stroke: true, strokeColor: "#ff06d6a0", strokeWidth: 6, draw: "in" } }) }
+                    ]
+                    if (lib.elementGroup === "3d") return [
+                        { title: qsTr("Importar modelo .OBJ / .GLB…"), desc: qsTr("Carga cualquier malla 3D con materiales y texturas PBR"), run: () => lib.importRequested() },
+                        { title: qsTr("Cubo 3D"), desc: qsTr("Primitiva 3D animable con iluminación PBR y canal alfa"), run: () => Studio.addModel3D("primitive:cube") },
+                        { title: qsTr("Esfera 3D"), desc: qsTr("Esfera suave 3D con brillo especular y rim Fresnel"), run: () => Studio.addModel3D("primitive:sphere") },
+                        { title: qsTr("Toroide 3D"), desc: qsTr("Anillo 3D ideal para motion graphics y títulos"), run: () => Studio.addModel3D("primitive:torus") },
+                        { title: qsTr("Cilindro 3D"), desc: qsTr("Cilindro 3D con tapas y sombreado de estudio"), run: () => Studio.addModel3D("primitive:cylinder") },
+                        { title: qsTr("Cono 3D"), desc: qsTr("Cono 3D animable en el espacio de cámara"), run: () => Studio.addModel3D("primitive:cone") },
+                        { title: qsTr("Pirámide 3D"), desc: qsTr("Pirámide geométrica 3D con rotación continua"), run: () => Studio.addModel3D("primitive:pyramid") }
                     ]
                     if (lib.elementGroup === "shaders") return [
                         { title: qsTr("Aurora Mesh"), desc: qsTr("Degradado orgánico animado multicolor en tiempo real"), run: () => Studio.addShaderElement("aurora") },

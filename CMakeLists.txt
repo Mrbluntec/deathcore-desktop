@@ -63,6 +63,7 @@ add_library(dcore_core STATIC
     core/audio/audio_mixer.cpp           # el mezclador (no depende de la plataforma: solo del contrato)
     core/audio/loudness.cpp              # sonoridad EBU R128 (medidor + normalización)
     core/graphics/path.cpp               # caminos vectoriales (Bézier) del núcleo
+    core/graphics/mesh3d.cpp             # mallas 3D (.obj/.mtl, .glb glTF 2.0 y primitivas)
     core/effects/particles.cpp           # la simulación de partículas (fase 6, sin GPU)
     core/effects/deepglow2.cpp           # matemática y pirámide de Deep Glow 2 (sin GPU)
     core/effects/saber.cpp               # el sable de luz: la matemática pura (sin GPU)

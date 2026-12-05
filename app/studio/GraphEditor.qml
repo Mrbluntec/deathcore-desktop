@@ -13,6 +13,7 @@ ColumnLayout {
     property var clip: null
     property string prop: "pos_y"
     property bool speedGraph: false
+    property bool penMode: false
     spacing: 6
 
     readonly property var pdata: clip && clip.props ? clip.props[prop === "scale" ? "scale_x" : prop] : null
@@ -88,7 +89,13 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: 2
         ChoiceChip { text: qsTr("Valor"); current: !ge.speedGraph; onClicked: ge.speedGraph = false }
-        ChoiceChip { text: qsTr("Velocidad"); current: ge.speedGraph; onClicked: ge.speedGraph = true }
+        ChoiceChip { text: qsTr("Velocidad"); current: ge.speedGraph; onClicked: { ge.speedGraph = true; ge.penMode = false } }
+        ChoiceChip {
+            text: qsTr("✒ Pluma")
+            current: ge.penMode
+            onClicked: { ge.penMode = !ge.penMode; if (ge.penMode) ge.speedGraph = false }
+            ToolTip.text: qsTr("Haz clic en cualquier punto de la gráfica para añadir claves Easy Ease directamente")
+        }
     }
 
     Rectangle {
@@ -133,7 +140,15 @@ ColumnLayout {
             MouseArea {
                 anchors.fill: parent
                 enabled: !ge.speedGraph && !!ge.clip
+                cursorShape: ge.penMode ? Qt.CrossCursor : Qt.ArrowCursor
+                onClicked: (m) => {
+                    if (!ge.penMode) return
+                    const t = ge.tOf(m.x)
+                    const v = ge.fromUi(ge.uOf(m.y))
+                    Studio.setKeyAt(ge.clip.id, -1, ge.prop, t, v, 2)
+                }
                 onDoubleClicked: (m) => {
+                    if (ge.penMode) return
                     const t = ge.tOf(m.x)
                     Studio.setKeyAt(ge.clip.id, -1, ge.prop, t, Project.evaluate(ge.pdata, t), 2)
                 }
@@ -188,8 +203,10 @@ ColumnLayout {
     Text {
         Layout.fillWidth: true
         wrapMode: Text.WordWrap
-        text: ge.keys.length < 2 ? qsTr("Esta propiedad no tiene animación: doble clic en la gráfica para añadir claves.")
-                                 : qsTr("Arrastrar = tiempo y valor (⇧ solo valor) · doble clic = clave · clic derecho = curva")
+        text: ge.penMode
+              ? qsTr("Modo Pluma activo: haz clic en cualquier punto de la gráfica para crear un fotograma clave Easy Ease.")
+              : (ge.keys.length < 2 ? qsTr("Esta propiedad no tiene animación: activa ✒ Pluma o haz doble clic para añadir claves.")
+                                    : qsTr("Arrastrar = tiempo y valor (⇧ solo valor) · ✒ Pluma o doble clic = clave · clic derecho = curva"))
         color: Theme.text3
         font { family: Theme.sans; pixelSize: Theme.fontMeta }
     }

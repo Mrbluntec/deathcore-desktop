@@ -80,6 +80,11 @@ SourceId PreviewWorker::registerMedia(const QString& path, QString* why) {
 
 void PreviewWorker::importMedia(const QString& path) {
     if (!session_) return;
+    const QString ext = QFileInfo(path).suffix().toLower();
+    if (ext == QLatin1String("obj") || ext == QLatin1String("glb")) {
+        addModel3D(QFileInfo(path).absoluteFilePath());
+        return;
+    }
     QString why;
     const SourceId id = registerMedia(path, &why);
     if (!id) { emit notice(why, true); publish(); return; }
