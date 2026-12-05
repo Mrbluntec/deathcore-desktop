@@ -10,8 +10,8 @@ AbstractButton {
     property bool current: false
     property string sub: ""
     property string iconName: ""
-    implicitHeight: sub ? 44 : 30
-    implicitWidth: Math.max(44, chipRow.implicitWidth + 20)
+    implicitHeight: sub ? 44 : 28
+    implicitWidth: Math.max(34, chipRow.implicitWidth + 14)
     Layout.fillWidth: true
     focusPolicy: Qt.StrongFocus
     hoverEnabled: true

@@ -665,7 +665,7 @@ Rectangle {
         // ── barra de transporte ──────────────────────────────────────────────
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 50
+            Layout.preferredHeight: 42
             color: Theme.surface0
             Rectangle { anchors { left: parent.left; right: parent.right; top: parent.top } height: 1; color: Theme.line }
 
@@ -726,7 +726,7 @@ Rectangle {
         // ── barra de herramientas contextual por espacio de trabajo ──────────
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 44
+            Layout.preferredHeight: 38
             color: Theme.surface1
             Rectangle { anchors { left: parent.left; right: parent.right; top: parent.top } height: 1; color: Theme.line }
 

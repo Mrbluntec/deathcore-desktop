@@ -307,8 +307,8 @@ ApplicationWindow {
                     side: "left"
                     visible: WorkspaceLayout.leftTabs.length > 0
                     SplitView.preferredWidth: WorkspaceLayout.leftWidth
-                    SplitView.minimumWidth: 220
-                    SplitView.maximumWidth: 680
+                    SplitView.minimumWidth: 230
+                    SplitView.maximumWidth: 620
                     tabs: WorkspaceLayout.leftTabs
                     activeTab: WorkspaceLayout.leftActive
                     onWidthChanged: if (visible && width >= 220 && WorkspaceLayout.loaded) { WorkspaceLayout.leftWidth = Math.round(width); WorkspaceLayout.persist() }
@@ -352,7 +352,7 @@ ApplicationWindow {
                     side: "right"
                     visible: WorkspaceLayout.rightTabs.length > 0
                     SplitView.preferredWidth: WorkspaceLayout.rightWidth
-                    SplitView.minimumWidth: 260
+                    SplitView.minimumWidth: 330
                     SplitView.maximumWidth: 700
                     tabs: WorkspaceLayout.rightTabs
                     activeTab: WorkspaceLayout.rightActive

@@ -52,8 +52,8 @@ RowLayout {
     }
 
     Layout.fillWidth: true
-    Layout.preferredHeight: 36
-    spacing: 6
+    Layout.preferredHeight: 34
+    spacing: 4
 
     component NavArrow: Text {
         id: na
@@ -97,7 +97,6 @@ RowLayout {
     }
 
     NavArrow { text: "‹"; target: row.prevT; Accessible.name: qsTr("Keyframe anterior de %1").arg(row.label); visible: row.animated }
-    Item { Layout.preferredWidth: 8; visible: !row.animated }
 
     // ◆ keyframe
     Item {
@@ -126,10 +125,9 @@ RowLayout {
     }
 
     NavArrow { text: "›"; target: row.nextT; Accessible.name: qsTr("Keyframe siguiente de %1").arg(row.label); visible: row.animated }
-    Item { Layout.preferredWidth: 8; visible: !row.animated }
 
     Text {
-        Layout.preferredWidth: 82
+        Layout.preferredWidth: 68
         text: row.label
         elide: Text.ElideRight
         color: row.animated ? Theme.interactive : Theme.text2
@@ -170,6 +168,7 @@ RowLayout {
     Slider {
         id: slider
         Layout.fillWidth: true
+        Layout.minimumWidth: 56
         from: row.min * row.factor
         to: row.max * row.factor
         stepSize: row.stepSize
@@ -200,7 +199,7 @@ RowLayout {
 
     TextField {
         id: field
-        Layout.preferredWidth: 54
+        Layout.preferredWidth: 50
         horizontalAlignment: Text.AlignRight
         color: Theme.text1
         font { family: Theme.mono; pixelSize: Theme.fontMeta }

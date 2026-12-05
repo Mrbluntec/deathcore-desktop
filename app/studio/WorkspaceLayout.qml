@@ -35,7 +35,7 @@ QtObject {
     property string rightActive: "inspector"
 
     // Tamaños persistentes del SplitView
-    property int leftWidth: 346
+    property int leftWidth: 300
     property int rightWidth: 376
     property int timelineHeight: 330
 
@@ -50,7 +50,7 @@ QtObject {
         property string leftActive: "library"
         property string rightTabsJson: '["inspector"]'
         property string rightActive: "inspector"
-        property int leftWidth: 346
+        property int leftWidth: 300
         property int rightWidth: 376
         property int timelineHeight: 330
     }
@@ -188,7 +188,7 @@ QtObject {
     }
 
     function resetLayout(ws) {
-        leftWidth = 346
+        leftWidth = 300
         rightWidth = 376
         timelineHeight = 330
         applyWorkspacePreset(ws || 0)

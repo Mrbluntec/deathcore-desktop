@@ -427,9 +427,9 @@ Rectangle {
                 ScrollBar.vertical: ScrollBar { policy: scroll.contentHeight > scroll.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
                 Loader {
                     id: content
-                    x: Theme.s4
+                    x: 12
                     y: Theme.s2
-                    width: scroll.width - Theme.s4 - Theme.s3 - 6
+                    width: Math.max(100, scroll.width - 24)
                     height: implicitHeight
                     active: scroll.visible
                     sourceComponent: {
@@ -549,7 +549,7 @@ Rectangle {
             spacing: 4
             InspSection {
                 key: "edit.speed"
-                visible: !!ip.clipData
+                visible: !!ip.clipData && (ip.kind === "video" || ip.kind === "audio")
                 title: qsTr("Velocidad y duración")
                 RowLayout {
                     Layout.fillWidth: true
@@ -644,19 +644,19 @@ Rectangle {
                         }
                         contentItem: Column {
                             anchors.centerIn: parent
-                            spacing: 1
-                            Text {
+                            spacing: 2
+                            IconImage {
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                text: ip.reframeScaleLinked ? "🔗" : "⛓"
-                                opacity: ip.reframeScaleLinked ? 1.0 : 0.55
-                                font.pixelSize: 12
+                                source: ip.reframeScaleLinked ? "icons/lock.svg" : "icons/unlock.svg"
+                                sourceSize: Qt.size(13, 13)
+                                color: ip.reframeScaleLinked ? Theme.accentLight : Theme.text3
                             }
                             Text {
                                 visible: !ip.reframeScaleLinked
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: "X·Y"
                                 color: Theme.text3
-                                font { family: Theme.mono; pixelSize: 8 }
+                                font { family: Theme.mono; pixelSize: 9 }
                             }
                         }
                         background: Rectangle {
