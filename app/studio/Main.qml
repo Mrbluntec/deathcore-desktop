@@ -200,6 +200,20 @@ ApplicationWindow {
             }
             Platform.Menu {
                 title: qsTr("Ventana")
+                Platform.MenuItem { text: qsTr("Biblioteca"); onTriggered: WorkspaceLayout.focusPanel("library", "left") }
+                Platform.MenuItem { text: qsTr("Monitor de Origen (Premiere)"); onTriggered: WorkspaceLayout.focusPanel("source", "left") }
+                Platform.MenuItem { text: qsTr("Inspector"); onTriggered: WorkspaceLayout.focusPanel("inspector", "right") }
+                Platform.MenuItem { text: qsTr("Efectos"); onTriggered: WorkspaceLayout.focusPanel("effects", "right") }
+                Platform.MenuItem { text: qsTr("Color y Etalonaje"); onTriggered: WorkspaceLayout.focusPanel("color", "right") }
+                Platform.MenuItem { text: qsTr("Audio y Mezclador"); onTriggered: WorkspaceLayout.focusPanel("audio", "right") }
+                Platform.MenuItem { text: qsTr("3D y Cámara"); onTriggered: WorkspaceLayout.focusPanel("3d", "right") }
+                Platform.MenuItem { text: qsTr("Máscaras"); onTriggered: WorkspaceLayout.focusPanel("masks", "right") }
+                Platform.MenuItem { text: qsTr("Editor de Curvas"); onTriggered: WorkspaceLayout.focusPanel("graph", "left") }
+                Platform.MenuItem { text: qsTr("Scopes de Video"); onTriggered: WorkspaceLayout.focusPanel("scopes", "left") }
+                Platform.MenuItem { text: qsTr("Subtítulos"); onTriggered: WorkspaceLayout.focusPanel("subs", "right") }
+                Platform.MenuSeparator {}
+                Platform.MenuItem { text: qsTr("Restablecer diseño del espacio"); onTriggered: WorkspaceLayout.resetLayout(win.workspace) }
+                Platform.MenuSeparator {}
                 Platform.MenuItem { text: qsTr("Log"); shortcut: "Ctrl+Alt+L"; onTriggered: win.showLog() }
                 Platform.MenuItem { text: qsTr("Buscar orden… (⌘P)"); onTriggered: palette.open() }
             }
@@ -265,72 +279,155 @@ ApplicationWindow {
             }
         }
 
-        RowLayout {
+        // ── Escenario redimensionable con Docks estilo After Effects / Premiere ──
+        SplitView {
+            id: mainVSplit
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 0
-            LibraryPanel {
-                id: libraryPanel
-                Layout.preferredWidth: Theme.libraryWidth
-                Layout.fillHeight: true
-                workspace: win.workspace
-                selectedClipId: win.selectedClipId
-                onSelectClip: (id) => win.select(id)
-                onImportRequested: fileDialog.open()
-                onPenToolRequested: viewer.activeMotionTool = "pen"
+            orientation: Qt.Vertical
+            handle: Rectangle {
+                implicitHeight: 5
+                color: SplitHandle.pressed ? Theme.accent : (SplitHandle.hovered ? Theme.accentTint : Theme.line)
             }
-            ViewerPanel {
-                id: viewer
-                objectName: "viewerPanel"
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                workspace: win.workspace
-                selectedClipId: win.selectedClipId
-                activeMask: win.activeMask
-                onSelectClip: (id) => win.select(id)
-                onEditTextRequested: (id) => win.editTextOf(id)
-                onOpenGraphRequested: timeline.viewMode = "graph"
-            }
-            // ── inspector: todo lo de la selección, en pestañas ─────────
-            // Color, Audio y Subtítulos son pestañas suyas; la barra de
-            // arriba adapta también el conjunto de secciones por espacio.
-            InspectorPanel {
-                id: inspector
-                Layout.preferredWidth: Theme.inspectorWidth
-                Layout.fillHeight: true
-                workspace: win.workspace
-                clipId: win.selectedClipId
-                trackIndex: win.selectedTrack
-                trackIsAudio: win.selectedTrackAudio
-                activeMask: win.activeMask
-                onMaskActivated: (index) => win.activeMask = index
-                onSelectClip: (id) => win.select(id)
-                // La pestaña abierta enciende su espacio en la barra de arriba
-                // sin pisar la elección entre Editar (0) y Animar (1).
-                onCurrentChanged: {
-                    let ws = topBar.workspace
-                    if (current === "color") ws = 2
-                    else if (current === "audio") ws = 3
-                    else if (current === "subs") ws = 4
-                    else if (current === "animation") ws = 1
-                    else if (topBar.workspace >= 2) ws = 0
-                    if (topBar.workspace !== ws) topBar.workspace = ws
+
+            SplitView {
+                id: mainHSplit
+                SplitView.fillWidth: true
+                SplitView.fillHeight: true
+                SplitView.minimumHeight: 280
+                orientation: Qt.Horizontal
+                handle: Rectangle {
+                    implicitWidth: 5
+                    color: SplitHandle.pressed ? Theme.accent : (SplitHandle.hovered ? Theme.accentTint : Theme.line)
                 }
+
+                // ── DOCK IZQUIERDO (Biblioteca, Monitor de Origen, Curvas, Scopes…) ──
+                DockArea {
+                    id: leftDock
+                    side: "left"
+                    visible: WorkspaceLayout.leftTabs.length > 0
+                    SplitView.preferredWidth: WorkspaceLayout.leftWidth
+                    SplitView.minimumWidth: 220
+                    SplitView.maximumWidth: 680
+                    tabs: WorkspaceLayout.leftTabs
+                    activeTab: WorkspaceLayout.leftActive
+                    onWidthChanged: if (visible && width >= 220 && WorkspaceLayout.loaded) { WorkspaceLayout.leftWidth = Math.round(width); WorkspaceLayout.persist() }
+                    onTabActivated: (id) => { WorkspaceLayout.leftActive = id; WorkspaceLayout.persist() }
+                    onTabClosed: (id) => WorkspaceLayout.closeTab("left", id)
+                    onTabAdded: (id) => WorkspaceLayout.addTab("left", id)
+                    onTabMovedToOtherSide: (id) => WorkspaceLayout.moveTab(id, "left", "right")
+                    onTabShifted: (id, delta) => WorkspaceLayout.shiftTab("left", id, delta)
+
+                    Loader {
+                        id: leftSecondaryLoader
+                        anchors.fill: parent
+                        visible: leftDock.activeTab !== "library" && leftDock.activeTab !== "inspector" && leftDock.activeTab !== ""
+                        sourceComponent: win.panelComponentFor(leftDock.activeTab)
+                    }
+                }
+
+                // ── VISOR CENTRAL (Programa) ─────────────────────────────────────────
+                ViewerPanel {
+                    id: viewer
+                    objectName: "viewerPanel"
+                    SplitView.fillWidth: true
+                    SplitView.fillHeight: true
+                    SplitView.minimumWidth: 380
+                    workspace: win.workspace
+                    selectedClipId: win.selectedClipId
+                    activeMask: win.activeMask
+                    onSelectClip: (id) => win.select(id)
+                    onEditTextRequested: (id) => win.editTextOf(id)
+                    onOpenGraphRequested: {
+                        if (WorkspaceLayout.leftTabs.indexOf("graph") >= 0 || WorkspaceLayout.rightTabs.indexOf("graph") >= 0)
+                            WorkspaceLayout.focusPanel("graph", "left")
+                        else
+                            timeline.viewMode = "graph"
+                    }
+                }
+
+                // ── DOCK DERECHO (Inspector, Efectos, Color, Audio, 3D, Máscaras…) ──
+                DockArea {
+                    id: rightDock
+                    side: "right"
+                    visible: WorkspaceLayout.rightTabs.length > 0
+                    SplitView.preferredWidth: WorkspaceLayout.rightWidth
+                    SplitView.minimumWidth: 260
+                    SplitView.maximumWidth: 700
+                    tabs: WorkspaceLayout.rightTabs
+                    activeTab: WorkspaceLayout.rightActive
+                    onWidthChanged: if (visible && width >= 260 && WorkspaceLayout.loaded) { WorkspaceLayout.rightWidth = Math.round(width); WorkspaceLayout.persist() }
+                    onTabActivated: (id) => { WorkspaceLayout.rightActive = id; WorkspaceLayout.persist() }
+                    onTabClosed: (id) => WorkspaceLayout.closeTab("right", id)
+                    onTabAdded: (id) => WorkspaceLayout.addTab("right", id)
+                    onTabMovedToOtherSide: (id) => WorkspaceLayout.moveTab(id, "right", "left")
+                    onTabShifted: (id, delta) => WorkspaceLayout.shiftTab("right", id, delta)
+
+                    Loader {
+                        id: rightSecondaryLoader
+                        anchors.fill: parent
+                        visible: rightDock.activeTab !== "library" && rightDock.activeTab !== "inspector" && rightDock.activeTab !== ""
+                        sourceComponent: win.panelComponentFor(rightDock.activeTab)
+                    }
+                }
+            }
+
+            TimelinePanel {
+                id: timeline
+                SplitView.fillWidth: true
+                SplitView.preferredHeight: WorkspaceLayout.timelineHeight
+                SplitView.minimumHeight: 160
+                SplitView.maximumHeight: 560
+                onHeightChanged: if (height >= 160 && WorkspaceLayout.loaded) { WorkspaceLayout.timelineHeight = Math.round(height); WorkspaceLayout.persist() }
+                workspace: win.workspace
+                selectedClipId: win.selectedClipId
+                selectedTrack: win.selectedTrack
+                selectedTrackAudio: win.selectedTrackAudio
+                onSelectClip: (id) => win.select(id)
+                onSelectTrack: (index, isAudio) => win.selectTrack(index, isAudio)
+                onTransitionRequested: (aId, bId) => transitions.openFor(aId, bId)
+                onEditTextRequested: (id) => win.editTextOf(id)
             }
         }
 
-        TimelinePanel {
-            id: timeline
-            Layout.fillWidth: true
-            Layout.preferredHeight: Theme.timelineHeight
+        // Paneles persistentes (LibraryPanel e InspectorPanel) reubicados dinámicamente al Dock que los aloja
+        LibraryPanel {
+            id: libraryPanel
+            parent: WorkspaceLayout.rightTabs.indexOf("library") >= 0 ? rightDock.hostItem : leftDock.hostItem
+            anchors.fill: parent
+            visible: WorkspaceLayout.rightTabs.indexOf("library") >= 0
+                     ? WorkspaceLayout.rightActive === "library"
+                     : (WorkspaceLayout.leftTabs.indexOf("library") >= 0 && WorkspaceLayout.leftActive === "library")
             workspace: win.workspace
             selectedClipId: win.selectedClipId
-            selectedTrack: win.selectedTrack
-            selectedTrackAudio: win.selectedTrackAudio
             onSelectClip: (id) => win.select(id)
-            onSelectTrack: (index, isAudio) => win.selectTrack(index, isAudio)
-            onTransitionRequested: (aId, bId) => transitions.openFor(aId, bId)
-            onEditTextRequested: (id) => win.editTextOf(id)
+            onImportRequested: fileDialog.open()
+            onPenToolRequested: viewer.activeMotionTool = "pen"
+        }
+
+        InspectorPanel {
+            id: inspector
+            parent: WorkspaceLayout.leftTabs.indexOf("inspector") >= 0 ? leftDock.hostItem : rightDock.hostItem
+            anchors.fill: parent
+            visible: WorkspaceLayout.leftTabs.indexOf("inspector") >= 0
+                     ? WorkspaceLayout.leftActive === "inspector"
+                     : (WorkspaceLayout.rightTabs.indexOf("inspector") >= 0 && WorkspaceLayout.rightActive === "inspector")
+            workspace: win.workspace
+            clipId: win.selectedClipId
+            trackIndex: win.selectedTrack
+            trackIsAudio: win.selectedTrackAudio
+            activeMask: win.activeMask
+            onMaskActivated: (index) => win.activeMask = index
+            onSelectClip: (id) => win.select(id)
+            onCurrentChanged: {
+                let ws = topBar.workspace
+                if (current === "color") ws = 2
+                else if (current === "audio") ws = 3
+                else if (current === "subs") ws = 4
+                else if (current === "animation") ws = 1
+                else if (topBar.workspace >= 2) ws = 0
+                if (topBar.workspace !== ws) topBar.workspace = ws
+            }
         }
 
         StatusBar {
@@ -574,6 +671,87 @@ ApplicationWindow {
     MagicOverlay {
         id: magicOverlay
         objectName: "magicOverlay"
+    }
+
+    // ── Fábrica de paneles acoplables para los Docks estilo After Effects ──
+    function panelComponentFor(id) {
+        switch (id) {
+        case "source":  return compSourceMonitor
+        case "effects": return compDockEffects
+        case "color":   return compDockColor
+        case "audio":   return compDockAudio
+        case "3d":      return compDock3D
+        case "masks":   return compDockMasks
+        case "subs":    return compDockSubs
+        case "graph":   return compDockGraph
+        case "scopes":  return compDockScopes
+        }
+        return null
+    }
+    Component { id: compSourceMonitor; SourceMonitorPanel {} }
+    Component {
+        id: compDockEffects
+        ScrollView {
+            clip: true; contentWidth: availableWidth
+            InspEffectsTab { width: parent.width - 20; x: 10; y: 10; insp: inspector }
+        }
+    }
+    Component {
+        id: compDockColor
+        ScrollView {
+            clip: true; contentWidth: availableWidth
+            ColorPanel { width: parent.width - 20; x: 10; y: 10; clipId: win.selectedClipId; showHeader: true }
+        }
+    }
+    Component {
+        id: compDockAudio
+        ScrollView {
+            clip: true; contentWidth: availableWidth
+            AudioPanel { width: parent.width - 20; x: 10; y: 10; clipId: win.selectedClipId; showHeader: true }
+        }
+    }
+    Component {
+        id: compDock3D
+        ScrollView {
+            clip: true; contentWidth: availableWidth
+            Insp3DTab { width: parent.width - 20; x: 10; y: 10; insp: inspector }
+        }
+    }
+    Component {
+        id: compDockMasks
+        ScrollView {
+            clip: true; contentWidth: availableWidth
+            InspMasksTab { width: parent.width - 20; x: 10; y: 10; insp: inspector }
+        }
+    }
+    Component {
+        id: compDockSubs
+        ScrollView {
+            clip: true; contentWidth: availableWidth
+            SubtitlesPanel { width: parent.width - 20; x: 10; y: 10; clipId: win.selectedClipId; onSelectClip: (id) => win.select(id) }
+        }
+    }
+    Component {
+        id: compDockGraph
+        ScrollView {
+            clip: true; contentWidth: availableWidth
+            ColumnLayout {
+                width: parent.width - 20; x: 10; y: 10; spacing: 8
+                Text {
+                    text: inspector.clipData ? qsTr("Curvas · %1").arg(inspector.clipData.name) : qsTr("Editor de Curvas — selecciona un clip")
+                    color: Theme.text2
+                    font { family: Theme.sans; pixelSize: 11; weight: Font.Bold }
+                }
+                GraphEditor { Layout.fillWidth: true; clip: inspector.clipData }
+            }
+        }
+    }
+    Component {
+        id: compDockScopes
+        Rectangle {
+            color: Theme.surface0
+            ScopesPanel { anchors.fill: parent; anchors.margins: 8 }
+        }
     }
 
     // Recuperar el trabajo de una sesión que terminó mal

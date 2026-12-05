@@ -124,6 +124,50 @@ Rectangle {
             }
         }
 
+        // Botón "Diseño ▾" estilo After Effects para gestionar pestañas y restablecer el espacio
+        AbstractButton {
+            id: layoutBtn
+            Layout.preferredHeight: 30
+            leftPadding: 10; rightPadding: 10
+            hoverEnabled: true
+            onClicked: layoutMenu.popup(layoutBtn, 0, layoutBtn.height + 4)
+            ToolTip.visible: hovered
+            ToolTip.delay: 400
+            ToolTip.text: qsTr("Personalizar paneles y pestañas (estilo After Effects / Premiere)")
+            contentItem: Row {
+                spacing: 5
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qsTr("Paneles ▾")
+                    color: layoutBtn.hovered ? Theme.text1 : Theme.text2
+                    font { family: Theme.sans; pixelSize: 11; weight: Font.DemiBold }
+                }
+            }
+            background: Rectangle {
+                radius: Theme.radiusControl
+                color: layoutBtn.hovered ? Theme.surface2 : Theme.surface1
+                border.color: layoutBtn.hovered ? Theme.accent : Theme.line
+            }
+            Menu {
+                id: layoutMenu
+                MenuItem { text: qsTr("Monitor de Origen (Premiere)"); onTriggered: WorkspaceLayout.focusPanel("source", "left") }
+                MenuItem { text: qsTr("Biblioteca"); onTriggered: WorkspaceLayout.focusPanel("library", "left") }
+                MenuItem { text: qsTr("Editor de Curvas"); onTriggered: WorkspaceLayout.focusPanel("graph", "left") }
+                MenuItem { text: qsTr("Scopes de Video"); onTriggered: WorkspaceLayout.focusPanel("scopes", "left") }
+                MenuSeparator {}
+                MenuItem { text: qsTr("Inspector"); onTriggered: WorkspaceLayout.focusPanel("inspector", "right") }
+                MenuItem { text: qsTr("Efectos"); onTriggered: WorkspaceLayout.focusPanel("effects", "right") }
+                MenuItem { text: qsTr("Color y Etalonaje"); onTriggered: WorkspaceLayout.focusPanel("color", "right") }
+                MenuItem { text: qsTr("Audio y Mezclador"); onTriggered: WorkspaceLayout.focusPanel("audio", "right") }
+                MenuItem { text: qsTr("3D y Cámara"); onTriggered: WorkspaceLayout.focusPanel("3d", "right") }
+                MenuItem { text: qsTr("Máscaras"); onTriggered: WorkspaceLayout.focusPanel("masks", "right") }
+                MenuItem { text: qsTr("Subtítulos"); onTriggered: WorkspaceLayout.focusPanel("subs", "right") }
+                MenuSeparator {}
+                MenuItem { text: qsTr("Aplicar diseño del espacio actual"); onTriggered: WorkspaceLayout.applyWorkspacePreset(bar.workspace) }
+                MenuItem { text: qsTr("Restablecer diseño por defecto"); onTriggered: WorkspaceLayout.resetLayout(bar.workspace) }
+            }
+        }
+
         Item { Layout.fillWidth: true }
 
         // Formato del lienzo: clic para cambiar la proporción del proyecto.

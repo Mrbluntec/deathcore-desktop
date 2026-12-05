@@ -45,6 +45,7 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
     connect(this, &StudioController::reqStep, W, &PreviewWorker::step);
     connect(this, &StudioController::reqImport, W, &PreviewWorker::importVideo);
     connect(this, &StudioController::reqAddSource, W, &PreviewWorker::addSourceToTimeline);
+    connect(this, &StudioController::reqAddSourceRange, W, &PreviewWorker::addSourceToTimelineRange);
     connect(this, &StudioController::reqSplit, W, &PreviewWorker::split);
     connect(this, &StudioController::reqRemove, W, &PreviewWorker::remove);
     connect(this, &StudioController::reqDuplicate, W, &PreviewWorker::duplicate);
@@ -382,6 +383,7 @@ void StudioController::importVideo(const QUrl& url) {
     emit reqImport(path);
 }
 void StudioController::addSourceToTimeline(int id) { if (id > 0) emit reqAddSource(quint32(id)); }
+void StudioController::addSourceToTimelineRange(int id, qint64 inUs, qint64 outUs) { if (id > 0) emit reqAddSourceRange(quint32(id), inUs, outUs); }
 
 void StudioController::split(int id) { emit reqSplit(quint32(std::max(0, id))); }
 void StudioController::removeClip(int id, bool ripple) { if (id > 0) emit reqRemove(quint32(id), ripple); }

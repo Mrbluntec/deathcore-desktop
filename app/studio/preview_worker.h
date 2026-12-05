@@ -53,6 +53,7 @@ public slots:
     // medios
     void importVideo(const QString& path);
     void addSourceToTimeline(quint32 sourceId);
+    void addSourceToTimelineRange(quint32 sourceId, qint64 inUs, qint64 outUs);
 
     // edición (clipId 0 = el clip bajo el cabezal en la pista más alta que tenga uno)
     void split(quint32 clipId);

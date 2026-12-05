@@ -1,0 +1,235 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
+import DeathcoreStudio
+
+// Contenedor acoplable estilo After Effects: barra de pestañas modificable con
+// cierre (×), reordenamiento, movimiento entre Docks (Izquierda ↔ Derecha) y
+// botón "+" para añadir cualquier panel de Deathcore Studio.
+Rectangle {
+    id: dock
+    property string side: "left"         // "left" | "right"
+    property var tabs: []
+    property string activeTab: ""
+    property alias contentItem: contentHost.data
+    readonly property alias hostItem: contentHost
+
+    signal tabActivated(string id)
+    signal tabClosed(string id)
+    signal tabAdded(string id)
+    signal tabMovedToOtherSide(string id)
+    signal tabShifted(string id, int delta)
+
+    color: Theme.surface0
+
+    // Borde separador hacia el centro
+    Rectangle {
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.right: dock.side === "left" ? parent.right : undefined
+        anchors.left: dock.side === "right" ? parent.left : undefined
+        width: 1
+        color: Theme.line
+        z: 10
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 0
+
+        // ── Barra de pestañas estilo After Effects ───────────────────────
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 32
+            color: Theme.ink
+
+            Rectangle {
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                height: 1
+                color: Theme.line
+            }
+
+            RowLayout {
+                anchors { fill: parent; leftMargin: 4; rightMargin: 4 }
+                spacing: 2
+
+                Flickable {
+                    id: tabFlick
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    contentWidth: tabRow.implicitWidth
+                    contentHeight: height
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    Row {
+                        id: tabRow
+                        height: parent.height
+                        spacing: 2
+
+                        Repeater {
+                            model: dock.tabs
+                            delegate: Rectangle {
+                                id: tabBtn
+                                required property string modelData
+                                required property int index
+                                readonly property var info: WorkspaceLayout.infoOf(modelData)
+                                readonly property bool current: dock.activeTab === modelData
+                                width: tabInner.implicitWidth + 16
+                                height: 30
+                                y: 2
+                                radius: 5
+                                color: current ? Theme.surface0 : (tMa.containsMouse ? Theme.surface1 : "transparent")
+                                border.width: current ? 1 : 0
+                                border.color: current ? Theme.line : "transparent"
+
+                                // Línea superior de acento en la pestaña activa (firma AE)
+                                Rectangle {
+                                    visible: tabBtn.current
+                                    anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 6; rightMargin: 6 }
+                                    height: 2
+                                    radius: 1
+                                    color: Theme.accent
+                                }
+
+                                // Tapa el borde inferior de la pestaña activa para fundirla con el panel
+                                Rectangle {
+                                    visible: tabBtn.current
+                                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 1; rightMargin: 1 }
+                                    height: 2
+                                    color: Theme.surface0
+                                }
+
+                                Row {
+                                    id: tabInner
+                                    anchors.centerIn: parent
+                                    spacing: 6
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: tabBtn.info.label
+                                        color: tabBtn.current ? Theme.text1 : (tMa.containsMouse ? Theme.text2 : Theme.text3)
+                                        font { family: Theme.sans; pixelSize: 11; weight: tabBtn.current ? Font.Bold : Font.DemiBold }
+                                    }
+
+                                    // Botón cerrar pestaña (×)
+                                    Rectangle {
+                                        visible: dock.tabs.length > 0 && (tMa.containsMouse || tabBtn.current)
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 14
+                                        height: 14
+                                        radius: 3
+                                        color: closeMa.containsMouse ? Theme.surface3 : "transparent"
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "×"
+                                            color: closeMa.containsMouse ? Theme.text1 : Theme.text3
+                                            font { family: Theme.sans; pixelSize: 11; weight: Font.Bold }
+                                        }
+                                        MouseArea {
+                                            id: closeMa
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: dock.tabClosed(tabBtn.modelData)
+                                        }
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: tMa
+                                    anchors.fill: parent
+                                    anchors.rightMargin: 20
+                                    hoverEnabled: true
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: (m) => {
+                                        if (m.button === Qt.RightButton) {
+                                            tabCtxMenu.panelId = tabBtn.modelData
+                                            tabCtxMenu.panelIndex = tabBtn.index
+                                            tabCtxMenu.popup()
+                                            return
+                                        }
+                                        dock.tabActivated(tabBtn.modelData)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Botón "+" para añadir cualquier panel como pestaña en este Dock
+                AbstractButton {
+                    id: addTabBtn
+                    Layout.preferredWidth: 24
+                    Layout.preferredHeight: 24
+                    hoverEnabled: true
+                    onClicked: addMenu.popup(addTabBtn, 0, addTabBtn.height + 2)
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 400
+                    ToolTip.text: qsTr("Añadir pestaña a este panel (estilo After Effects)")
+                    contentItem: Text {
+                        text: "+"
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        color: addTabBtn.hovered ? Theme.text1 : Theme.text2
+                        font { family: Theme.sans; pixelSize: 14; weight: Font.Bold }
+                    }
+                    background: Rectangle {
+                        radius: 4
+                        color: addTabBtn.hovered ? Theme.surface2 : "transparent"
+                        border.color: addTabBtn.hovered ? Theme.lineStrong : "transparent"
+                    }
+                }
+            }
+        }
+
+        // ── Contenido del Dock ───────────────────────────────────────────
+        Item {
+            id: contentHost
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+        }
+    }
+
+    // Menú contextual de cada pestaña (mover dock, reordenar, cerrar)
+    Menu {
+        id: tabCtxMenu
+        property string panelId: ""
+        property int panelIndex: -1
+        MenuItem {
+            text: dock.side === "left" ? qsTr("Mover al panel derecho →") : qsTr("← Mover al panel izquierdo")
+            onTriggered: dock.tabMovedToOtherSide(tabCtxMenu.panelId)
+        }
+        MenuItem {
+            text: qsTr("Mover pestaña a la izquierda")
+            enabled: tabCtxMenu.panelIndex > 0
+            onTriggered: dock.tabShifted(tabCtxMenu.panelId, -1)
+        }
+        MenuItem {
+            text: qsTr("Mover pestaña a la derecha")
+            enabled: tabCtxMenu.panelIndex >= 0 && tabCtxMenu.panelIndex < dock.tabs.length - 1
+            onTriggered: dock.tabShifted(tabCtxMenu.panelId, 1)
+        }
+        MenuSeparator {}
+        MenuItem {
+            text: qsTr("Cerrar pestaña")
+            onTriggered: dock.tabClosed(tabCtxMenu.panelId)
+        }
+    }
+
+    // Menú "+" de catálogo de paneles acoplables
+    Menu {
+        id: addMenu
+        Repeater {
+            model: WorkspaceLayout.catalog
+            delegate: MenuItem {
+                required property var modelData
+                readonly property bool alreadyHere: dock.tabs.indexOf(modelData.id) >= 0
+                text: (alreadyHere ? "✓ " : "+ ") + modelData.label + "  (" + modelData.cat + ")"
+                onTriggered: dock.tabAdded(modelData.id)
+            }
+        }
+    }
+}

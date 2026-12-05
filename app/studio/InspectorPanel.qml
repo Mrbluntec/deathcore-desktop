@@ -94,42 +94,33 @@ Rectangle {
             return trk
         }
         const out = []
-        const allow = (id) => {
-            if (ip.tab === id && (id === "tracking" || id === "track")) return true
-            switch (ip.workspace) {
-            case 0: return id === "transform" || id === "clip"
-            case 1: return id === "transform" || id === "text" || id === "effects" || id === "animation" || id === "masks" || id === "3d" || id === "tracking"
-            case 2: return id === "color" || id === "effects"
-            case 3: return id === "audio"
-            case 4: return id === "subs" || id === "text"
-            }
-            return true
-        }
-        if (visual && allow("transform"))
-            out.push({ id: "transform", icon: "move", label: ip.workspace === 0 ? qsTr("Edición") : qsTr("Transformar"),
-                       sub: ip.workspace === 0 ? qsTr("Velocidad, reencuadre, estabilización y clip") : qsTr("Posición, escala, giro y composición"),
+        // Todas las secciones aplicables al clip seleccionado están siempre accesibles
+        // en orden lógico de producción (el workspace solo elige la pestaña prioritaria).
+        if (visual)
+            out.push({ id: "transform", icon: "move", label: qsTr("Transformar"),
+                       sub: qsTr("Posición, escala, giro, opacidad y composición"),
                        accent: Theme.accentLight })
-        if (kind === "text" && allow("text"))
+        if (kind === "text")
             out.push({ id: "text", icon: "text", label: qsTr("Texto"), sub: qsTr("Contenido, tipografía y estilo"), accent: Theme.accentLight })
-        if (kind === "shape" && allow("text"))
+        if (kind === "shape")
             out.push({ id: "text", icon: "shape", label: qsTr("Forma"), sub: qsTr("Geometría, relleno y trazo"), accent: Theme.accentLight })
-        if ((kind === "video" || kind === "image" || kind === "comp") && allow("color"))
+        if (visual)
+            out.push({ id: "effects", icon: "sparkle", label: qsTr("Efectos"), sub: qsTr("Pila de efectos y parámetros animables"), badge: n(clipData.fx.length), accent: Theme.accentLight })
+        if (kind === "video" || kind === "image" || kind === "comp")
             out.push({ id: "color", icon: "color", label: qsTr("Color"), sub: qsTr("Ruedas, curvas y LUT"), accent: Theme.accentLight })
-        if (visual && allow("effects"))
-            out.push({ id: "effects", icon: "sparkle", label: qsTr("Efectos"), sub: qsTr("La pila de efectos, en orden"), badge: n(clipData.fx.length), accent: Theme.accentLight })
-        if (visual && allow("animation"))
+        if (visual)
             out.push({ id: "animation", icon: "anim", label: qsTr("Animación"), sub: qsTr("Presets, keyframes y comportamientos"), badge: n(clipData.keyframes.length), accent: Theme.accentLight })
-        if (visual && allow("masks"))
-            out.push({ id: "masks", icon: "mask", label: qsTr("Máscaras"), sub: qsTr("Caminos que recortan la capa"), badge: n(clipData.masks ? clipData.masks.length : 0), accent: Theme.accentLight })
-        if (visual && allow("3d"))
-            out.push({ id: "3d", icon: "cube", label: qsTr("3D"), sub: qsTr("Profundidad, cámara, enfoque y luz"), dot: !!clipData.is3D, accent: Theme.accentLight })
-        if (kind === "video" && allow("tracking"))
-            out.push({ id: "tracking", icon: "target", label: qsTr("Seguimiento"), sub: qsTr("Seguir un rasgo o estabilizar la cámara"), accent: Theme.accentLight })
-        if ((kind === "video" || kind === "audio" || kind === "comp") && allow("audio"))
+        if (visual)
+            out.push({ id: "masks", icon: "mask", label: qsTr("Máscaras"), sub: qsTr("Caminos Bézier y propiedades animables"), badge: n(clipData.masks ? clipData.masks.length : 0), accent: Theme.accentLight })
+        if (visual)
+            out.push({ id: "3d", icon: "cube", label: qsTr("3D"), sub: qsTr("Modelo 3D, profundidad, cámara y luz"), dot: !!clipData.is3D || kind === "model3d", accent: Theme.accentLight })
+        if (kind === "video")
+            out.push({ id: "tracking", icon: "target", label: qsTr("Tracking"), sub: qsTr("Seguir un rasgo o estabilizar la cámara"), accent: Theme.accentLight })
+        if (kind === "video" || kind === "audio" || kind === "comp")
             out.push({ id: "audio", icon: "volume", label: qsTr("Audio"), sub: qsTr("Mezclador, EQ, efectos y sonoridad"), dot: !!clipData.muted, accent: Theme.interactive })
-        if (clipData && allow("clip"))
-            out.push({ id: "clip", icon: "clock", label: qsTr("Propiedades"), sub: qsTr("Tiempo, velocidad y acciones"), accent: Theme.accentLight })
-        if (allow("subs"))
+        if (clipData)
+            out.push({ id: "clip", icon: "clock", label: qsTr("Clip"), sub: qsTr("Tiempo, velocidad y acciones"), accent: Theme.accentLight })
+        if (ip.workspace === 4 || kind === "text")
             out.push({ id: "subs", icon: "captions", label: qsTr("Subtítulos"), sub: qsTr("Estilo, posición, animación y SRT"), accent: Theme.accentLight })
         return out
     }
@@ -186,34 +177,53 @@ Rectangle {
             Layout.fillHeight: true
             spacing: 0
 
-            // Subpestañas superiores del Inspector filtradas al espacio activo
+            // Barra de secciones del Inspector con scroll horizontal suave (sin recortar pestañas)
             Rectangle {
                 visible: ip.tabs.length > 0
                 Layout.fillWidth: true
                 Layout.preferredHeight: 34
                 color: Theme.surface1
                 Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: Theme.line }
-                Row {
-                    anchors { left: parent.left; leftMargin: Theme.s3; verticalCenter: parent.verticalCenter }
-                    spacing: 4
-                    Repeater {
-                        model: ip.tabs.slice(0, 4)
-                        delegate: AbstractButton {
-                            id: subTabBtn
-                            required property var modelData
-                            readonly property bool on: ip.current === modelData.id
-                            implicitHeight: 26; leftPadding: 10; rightPadding: 10
-                            hoverEnabled: true
-                            onClicked: ip.showTab(modelData.id)
-                            contentItem: Text {
-                                text: modelData.label
-                                color: subTabBtn.on ? Theme.text1 : Theme.text3
-                                font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: subTabBtn.on ? Font.Bold : Font.DemiBold }
-                            }
-                            background: Rectangle {
-                                radius: 5
-                                color: subTabBtn.on ? Theme.accentTint : (subTabBtn.hovered ? Theme.surface2 : "transparent")
-                                border.color: subTabBtn.on ? Theme.accent : "transparent"
+                Flickable {
+                    anchors { fill: parent; leftMargin: 8; rightMargin: 8 }
+                    contentWidth: secRow.implicitWidth
+                    contentHeight: height
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    Row {
+                        id: secRow
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 4
+                        Repeater {
+                            model: ip.tabs
+                            delegate: AbstractButton {
+                                id: subTabBtn
+                                required property var modelData
+                                readonly property bool on: ip.current === modelData.id
+                                implicitHeight: 24; leftPadding: 9; rightPadding: 9
+                                hoverEnabled: true
+                                onClicked: ip.showTab(modelData.id)
+                                contentItem: Row {
+                                    spacing: 4
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: modelData.label
+                                        color: subTabBtn.on ? Theme.text1 : Theme.text3
+                                        font { family: Theme.sans; pixelSize: 11; weight: subTabBtn.on ? Font.Bold : Font.DemiBold }
+                                    }
+                                    Text {
+                                        visible: !!(modelData.badge && modelData.badge.length > 0)
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: modelData.badge || ""
+                                        color: Theme.interactive
+                                        font { family: Theme.mono; pixelSize: 9; weight: Font.Bold }
+                                    }
+                                }
+                                background: Rectangle {
+                                    radius: 5
+                                    color: subTabBtn.on ? Theme.accentTint : (subTabBtn.hovered ? Theme.surface2 : "transparent")
+                                    border.color: subTabBtn.on ? Theme.accent : "transparent"
+                                }
                             }
                         }
                     }
@@ -255,7 +265,7 @@ Rectangle {
                                 anchors.centerIn: parent
                                 text: ip.trackMode ? (ip.trackIsAudio ? qsTr("PISTA DE AUDIO") : qsTr("PISTA"))
                                     : ({ video: qsTr("VIDEO"), image: qsTr("IMAGEN"), text: qsTr("TÍTULO"), shape: qsTr("FORMA"),
-                                         audio: qsTr("AUDIO"), comp: qsTr("PRECOMP") })[ip.kind] || ip.kind.toUpperCase()
+                                         model3d: qsTr("MODELO 3D"), audio: qsTr("AUDIO"), comp: qsTr("PRECOMP") })[ip.kind] || ip.kind.toUpperCase()
                                 color: Theme.text2
                                 font { family: Theme.mono; pixelSize: 9; weight: Font.Medium; letterSpacing: 0.6 }
                             }

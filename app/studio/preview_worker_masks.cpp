@@ -222,10 +222,10 @@ void PreviewWorker::refreshMasks(const Timeline& tl, TimeUs head) {
     if (!renderer_) return;
     // Las capas con máscaras ahora mismo en el proyecto (TODAS sus máscaras,
     // en orden: cada una se combina con las anteriores según su modo).
-    std::map<ClipId, const std::vector<Mask>*> wanted;
+    std::map<ClipId, const Clip*> wanted;
     for (const auto& track : tl.videoTracks())
         for (const auto& clip : track->clips_)
-            if (!clip->masks.empty()) wanted[clip->id] = &clip->masks;
+            if (!clip->masks.empty()) wanted[clip->id] = clip.get();
 
     // Las que ya estaban: si su firma no ha cambiado, no se rehacen ✓.
     for (auto it = maskSigs_.begin(); it != maskSigs_.end();) {
@@ -237,16 +237,28 @@ void PreviewWorker::refreshMasks(const Timeline& tl, TimeUs head) {
         }
     }
 
-    for (const auto& [clipId, masks] : wanted) {
-        // La firma incluye el DESPLAZAMIENTO evaluado en el cabezal: una
-        // máscara que persigue al rasgo se redibuja en cada fotograma en el
-        // que su deplazamiento cambia ✓ y SOLO entonces ✓.
+    auto maskFloat = [head](const Clip& c, size_t idx, const char* suffix, float fallback) -> float {
+        const std::string key = "mask_" + std::to_string(idx) + "_" + suffix;
+        auto it = c.customProps.find(key);
+        return it != c.customProps.end() ? it->second.evaluate(head) : fallback;
+    };
+
+    for (const auto& [clipId, clipPtr] : wanted) {
+        const std::vector<Mask>* masks = &clipPtr->masks;
+        // La firma incluye el DESPLAZAMIENTO y las propiedades animables
+        // evaluadas en el cabezal ✓.
         uint64_t sig = 1469598103934665603ull;
-        for (const Mask& m : *masks)
+        for (size_t mi = 0; mi < masks->size(); ++mi) {
+            const Mask& m = (*masks)[mi];
             sig = (sig ^ maskSignature(m)) * 1099511628211ull;
-        for (const Mask& m : *masks) {
             sig = (sig ^ uint64_t(std::bit_cast<uint32_t>(m.px.evaluate(head)))) * 1099511628211ull;
             sig = (sig ^ uint64_t(std::bit_cast<uint32_t>(m.py.evaluate(head)))) * 1099511628211ull;
+            const float mf = maskFloat(*clipPtr, mi, "feather", m.feather);
+            const float me = maskFloat(*clipPtr, mi, "expansion", m.expansion);
+            const float mo = maskFloat(*clipPtr, mi, "opacity", m.opacity);
+            sig = (sig ^ uint64_t(std::bit_cast<uint32_t>(mf))) * 1099511628211ull;
+            sig = (sig ^ uint64_t(std::bit_cast<uint32_t>(me))) * 1099511628211ull;
+            sig = (sig ^ uint64_t(std::bit_cast<uint32_t>(mo))) * 1099511628211ull;
         }
         sig ^= uint64_t(compW_) << 32 | uint64_t(compH_);
         auto it = maskSigs_.find(clipId);
@@ -254,20 +266,19 @@ void PreviewWorker::refreshMasks(const Timeline& tl, TimeUs head) {
         maskSigs_[clipId] = sig;
 
         // ── Las máscaras en la GPU ───────────────────────────────────────
-        // Los CAMINOS van al dibujante, que los rasteriza en la GPU (MSAA ✓
-        // y stencil ✓) a la resolución de SU lienzo ✓, los refina
-        // (difuminado, engorde, inversión, opacidad) y los combina.
         if (renderer_->hasPathRenderer()) {
             std::vector<GpuMask> gpu;
             gpu.reserve(masks->size());
-            for (const Mask& m : *masks) {
-                // El plano propio de la máscara (3D ✓): su Z y sus giros,
-                // relativos a la capa ✓.
+            for (size_t mi = 0; mi < masks->size(); ++mi) {
+                const Mask& m = (*masks)[mi];
                 const float posZ = m.posZ.evaluate(head);
                 const float rotX = m.rotX.evaluate(head);
                 const float rotY = m.rotY.evaluate(head);
                 const bool ownPlane = posZ != 0.f || rotX != 0.f || rotY != 0.f;
-                gpu.push_back({m.path, compW_, compH_, m.feather, m.expansion, m.opacity, m.inverted,
+                const float mf = std::clamp(maskFloat(*clipPtr, mi, "feather", m.feather), 0.f, 200.f);
+                const float me = std::clamp(maskFloat(*clipPtr, mi, "expansion", m.expansion), -200.f, 200.f);
+                const float mo = std::clamp(maskFloat(*clipPtr, mi, "opacity", m.opacity), 0.f, 1.f);
+                gpu.push_back({m.path, compW_, compH_, mf, me, mo, m.inverted,
                                int(m.mode), m.px.evaluate(head), m.py.evaluate(head),
                                posZ, rotX, rotY, ownPlane});
             }
@@ -276,8 +287,7 @@ void PreviewWorker::refreshMasks(const Timeline& tl, TimeUs head) {
             continue;
         }
         // Plan B (sin rasterizador de caminos en esta GPU): la máscara se
-        // rasteriza en CPU a la resolución de la vista. Este camino solo
-        // sabe de UNA máscara: se avisa si la capa tiene más.
+        // rasteriza en CPU a la resolución de la vista.
         renderer_->setClipMaskPaths(clipId, {});
         if (masks->size() > 1)
             AppLog::post(AppLog::Warning, QStringLiteral("Máscaras"),
@@ -286,8 +296,6 @@ void PreviewWorker::refreshMasks(const Timeline& tl, TimeUs head) {
         const double sx = double(w_) / double(std::max(1, compW_));
         const double sy = double(h_) / double(std::max(1, compH_));
         Path scaled = mask->path;
-        // El desplazamiento EFECTIVO ✓: el suyo más, si sigue al rasgo ✓, el
-        // desplazamiento MEDIDO ✓ (el mismo idioma que la GPU ✓).
         float fx = 0.f, fy = 0.f;
         maskOffsetAt(*mask, head, fx, fy);
         const double ox = fx, oy = fy;
@@ -298,9 +306,10 @@ void PreviewWorker::refreshMasks(const Timeline& tl, TimeUs head) {
             v.outX = float(v.outX * sx); v.outY = float(v.outY * sy);
         }
         std::vector<uint8_t> px(size_t(w_) * size_t(h_) * 4, 0);
-        const float feather = float(mask->feather * std::min(sx, sy));
-        const float expansion = float(mask->expansion * std::min(sx, sy));
-        if (!renderMask(scaled, w_, h_, feather, expansion, mask->opacity, mask->inverted, px.data()))
+        const float feather = float(std::clamp(maskFloat(*clipPtr, 0, "feather", mask->feather), 0.f, 200.f) * std::min(sx, sy));
+        const float expansion = float(std::clamp(maskFloat(*clipPtr, 0, "expansion", mask->expansion), -200.f, 200.f) * std::min(sx, sy));
+        const float opacity = std::clamp(maskFloat(*clipPtr, 0, "opacity", mask->opacity), 0.f, 1.f);
+        if (!renderMask(scaled, w_, h_, feather, expansion, opacity, mask->inverted, px.data()))
             continue;
         const SourceId src = renderer_->addImage(px.data(), uint32_t(w_), uint32_t(h_));
         renderer_->setClipMask(clipId, src);

@@ -13,6 +13,7 @@ Rectangle {
     signal importRequested()
     signal selectClip(int id)
     signal penToolRequested()
+    signal previewMedia(var media)
     property int workspace: 0
     property int tab: 0
     property int selectedClipId: 0
@@ -330,7 +331,9 @@ Rectangle {
                         mg.currentIndex = cardWrap.index
                         lib.selectedMediaId = cardWrap.modelData.id
                         mg.forceActiveFocus()
-                        if (m.button === Qt.RightButton) mg.rightClicked(cardWrap.modelData)
+                        if (m.button === Qt.RightButton) { mg.rightClicked(cardWrap.modelData); return }
+                        WorkspaceLayout.sourceMedia = cardWrap.modelData
+                        WorkspaceLayout.sourceMediaId = cardWrap.modelData.id
                     }
                     onDoubleClicked: (m) => { if (m.button === Qt.LeftButton) Studio.addSourceToTimeline(cardWrap.modelData.id) }
                 }

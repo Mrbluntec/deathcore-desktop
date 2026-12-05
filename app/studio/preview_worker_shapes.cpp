@@ -374,10 +374,35 @@ SourceId PreviewWorker::model3DSource(const Model3DStyle& s, SourceId reuse) {
     }
     const SourceId id = reuse && renderer_->isGenerator(reuse) ? reuse : renderer_->allocateId();
     const Model3DStyle copy = s;
-    const bool animated = std::fabs(copy.spinSpeed) > 1e-4;
-    renderer_->setGenerator(id, [prep, copy](TimeUs local, uint32_t W, uint32_t H, std::vector<uint8_t>& out) {
-        return renderModel3DFrame(*prep, copy, double(local) / 1e6, W, H, out.data());
-    }, animated);
+    renderer_->setGenerator(id, [this, id, prep, copy](TimeUs local, uint32_t W, uint32_t H, std::vector<uint8_t>& out) {
+        Model3DStyle eval = copy;
+        if (session_) {
+            auto snap = session_->snapshot();
+            for (const auto& trk : snap->videoTracks()) {
+                for (const auto& cp : trk->clips_) {
+                    if (cp->sourceId == id) {
+                        const TimeUs t = cp->start + local;
+                        auto getP = [&](const char* k, double& dst) {
+                            auto it = cp->customProps.find(k);
+                            if (it != cp->customProps.end()) dst = double(it->second.evaluate(t));
+                        };
+                        getP("m3d_rot_x", eval.rotX);
+                        getP("m3d_rot_y", eval.rotY);
+                        getP("m3d_rot_z", eval.rotZ);
+                        getP("m3d_spin", eval.spinSpeed);
+                        getP("m3d_scale", eval.scale);
+                        getP("m3d_light_az", eval.lightAzimuth);
+                        getP("m3d_light_el", eval.lightElevation);
+                        getP("m3d_light_int", eval.lightIntensity);
+                        getP("m3d_metallic", eval.metallic);
+                        getP("m3d_roughness", eval.roughness);
+                        break;
+                    }
+                }
+            }
+        }
+        return renderModel3DFrame(*prep, eval, double(local) / 1e6, W, H, out.data());
+    }, true);
     sources_[id] = {prep->displayName, "model3d", 0,
                     tr("Modelo 3D · %1 triángulos").arg(qulonglong(prep->mesh.triangleCount())),
                     s.source};
@@ -422,6 +447,16 @@ void PreviewWorker::addModel3D(const QString& source, const QVariantMap& opts) {
         c->duration = dur;
         c->layer3d.is3D = true;   // nace listo para animarse en el espacio 3D
         c->text.bitmapPath = s.toClipString();
+        c->customProps["m3d_rot_x"] = Property<float>{float(s.rotX)};
+        c->customProps["m3d_rot_y"] = Property<float>{float(s.rotY)};
+        c->customProps["m3d_rot_z"] = Property<float>{float(s.rotZ)};
+        c->customProps["m3d_spin"] = Property<float>{float(s.spinSpeed)};
+        c->customProps["m3d_scale"] = Property<float>{float(s.scale)};
+        c->customProps["m3d_light_az"] = Property<float>{float(s.lightAzimuth)};
+        c->customProps["m3d_light_el"] = Property<float>{float(s.lightElevation)};
+        c->customProps["m3d_light_int"] = Property<float>{float(s.lightIntensity)};
+        c->customProps["m3d_metallic"] = Property<float>{float(s.metallic >= 0 ? s.metallic : 0.2)};
+        c->customProps["m3d_roughness"] = Property<float>{float(s.roughness >= 0 ? s.roughness : 0.4)};
         if (Clip* added = tl.addClip(track, std::move(c))) id = added->id;
         return id != 0;
     });

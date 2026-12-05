@@ -7,6 +7,7 @@
 #include "effect_node.h"
 #include <memory>
 #include <vector>
+#include <map>
 #include <cmath>
 #include <string>
 #include <optional>
@@ -371,6 +372,8 @@ public:
     std::vector<std::unique_ptr<EffectNode>> fxChain;
     // ESCRITORIO: comportamientos (behavior.h). Vacío = se dibuja igual que siempre.
     std::vector<Behavior> behaviors;
+    // ESCRITORIO: propiedades animables dinámicas (modelos 3D m3d_*, máscaras mask_*, etc.)
+    std::map<std::string, Property<float>> customProps;
 
     // Transición hacia el clip SIGUIENTE en el mismo track, si está pegado
     // (next->start == end(), sin gap). 0 = ninguna. 1 = Fade (cross-dissolve
@@ -593,6 +596,7 @@ private:
           parentId(o.parentId),
           motionBlur(o.motionBlur),
           behaviors(o.behaviors),
+          customProps(o.customProps),
           transitionOutType(o.transitionOutType),
           transitionOutDurationUs(o.transitionOutDurationUs),
           transitionAlign(o.transitionAlign),

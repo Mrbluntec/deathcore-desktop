@@ -169,6 +169,7 @@ public:
     // medios
     Q_INVOKABLE void importVideo(const QUrl& url);
     Q_INVOKABLE void addSourceToTimeline(int sourceId);
+    Q_INVOKABLE void addSourceToTimelineRange(int sourceId, qint64 inUs, qint64 outUs);
     // edición (clipId 0 = clip bajo el cabezal)
     Q_INVOKABLE void split(int clipId);
     Q_INVOKABLE void removeClip(int clipId, bool ripple);
@@ -490,6 +491,7 @@ signals:
     void reqStep(int frames);
     void reqImport(const QString& path);
     void reqAddSource(quint32 sourceId);
+    void reqAddSourceRange(quint32 sourceId, qint64 inUs, qint64 outUs);
     void reqSplit(quint32 clipId);
     void reqRemove(quint32 clipId, bool ripple);
     void reqDuplicate(quint32 clipId);

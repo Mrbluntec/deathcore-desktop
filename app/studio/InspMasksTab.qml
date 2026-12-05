@@ -107,45 +107,27 @@ ColumnLayout {
                         }
                     }
                 }
-                // Los deslizadores: difuminado, engorde y opacidad ✓.
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 6
-                    Text { Layout.preferredWidth: 78; text: qsTr("Difuminado"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
-                    Slider {
-                        Layout.fillWidth: true
-                        from: 0; to: 200; stepSize: 1
-                        value: maskCard.mask.feather || 0
-                        onMoved: Studio.setMask(pane.insp.clipId, maskCard.index, { "feather": value })
-                        Accessible.name: qsTr("Difuminado de la máscara")
-                    }
-                    Text { Layout.preferredWidth: 44; horizontalAlignment: Text.AlignRight; text: Math.round(maskCard.mask.feather || 0) + " px"; color: Theme.text1; font { family: Theme.mono; pixelSize: Theme.fontMeta } }
+                // Propiedades animables de la máscara: difuminado, engorde y opacidad (con ⏱ y keyframes).
+                PropertyRow {
+                    label: qsTr("Difuminado")
+                    clipId: pane.insp.clipId
+                    prop: "mask_" + maskCard.index + "_feather"
+                    pdata: pane.insp.propData("mask_" + maskCard.index + "_feather") || ({ def: maskCard.mask.feather || 0, keys: [] })
+                    min: 0; max: 200; stepSize: 1; unit: " px"
                 }
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 6
-                    Text { Layout.preferredWidth: 78; text: qsTr("Engorde"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
-                    Slider {
-                        Layout.fillWidth: true
-                        from: -100; to: 100; stepSize: 1
-                        value: maskCard.mask.expansion || 0
-                        onMoved: Studio.setMask(pane.insp.clipId, maskCard.index, { "expansion": value })
-                        Accessible.name: qsTr("Engorde de la máscara")
-                    }
-                    Text { Layout.preferredWidth: 44; horizontalAlignment: Text.AlignRight; text: Math.round(maskCard.mask.expansion || 0) + " px"; color: Theme.text1; font { family: Theme.mono; pixelSize: Theme.fontMeta } }
+                PropertyRow {
+                    label: qsTr("Expansión")
+                    clipId: pane.insp.clipId
+                    prop: "mask_" + maskCard.index + "_expansion"
+                    pdata: pane.insp.propData("mask_" + maskCard.index + "_expansion") || ({ def: maskCard.mask.expansion || 0, keys: [] })
+                    min: -100; max: 100; stepSize: 1; unit: " px"
                 }
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 6
-                    Text { Layout.preferredWidth: 78; text: qsTr("Opacidad"); color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
-                    Slider {
-                        Layout.fillWidth: true
-                        from: 0; to: 1; stepSize: 0.01
-                        value: maskCard.mask.opacity !== undefined ? maskCard.mask.opacity : 1
-                        onMoved: Studio.setMask(pane.insp.clipId, maskCard.index, { "opacity": value })
-                        Accessible.name: qsTr("Opacidad de la máscara")
-                    }
-                    Text { Layout.preferredWidth: 44; horizontalAlignment: Text.AlignRight; text: Math.round((maskCard.mask.opacity !== undefined ? maskCard.mask.opacity : 1) * 100) + " %"; color: Theme.text1; font { family: Theme.mono; pixelSize: Theme.fontMeta } }
+                PropertyRow {
+                    label: qsTr("Opacidad")
+                    clipId: pane.insp.clipId
+                    prop: "mask_" + maskCard.index + "_opacity"
+                    pdata: pane.insp.propData("mask_" + maskCard.index + "_opacity") || ({ def: maskCard.mask.opacity !== undefined ? maskCard.mask.opacity : 1, keys: [] })
+                    min: 0; max: 1; factor: 100; unit: " %"
                 }
                 RowLayout {
                     Layout.fillWidth: true

@@ -27,6 +27,10 @@ ColumnLayout {
         case "pos_x": return v * Studio.frameWidth / 2
         case "pos_y": return v * Studio.frameHeight / 2
         case "rotation": return v * 180 / Math.PI
+        case "pos_z": case "rot_x": case "rot_y": case "rot_z":
+        case "m3d_rot_x": case "m3d_rot_y": case "m3d_rot_z": case "m3d_spin":
+        case "m3d_light_az": case "m3d_light_el": case "m3d_scale": case "m3d_light_int":
+            return v
         default: return v * 100
         }
     }
@@ -35,10 +39,16 @@ ColumnLayout {
         case "pos_x": return u * 2 / Studio.frameWidth
         case "pos_y": return u * 2 / Studio.frameHeight
         case "rotation": return u * Math.PI / 180
+        case "pos_z": case "rot_x": case "rot_y": case "rot_z":
+        case "m3d_rot_x": case "m3d_rot_y": case "m3d_rot_z": case "m3d_spin":
+        case "m3d_light_az": case "m3d_light_el": case "m3d_scale": case "m3d_light_int":
+            return u
         default: return u / 100
         }
     }
-    readonly property string unit: prop === "rotation" ? "°" : (prop === "pos_x" || prop === "pos_y" ? " px" : " %")
+    readonly property string unit: (prop === "rotation" || prop.indexOf("rot_") >= 0 || prop.indexOf("light_az") >= 0 || prop.indexOf("light_el") >= 0) ? "°"
+                                 : (prop === "pos_x" || prop === "pos_y" || prop === "pos_z" ? " px"
+                                 : (prop === "m3d_scale" ? "×" : " %"))
     function valueAt(t) { return toUi(Project.evaluate(pdata, t)) }
     function speedAt(t) { const h = 1e4; return (valueAt(t + h) - valueAt(t - h)) / (2 * h / 1e6) }   // unidades por segundo
 
@@ -67,13 +77,28 @@ ColumnLayout {
     function yOf(u) { return (1 - (u - range[0]) / (range[1] - range[0])) * plot.height }
     function uOf(y) { return range[0] + (1 - y / plot.height) * (range[1] - range[0]) }
 
-    RowLayout {
+    Flow {
         Layout.fillWidth: true
-        spacing: 2
+        spacing: 3
         Repeater {
             model: {
-                const base = [{ p: "pos_x", t: qsTr("X") }, { p: "pos_y", t: qsTr("Y") }, { p: "scale", t: qsTr("Escala") },
-                               { p: "rotation", t: qsTr("Giro") }, { p: "opacity", t: qsTr("Opac.") }]
+                const base = [
+                    { p: "pos_x", t: qsTr("X") },
+                    { p: "pos_y", t: qsTr("Y") },
+                    { p: "scale", t: qsTr("Escala") },
+                    { p: "rotation", t: qsTr("Giro") },
+                    { p: "opacity", t: qsTr("Opac.") }
+                ]
+                if (ge.clip && ge.clip.is3D) {
+                    base.push({ p: "pos_z", t: qsTr("Z") })
+                    base.push({ p: "rot_x", t: qsTr("Rot X") })
+                    base.push({ p: "rot_y", t: qsTr("Rot Y") })
+                }
+                if (ge.clip && ge.clip.kind === "model3d") {
+                    base.push({ p: "m3d_rot_x", t: qsTr("3D X") })
+                    base.push({ p: "m3d_rot_y", t: qsTr("3D Y") })
+                    base.push({ p: "m3d_scale", t: qsTr("3D Esc.") })
+                }
                 if (ge.clipHasAudio) base.push({ p: "volume", t: qsTr("Vol.") })
                 return base
             }

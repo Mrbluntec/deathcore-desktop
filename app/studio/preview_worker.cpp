@@ -513,6 +513,12 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
                                   {"gate_amount", describeProp(c.noiseGateAmount)},
                                   {"fade_in", describeProp(c.audioFadeInMs)}, {"fade_out", describeProp(c.audioFadeOutMs)},
                                   {"duck_attack", describeProp(c.duckAttackMs)}, {"duck_release", describeProp(c.duckReleaseMs)}}}};
+        if (!c.customProps.empty()) {
+            QVariantMap cp = m["props"].toMap();
+            for (const auto& kv : c.customProps)
+                cp[QString::fromStdString(kv.first)] = describeProp(kv.second);
+            m["props"] = cp;
+        }
         if (c.parentId) {
             m["parent"] = c.parentId;
             m["parentInv"] = QVariantList{c.parentInv[0], c.parentInv[1], c.parentInv[2], c.parentInv[3], c.parentInv[4], c.parentInv[5]};
@@ -962,6 +968,47 @@ void PreviewWorker::addSourceToTimeline(quint32 sourceId) {
     if (id) logEdit(QStringLiteral("%1 añadido a la línea de tiempo").arg(clipLabel(id)));
     if (id) emit clipCreated(id);
     else emit notice(tr("No se pudo añadir %1 a la línea de tiempo.").arg(it->second.name), true);
+}
+
+void PreviewWorker::addSourceToTimelineRange(quint32 sourceId, qint64 inUs, qint64 outUs) {
+    if (!session_) return;
+    auto it = sources_.find(sourceId);
+    if (it == sources_.end()) return;
+    if (outUs <= inUs || inUs < 0) {
+        addSourceToTimeline(sourceId);
+        return;
+    }
+    const qint64 dur = std::max<qint64>(100'000, outUs - inUs);
+    ClipId id = 0;
+    if (it->second.kind == "video") {
+        id = session_->appendVideoClip(sourceId);
+    } else if (it->second.kind == "audio") {
+        auto snap = session_->snapshot();
+        TrackId at = 0;
+        for (;; ++at) {
+            if (at >= snap->audioTracks().size()) break;
+            bool busy = false;
+            for (auto& c : snap->audioTracks()[at]->clips_)
+                if (c->start < position_ + dur && c->end() > position_) { busy = true; break; }
+            if (!busy) break;
+        }
+        id = session_->addAudioClip(sourceId, at, position_);
+    } else {
+        addSourceToTimeline(sourceId);
+        return;
+    }
+    if (id) {
+        session_->edit([&](Timeline& tl) {
+            Clip* c = EditSession::findClipMut(tl, id);
+            if (!c) return false;
+            c->in = inUs;
+            c->duration = dur;
+            return true;
+        });
+        publish();
+        logEdit(QStringLiteral("%1 (subclip %2 s) añadido desde Origen").arg(clipLabel(id)).arg(double(dur) / 1e6, 0, 'f', 2));
+        emit clipCreated(id);
+    }
 }
 
 // ── edición ───────────────────────────────────────────────────────────

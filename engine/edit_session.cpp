@@ -953,9 +953,14 @@ std::vector<Property<float>*> EditSession::resolveAnimProps(Clip& c, int fxIndex
     if (c.cam) return resolveAnimPropsC(c, prop);
     // La tabla compartida con Android (core/timeline/anim_props.h).
     const AnimPropSpec* spec = findAnimProp(prop);
-    if (!spec) return {};
-    if (spec->second) return {spec->first(c), spec->second(c)};
-    return {spec->first(c)};
+    if (spec) {
+        if (spec->second) return {spec->first(c), spec->second(c)};
+        return {spec->first(c)};
+    }
+    // Propiedades dinámicas animables (modelos 3D m3d_*, máscaras mask_*).
+    if (prop.rfind("m3d_", 0) == 0 || prop.rfind("mask_", 0) == 0)
+        return {&c.customProps[prop]};
+    return {};
 }
 
 // Todas las propiedades animables del clip (visual + audio) para prop "*":
@@ -974,9 +979,11 @@ std::vector<Property<float>*> EditSession::allAnimProps(Clip& c) {
         return out;
     }
     std::vector<Property<float>*> out;
-    out.reserve(kAnimProps.size());
+    out.reserve(kAnimProps.size() + c.customProps.size());
     for (const auto& s : kAnimProps)
         if (!s.isAlias()) out.push_back(s.first(c));
+    for (auto& kv : c.customProps)
+        out.push_back(&kv.second);
     return out;
 }
 
@@ -994,9 +1001,11 @@ std::vector<const Property<float>*> EditSession::allAnimProps(const Clip& c) {
         return out;
     }
     std::vector<const Property<float>*> out;
-    out.reserve(kAnimProps.size());
+    out.reserve(kAnimProps.size() + c.customProps.size());
     for (const auto& s : kAnimProps)
         if (!s.isAlias()) out.push_back(s.first(const_cast<Clip&>(c)));
+    for (const auto& kv : c.customProps)
+        out.push_back(&kv.second);
     return out;
 }
 

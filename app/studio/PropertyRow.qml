@@ -65,13 +65,43 @@ RowLayout {
         MouseArea { id: nm; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; enabled: na.target >= 0; onClicked: Studio.seek(na.target) }
     }
 
+    // ⏱ Cronómetro estilo After Effects (activa/desactiva animación en el cabezal)
+    Item {
+        id: watchBtn
+        Layout.preferredWidth: 16
+        Layout.preferredHeight: 22
+        Accessible.role: Accessible.Button
+        Accessible.name: row.animated ? qsTr("Animación activa en %1").arg(row.label) : qsTr("Activar animación (cronómetro) en %1").arg(row.label)
+        Text {
+            anchors.centerIn: parent
+            text: "⏱"
+            color: row.animated ? Theme.interactive : (wm.containsMouse ? Theme.text1 : Theme.text3)
+            opacity: row.animated ? 1.0 : (wm.containsMouse ? 0.95 : 0.55)
+            font { pixelSize: 12 }
+        }
+        MouseArea {
+            id: wm
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: row.layerTrack >= 0
+                ? Studio.toggleLayerKeyframe(row.clipId, row.prop)
+                : Studio.toggleKeyframe(row.clipId, row.fxIndex, row.prop)
+        }
+        ToolTip.visible: wm.containsMouse
+        ToolTip.delay: 400
+        ToolTip.text: row.animated
+            ? qsTr("Propiedad animada (clic para añadir/quitar clave en el cabezal)")
+            : qsTr("Activar cronómetro de animación en %1").arg(row.label)
+    }
+
     NavArrow { text: "‹"; target: row.prevT; Accessible.name: qsTr("Keyframe anterior de %1").arg(row.label); visible: row.animated }
-    Item { Layout.preferredWidth: 10; visible: !row.animated }
+    Item { Layout.preferredWidth: 8; visible: !row.animated }
 
     // ◆ keyframe
     Item {
         id: keyBtn
-        Layout.preferredWidth: 18
+        Layout.preferredWidth: 16
         Layout.preferredHeight: 22
         activeFocusOnTab: true
         Accessible.role: Accessible.Button
@@ -95,25 +125,45 @@ RowLayout {
     }
 
     NavArrow { text: "›"; target: row.nextT; Accessible.name: qsTr("Keyframe siguiente de %1").arg(row.label); visible: row.animated }
-    Item { Layout.preferredWidth: 10; visible: !row.animated }
+    Item { Layout.preferredWidth: 8; visible: !row.animated }
 
     Text {
-        Layout.preferredWidth: 86
+        Layout.preferredWidth: 82
         text: row.label
         elide: Text.ElideRight
-        color: row.animated ? Theme.text1 : Theme.text2
-        font { family: Theme.sans; pixelSize: Theme.fontSmall }
+        color: row.animated ? Theme.interactive : Theme.text2
+        font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: row.animated ? Font.DemiBold : Font.Normal }
         MouseArea {
             id: lm
             anchors.fill: parent
             hoverEnabled: true
+            cursorShape: Qt.SizeHorCursor
+            property real startX: 0
+            property real startVal: 0
+            property bool scrubbed: false
+            onPressed: (m) => {
+                startX = m.x
+                startVal = row.engineValue * row.factor
+                scrubbed = false
+                Studio.beginGesture()
+            }
+            onPositionChanged: (m) => {
+                if (!pressed) return
+                const dx = m.x - startX
+                if (Math.abs(dx) > 2) scrubbed = true
+                if (!scrubbed) return
+                const span = (row.max - row.min) * row.factor
+                const fine = (m.modifiers & Qt.ShiftModifier) ? 0.1 : 1.0
+                row.send(startVal + dx * (span / 260.0) * fine)
+            }
+            onReleased: Studio.endGesture(scrubbed)
             onDoubleClicked: row.layerTrack >= 0
-            ? Studio.resetLayerProperty(row.clipId, row.prop)
-            : Studio.resetProperty(row.clipId, row.fxIndex, row.prop)
+                ? Studio.resetLayerProperty(row.clipId, row.prop)
+                : Studio.resetProperty(row.clipId, row.fxIndex, row.prop)
         }
-        ToolTip.visible: lm.containsMouse
-        ToolTip.delay: 800
-        ToolTip.text: qsTr("Doble clic: valor de fábrica")
+        ToolTip.visible: lm.containsMouse && !lm.pressed
+        ToolTip.delay: 700
+        ToolTip.text: qsTr("Arrastra horizontalmente para ajustar (⇧ fino) · Doble clic: restablecer")
     }
 
     Slider {
