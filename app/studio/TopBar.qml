@@ -213,9 +213,9 @@ Rectangle {
                 for (const f of formats) if (f.w * Studio.frameHeight === f.h * Studio.frameWidth) return f.label
                 return Studio.frameWidth + ":" + Studio.frameHeight
             }
-            Layout.preferredHeight: 28
-            Layout.preferredWidth: fmt.implicitWidth + 36
-            leftPadding: 10
+            Layout.preferredHeight: 30
+            Layout.preferredWidth: fmtRow.implicitWidth + 22
+            leftPadding: 10; rightPadding: 10
             focusPolicy: Qt.StrongFocus
             Accessible.name: qsTr("Formato del lienzo: %1").arg(current)
             ToolTip.visible: hovered && !fmtMenu.visible
@@ -223,15 +223,21 @@ Rectangle {
             ToolTip.text: qsTr("Cambiar la proporción del proyecto")
             onClicked: fmtMenu.open()
             contentItem: Row {
+                id: fmtRow
                 spacing: 6
                 Text {
                     id: fmt
                     anchors.verticalCenter: parent.verticalCenter
-                    text: qsTr("%1 · %2×%3 · %4").arg(fmtBtn.current).arg(Studio.frameWidth).arg(Studio.frameHeight).arg(Math.round(Studio.fps))
+                    text: qsTr("%1 · %2×%3 · %4 fps").arg(fmtBtn.current).arg(Studio.frameWidth).arg(Studio.frameHeight).arg(Math.round(Studio.fps))
                     color: fmtBtn.hovered ? Theme.text1 : Theme.text2
                     font { family: Theme.mono; pixelSize: Theme.fontMeta }
                 }
-                Text { anchors.verticalCenter: parent.verticalCenter; text: "▾"; color: Theme.text3; font.pixelSize: 9 }
+                IconImage {
+                    anchors.verticalCenter: parent.verticalCenter
+                    source: "icons/chevron-down.svg"
+                    sourceSize: Qt.size(11, 11)
+                    color: Theme.text3
+                }
             }
             background: Rectangle {
                 radius: Theme.radiusControl

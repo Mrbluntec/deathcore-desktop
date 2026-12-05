@@ -12,7 +12,7 @@ Rectangle {
     property string side: "left"         // "left" | "right"
     property var tabs: []
     property string activeTab: ""
-    property alias contentItem: contentHost.data
+    default property alias contentItem: contentHost.data
     readonly property alias hostItem: contentHost
 
     signal tabActivated(string id)
@@ -22,6 +22,7 @@ Rectangle {
     signal tabShifted(string id, int delta)
 
     color: Theme.surface0
+    clip: true
 
     // Borde separador hacia el centro
     Rectangle {
@@ -41,8 +42,9 @@ Rectangle {
         // ── Barra de pestañas estilo After Effects ───────────────────────
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 32
+            Layout.preferredHeight: 36
             color: Theme.ink
+            z: 5
 
             Rectangle {
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
@@ -51,8 +53,8 @@ Rectangle {
             }
 
             RowLayout {
-                anchors { fill: parent; leftMargin: 4; rightMargin: 4 }
-                spacing: 2
+                anchors { fill: parent; leftMargin: 6; rightMargin: 6 }
+                spacing: 4
 
                 Flickable {
                     id: tabFlick
@@ -66,7 +68,7 @@ Rectangle {
                     Row {
                         id: tabRow
                         height: parent.height
-                        spacing: 2
+                        spacing: 3
 
                         Repeater {
                             model: dock.tabs
@@ -76,13 +78,13 @@ Rectangle {
                                 required property int index
                                 readonly property var info: WorkspaceLayout.infoOf(modelData)
                                 readonly property bool current: dock.activeTab === modelData
-                                width: tabInner.implicitWidth + 16
-                                height: 30
-                                y: 2
-                                radius: 5
+                                width: tabInner.implicitWidth + 20
+                                height: 32
+                                y: 4
+                                radius: 6
                                 color: current ? Theme.surface0 : (tMa.containsMouse ? Theme.surface1 : "transparent")
                                 border.width: current ? 1 : 0
-                                border.color: current ? Theme.line : "transparent"
+                                border.color: current ? Theme.lineStrong : "transparent"
 
                                 // Línea superior de acento en la pestaña activa (firma AE)
                                 Rectangle {
@@ -97,7 +99,7 @@ Rectangle {
                                 Rectangle {
                                     visible: tabBtn.current
                                     anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 1; rightMargin: 1 }
-                                    height: 2
+                                    height: 3
                                     color: Theme.surface0
                                 }
 
@@ -124,9 +126,9 @@ Rectangle {
                                     Rectangle {
                                         visible: dock.tabs.length > 0 && (tMa.containsMouse || tabBtn.current)
                                         anchors.verticalCenter: parent.verticalCenter
-                                        width: 15
-                                        height: 15
-                                        radius: 3
+                                        width: 16
+                                        height: 16
+                                        radius: 4
                                         color: closeMa.containsMouse ? Theme.surface3 : "transparent"
                                         IconImage {
                                             anchors.centerIn: parent
@@ -147,7 +149,7 @@ Rectangle {
                                 MouseArea {
                                     id: tMa
                                     anchors.fill: parent
-                                    anchors.rightMargin: 20
+                                    anchors.rightMargin: 24
                                     hoverEnabled: true
                                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                                     cursorShape: Qt.PointingHandCursor
@@ -170,7 +172,7 @@ Rectangle {
                 AbstractButton {
                     id: addTabBtn
                     Layout.preferredWidth: 26
-                    Layout.preferredHeight: 24
+                    Layout.preferredHeight: 26
                     hoverEnabled: true
                     onClicked: addMenu.popup(addTabBtn, 0, addTabBtn.height + 2)
                     ToolTip.visible: hovered
@@ -183,9 +185,9 @@ Rectangle {
                         color: addTabBtn.hovered ? Theme.accentLight : Theme.text2
                     }
                     background: Rectangle {
-                        radius: 4
-                        color: addTabBtn.hovered ? Theme.surface2 : "transparent"
-                        border.color: addTabBtn.hovered ? Theme.lineStrong : "transparent"
+                        radius: 5
+                        color: addTabBtn.hovered ? Theme.surface2 : Theme.surface1
+                        border.color: addTabBtn.hovered ? Theme.accent : Theme.line
                     }
                 }
             }

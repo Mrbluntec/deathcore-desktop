@@ -691,52 +691,59 @@ ApplicationWindow {
     Component { id: compSourceMonitor; SourceMonitorPanel {} }
     Component {
         id: compDockEffects
-        ScrollView {
-            clip: true; contentWidth: availableWidth
-            InspEffectsTab { width: parent.width - 20; x: 10; y: 10; insp: inspector }
+        Flickable {
+            clip: true; contentWidth: width; contentHeight: fxInner.implicitHeight + 24; boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar { policy: parent.contentHeight > parent.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+            InspEffectsTab { id: fxInner; x: 12; y: 12; width: Math.max(100, parent.width - 24); insp: inspector }
         }
     }
     Component {
         id: compDockColor
-        ScrollView {
-            clip: true; contentWidth: availableWidth
-            ColorPanel { width: parent.width - 20; x: 10; y: 10; clipId: win.selectedClipId; showHeader: true }
+        Flickable {
+            clip: true; contentWidth: width; contentHeight: clrInner.implicitHeight + 24; boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar { policy: parent.contentHeight > parent.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+            ColorPanel { id: clrInner; x: 12; y: 12; width: Math.max(100, parent.width - 24); clipId: win.selectedClipId; showHeader: true }
         }
     }
     Component {
         id: compDockAudio
-        ScrollView {
-            clip: true; contentWidth: availableWidth
-            AudioPanel { width: parent.width - 20; x: 10; y: 10; clipId: win.selectedClipId; showHeader: true }
+        Flickable {
+            clip: true; contentWidth: width; contentHeight: audInner.implicitHeight + 24; boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar { policy: parent.contentHeight > parent.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+            AudioPanel { id: audInner; x: 12; y: 12; width: Math.max(100, parent.width - 24); clipId: win.selectedClipId; showHeader: true }
         }
     }
     Component {
         id: compDock3D
-        ScrollView {
-            clip: true; contentWidth: availableWidth
-            Insp3DTab { width: parent.width - 20; x: 10; y: 10; insp: inspector }
+        Flickable {
+            clip: true; contentWidth: width; contentHeight: d3Inner.implicitHeight + 24; boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar { policy: parent.contentHeight > parent.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+            Insp3DTab { id: d3Inner; x: 12; y: 12; width: Math.max(100, parent.width - 24); insp: inspector }
         }
     }
     Component {
         id: compDockMasks
-        ScrollView {
-            clip: true; contentWidth: availableWidth
-            InspMasksTab { width: parent.width - 20; x: 10; y: 10; insp: inspector }
+        Flickable {
+            clip: true; contentWidth: width; contentHeight: mskInner.implicitHeight + 24; boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar { policy: parent.contentHeight > parent.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+            InspMasksTab { id: mskInner; x: 12; y: 12; width: Math.max(100, parent.width - 24); insp: inspector }
         }
     }
     Component {
         id: compDockSubs
-        ScrollView {
-            clip: true; contentWidth: availableWidth
-            SubtitlesPanel { width: parent.width - 20; x: 10; y: 10; clipId: win.selectedClipId; onSelectClip: (id) => win.select(id) }
+        Flickable {
+            clip: true; contentWidth: width; contentHeight: subInner.implicitHeight + 24; boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar { policy: parent.contentHeight > parent.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+            SubtitlesPanel { id: subInner; x: 12; y: 12; width: Math.max(100, parent.width - 24); clipId: win.selectedClipId; onSelectClip: (id) => win.select(id) }
         }
     }
     Component {
         id: compDockGraph
-        ScrollView {
-            clip: true; contentWidth: availableWidth
+        Flickable {
+            clip: true; contentWidth: width; contentHeight: grInner.implicitHeight + 24; boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar { policy: parent.contentHeight > parent.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
             ColumnLayout {
-                width: parent.width - 20; x: 10; y: 10; spacing: 8
+                id: grInner; x: 12; y: 12; width: Math.max(100, parent.width - 24); spacing: 8
                 Text {
                     text: inspector.clipData ? qsTr("Curvas · %1").arg(inspector.clipData.name) : qsTr("Editor de Curvas — selecciona un clip")
                     color: Theme.text2
