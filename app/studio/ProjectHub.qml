@@ -94,23 +94,31 @@ Rectangle {
                 AbstractButton {
                     id: homeCloseBtn
                     hoverEnabled: true
-                    implicitHeight: 34
+                    implicitHeight: 36
                     leftPadding: 14; rightPadding: 14
                     focusPolicy: Qt.StrongFocus
                     Accessible.name: qsTr("Ir al editor")
                     onClicked: hub.dismissed()
-                    contentItem: Text {
-                        text: qsTr("Ir al editor")
-                        color: homeCloseBtn.hovered ? Theme.text1 : Theme.text2
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                        font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: Font.DemiBold }
+                    contentItem: Row {
+                        spacing: 6
+                        IconImage {
+                            anchors.verticalCenter: parent.verticalCenter
+                            source: "icons/play.svg"
+                            sourceSize: Qt.size(13, 13)
+                            color: homeCloseBtn.hovered ? Theme.accentLight : Theme.text2
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: qsTr("Ir al editor")
+                            color: homeCloseBtn.hovered ? Theme.text1 : Theme.text2
+                            font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: Font.Bold }
+                        }
                     }
                     background: Rectangle {
                         radius: Theme.radiusButton
-                        color: homeCloseBtn.hovered ? Theme.surface2 : Theme.surface1
+                        color: homeCloseBtn.hovered ? Theme.accentTint : Theme.surface1
                         border.width: homeCloseBtn.visualFocus ? 2 : 1
-                        border.color: homeCloseBtn.visualFocus ? Theme.interactive : Theme.line
+                        border.color: homeCloseBtn.hovered || homeCloseBtn.visualFocus ? Theme.accent : Theme.lineStrong
                     }
                 }
             }

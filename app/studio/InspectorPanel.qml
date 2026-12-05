@@ -327,31 +327,71 @@ Rectangle {
                 }
             }
 
-            // Sin selección: explica qué hacer en lugar de un panel vacío.
+            // Sin selección: tarjeta de Composición + Acciones rápidas con iconos SVG
             Item {
                 visible: !ip.clipData && !ip.trackMode && ip.current !== "subs"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 ColumnLayout {
-                    anchors.centerIn: parent
-                    width: parent.width - 48
+                    anchors { left: parent.left; right: parent.right; top: parent.top; margins: Theme.s4 }
                     spacing: Theme.s3
-                    IconImage { Layout.alignment: Qt.AlignHCenter; source: "icons/select.svg"; sourceSize: Qt.size(24, 24); color: Theme.text3 }
-                    Text {
+
+                    // Resumen de la composición activa
+                    Rectangle {
                         Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignHCenter
-                        wrapMode: Text.WordWrap
-                        text: qsTr("Elija un clip en la línea de tiempo para ajustarlo, o la cabecera de una pista para ver la pista entera.")
-                        color: Theme.text2
-                        font { family: Theme.sans; pixelSize: Theme.fontSmall }
+                        Layout.preferredHeight: compInfoCol.implicitHeight + 24
+                        radius: Theme.radiusButton
+                        color: Theme.surface1
+                        border.color: Theme.line
+                        ColumnLayout {
+                            id: compInfoCol
+                            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
+                            spacing: 6
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                IconImage { source: "icons/film.svg"; sourceSize: Qt.size(16, 16); color: Theme.accentLight }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: qsTr("Composición activa")
+                                    color: Theme.text1
+                                    font { family: Theme.sans; pixelSize: Theme.fontBase; weight: Font.Bold }
+                                }
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                elide: Text.ElideRight
+                                text: qsTr("%1×%2 · %3 fps · %4")
+                                      .arg(Studio.frameWidth).arg(Studio.frameHeight)
+                                      .arg(Math.round(Studio.fps)).arg(Studio.timecode(Studio.duration))
+                                color: Theme.text2
+                                font { family: Theme.mono; pixelSize: Theme.fontMeta }
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                wrapMode: Text.WordWrap
+                                text: qsTr("Haz clic en cualquier clip de la línea de tiempo para editar sus propiedades, efectos y keyframes.")
+                                color: Theme.text3
+                                font { family: Theme.sans; pixelSize: Theme.fontMeta }
+                            }
+                        }
                     }
+
                     Text {
-                        Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignHCenter
-                        wrapMode: Text.WordWrap
-                        text: qsTr("Los subtítulos del proyecto están siempre en su pestaña del riel.")
+                        text: qsTr("CREAR RÁPIDO EN EL CABEZAL")
                         color: Theme.text3
-                        font { family: Theme.sans; pixelSize: Theme.fontMeta }
+                        font { family: Theme.mono; pixelSize: 10; weight: Font.Bold; letterSpacing: 0.8 }
+                    }
+
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: 2
+                        columnSpacing: 8
+                        rowSpacing: 8
+                        ChoiceChip { iconName: "text"; text: qsTr("Nuevo texto"); sub: qsTr("Título animable"); onClicked: Studio.addText() }
+                        ChoiceChip { iconName: "shape"; text: qsTr("Forma"); sub: qsTr("Vectorial"); onClicked: Studio.addShape({ type: "rect", style: { w: 0.35, h: 0.22 } }) }
+                        ChoiceChip { iconName: "cube"; text: qsTr("Cubo 3D"); sub: qsTr("PBR animable"); onClicked: Studio.addModel3D("primitive:cube", {}) }
+                        ChoiceChip { iconName: "sparkle"; text: qsTr("Shader"); sub: qsTr("Fondo Aurora"); onClicked: Studio.addShaderElement("aurora", {}) }
                     }
                 }
             }

@@ -35,9 +35,9 @@ QtObject {
     property string rightActive: "inspector"
 
     // Tamaños persistentes del SplitView
-    property int leftWidth: 310
-    property int rightWidth: 356
-    property int timelineHeight: 280
+    property int leftWidth: 346
+    property int rightWidth: 376
+    property int timelineHeight: 330
 
     // Medio activo en el Monitor de Origen (Premiere-style)
     property var sourceMedia: null
@@ -45,14 +45,14 @@ QtObject {
 
     // Persistencia en QSettings
     property Settings store: Settings {
-        category: "workspaceLayoutV1"
+        category: "workspaceLayoutV2"
         property string leftTabsJson: '["library","source"]'
         property string leftActive: "library"
         property string rightTabsJson: '["inspector"]'
         property string rightActive: "inspector"
-        property int leftWidth: 310
-        property int rightWidth: 356
-        property int timelineHeight: 280
+        property int leftWidth: 346
+        property int rightWidth: 376
+        property int timelineHeight: 330
     }
 
     property bool loaded: false
@@ -188,9 +188,9 @@ QtObject {
     }
 
     function resetLayout(ws) {
-        leftWidth = 310
-        rightWidth = 356
-        timelineHeight = 280
+        leftWidth = 346
+        rightWidth = 376
+        timelineHeight = 330
         applyWorkspacePreset(ws || 0)
     }
 }

@@ -396,49 +396,93 @@ Rectangle {
         }
     }
 
-    // ── cuerpo principal ──────────────────────────────────────────────────
-    ColumnLayout {
-        anchors { fill: parent; rightMargin: 1 }
-        spacing: 0
+    function tabIconOf(title) {
+        if (title.indexOf("Medio") >= 0) return "film"
+        if (title.indexOf("Transic") >= 0) return "sync"
+        if (title.indexOf("Título") >= 0) return "text"
+        if (title.indexOf("Efecto") >= 0) return "sparkle"
+        if (title.indexOf("Elemento") >= 0) return "cube"
+        if (title.indexOf("Look") >= 0) return "color"
+        if (title.indexOf("Audio") >= 0) return "volume"
+        return "captions"
+    }
+    function shortTabLabel(title) {
+        if (title === qsTr("Transiciones")) return qsTr("Transic.")
+        if (title === qsTr("Elementos")) return qsTr("3D / FX")
+        if (title === qsTr("Audio del proyecto")) return qsTr("Audio")
+        if (title === qsTr("Efectos de audio")) return qsTr("FX Audio")
+        if (title === qsTr("Transcripción")) return qsTr("Voz→Txt")
+        return title
+    }
 
-        // Barra superior de pestañas contextuales
-        Item {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 38
-            Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: Theme.line }
-            Row {
-                anchors { left: parent.left; leftMargin: 6; bottom: parent.bottom }
-                spacing: 1
-                Repeater {
-                    model: lib.tabTitles
-                    delegate: Item {
-                        id: t
-                        required property string modelData
-                        required property int index
-                        readonly property bool current: lib.tab === index
-                        width: tl.implicitWidth + 10
-                        height: 36
-                        activeFocusOnTab: true
-                        Accessible.role: Accessible.PageTab
-                        Accessible.name: modelData
-                        Keys.onSpacePressed: lib.tab = index
+    // ── Riel vertical de secciones con iconos SVG (estilo CapCut Pro / DaVinci) ──
+    Rectangle {
+        id: libRail
+        anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+        width: 64
+        color: Theme.ink
+        Rectangle { anchors { right: parent.right; top: parent.top; bottom: parent.bottom } width: 1; color: Theme.line }
+
+        Column {
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 5 }
+            spacing: 4
+            Repeater {
+                model: lib.tabTitles
+                delegate: AbstractButton {
+                    id: railTab
+                    required property string modelData
+                    required property int index
+                    readonly property bool current: lib.tab === index
+                    width: parent.width
+                    height: 52
+                    hoverEnabled: true
+                    focusPolicy: Qt.StrongFocus
+                    Accessible.role: Accessible.PageTab
+                    Accessible.name: modelData
+                    onClicked: lib.tab = index
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 400
+                    ToolTip.text: modelData
+                    contentItem: Column {
+                        anchors.centerIn: parent
+                        spacing: 4
+                        IconImage {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            source: "icons/" + lib.tabIconOf(railTab.modelData) + ".svg"
+                            sourceSize: Qt.size(18, 18)
+                            color: railTab.current ? Theme.accentLight : (railTab.hovered ? Theme.text1 : Theme.text3)
+                        }
                         Text {
-                            id: tl
-                            anchors.centerIn: parent
-                            text: t.modelData
-                            color: t.current ? Theme.text1 : Theme.text3
-                            font { family: Theme.sans; pixelSize: 11; weight: t.current ? Font.Bold : Font.DemiBold }
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: railTab.width - 4
+                            horizontalAlignment: Text.AlignHCenter
+                            elide: Text.ElideRight
+                            text: lib.shortTabLabel(railTab.modelData)
+                            color: railTab.current ? Theme.text1 : (railTab.hovered ? Theme.text2 : Theme.text3)
+                            font { family: Theme.sans; pixelSize: 10; weight: railTab.current ? Font.Bold : Font.DemiBold }
                         }
+                    }
+                    background: Rectangle {
+                        radius: 8
+                        color: railTab.current ? Theme.accentTint : (railTab.hovered ? Theme.surface2 : "transparent")
+                        border.width: railTab.current ? 1 : 0
+                        border.color: railTab.current ? Theme.accent : "transparent"
                         Rectangle {
-                            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-                            height: 2; color: lib.workspace === 1 || lib.workspace === 4 ? "#b9a0ff" : Theme.interactive
-                            visible: t.current
+                            visible: railTab.current
+                            anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                            width: 3; height: 22; radius: 2
+                            color: Theme.accentLight
                         }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: lib.tab = t.index }
                     }
                 }
             }
         }
+    }
+
+    // ── cuerpo principal ──────────────────────────────────────────────────
+    ColumnLayout {
+        anchors { left: libRail.right; right: parent.right; top: parent.top; bottom: parent.bottom; rightMargin: 1 }
+        spacing: 0
 
         // ─────────────────────────────────────────────────────────────────
         // VISTA 1: MEDIOS + CONTEXTO INFERIOR (Editar=Transiciones, Animar/Color=Efectos)
@@ -450,43 +494,75 @@ Rectangle {
             Layout.margins: Theme.s2
             spacing: Theme.s2
 
+            // Botón principal "+ Importar medios" + eliminar
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 4
-                SearchBox {
-                    placeholderText: qsTr("Buscar en medios…")
-                    onTextChanged: lib.mediaSearch = text
-                }
-                IconButton {
-                    name: "import"
-                    size: 28
-                    tip: qsTr("Importar medios… (⌘I)")
+                spacing: 6
+                AbstractButton {
+                    id: bigImportBtn
+                    Layout.fillWidth: true
+                    implicitHeight: 32
+                    hoverEnabled: true
                     onClicked: lib.importRequested()
+                    ToolTip.visible: hovered; ToolTip.delay: 400
+                    ToolTip.text: qsTr("Importar video, audio, imágenes o modelos 3D (⌘I)")
+                    contentItem: Row {
+                        anchors.centerIn: parent
+                        spacing: 6
+                        IconImage {
+                            anchors.verticalCenter: parent.verticalCenter
+                            source: "icons/import.svg"
+                            sourceSize: Qt.size(14, 14)
+                            color: Theme.ink
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: qsTr("Importar")
+                            color: Theme.ink
+                            font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: Font.Bold }
+                        }
+                    }
+                    background: Rectangle {
+                        radius: 6
+                        color: bigImportBtn.hovered ? "#55ebb2" : Theme.interactive
+                    }
                 }
                 IconButton {
                     name: "trash"
-                    size: 28
+                    size: 32
                     enabled: lib.selectedMediaId > 0
                     tint: enabled ? Theme.danger : Theme.text4
-                    tip: qsTr("Eliminar elemento seleccionado del proyecto (Supr / ⌫)")
+                    tip: qsTr("Eliminar medio seleccionado (Supr / ⌫)")
                     onClicked: lib.quitarElegido()
                 }
             }
 
-            // Árbol de categorías (Activos del proyecto)
-            CategoryTree {
-                currentKey: lib.mediaCategory
-                onSelected: (k) => lib.mediaCategory = k
-                rowsData: {
-                    const m = Studio.media || []
-                    const count = (k) => k === "all" ? m.length : m.filter(x => x.kind === k).length
-                    return [
-                        { key: "all",   icon: "📂", label: qsTr("Activos del proyecto"), count: count("all") },
-                        { key: "video", icon: "🎞", label: qsTr("Video"), count: count("video") },
-                        { key: "comp",  icon: "◈",  label: qsTr("Gráficos / Composiciones"), count: count("comp") },
-                        { key: "audio", icon: "♫",  label: qsTr("Audio"), count: count("audio") },
-                        { key: "image", icon: "🖼", label: qsTr("Imágenes"), count: count("image") }
+            SearchBox {
+                Layout.fillWidth: true
+                placeholderText: qsTr("Buscar archivos…")
+                onTextChanged: lib.mediaSearch = text
+            }
+
+            // Filtros compactos sin emojis (deja 3× más espacio para las miniaturas)
+            Flow {
+                Layout.fillWidth: true
+                spacing: 4
+                Repeater {
+                    model: [
+                        { key: "all",     label: qsTr("Todos") },
+                        { key: "video",   label: qsTr("Video") },
+                        { key: "image",   label: qsTr("Img") },
+                        { key: "audio",   label: qsTr("Audio") },
+                        { key: "model3d", label: qsTr("3D") }
                     ]
+                    delegate: ChoiceChip {
+                        required property var modelData
+                        text: modelData.label
+                        current: lib.mediaCategory === modelData.key
+                        Layout.fillWidth: false
+                        implicitHeight: 24
+                        onClicked: lib.mediaCategory = modelData.key
+                    }
                 }
             }
 
@@ -533,9 +609,9 @@ Rectangle {
 
             Rectangle { Layout.fillWidth: true; height: 1; color: Theme.line }
 
-            // Mitad inferior en EDITAR (0): Galería rápida de Transiciones
+            // Mitad inferior en EDITAR (0): oculta aquí porque ya tiene su propia pestaña "Transic." en el riel
             ColumnLayout {
-                visible: lib.workspace === 0
+                visible: false
                 Layout.fillWidth: true
                 spacing: 6
                 RowLayout {
