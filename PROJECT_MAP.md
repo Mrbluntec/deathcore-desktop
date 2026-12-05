@@ -44,7 +44,7 @@ graph TD
 | `core/effects/saber.*` + `render/effects/saber.*` + `shaders/saber.frag` | Sable de luz (Saber de VideoCopilot): el trazo de la capa engordado hasta la hoja, con núcleo blanco, filo de calor y resplandor | jarvis-code | ✓ (`dcore_saber_tests` 86/86 · 36/36 suites · golden) |
 | `core/effects/deepglow2.*` + `render/effects/deepglow2.*` | Glow físico multi-nivel Kawase + umbral suave + anamórfico + `deepglow2.frag` | jarvis-code | ✓ (`dcore_deepglow2_tests` 20/20 · golden) |
 | `cmake/` + `app/studio/CMakeLists.txt` | compila desde una ruta CON ESPACIOS (filtro `._*`, `lrelease` propio) | jarvis-code | ✓ (3-dic) |
-| `app/studio/commands_*.cpp` | el registro de órdenes partido por dominios (139 órdenes MCP, incluye `commands_workspace.cpp`) | jarvis-code | ✓ (3-dic) |
+| `app/studio/commands_*.cpp` | el registro de órdenes partido por dominios (140 órdenes MCP, incluye `commands_workspace.cpp`) | jarvis-code | ✓ (5-dic) |
 | `core/media/media_analysis.*` + `auto_edit.*` | lo que se MIDE del material y la auto-edición determinista (núcleo puro) | jarvis-code | ✓ (auto-edición: `90/90` en `dcore_auto_edit_tests`) |
 | `core/interchange/fcpxml.*` + `app/studio/perception.*` | FCPXML 1.10 y la percepción como orden del registro (capa compartida) | jarvis-code | en curso |
 | `app/studio/timeline_{layout,canvas}.*` + `Timeline{TrackHeaders,RangeBars}.qml` | lienzo nativo único C++ (`QPainter`), sub-filas de keyframes, cabeceras sincronizadas, `ZoomScrollBar`/`RowScaleBar` y `MarkerPanel` | jarvis-code | ✓ (3-dic) |
@@ -86,18 +86,44 @@ graph TD
 - La sincronía entre pistas (`Timeline::rippleLinkedTracks`) tiene UNA sola implementación: la llama el motor Y la llama el planificador de la auto-edición. Copiarla es dejar dos reglas que derivan en silencio ✓.
 - El plan de auto-edición se calcula ACCIÓN A ACCIÓN sobre el estado real: si se calculara de golpe, los objetivos de las acciones siguientes quedarían anticuados ✗.
 
-## Checkpoint ejecutivo (3 de diciembre de 2026)
+## Checkpoint ejecutivo (5 de diciembre de 2026)
 
 - **Verificado en Mac**: `38/38` suites ✓ · `118` golden idénticos ✓ · `capas: ok` ✓.
   Dos pruebas (expresiones y la de interfaz) son sensibles a la carga.
-- **La CI está VERDE** ✓ (3-dic, los cuatro jobs): llevaba en rojo desde el 31 de
+- **La CI está VERDE** ✓ (los cuatro jobs): llevaba en rojo desde el 31 de
   octubre sin que nadie lo viera ✓. Los jobs con **GPU** siguen sin poder correr.
-- **`main` está SUBIDO y sincronizado con `origin/main`** (`ef7b4b2..22b2802`, por orden del Señor ✓). Una sola rama: se limpiaron las `21` ramas de sesiones viejas, con su trabajo ya en `main` ✓.
+- **`main` está SUBIDO y sincronizado con `origin/main`** ✓. Una sola rama: se
+  limpiaron las `21` ramas de sesiones viejas, con su trabajo ya en `main` ✓.
+- **Release `v0.1.0` publicada** ✓ (3-dic, 22:01): `DeathcoreStudio-0.1.0.dmg`
+  (90,2 MB) en *Releases*, con los pasos de instalación en las notas ✓.
 - **Instalador de macOS** ✓ (3-dic): `tools/package_macos.sh --dmg` deja
   `dist/DeathcoreStudio-0.1.0.dmg` (app + Qt + MoltenVK + shaders, firmado
-  *ad-hoc*, sin notarizar ✓). El script acepta `BUILD` para empaquetar un
-  árbol concreto ✓ — el `build/` de este repo es un fantasma de la ruta
-  anterior ✗ (su `CMakeCache.txt` apunta a `/Users/godfilms/…` ✗).
+  *ad-hoc*, sin notarizar ✓). **`BUILD` y `DIST` salen del entorno** ✓: el
+  `build/` de este repo es un fantasma (su `CMakeCache.txt` apunta a
+  `/Users/godfilms/…` ✗) y **exFAT no sirve para empaquetar** ✗ —
+  `install_name_tool` no puede renombrar ficheros ahí (`cannot rename … to
+  ….XXXXXX` ✗) y `macdeployqt` tarda una hora ✗. Se empaqueta en el disco
+  interno (APFS) ✓: `BUILD=build-atajos DIST=~/DeathcoreDist zsh
+  tools/package_macos.sh --dmg` ✓.
+
+### Añadido después del checkpoint del 3 de diciembre (16 commits)
+
+- **Línea de tiempo nativa** ✓ (`3174372`, `601350e`): lienzo C++ (`TimelineLayout`
+  + `TimelineCanvas`), cabeceras y barras de rango estilo Moga Video Edit,
+  sub-filas desplegables de keyframes interactivos y `MarkerPanel` flotante ✓.
+- **MCP con cobertura completa** ✓ (`bd952a9`, `50d2f95`): +26 órdenes
+  (proyectos, keyframes, NLE, capas, control) → **140 órdenes** ✓; `import_media`
+  por control HTTP en vivo con validación de tipo ✓.
+- **Modelos 3D** ✓ (`f27e74e`): importador `.obj`/`.glb` con renderizador PBR,
+  y **Pen Tool unificado** (formas, máscaras, shaders, curvas de animación) ✓.
+- **Pestañas acoplables estilo AE** ✓ (`f7b453a`): Source Monitor tipo Premiere,
+  cronómetro en todos los parámetros e inspector reorganizado ✓.
+- **Proxy sin pixelado** ✓ (`4437497`): fuera los proxies 1/4 en 720p/1080p y
+  nitidez al 100% en pausa ✓.
+- **Botón Magic en vivo** ✓ (`d2895a0`): formatos pro de exportación ✓ y
+  registro en `~/.gemini/settings.json` ✓ (`6de5ff0`).
+- **Instalador** ✓: `DIST` por entorno (`de6a836`) y AppleDouble excluido +
+  `xattr` antes de firmar (`19c3fda`) ✓.
 
 ### Cerrado el 3 de diciembre (seis frentes; correcciones de auditoría en curso)
 
@@ -105,7 +131,7 @@ graph TD
   El asistente embebido se **retiró entero** (3-dic): `app/studio/ai/` y
   `AssistantPanel.qml` ya no existen, la app no lee la llavero ni habla con
   ningún modelo ✓, y su lugar lo ocupa el servidor MCP (`--mcp`: 8 herramientas
-  y 139 órdenes verificadas en vivo, cobertura completa de proyectos, keyframes, NLE y control ✓).
+  y 140 órdenes verificadas en vivo, cobertura completa de proyectos, keyframes, NLE y control ✓).
 - **Auto-edición determinista** ✓ (`core/media/{media_analysis,auto_edit}.*`):
   la orden `auto_edit` tiene dos modos —`plan` (no toca nada) y `apply` (UN
   gesto, un paso de deshacer)—; cada acción lleva su `reason` ✓. El plan se
@@ -115,7 +141,7 @@ graph TD
   producción cableada ✓) · **Deshacer con nombre** ✓ (`snapshot_store.h` + el
   puente instalado ✓) · **Sable de luz** ✓ (`core/effects/saber.*`) ·
   **Atajos editables** ✓ (`app/studio/ShortcutRegistry.qml`): un registro único
-  del que salen los `77` `Shortcut {}` y el diálogo, que ahora se busca, se
+  del que salen los `76` `Shortcut {}` y el diálogo, que ahora se busca, se
   reasigna, se restablece y avisa de los conflictos; persiste en `QSettings` ✓
   y `tools/check_shortcuts.py` falla si alguien escribe una secuencia a mano ✓.
 - **Auditoría independiente** (solo lectura): cinco APTO CON OBSERVACIONES y dos NO
