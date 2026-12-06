@@ -569,6 +569,7 @@ ApplicationWindow {
         function onProjectOpened(ok, path, message) { if (ok) { win.select(0); win.selectedTrack = -1; win.showHome = false } }
         function onRecoveryAvailable(path, ms) { recovery.path = path; recovery.when = ms; recovery.open() }
         function onClipCreated(id) {
+            timeline.selection = []
             win.select(id)
             // subtítulo recién creado desde su propia página: el editor
             // espera el texto; el foco va directo a él

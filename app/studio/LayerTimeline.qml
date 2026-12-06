@@ -171,6 +171,14 @@ Rectangle {
     property string mode: ""
     property bool moved: false
     property var group: []
+    property int dragClipId: 0
+    property real dragDt: 0
+    function dragOffsetFor(id) {
+        if (!moved || mode !== "move") return 0
+        for (let i = 0; i < group.length; ++i)
+            if (group[i].id === id) return group[i].s
+        return -1
+    }
     property real gx: 0
     property real s0: 0
     property real e0: 0
@@ -368,6 +376,8 @@ Rectangle {
         gx = x
         mode = edge
         moved = false
+        dragClipId = c.id
+        dragDt = 0
         s0 = c.start; e0 = c.start + c.duration
         ns = s0; nd = e0 - s0
         group = mode === "move" ? groupFor(c.id) : []
@@ -382,6 +392,7 @@ Rectangle {
             for (const g of group) edges.push(g.s, g.s + g.d)
             dt = snapDelta(edges, dt, group.map(g => g.id), inv)
             dt = Math.max(-Math.min(...group.map(g => g.s)), dt)
+            dragDt = dt
             // De atrás hacia delante: si no, al mover uno a uno el motor
             // recorta el que aún no se ha movido (por solape) y la capa se
             // acorta. Moviendo el último primero, cada uno entra en el hueco
@@ -407,7 +418,7 @@ Rectangle {
     }
     function endDrag() {
         if (moved) Studio.endGesture(true)
-        mode = ""; moved = false; snapLine = -1
+        mode = ""; moved = false; dragClipId = 0; dragDt = 0; group = []; snapLine = -1
     }
     // La capa (pista) a la que pertenece un clip.
     function layerOf(clipId) {
@@ -633,8 +644,11 @@ Rectangle {
                             delegate: Rectangle {
                             id: bar
                             required property var modelData
-                            x: lt.leftW + lt.xOf(lt.moved ? lt.ns : bar.modelData.start)
-                            width: Math.max(4, lt.xOf(lt.moved ? lt.nd : bar.modelData.duration))
+                            readonly property real moveOrigS: lt.dragOffsetFor(bar.modelData.id)
+                            readonly property bool isMovingThis: lt.moved && lt.mode === "move" && moveOrigS >= 0
+                            readonly property bool isTrimmingThis: lt.moved && lt.mode !== "move" && lt.dragClipId === bar.modelData.id
+                            x: lt.leftW + lt.xOf(isTrimmingThis ? lt.ns : (isMovingThis ? (moveOrigS + lt.dragDt) : bar.modelData.start))
+                            width: Math.max(4, lt.xOf(isTrimmingThis ? lt.nd : bar.modelData.duration))
                             y: 5; height: lt.rowH - 10
                             radius: 5
                             color: bar.modelData.kind === "text" ? "#43247a" : bar.modelData.kind === "shape" ? "#311e61" : bar.modelData.kind === "comp" ? "#3a216b"

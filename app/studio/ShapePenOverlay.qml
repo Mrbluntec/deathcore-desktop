@@ -138,8 +138,8 @@ Item {
 
     Keys.onShortcutOverride: (e) => { if (active && (e.key === Qt.Key_Return || e.key === Qt.Key_Enter)) e.accepted = true }
     Keys.onEscapePressed: { reset(); pen.finished() }
-    Keys.onReturnPressed: commit(points.length >= 3)
-    Keys.onEnterPressed: commit(points.length >= 3)
+    Keys.onReturnPressed: commit(penMode !== "shape")
+    Keys.onEnterPressed: commit(penMode !== "shape")
     Keys.onPressed: (e) => {
         if ((e.key === Qt.Key_Backspace || e.key === Qt.Key_Delete) && points.length > 0) {
             points = points.slice(0, points.length - 1)
@@ -274,7 +274,7 @@ Item {
         onPressed: (m) => {
             pen.forceActiveFocus()
             if (m.button === Qt.RightButton) {
-                pen.commit(pen.points.length >= 3)
+                pen.commit(pen.penMode !== "shape")
                 return
             }
             if (pen.points.length >= 3) {
@@ -298,7 +298,7 @@ Item {
         }
 
         onDoubleClicked: {
-            if (pen.points.length >= 2) pen.commit(pen.points.length >= 3)
+            if (pen.points.length >= 2) pen.commit(pen.penMode !== "shape")
         }
     }
 

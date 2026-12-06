@@ -78,16 +78,15 @@ void PreviewWorker::addShape(const QVariantMap& opts) {
     s.clipDur = double(dur) / 1e6;
     const SourceId src = shapeSource(s, 0);
     auto snap = session_->snapshot();
-    // primera capa (≥ 1) libre en el tramo
+    // Primera capa vacía (≥ 1): cada forma nueva nace en su propia capa para
+    // no quedar unida en modo Capas con otra figura existente.
     TrackId track = 1;
     if (snap->videoTracks().empty()) track = 0;
     else {
         const auto& v = snap->videoTracks();
         track = TrackId(v.size());
         for (size_t i = 1; i < v.size(); ++i) {
-            bool busy = false;
-            for (auto& c : v[i]->clips_) if (c->start < at + dur && c->end() > at) { busy = true; break; }
-            if (!busy) { track = TrackId(i); break; }
+            if (v[i]->clips_.empty()) { track = TrackId(i); break; }
         }
     }
     ClipId id = 0;

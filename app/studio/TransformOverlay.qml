@@ -119,11 +119,15 @@ Item {
         }
         return true
     }
-    // capa visible más arriba bajo el puntero
+    // capa visible más arriba bajo el puntero (Studio.tracks va de abajo V1 hacia arriba)
     function hit(x, y) {
-        for (const tr of Studio.tracks) {
+        const tracks = Studio.tracks || []
+        for (let ti = tracks.length - 1; ti >= 0; --ti) {
+            const tr = tracks[ti]
             if (tr.isAudio) continue
-            for (const c of tr.clips) {
+            const clips = tr.clips || []
+            for (let ci = clips.length - 1; ci >= 0; --ci) {
+                const c = clips[ci]
                 if (c.hidden || t < c.start || t >= c.start + c.duration) continue
                 if (inside(corners(c, t), x, y)) return c.id
             }
