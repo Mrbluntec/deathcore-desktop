@@ -176,6 +176,58 @@ int main() {
     GpuImage target = GpuImage::create(ctx, W, H, VK_FORMAT_R8G8B8A8_UNORM, usage);
     check(target.image != VK_NULL_HANDLE, "GpuImage target creado");
 
+    // 0. Unidad: simplifyMesh3D no abre grietas entre islas UV adyacentes en costura
+    {
+        Mesh3D seamMesh;
+        const int N = 16;
+        // Malla densa dividida en mitad izquierda (UV [0..0.2]) y mitad derecha (UV [0.8..1.0])
+        for (int side = 0; side < 2; ++side) {
+            const float x0 = (side == 0) ? -1.f : 0.f;
+            const float x1 = (side == 0) ? 0.f : 1.f;
+            const float u0 = (side == 0) ? 0.05f : 0.80f;
+            const float u1 = (side == 0) ? 0.20f : 0.95f;
+            const uint32_t base = uint32_t(seamMesh.vertices.size());
+            for (int iy = 0; iy <= N; ++iy) {
+                for (int ix = 0; ix <= N; ++ix) {
+                    const float fx = float(ix) / float(N);
+                    const float fy = float(iy) / float(N);
+                    // En costura x == 0: isla izquierda usa ix==N y derecha usa ix==0 (misma posición, distinto UV).
+                    const float px = x0 + (x1 - x0) * fx;
+                    const float py = -1.f + 2.f * fy;
+                    const float u = u0 + (u1 - u0) * fx;
+                    seamMesh.vertices.push_back({px, py, 0.f, 0.f, 0.f, 1.f, u, fy});
+                }
+            }
+            for (int iy = 0; iy < N; ++iy) {
+                for (int ix = 0; ix < N; ++ix) {
+                    const uint32_t row0 = base + uint32_t(iy * (N + 1) + ix);
+                    const uint32_t row1 = row0 + uint32_t(N + 1);
+                    seamMesh.indices.push_back(row0); seamMesh.indices.push_back(row0 + 1); seamMesh.indices.push_back(row1 + 1);
+                    seamMesh.indices.push_back(row0); seamMesh.indices.push_back(row1 + 1); seamMesh.indices.push_back(row1);
+                }
+            }
+        }
+        seamMesh.submeshes.push_back({0, uint32_t(seamMesh.indices.size()), 0});
+        simplifyMesh3D(seamMesh, 64);
+        // En la costura x ≈ 0, todo vértice con distintos UVs que comparte celda espacial
+        // debe colapsar exactamente a la MISMA coordenada (sin desplazamiento por UV).
+        int seamPairsMatched = 0;
+        for (size_t i = 0; i < seamMesh.vertices.size(); ++i) {
+            const auto& a = seamMesh.vertices[i];
+            if (std::fabs(a.px) > 0.05f) continue;
+            for (size_t j = i + 1; j < seamMesh.vertices.size(); ++j) {
+                const auto& b = seamMesh.vertices[j];
+                if (std::fabs(a.u - b.u) > 0.3f &&
+                    std::fabs(a.py - b.py) < 1e-5f &&
+                    std::fabs(a.px - b.px) < 1e-5f &&
+                    std::fabs(a.pz - b.pz) < 1e-5f) {
+                    ++seamPairsMatched;
+                }
+            }
+        }
+        check(seamPairsMatched >= 3, "simplifyMesh3D mantiene costuras UV herméticas sin grietas");
+    }
+
     auto cubeRed = makeUnitCube(0x1111222233334444ULL, 0.95f, 0.25f, 0.2f, false);
     auto cubeChecker = makeUnitCube(0x5555666677778888ULL, 1.f, 1.f, 1.f, true);
 

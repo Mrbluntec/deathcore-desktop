@@ -185,12 +185,36 @@ void simplifyMesh3D(Mesh3D& mesh, size_t maxTriangles) {
     auto clusterAtGrid = [&](const Mesh3D& src, uint32_t gridRes) -> Mesh3D {
         const uint32_t clampedGrid = std::min<uint32_t>(gridRes, 4095);
         const float invCell = float(clampedGrid) / maxSpan;
-        struct Accum {
+        struct PosAccum {
             double sx = 0, sy = 0, sz = 0;
+            uint32_t count = 0;
+        };
+        struct Accum {
+            uint64_t posKey = 0;
             double nx = 0, ny = 0, nz = 0;
             double u = 0, v = 0;
             uint32_t count = 0;
         };
+
+        auto spatialKey = [&](const MeshVertex& mv) -> uint64_t {
+            const uint64_t ix = uint64_t(std::clamp(int((mv.px - minX) * invCell), 0, int(clampedGrid)));
+            const uint64_t iy = uint64_t(std::clamp(int((mv.py - minY) * invCell), 0, int(clampedGrid)));
+            const uint64_t iz = uint64_t(std::clamp(int((mv.pz - minZ) * invCell), 0, int(clampedGrid)));
+            return (ix << 24) | (iy << 12) | iz;
+        };
+
+        // Paso 1: posición espacial ÚNICA compartida por celda pura (ix,iy,iz),
+        // garantizando que vértices de distintas islas UV en una misma costura
+        // colapsen exactamente al mismo punto 3D sin abrir grietas.
+        std::unordered_map<uint64_t, PosAccum> spatialPos;
+        spatialPos.reserve(std::min<size_t>(src.vertices.size(), maxTriangles));
+        for (const auto& mv : src.vertices) {
+            PosAccum& pa = spatialPos[spatialKey(mv)];
+            pa.sx += mv.px;
+            pa.sy += mv.py;
+            pa.sz += mv.pz;
+            ++pa.count;
+        }
 
         Mesh3D out;
         out.materials = src.materials;
@@ -201,7 +225,8 @@ void simplifyMesh3D(Mesh3D& mesh, size_t maxTriangles) {
         if (submeshes.empty() && src.indices.size() >= 3)
             submeshes.push_back({0, uint32_t(src.indices.size()), 0});
 
-        // Rejilla espacial con salto por submesh y cubo UV grueso para no cruzar costuras de atlas
+        // Paso 2: clustering por (celda espacial + cubo UV) conservando UVs/normales por isla,
+        // pero leyendo la posición final exclusivamente de spatialPos[posKey].
         for (size_t smIdx = 0; smIdx < submeshes.size(); ++smIdx) {
             const auto& sm = submeshes[smIdx];
             const uint32_t endIdx = std::min<uint32_t>(uint32_t(src.indices.size()), sm.firstIndex + sm.indexCount);
@@ -211,31 +236,27 @@ void simplifyMesh3D(Mesh3D& mesh, size_t maxTriangles) {
             std::vector<Accum> accums;
             const uint32_t vertBase = uint32_t(out.vertices.size());
 
-            auto cellKey = [&](const MeshVertex& mv) -> uint64_t {
-                const uint64_t ix = uint64_t(std::clamp(int((mv.px - minX) * invCell), 0, int(clampedGrid)));
-                const uint64_t iy = uint64_t(std::clamp(int((mv.py - minY) * invCell), 0, int(clampedGrid)));
-                const uint64_t iz = uint64_t(std::clamp(int((mv.pz - minZ) * invCell), 0, int(clampedGrid)));
+            auto cellKey = [&](const MeshVertex& mv, uint64_t pKey) -> uint64_t {
                 const float fu = mv.u - std::floor(mv.u);
                 const float fv = mv.v - std::floor(mv.v);
                 const uint64_t iu = uint64_t(std::clamp(int(fu * 32.f), 0, 31));
                 const uint64_t iv = uint64_t(std::clamp(int(fv * 32.f), 0, 31));
-                return (ix << 42) | (iy << 28) | (iz << 14) | (iu << 7) | iv;
+                return (pKey << 10) | (iu << 5) | iv;
             };
 
-            auto mapVert = [&](uint32_t origIdx) -> uint32_t {
+            auto mapVert = [&](uint32_t origIdx, uint64_t pKey) -> uint32_t {
                 const MeshVertex& mv = src.vertices[origIdx];
-                const uint64_t key = cellKey(mv);
+                const uint64_t key = cellKey(mv, pKey);
                 auto it = cellToVert.find(key);
                 uint32_t localIdx = 0;
                 if (it == cellToVert.end()) {
                     localIdx = uint32_t(accums.size());
                     cellToVert.emplace(key, localIdx);
-                    accums.push_back(Accum{});
+                    accums.push_back(Accum{pKey});
                 } else {
                     localIdx = it->second;
                 }
                 Accum& a = accums[localIdx];
-                a.sx += mv.px; a.sy += mv.py; a.sz += mv.pz;
                 a.nx += mv.nx; a.ny += mv.ny; a.nz += mv.nz;
                 a.u += mv.u;   a.v += mv.v;
                 ++a.count;
@@ -250,10 +271,13 @@ void simplifyMesh3D(Mesh3D& mesh, size_t maxTriangles) {
             for (uint32_t i = sm.firstIndex; i + 2 < endIdx; i += 3) {
                 const uint32_t i0 = src.indices[i], i1 = src.indices[i + 1], i2 = src.indices[i + 2];
                 if (i0 >= nv || i1 >= nv || i2 >= nv) continue;
-                const uint32_t o0 = mapVert(i0);
-                const uint32_t o1 = mapVert(i1);
-                const uint32_t o2 = mapVert(i2);
-                if (o0 == o1 || o1 == o2 || o2 == o0) continue;
+                const uint64_t k0 = spatialKey(src.vertices[i0]);
+                const uint64_t k1 = spatialKey(src.vertices[i1]);
+                const uint64_t k2 = spatialKey(src.vertices[i2]);
+                if (k0 == k1 || k1 == k2 || k2 == k0) continue;
+                const uint32_t o0 = mapVert(i0, k0);
+                const uint32_t o1 = mapVert(i1, k1);
+                const uint32_t o2 = mapVert(i2, k2);
                 out.indices.push_back(o0);
                 out.indices.push_back(o1);
                 out.indices.push_back(o2);
@@ -263,10 +287,14 @@ void simplifyMesh3D(Mesh3D& mesh, size_t maxTriangles) {
             out.vertices.reserve(out.vertices.size() + accums.size());
             for (const auto& a : accums) {
                 const float invC = a.count > 0 ? 1.f / float(a.count) : 1.f;
+                const auto spIt = spatialPos.find(a.posKey);
                 MeshVertex v{};
-                v.px = float(a.sx) * invC;
-                v.py = float(a.sy) * invC;
-                v.pz = float(a.sz) * invC;
+                if (spIt != spatialPos.end() && spIt->second.count > 0) {
+                    const float invP = 1.f / float(spIt->second.count);
+                    v.px = float(spIt->second.sx) * invP;
+                    v.py = float(spIt->second.sy) * invP;
+                    v.pz = float(spIt->second.sz) * invP;
+                }
                 const float nlen = std::sqrt(float(a.nx * a.nx + a.ny * a.ny + a.nz * a.nz));
                 if (nlen > 1e-6f) {
                     v.nx = float(a.nx) / nlen;
@@ -284,7 +312,7 @@ void simplifyMesh3D(Mesh3D& mesh, size_t maxTriangles) {
         return out;
     };
 
-    uint32_t grid = (mesh.triangleCount() > 500000) ? 200 : 230;
+    uint32_t grid = (mesh.triangleCount() > 1500000) ? 420 : 520;
     Mesh3D res = clusterAtGrid(mesh, grid);
     for (int pass = 0; pass < 3 && res.triangleCount() > maxTriangles && grid > 48; ++pass) {
         const double ratio = std::sqrt(double(maxTriangles) / double(std::max<size_t>(1, res.triangleCount())));
