@@ -58,5 +58,5 @@ commit de origen están en `EFFECTCRAFT_FILMCRAFT.md`.
 
 ## Código fuente
 
-- Deathcore Studio es software propietario: sus fuentes no se distribuyen.
-  El código de terceros listado arriba lo es, con sus respectivas licencias.
+- Deathcore Studio se distribuye bajo **GNU Affero General Public License v3.0 (AGPL-3.0)** (véase [`LICENSE`](../LICENSE) en la raíz del repositorio).
+  El código de terceros listado arriba conserva sus respectivas licencias compatibles.

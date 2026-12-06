@@ -875,3 +875,7 @@ esto, en **[PLAN.md](PLAN.md)** ✓.
   elegido (un píxel de la composición; con ⇧, diez) o, si hay claves elegidas
   en la vista de capas, las mueven en el tiempo; y hay órdenes (`nudge_clip`,
   `select_clip`, `press_key`) para que un agente pueda hacerlo sin ratón.
+
+## Licencia
+
+Este proyecto se publica bajo **GNU Affero General Public License v3.0 (AGPL-3.0)** — consulta [`LICENSE`](LICENSE). Los avisos de terceros (FFmpeg LGPL v2.1+, Qt 6 LGPL v3, MoltenVK/Vosk Apache-2.0, EffectCraft/FilmCraft MIT y tipografías OFL) se detallan en [`licenses/THIRD_PARTY_NOTICES.md`](licenses/THIRD_PARTY_NOTICES.md).
