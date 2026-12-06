@@ -38,7 +38,6 @@ using namespace dcore::desktop;
 
 static constexpr TimeUs kStillDuration = 8'000'000;   // duración de una imagen al entrar al proyecto
 
-static void logAt(AppLog::Level lv, const char* cat, const QString& text) { AppLog::post(lv, QString::fromUtf8(cat), text); }
 // Piezas internas del dibujo (máscaras, mates): no son efectos para el usuario.
 static bool internalEffect(const std::string& n) {
     return n == "mask_composite" || n == "matte_composite" || n == "mask_refine" || n == "dof_bokeh";

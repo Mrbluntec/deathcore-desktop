@@ -578,7 +578,7 @@ QJsonObject McpServer::handle(const QJsonObject& req, const QString& agentName, 
         return QJsonObject{
             {"protocolVersion", chosen},
             {"capabilities", QJsonObject{{"tools", QJsonObject{{"listChanged", false}}}}},
-            {"serverInfo", QJsonObject{{"name", "deathcore-studio"}, {"version", "0.1.0"}}},
+            {"serverInfo", QJsonObject{{"name", "deathcore-studio"}, {"version", "0.2.0"}}},
         };
     }
     if (method == QLatin1String("ping")) return QJsonObject{};
@@ -909,7 +909,7 @@ int McpServer::runStdioBridge(quint16 port, const QString& fromClient) {
                             {"result", QJsonObject{
                                 {"protocolVersion", kProtocolVersions[0]},
                                 {"capabilities", QJsonObject{{"tools", QJsonObject{{"listChanged", false}}}}},
-                                {"serverInfo", QJsonObject{{"name", "deathcore-studio"}, {"version", "0.1.0"}}},
+                                {"serverInfo", QJsonObject{{"name", "deathcore-studio"}, {"version", "0.2.0"}}},
                             }}
                         });
                     }

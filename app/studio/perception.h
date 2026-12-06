@@ -87,7 +87,6 @@ public:
     }
     // Espera. Devuelve true si llego el resultado antes de que se acabara el tiempo.
     bool exec();
-    bool arrived() const { return arrived_; }
     void quit() { loop_.quit(); }
 private:
     QEventLoop loop_;

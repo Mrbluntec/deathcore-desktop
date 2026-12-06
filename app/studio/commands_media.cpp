@@ -83,7 +83,7 @@ void registerMediaCommands(Commands& R, StudioController& S) {
     // ── Ver y escuchar un tramo ─────────────────────────────────────────────
     // Sustituye a la orden de fábrica (que solo devolvía un "ok" vacío: la
     // implementación de verdad vivía en el asistente embebido y solo él la alcanzaba).
-    R.add({"watch_clip", "Ver y escuchar un clip", "Proyecto",
+    R.add({"watch_clip", "Ver y escuchar un clip", "Medios",
            "Mira y escucha un clip o un tramo: devuelve una hoja de contactos con fotogramas repartidos y su tiempo, "
            "por muestra el brillo y cuánto cambia la imagen (cortes de plano, movimiento) y lo que se dice en frases cortas con tiempos. "
            "Úsalo ANTES de cortar o editar un video por su contenido. start/end: tramo en segundos de la línea de tiempo (por defecto todo el clip). "
@@ -193,7 +193,7 @@ void registerMediaCommands(Commands& R, StudioController& S) {
            }});
 
     // ── Transcribir ─────────────────────────────────────────────────────────
-    R.add({"transcribe_clip", "Transcribir el audio de un clip", "Proyecto",
+    R.add({"transcribe_clip", "Transcribir el audio de un clip", "Medios",
            "Escucha el clip (video o audio) y devuelve lo que se dice en frases cortas (unidades de corte) con inicio y fin en segundos de la LÍNEA DE TIEMPO; "
            "words=true añade cada palabra [inicio, fin, texto]. Base para cortes por contenido (keep_ranges), títulos con frases clave o subtítulos. "
            "Tarda unos segundos: si pasa de timeout (segundos, 120) la orden falla en vez de quedarse colgada.",
@@ -273,7 +273,7 @@ void registerMediaCommands(Commands& R, StudioController& S) {
            }});
 
     // ── Mirar el visor ──────────────────────────────────────────────────────
-    R.add({"look_at_viewer", "Mirar el visor", "Proyecto",
+    R.add({"look_at_viewer", "Mirar el visor", "Interfaz",
            "Devuelve una imagen del fotograma del visor (lo que se ve en el cabezal, o en time si lo pasas) en PNG. Úsalo para comprobar el resultado visual. "
            "Espera a que el motor entregue el fotograma: si tarda más que timeout (segundos, 30) la orden falla en vez de quedarse colgada.",
            {P("time", "number", "segundos (opcional): mover el cabezal ahí antes de mirar"),
@@ -647,7 +647,7 @@ void registerMediaCommands(Commands& R, StudioController& S) {
                return Commands::ok({{QStringLiteral("path"), p}});
            }});
 
-    R.add({"reveal_in_finder", "Mostrar un archivo en el Finder", "Proyecto",
+    R.add({"reveal_in_finder", "Mostrar un archivo en el Finder", "Medios",
            "Abre el Finder con el archivo seleccionado.",
            {P("path", "string", "ruta del archivo", true)},
            Agent | FileAccess,
@@ -709,7 +709,7 @@ void registerMediaCommands(Commands& R, StudioController& S) {
                return Commands::ok({{QStringLiteral("value"), v}});
            }});
 
-    R.add({"export_bitrate", "Calcular el bitrate de una exportación", "Proyecto",
+    R.add({"export_bitrate", "Calcular el bitrate de una exportación", "Exportar e importar",
            "Calcula los bits por segundo de una exportación con los mismos criterios que usa el editor.",
            {P("width", "integer", "ancho en píxeles", true), P("height", "integer", "alto en píxeles", true),
             P("fps", "number", "cuadros por segundo", true),

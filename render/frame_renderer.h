@@ -127,7 +127,6 @@ public:
     // (la app lo rasteriza ✓). El compositor recorta el alfa de la capa con
     // él, como en After Effects ✓.
     void setClipMask(ClipId clip, SourceId src) { clipMasks_[clip] = src; }
-    void clearClipMasks() { clipMasks_.clear(); }
     // Quita la máscara de una capa (la de imagen y la de camino).
     void removeClipMask(ClipId clip) {
         clipMasks_.erase(clip);
@@ -147,7 +146,6 @@ public:
         if (masks.empty()) clipMaskPaths_.erase(clip);
         else clipMaskPaths_[clip] = std::move(masks);
     }
-    void clearClipMaskPaths() { clipMaskPaths_.clear(); }
     // Copia las máscaras de otro renderizador: el de la exportación es otro
     // (mismo tamaño de lienzo, otro conjunto de imágenes ✓) y sin esto el
     // video salia SIN las máscaras ✗ (el visor y el archivo no coinciden ✗).
@@ -169,7 +167,6 @@ public:
     VkFormat workspaceFormat() const {
         return floatWorkspace_ ? VK_FORMAT_R16G16B16A16_SFLOAT : VK_FORMAT_R8G8B8A8_UNORM;
     }
-    int displayTransfer() const { return displayTrc_; }
     uint32_t width() const { return w_; }
     uint32_t height() const { return h_; }
     Compositor& compositor() { return compositor_; }
@@ -305,7 +302,12 @@ private:
     // anillo donde viven los fotogramas ya dibujados, para que un efecto
     // pueda pedir el vecino (el Timewarp los mezcla). Solo se crea para las
     // capas que de verdad lo necesitan (memoria: 3 imágenes del lienzo).
-    std::unordered_map<ClipId, GpuFrameHistory> histories_;
+    // Se sueltan al llevar kHistoryIdleFrames dibujos sin usarse (clip borrado,
+    // efecto quitado, otra composición): sin esto la VRAM solo crecía.
+    static constexpr uint64_t kHistoryIdleFrames = 120;
+    struct LayerHistory { GpuFrameHistory ring; uint64_t lastUse = 0; };
+    std::unordered_map<ClipId, LayerHistory> histories_;
+    uint64_t renderCount_ = 0;
     // El historial de una capa, creado si no existe.
     GpuFrameHistory& historyFor(ClipId clip);
 };

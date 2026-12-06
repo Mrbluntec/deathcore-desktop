@@ -8,10 +8,6 @@
 using namespace dcore;
 using namespace dcore::studio;
 
-namespace {
-void logAt(AppLog::Level lv, const char* cat, const QString& text) { AppLog::post(lv, QString::fromUtf8(cat), text); }
-}
-
 // ── scopes ────────────────────────────────────────────────────────────
 void PreviewWorker::setScopesEnabled(bool on) {
     scopesOn_ = on;

@@ -103,6 +103,11 @@ graph TD
 - **Magic + MCP** (`06bb6a6`) ✓: `agy --print=<brief>` + parser `stream-json` de Antigravity, soporte Windows `PATH`/`findBinary`, `initialize` (`params.protocolVersion`/`clientInfo`) y protección `consumed` en socket HTTP; validado en vivo con `agy` CLI y `claude` CLI.
 - **Windows x64 verificado en CI** (`06bb6a6` · run `47640885284`) ✓: MSVC x64 + Qt `6.10.3` + Vulkan SDK + FFmpeg LGPL · **4/4 jobs en verde** incluyendo `App completa (Windows)` y artefacto `DeathcoreStudio-Windows-x64` (`168,098,662` bytes).
 
+- **Auditoría de limpieza y memoria** (6-dic, sin commit) ✓: historial de fotogramas se libera (120 dibujos sin uso y en `destroy()`) · caché de decodificación elástica (RAM/8 → hasta RAM/4, máx. 8 GB) · duplicados unificados (`logAt`, `firstFreeTrack`, `clipP`) · accesores y `export_final.frag` muertos fuera · categorías de órdenes reordenadas · 39/39, 118 golden, capas ok.
+
+- **MCP completo + reinstalación** (6-dic, sin commit) ✓: `play`/`pause` visibles al agente · `run_action` ejecuta las 72 acciones de la interfaz (zoom, herramientas, capas…) según modo y selección · app instalada en `/Applications` y `build-ssd` recompilado · `mcp_test` 31/31.
+
 ### Siguiente paso / abierto
+- Decidir `core/timeline/caption_edit.h`: nadie lo incluye (¿conectar al reestilizar subtítulos o borrar?) · `clampNoOverlap`/`captionsOverlapping` duplicados entre `engine.cpp` (Android, no compila aquí) y `edit_session.cpp`.
 - Validar ejecución visual del portátil `DeathcoreStudio-Windows-x64.zip` en una máquina Windows física (GPU Vulkan).
 - Desglose de `app/studio/preview_worker.cpp` (~2.4k líneas) · `.dmg` en Mac limpio sin Homebrew ✗ · `233` ficheros sin formato normalizado · FX *animate* / *content-aware fill* ✗.

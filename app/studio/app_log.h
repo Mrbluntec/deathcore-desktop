@@ -99,4 +99,9 @@ private:
     QString filter_, filePath_;
 };
 
+// Atajo de registro con la categoría como literal.
+inline void logAt(AppLog::Level lv, const char* cat, const QString& text) {
+    AppLog::post(lv, QString::fromUtf8(cat), text);
+}
+
 } // namespace dcore::studio

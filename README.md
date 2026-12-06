@@ -52,7 +52,7 @@ necesita Homebrew ni Qt instalados en la máquina.
 **2. Montar** la imagen (se abre sola al descargarla):
 
 ```bash
-hdiutil attach ~/Downloads/DeathcoreStudio-0.1.0.dmg
+hdiutil attach ~/Downloads/DeathcoreStudio-0.2.0.dmg
 ```
 
 **3. Instalar**: arrastrar **Deathcore Studio.app** sobre **Aplicaciones**.
@@ -143,7 +143,7 @@ está activa. Para saltarla a propósito: `--no-validation`.
 BUILD="$PWD/build" zsh tools/package_macos.sh --dmg
 ```
 
-Deja `dist/Deathcore Studio.app` y `dist/DeathcoreStudio-0.1.0.dmg`. El script
+Deja `dist/Deathcore Studio.app` y `dist/DeathcoreStudio-0.2.0.dmg`. El script
 mete dentro Qt y sus plugins QML (`macdeployqt`), MoltenVK con su manifiesto
 ICD y los shaders SPIR-V; quita el backend GPL de Qt Multimedia (la app sólo
 usa AVFoundation), borra los RPATH absolutos de Homebrew, firma *ad-hoc* y

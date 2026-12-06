@@ -102,22 +102,10 @@ void PreviewWorker::importMedia(const QString& path) {
     emit notice(tr("Importado a la Biblioteca: %1 (doble clic o Insertar para añadir al timeline)").arg(QFileInfo(abs).fileName()), false);
 }
 
-// Primera pista (de vídeo ≥ 1 o de audio) libre en [a, b); si ninguna, una nueva.
-static TrackId freeTrack(const Timeline& tl, bool audio, TimeUs a, TimeUs b, TrackId from) {
-    const auto& tracks = audio ? tl.audioTracks() : tl.videoTracks();
-    if (!audio && dcore::studio::layerModeOn()) return TrackId(std::max<size_t>(tracks.size(), from));   // modo capas: capa nueva arriba
-    for (size_t i = from; i < tracks.size(); ++i) {
-        bool busy = false;
-        for (auto& c : tracks[i]->clips_) if (c->start < b && c->end() > a) { busy = true; break; }
-        if (!busy) return TrackId(i);
-    }
-    return TrackId(std::max<size_t>(tracks.size(), from));
-}
-
 ClipId PreviewWorker::addSpecialClip(SourceId src, TimeUs dur) {
     // Precomposición o imagen: como capa desde el cabezal, en la primera pista libre.
     auto snap = session_->snapshot();
-    const TrackId track = snap->videoTracks().empty() ? 0 : freeTrack(*snap, false, position_, position_ + dur, 1);
+    const TrackId track = snap->videoTracks().empty() ? 0 : firstFreeTrack(*snap, false, position_, position_ + dur, 1);
     const bool comp = comps_.count(src) > 0;
     ClipId id = 0;
     session_->edit([&](Timeline& tl) {
@@ -231,7 +219,7 @@ void PreviewWorker::addTitle(const QVariantMap& opts) {
     const SourceId src = textSource(s, &uv, 0);
     if (!src) { emit notice(tr("No se pudo dibujar el título."), true); return; }
     auto snap = session_->snapshot();
-    const TrackId track = snap->videoTracks().empty() ? 0 : freeTrack(*snap, false, at, at + dur, 1);
+    const TrackId track = snap->videoTracks().empty() ? 0 : firstFreeTrack(*snap, false, at, at + dur, 1);
     ClipId id = 0;
     session_->edit([&](Timeline& tl) {
         while (tl.videoTracks().size() <= track)

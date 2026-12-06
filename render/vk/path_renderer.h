@@ -111,7 +111,6 @@ public:
         return draw(cmd, 0, target, fill, stroke, strokeWidth);
     }
 
-    size_t meshCount() const { return meshes_.size(); }
     size_t retiredCount() const { return retired_.size(); }
 
     // Fotogramas que espera un búfer retirado antes de liberarse: más que los

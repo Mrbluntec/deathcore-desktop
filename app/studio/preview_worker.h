@@ -29,7 +29,11 @@
 #include <map>
 #include <memory>
 
-namespace dcore::studio { bool layerModeOn(); void setLayerModeFlag(bool on); }   // lo consultan las funciones que eligen pista
+namespace dcore::studio {
+bool layerModeOn();
+void setLayerModeFlag(bool on);
+TrackId firstFreeTrack(const Timeline& tl, bool audio, TimeUs a, TimeUs b, TrackId from);
+}
 
 namespace dcore::studio {
 
@@ -541,7 +545,6 @@ private:
     // cuarto) y, cuando sobra margen, la vuelve a subir. Es lo que hace que
     // un 4K con efectos se pueda ver a velocidad de reproducción.
     void updateAdaptiveQuality(double frameMs);
-    double adaptiveScale() const { return adaptiveScale_; }
     std::vector<uint32_t> solo_;
     void explodeToLayers();
 

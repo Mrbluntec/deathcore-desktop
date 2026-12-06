@@ -51,6 +51,12 @@ req="$work/req.jsonl"
   echo '{"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"set_solo","params":{"clips":[]}}}}'
   echo '{"jsonrpc":"2.0","id":23,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"cancel_export","params":{}}}}'
   echo '{"jsonrpc":"2.0","id":24,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"cancel_tracking","params":{}}}}'
+  # Las acciones que solo existen en la interfaz, y el transporte.
+  echo '{"jsonrpc":"2.0","id":25,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"run_action","params":{}}}}'
+  echo '{"jsonrpc":"2.0","id":26,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"run_action","params":{"id":"tool.cut"}}}}'
+  echo '{"jsonrpc":"2.0","id":27,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"run_action","params":{"id":"no.existe"}}}}'
+  echo '{"jsonrpc":"2.0","id":28,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"play","params":{}}}}'
+  echo '{"jsonrpc":"2.0","id":29,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"pause","params":{}}}}'
 } > "$req"
 
 out="$work/out.jsonl"
@@ -155,6 +161,11 @@ check "step_frames responde ok" '\"ok\":true' 21
 check "set_solo devuelve solo_count" 'solo_count' 22
 check "cancel_export responde ok" 'cancelled' 23
 check "cancel_tracking responde ok" 'cancelled' 24
+check "run_action lista las acciones de la interfaz" 'view.zoomIn' 25
+check "run_action activa una herramienta" '\"ok\":true' 26
+check "run_action rechaza un id desconocido" 'desconocida' 27
+check "play está disponible para el agente" '\"ok\":true' 28
+check "pause está disponible para el agente" '\"ok\":true' 29
 
 if [[ $fail -gt 0 ]]; then
     echo ""
@@ -164,4 +175,4 @@ if [[ $fail -gt 0 ]]; then
     echo "--- respuestas recibidas: $(wc -l < "$out") ---"
     exit 1
 fi
-echo "mcp_test: 26 comprobaciones, 0 fallos"
+echo "mcp_test: 31 comprobaciones, 0 fallos"

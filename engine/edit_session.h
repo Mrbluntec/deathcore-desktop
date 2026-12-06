@@ -189,7 +189,6 @@ public:
     // ("Transformar", "Cámara"…). Sin nombre, el paso no lo lleva.
     bool beginGesture(const std::string& label);
     void endGesture(bool commit);        // commit=false restaura el estado de antes
-    bool inGesture() const { return gesture_; }
 
     // ── historial ────────────────────────────────────────────
     bool undo();

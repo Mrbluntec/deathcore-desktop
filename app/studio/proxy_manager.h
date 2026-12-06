@@ -54,7 +54,6 @@ public:
 
     // Para la interfaz: «2 proxies · 1 generándose».
     QString statusText() const;
-    int readyCount() const { return readyCount_; }
 
     // Vacía la caché que pase del tope (primero lo más antiguo).
     void enforceBudget(qint64 maxBytes);

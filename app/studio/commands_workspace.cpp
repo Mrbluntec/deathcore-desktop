@@ -10,6 +10,10 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <QGuiApplication>
+#include <QJSValue>
+#include <QQmlEngine>
+#include <QWindow>
 
 namespace dcore::studio {
 
@@ -23,8 +27,74 @@ CommandParam P(const char* name, const char* type, const QString& desc, bool req
     return CommandParam{QString::fromLatin1(name), QString::fromLatin1(type), desc, required, std::move(choices), {}};
 }
 
-CommandParam clipP() { return P("clip", "integer", QStringLiteral("id del clip (ver tracks en el estado del proyecto)"), true); }
-CommandParam clipsP() { return P("clips", "array", QStringLiteral("ids de clips"), true); }
+
+// Las acciones que viven en la interfaz (zoom, herramientas, imán, desplegar
+// propiedades…) son los `Shortcut {}` del registro de atajos. En vez de simular
+// teclas —que exigen que la ventana tenga el foco— se busca el Shortcut y se
+// activa: el agente hace exactamente lo que haría la persona.
+QObject* shortcutRegistry(QObject** root) {
+    for (QWindow* w : QGuiApplication::topLevelWindows()) {
+        QQmlEngine* engine = qmlEngine(w);
+        if (!engine || !w->property("showHome").isValid()) continue;   // la ventana principal
+        *root = w;
+        return engine->singletonInstance<QObject*>("DeathcoreStudio", "ShortcutRegistry");
+    }
+    return nullptr;
+}
+
+QStringList shortcutKeys(const QVariant& v) {
+    const QVariant plain = v.userType() == qMetaTypeId<QJSValue>() ? v.value<QJSValue>().toVariant() : v;
+    QStringList out;
+    for (const QVariant& k : plain.toList()) out << k.toString();
+    return out;
+}
+
+QVariantMap runAction(const QVariantMap& a) {
+    QObject* root = nullptr;
+    QObject* registry = shortcutRegistry(&root);
+    if (!registry) return Commands::fail(QStringLiteral("La interfaz no está cargada."));
+    const QVariantList entries = registry->property("entries").value<QJSValue>().isArray()
+                                     ? registry->property("entries").value<QJSValue>().toVariant().toList()
+                                     : registry->property("entries").toList();
+    const QString id = a.value(QStringLiteral("id")).toString();
+    if (id.isEmpty()) {
+        QVariantList list;
+        for (const QVariant& e : entries) {
+            const QVariantMap m = e.toMap();
+            const QString scope = m.value(QStringLiteral("scope")).toString();
+            if (scope == QLatin1String("log") || m.value(QStringLiteral("id")) == QLatin1String("nav.arrow")) continue;
+            list << QVariantMap{{QStringLiteral("id"), m.value(QStringLiteral("id"))},
+                                {QStringLiteral("description"), m.value(QStringLiteral("description"))},
+                                {QStringLiteral("scope"), scope}};
+        }
+        return Commands::ok({{QStringLiteral("actions"), list}});
+    }
+    QVariant keys;
+    QMetaObject::invokeMethod(registry, "allSequences", Q_RETURN_ARG(QVariant, keys), Q_ARG(QVariant, id));
+    const QStringList wanted = shortcutKeys(keys);
+    if (wanted.isEmpty() || id.startsWith(QLatin1String("log.")) || id == QLatin1String("nav.arrow"))
+        return Commands::fail(QStringLiteral("Acción desconocida: %1").arg(id));
+
+    QList<QObject*> matches, enabled;
+    for (QObject* o : root->findChildren<QObject*>()) {
+        if (!o->inherits("QQuickShortcut") || shortcutKeys(o->property("sequences")) != wanted) continue;
+        QObject* owner = o->parent();                 // las de otra ventana (el registro) no cuentan
+        while (owner && !qobject_cast<QWindow*>(owner)) owner = owner->parent();
+        if (owner != root) continue;
+        matches << o;
+        if (o->property("enabled").toBool()) enabled << o;
+    }
+    // En macOS estos los lleva el menú nativo y su Shortcut está apagado.
+    static const QStringList nativeMenu{"media.import", "edit.undo", "edit.redo", "edit.precompose", "anim.easyEase",
+                                        "file.export", "file.save", "file.saveAs", "file.open", "file.new", "view.log"};
+    if (enabled.isEmpty() && nativeMenu.contains(id)) enabled = matches;
+    if (enabled.size() != 1)
+        return Commands::fail(enabled.isEmpty()
+            ? QStringLiteral("«%1» no está disponible ahora (revisa la selección o el modo Editor/Animador).").arg(id)
+            : QStringLiteral("«%1» es ambigua en este momento.").arg(id));
+    QMetaObject::invokeMethod(enabled.first(), "activated");
+    return Commands::ok();
+}
 
 const QStringList kAnimProps = {
     QStringLiteral("x"),          QStringLiteral("y"),           QStringLiteral("scale"),
@@ -52,6 +122,12 @@ void registerWorkspaceCommands(Commands& R, StudioController& S) {
     const QString noClip = QObject::tr("No existe ese clip.");
 
     // ── proyecto (.dcproj) ──────────────────────────────────────────
+    R.add({"run_action", "Ejecutar una acción de la interfaz", "Interfaz",
+           "Ejecuta una acción de la interfaz por su id (zoom, herramientas, imán, desplegar propiedades de capa, "
+           "diálogos…). Sin 'id' devuelve la lista de acciones disponibles.",
+           {P("id", "string", "id de la acción, p. ej. view.zoomIn")},
+           CmdTraits::Mutating | CmdTraits::Agent,
+           [](const QVariantMap& a) { return runAction(a); }});
     R.add({"new_project", "Nuevo proyecto", "Proyecto",
            "Crea un proyecto vacío. Opcionalmente fija el tamaño del lienzo (width y height en píxeles).",
            {P("width", "integer", "ancho del lienzo en píxeles (opcional)"),
@@ -177,7 +253,7 @@ void registerWorkspaceCommands(Commands& R, StudioController& S) {
                return Commands::ok();
            }});
 
-    R.add({"step_frames", "Avanzar o retroceder fotogramas", "Transporte",
+    R.add({"step_frames", "Avanzar o retroceder fotogramas", "Reproducción",
            "Mueve el cabezal un número exacto de fotogramas (positivo avanza, negativo retrocede).",
            {P("frames", "integer", "número de fotogramas", true)},
            Agent,
@@ -318,7 +394,7 @@ void registerWorkspaceCommands(Commands& R, StudioController& S) {
            }});
 
     // ── vista, espacio de trabajo, subtítulos y control de trabajos ─
-    R.add({"set_layer_mode", "Cambiar vista Editor / Animador", "Vista",
+    R.add({"set_layer_mode", "Cambiar vista Editor / Animador", "Interfaz",
            "Conmuta entre la línea de tiempo por capas (Animador, true) y la edición por pistas (Editor, false).",
            {P("enabled", "boolean", "true = Animador (capas), false = Editor (pistas)", true)},
            Agent | Palette,
@@ -328,7 +404,7 @@ void registerWorkspaceCommands(Commands& R, StudioController& S) {
                return Commands::ok({{"layer_mode", on}});
            }});
 
-    R.add({"activate_comp", "Activar composición por ruta", "Proyecto",
+    R.add({"activate_comp", "Activar composición por ruta", "Composición",
            "Salta directamente a la composición indicada por ruta de ids de precomposición ([] = proyecto principal).",
            {P("comp_path", "array", "lista de source ids desde la raíz ([] = proyecto principal)", true)},
            Agent,
@@ -337,7 +413,7 @@ void registerWorkspaceCommands(Commands& R, StudioController& S) {
                return Commands::ok();
            }});
 
-    R.add({"set_proxy_mode", "Modo de proxies", "Proyecto",
+    R.add({"set_proxy_mode", "Modo de proxies", "Medios",
            "Activa o desactiva la reproducción con proxies para material pesado (off, half, quarter).",
            {P("mode", "string", "modo de proxy", true, {"off", "half", "quarter"})},
            Agent | Palette,
@@ -356,7 +432,7 @@ void registerWorkspaceCommands(Commands& R, StudioController& S) {
                return Commands::ok();
            }});
 
-    R.add({"cancel_export", "Cancelar exportación", "Proyecto",
+    R.add({"cancel_export", "Cancelar exportación", "Exportar e importar",
            "Detiene la exportación de vídeo en curso, si hay una activa.",
            {}, Agent,
            [s](const QVariantMap&) {

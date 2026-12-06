@@ -20,6 +20,7 @@
 // decode() (bloquea, pero deja en la caché todo lo decodificado).
 #pragma once
 #include "video_source.h"
+#include <chrono>
 #include <atomic>
 #include <condition_variable>
 #include <deque>
@@ -73,6 +74,15 @@ public:
     // un tercio de los núcleos, entre 2 y 4 hilos).
     static size_t defaultBudget();
     static unsigned defaultThreads();
+
+    // Caché ELÁSTICA: el tope crece (hasta `ceiling`) cuando la caché se llena
+    // y a la máquina le sobra memoria, y encoge cuando escasea. Sin llamar a
+    // esto el tope es fijo.
+    void setElastic(size_t ceiling);
+    // Un cuarto de la RAM, con 8 GB como máximo y nunca menos que el tope base.
+    static size_t defaultCeiling();
+    // La política, pura: el tope siguiente. `reserve` es lo que hay que dejar libre.
+    static size_t adaptBudget(size_t current, size_t ceiling, size_t used, uint64_t available, uint64_t reserve);
 
     // Abre el primer lector de la fuente (los demás se abren al hacer falta).
     bool addSource(SourceKey key, const std::string& path, bool hardware, bool yuv, std::string* error);
@@ -160,6 +170,8 @@ private:
     // fotograma (moveToFront) y permite expulsar los menos usados sin ordenar.
     std::list<uint64_t> lruList_;
     size_t bytes_ = 0, budget_;
+    size_t ceiling_ = 0;                             // 0 = tope fijo
+    std::chrono::steady_clock::time_point nextAdapt_{};
     bool wide_ = false;          // la fuente en 16 bits por canal
     uint64_t clock_ = 0;
     std::deque<DecodeWant> queue_;

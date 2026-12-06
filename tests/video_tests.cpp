@@ -154,7 +154,24 @@ static void runPipeline(const std::string& path, size_t budget, unsigned threads
                 (unsigned long long)st.evicted, double(st.bytes) / (1024 * 1024));
 }
 
+// La política de la caché elástica (pura: no mira la máquina).
+static void testElasticBudget() {
+    constexpr size_t MB = 1024 * 1024, GB = 1024 * MB;
+    auto next = [](size_t cur, size_t used, uint64_t avail) {
+        return DecodePipeline::adaptBudget(cur, 4 * GB, used, avail, 2 * GB);
+    };
+    CHECK(next(2 * GB, 2 * GB, 8 * GB) == 2 * GB + 256 * MB);   // llena y sobra: crece
+    CHECK(next(2 * GB, 1 * GB, 8 * GB) == 2 * GB);              // sin llenar: no pide más
+    CHECK(next(4 * GB, 4 * GB, 8 * GB) == 4 * GB);              // el techo manda
+    CHECK(next(2 * GB, 2 * GB, 1 * GB) == 2 * GB - 256 * MB);   // escasea: devuelve
+    CHECK(next(256 * MB, 0, 1 * GB) == 256 * MB);               // nunca bajo el suelo
+    CHECK(next(128 * MB, 0, 1 * GB) == 128 * MB);               // ni sube un tope pequeño
+    CHECK(next(2 * GB, 2 * GB, 0) == 2 * GB);                   // sin medida: igual
+    CHECK(DecodePipeline::defaultCeiling() >= DecodePipeline::defaultBudget());
+}
+
 int main(int argc, char** argv) {
+    testElasticBudget();
     if (argc < 2) { std::printf("uso: dcore_video_tests clip.mp4\n"); return 1; }
     const std::string path = argv[1];
     {   // un archivo que no existe debe fallar con mensaje, no caerse

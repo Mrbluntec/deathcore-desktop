@@ -55,7 +55,6 @@ public:
     // La biblioteca de Vosk, bajada y extraída si no estaba ✓. Si ya está,
     // no hace nada ✓. Devuelve false con el motivo si no se pudo ✓.
     bool ensureLibrary(QString* error);
-    bool libraryReady() const { return api_.handle != nullptr; }
 
     // La carpeta donde vive el modelo ya bajado y extraído ✓ ("" si no está ✓).
     QString modelPath(const QString& id) const;

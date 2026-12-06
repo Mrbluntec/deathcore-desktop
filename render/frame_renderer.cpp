@@ -313,6 +313,8 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
     compositor_.clearDepth(cmd, false);
     pathRenderer_.beginFrame();   // libera las mallas retiradas hace kRetireFrames fotogramas
     meshRenderer_.beginFrame();   // libera búferes 3D diferidos >= kRetireFrames fotogramas
+    ++renderCount_;
+    std::erase_if(histories_, [this](const auto& h) { return renderCount_ - h.second.lastUse > kHistoryIdleFrames; });
     size_t mbCount = 0;
     // Las salidas por capa (máscara, mate, profundidad de campo): la lista de
     // capas se compone al final, así que dos capas del mismo instante no
@@ -1428,11 +1430,10 @@ void FrameRenderer::compositeVideoLayers(VkCommandBuffer cmd, DescriptorPool& po
 // Se crea la primera vez que la capa lo necesita: una capa sin efectos de
 // tiempo no gasta ni una imagen.
 GpuFrameHistory& FrameRenderer::historyFor(ClipId clip) {
-    auto it = histories_.find(clip);
-    if (it != histories_.end()) return it->second;
-    GpuFrameHistory& h = histories_[clip];
-    h.init(*ctx_, w_, h_, workspaceFormat(), usage_, 3);
-    return h;
+    LayerHistory& e = histories_[clip];
+    e.lastUse = renderCount_;
+    if (!e.ring.ready()) e.ring.init(*ctx_, w_, h_, workspaceFormat(), usage_, 3);
+    return e.ring;
 }
 
 // Las FORMAS de una capa, dibujadas en la GPU ✓: el relleno y el trazo de
@@ -1524,6 +1525,7 @@ void FrameRenderer::destroy() {
     maskRefineFx_.reset();
     pathRenderer_.destroy();
     meshRenderer_.shutdown();
+    histories_.clear();   // antes de que muera el dispositivo
     directScenes3D_.clear();
     clipMaskPaths_.clear();
     maskFx_.reset();

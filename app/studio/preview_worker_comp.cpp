@@ -17,7 +17,6 @@ using namespace dcore;
 using namespace dcore::studio;
 
 namespace {
-void logAt(AppLog::Level lv, const char* cat, const QString& text) { AppLog::post(lv, QString::fromUtf8(cat), text); }
 int even(double v) { return std::max(16, int(std::lround(v / 2.0)) * 2); }
 QVariantMap describeCompProp(const Property<float>& p) {
     QVariantList keys;

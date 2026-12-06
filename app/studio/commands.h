@@ -39,6 +39,15 @@ struct CommandParam {
     QJsonObject schema;           // esquema completo (para array / object); si vacío, se deduce
 };
 
+// Los parámetros que repiten casi todas las órdenes de clip.
+inline CommandParam clipP() {
+    return {QStringLiteral("clip"), QStringLiteral("integer"),
+            QStringLiteral("id del clip (ver tracks en el estado del proyecto)"), true, {}, {}};
+}
+inline CommandParam clipsP() {
+    return {QStringLiteral("clips"), QStringLiteral("array"), QStringLiteral("ids de clips"), true, {}, {}};
+}
+
 // Rasgos de una orden. Antes eran cuatro booleanos posicionales
 // (`{}, false, true, false, false,`): con 99 órdenes expuestas por MCP, un
 // booleano en el sitio equivocado convertía una orden destructiva en "solo
@@ -151,7 +160,6 @@ public:
     // controlador del estudio; mientras no haya puente, el registro funciona
     // igual: sólo pierde los nombres.
     void setHistoryBridge(HistoryBridge* bridge) { bridge_ = bridge; }
-    HistoryBridge* historyBridge() const { return bridge_; }
     // El nombre de lo que se va a deshacer y de lo que se va a rehacer.
     QString undoLabel() const { return undoLabel_; }
     QString redoLabel() const { return redoLabel_; }

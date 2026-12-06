@@ -5,6 +5,7 @@
 #include <cstring>
 
 #if defined(__APPLE__)
+#include <mach/mach.h>
 #include <sys/sysctl.h>
 #elif defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
@@ -20,6 +21,41 @@ namespace {
 // VideoSource: un grupo de imágenes típico dura entre medio y dos segundos).
 constexpr TimeUs kSequentialUs = 1'500'000;
 constexpr size_t kMB = 1024 * 1024;
+constexpr size_t kBudgetStep = 256 * kMB;
+constexpr size_t kBudgetFloor = 256 * kMB;
+
+uint64_t physicalMemory() {
+    uint64_t mem = 0;
+#if defined(__APPLE__)
+    size_t len = sizeof(mem);
+    if (sysctlbyname("hw.memsize", &mem, &len, nullptr, 0) != 0) mem = 0;
+#elif defined(_WIN32)
+    MEMORYSTATUSEX ms{}; ms.dwLength = sizeof(ms);
+    if (GlobalMemoryStatusEx(&ms)) mem = ms.ullTotalPhys;
+#else
+    mem = uint64_t(sysconf(_SC_PHYS_PAGES)) * uint64_t(sysconf(_SC_PAGE_SIZE));
+#endif
+    return mem ? mem : uint64_t(8) * 1024 * kMB;
+}
+
+// La memoria que el sistema puede dar ahora sin paginar; 0 = no se sabe.
+uint64_t availableMemory() {
+#if defined(__APPLE__)
+    vm_statistics64_data_t vm{};
+    mach_msg_type_number_t count = HOST_VM_INFO64_COUNT;
+    const mach_port_t host = mach_host_self();
+    const kern_return_t ok = host_statistics64(host, HOST_VM_INFO64, reinterpret_cast<host_info64_t>(&vm), &count);
+    mach_port_deallocate(mach_task_self(), host);
+    if (ok != KERN_SUCCESS) return 0;
+    return (uint64_t(vm.free_count) + vm.inactive_count + vm.purgeable_count) * uint64_t(vm_page_size);
+#elif defined(_WIN32)
+    MEMORYSTATUSEX ms{}; ms.dwLength = sizeof(ms);
+    return GlobalMemoryStatusEx(&ms) ? ms.ullAvailPhys : 0;
+#else
+    return uint64_t(sysconf(_SC_AVPHYS_PAGES)) * uint64_t(sysconf(_SC_PAGE_SIZE));
+#endif
+}
+
 uint64_t entryKey(SourceKey s, TimeUs start) { return (uint64_t(s) << 44) ^ uint64_t(start); }
 } // namespace
 
@@ -40,18 +76,29 @@ VideoFrame DecodedFrame::view() const {
 }
 
 size_t DecodePipeline::defaultBudget() {
-    uint64_t mem = 0;
-#if defined(__APPLE__)
-    size_t len = sizeof(mem);
-    if (sysctlbyname("hw.memsize", &mem, &len, nullptr, 0) != 0) mem = 0;
-#elif defined(_WIN32)
-    MEMORYSTATUSEX ms{}; ms.dwLength = sizeof(ms);
-    if (GlobalMemoryStatusEx(&ms)) mem = ms.ullTotalPhys;
-#else
-    mem = uint64_t(sysconf(_SC_PHYS_PAGES)) * uint64_t(sysconf(_SC_PAGE_SIZE));
-#endif
-    if (mem == 0) mem = uint64_t(8) * 1024 * kMB;
-    return size_t(std::clamp<uint64_t>(mem / 8, 512 * kMB, uint64_t(6) * 1024 * kMB));
+    return size_t(std::clamp<uint64_t>(physicalMemory() / 8, 512 * kMB, uint64_t(6) * 1024 * kMB));
+}
+
+size_t DecodePipeline::defaultCeiling() {
+    const uint64_t quarter = std::min<uint64_t>(physicalMemory() / 4, uint64_t(8) * 1024 * kMB);
+    return std::max(defaultBudget(), size_t(quarter));
+}
+
+void DecodePipeline::setElastic(size_t ceiling) {
+    std::lock_guard lk(mtx_);
+    ceiling_ = ceiling;
+}
+
+size_t DecodePipeline::adaptBudget(size_t current, size_t ceiling, size_t used, uint64_t available, uint64_t reserve) {
+    if (available == 0) return current;                       // sin medida no se toca
+    if (available < reserve) {                                // escasea: devolver memoria
+        const size_t lower = current > kBudgetStep ? current - kBudgetStep : 0;
+        return std::max(lower, std::min(current, kBudgetFloor));
+    }
+    // Crece solo si la caché está llena y sobra el doble de la reserva.
+    if (used >= current && current < ceiling && available > 2 * reserve + kBudgetStep)
+        return std::min(current + kBudgetStep, ceiling);
+    return current;
 }
 
 unsigned DecodePipeline::defaultThreads() {
@@ -246,6 +293,15 @@ void DecodePipeline::store(SourceKey key, Source& s, const VideoFrame& v, TimeUs
 }
 
 void DecodePipeline::evictIfNeeded() {
+    if (ceiling_ != 0) {
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= nextAdapt_) {   // consultar al sistema, como mucho una vez por segundo
+            nextAdapt_ = now + std::chrono::seconds(1);
+            static const uint64_t reserve = physicalMemory() / 8;
+            budget_ = adaptBudget(budget_, ceiling_, bytes_, availableMemory(), reserve);
+            stats_.budget = budget_;
+        }
+    }
     if (bytes_ <= budget_) return;
     // Lo menos usado primero, hasta bajar al 85 % del tope.
     //

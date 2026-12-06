@@ -45,8 +45,6 @@ QVariantMap lettersFromArgs(QVariantMap L) {
     }
     return L;
 }
-CommandParam clipP() { return P("clip", "integer", QStringLiteral("id del clip (ver tracks en el estado del proyecto)"), true); }
-CommandParam clipsP() { return P("clips", "array", QStringLiteral("ids de clips"), true); }
 
 struct Trans { int type; const char* id; const char* name; };
 const Trans kTransitions[] = {
@@ -156,11 +154,11 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
     R.add({"seek", "Ir a un instante", "Reproducción", "Mueve el cabezal.",
            {P("time", "number", "segundos", true)}, Agent,
            [s](const QVariantMap& a) { s->seek(us(a.value("time"))); return Commands::ok(); }});
-    R.add({"play", "Reproducir", "Reproducción", "Reproduce desde el cabezal.", {}, Palette,
+    R.add({"play", "Reproducir", "Reproducción", "Reproduce desde el cabezal.", {}, Agent | Palette,
            [s](const QVariantMap&) { s->setPlaying(true); return Commands::ok(); }});
-    R.add({"pause", "Pausa", "Reproducción", "Detiene la reproducción.", {}, Palette,
+    R.add({"pause", "Pausa", "Reproducción", "Detiene la reproducción.", {}, Agent | Palette,
            [s](const QVariantMap&) { s->setPlaying(false); return Commands::ok(); }});
-    R.add({"capture_window", "Capturar la ventana", "Proyecto",
+    R.add({"capture_window", "Capturar la ventana", "Interfaz",
            "Guarda una captura de la ventana de Deathcore Studio en PNG (por defecto en Imágenes/Deathcore Studio). Devuelve la ruta.",
            {P("path", "string", "ruta del PNG (opcional)")}, Agent | Palette,
            [s](const QVariantMap& a) {
@@ -1020,7 +1018,7 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                if (a.contains("intensity")) s->setProperty(id, fx, QStringLiteral("intensity"), std::clamp(a.value("intensity").toDouble(), 0.0, 1.0));
                return Commands::ok({{"effect_index", fx}});
            }});   // lee un archivo de una ruta arbitraria: la IA necesita permiso
-    R.add({"set_language", "Idioma de la interfaz", "Proyecto",
+    R.add({"set_language", "Idioma de la interfaz", "Interfaz",
            "Cambia el idioma de la interfaz: system (el del sistema), es o en. Se aplica al reiniciar.",
            {P("language", "string", "idioma", true, {"system", "es", "en"})},
            Mutating | Agent,
@@ -1033,7 +1031,7 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                                     {"note", QStringLiteral("Se aplica al reiniciar la aplicación.")}});
            }});
 
-    R.add({"remove_media", "Quitar un medio de la biblioteca", "Proyecto",
+    R.add({"remove_media", "Quitar un medio de la biblioteca", "Medios",
            "Quita un medio (un video, un audio o una imagen) de la biblioteca del proyecto. El archivo del disco NO se borra. "
            "Si el medio está en uso en la línea de tiempo, no se quita: hay que quitar antes sus clips.",
            {P("media", "integer", "id del medio (lo da la lista de medios)", true)},
@@ -1045,7 +1043,7 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                return Commands::ok();
            }});
 
-    R.add({"delete_media_file", "Borrar el archivo de un medio del disco", "Proyecto",
+    R.add({"delete_media_file", "Borrar el archivo de un medio del disco", "Medios",
            "Borra el ARCHIVO de un medio del disco y lo quita de la biblioteca. No se puede deshacer: úsala solo con archivos "
            "que de verdad quieras perder (una copia de trabajo, un render que ya no vale).",
            {P("media", "integer", "id del medio (lo da la lista de medios)", true)},
@@ -1324,7 +1322,7 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                s->setFloatWorkspace(a.value("on").toBool());
                return Commands::ok({{"floatWorkspace", s->floatWorkspace()}});
            }});
-    R.add({"set_canvas", "Formato del lienzo", "Proyecto", "Cambia el formato: 16:9 (YouTube, TV), 9:16 (Reels, TikTok, Shorts), 1:1, 4:5 (feed), 21:9 (ultrawide).",
+    R.add({"set_canvas", "Formato del lienzo", "Composición", "Cambia el formato: 16:9 (YouTube, TV), 9:16 (Reels, TikTok, Shorts), 1:1, 4:5 (feed), 21:9 (ultrawide).",
            {P("format", "string", "formato", true, {"16:9", "9:16", "1:1", "4:5", "21:9"})}, Mutating | Agent | Palette,
            [s](const QVariantMap& a) {
                const QString f = a.value("format").toString();
@@ -1335,7 +1333,7 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                else s->setCanvas(864, 1080);
                return Commands::ok();
            }});
-    R.add({"set_composition", "Ajustes de composición", "Proyecto",
+    R.add({"set_composition", "Ajustes de composición", "Composición",
            "Como «Ajustes de composición» de After Effects: width y height en píxeles (p. ej. 1920×1080, 1080×1920, 3840×2160), "
            "fps (0 = el del video), duration en segundos (0 = automática, según el contenido), background \"#RRGGBB\" (\"\" = transparente) "
            "y preview (\"auto\", \"full\", \"half\", \"third\", \"quarter\"). Solo los campos que pases cambian.",
@@ -1358,7 +1356,7 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                s->setComposition(m);
                return Commands::ok();
            }});
-    R.add({"viewer_controls", "Controles y vista del visor AE", "Proyecto",
+    R.add({"viewer_controls", "Controles y vista del visor AE", "Interfaz",
            "Consulta o cambia la resolución de previsualización del visor (auto/full/half/third/quarter), "
            "si se dibujan los controles/manijas de capa y el tablero de transparencia alfa.",
            {P("preview_resolution", "string", "resolución del visor", false, {"auto", "full", "half", "third", "quarter"}),
@@ -1388,7 +1386,7 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
            {}, Mutating | Agent,
            [s](const QVariantMap&) { s->splitTracksToLayers(); return Commands::ok(); }});
 
-    R.add({"set_work_area", "Área de trabajo", "Proyecto",
+    R.add({"set_work_area", "Área de trabajo", "Línea de tiempo",
            "Como el área de trabajo de After Effects: la reproducción se repite dentro de ella y puede exportarse solo ese tramo. "
            "start y end en segundos; sin end (o end 0) = toda la composición.",
            {P("start", "number", "segundos"), P("end", "number", "segundos; 0 = quitar el área")}, Agent | Palette,
@@ -1398,7 +1396,7 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                s->setWorkArea(en > 0 ? st : 0, en > 0 ? en : 0);
                return Commands::ok();
            }});
-    R.add({"add_marker", "Marcador de composición", "Proyecto",
+    R.add({"add_marker", "Marcador de composición", "Línea de tiempo",
            "Pone marcadores en la regla (como ⇧8 en After Effects) para señalar momentos: time en segundos y name opcional. "
            "Para varios a la vez usa markers: [{time, name}]. clear: true borra los existentes antes.",
            {P("time", "number", "segundos"), P("name", "string", "texto del marcador"),
@@ -1415,16 +1413,16 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                s->setMarkers(cur);
                return Commands::ok({{"count", int(cur.size())}});
            }});
-    R.add({"precompose", "Precomponer", "Proyecto", "Agrupa varios clips en una precomposición (se anima y mueve como uno).",
+    R.add({"precompose", "Precomponer", "Composición", "Agrupa varios clips en una precomposición (se anima y mueve como uno).",
            {clipsP(), P("name", "string", "nombre")}, Mutating | Agent | Palette,
            [s](const QVariantMap& a) { s->precompose(a.value("clips").toList(), a.value("name").toString()); return Commands::ok(); }});
-    R.add({"open_comp", "Entrar en una precomposición", "Proyecto", "Abre una precomposición para editarla por dentro (source del clip de comp).",
+    R.add({"open_comp", "Entrar en una precomposición", "Composición", "Abre una precomposición para editarla por dentro (source del clip de comp).",
            {P("source", "integer", "source de la precomposición", true)}, Agent,
            [s](const QVariantMap& a) { s->openComp(a.value("source").toInt()); return Commands::ok(); }});
-    R.add({"close_comp", "Salir de la precomposición", "Proyecto", "Vuelve al nivel de arriba.",
+    R.add({"close_comp", "Salir de la precomposición", "Composición", "Vuelve al nivel de arriba.",
            {}, Agent | Palette,
            [s](const QVariantMap&) { s->closeComp(1); return Commands::ok(); }});
-    R.add({"import_lottie", "Importar una animación Lottie", "Proyecto",
+    R.add({"import_lottie", "Importar una animación Lottie", "Exportar e importar",
            "Abre un archivo Lottie (.json) como capas del proyecto: texto, imágenes y sus transformaciones animadas.",
            {P("path", "string", "ruta del .json", true)},
            Mutating | Agent,
@@ -1436,7 +1434,7 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                return Commands::ok({{"path", path}});
            }});
 
-    R.add({"export_lottie", "Exportar a Lottie", "Proyecto",
+    R.add({"export_lottie", "Exportar a Lottie", "Exportar e importar",
            "Exporta la composición a un archivo Lottie (.json), el formato de animación que usan la web y las apps. "
            "Las capas de texto, imagen y sus transformaciones animadas se exportan; lo que no se pueda expresar (vídeo, efectos, máscaras) se avisa.",
            {P("name", "string", "nombre del archivo, sin extensión"),
@@ -1521,7 +1519,7 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                QGuiApplication::sendEvent(target, &release);
                return Commands::ok();
            }});
-    R.add({"set_preference", "Cambiar una preferencia", "Proyecto",
+    R.add({"set_preference", "Cambiar una preferencia", "Interfaz",
            "Cambia un ajuste de la aplicación (no del proyecto): el idioma, la carpeta de exportación, la calidad por defecto, "
            "si se normaliza la sonoridad y a qué nivel, si los proyectos nuevos usan el espacio de trabajo flotante, "
            "la GPU preferida ('gpu', vacía = automática) o si se enciende el panel de scopes ('scopes'). "
@@ -1580,7 +1578,7 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                return Commands::fail(QObject::tr("Ajuste desconocido: %1.").arg(name));
            }});
 
-    R.add({"export_video", "Exportar video", "Proyecto",
+    R.add({"export_video", "Exportar video", "Exportar e importar",
            "Exporta el proyecto completo en la carpeta de exportación (1080 en el lado corto). Formatos: h264, hevc, prores (ProRes 4444 con alfa) o png (secuencia de imágenes). "
            "Con loudness=true el audio se normaliza a un nivel de sonoridad (EBU R128): -14 LUFS para redes, -16 para música, -23 para podcast. "
            "Se mide el programa antes de exportar y se ajusta sin saturar.",

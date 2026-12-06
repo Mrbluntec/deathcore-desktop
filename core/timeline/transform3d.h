@@ -119,7 +119,6 @@ struct Quat {
                 w*o.z + x*o.y - y*o.x + z*o.w};
     }
     // Conjugado (el inverso de un cuaternión unitario).
-    Quat conjugate() const { return {w, -x, -y, -z}; }
     // La interpolación lineal (nlerp) normalizada: barata y sin el
     // caso singular del slerp.
     static Quat nlerp(const Quat& a, const Quat& b, float t) {

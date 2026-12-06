@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(DeathcoreDesktop VERSION 0.1.0 LANGUAGES CXX)
+project(DeathcoreDesktop VERSION 0.2.0 LANGUAGES CXX)
 
 # Deathcore Studio para escritorio (macOS Apple Silicon y Windows).
 # ETAPA 1: núcleo (línea de tiempo, proyecto, deshacer) y sus pruebas, sin GPU.

@@ -16,9 +16,6 @@ namespace {
 CommandParam P(const char* name, const char* type, const QString& desc, bool required = false, QStringList choices = {}) {
     return CommandParam{QString::fromLatin1(name), QString::fromLatin1(type), desc, required, std::move(choices), {}};
 }
-CommandParam clipP() {
-    return P("clip", "integer", QStringLiteral("id del clip (ver tracks en el estado del proyecto)"), true);
-}
 } // namespace
 
 void registerRotoCommands(Commands& R, StudioController& S) {

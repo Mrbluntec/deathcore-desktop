@@ -24,7 +24,7 @@ void registerInterchangeCommands(Commands &R, StudioController &S) {
     // ── FCPXML (Resolve, Premiere) ───────────────────────────────────
     R.add({"export_fcpxml",
            "Exportar a FCPXML",
-           "Proyecto",
+           "Exportar e importar",
            "Exporta la línea de tiempo a un archivo FCPXML (.fcpxml), el formato con el que DaVinci Resolve y Premiere "
            "abren un montaje. "
            "Los clips, sus tiempos y su transformación se exportan, y los medios con su ruta completa para que el otro "

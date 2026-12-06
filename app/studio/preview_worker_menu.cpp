@@ -13,18 +13,7 @@ using namespace dcore;
 using namespace dcore::studio;
 
 namespace {
-void logAt(AppLog::Level lv, const char* cat, const QString& text) { AppLog::post(lv, QString::fromUtf8(cat), text); }
 QString secs(qint64 us) { return QString::number(double(us) / 1e6, 'f', 2) + QStringLiteral(" s"); }
-TrackId firstFreeTrack(const Timeline& tl, bool audio, TimeUs a, TimeUs b, TrackId from) {
-    const auto& tracks = audio ? tl.audioTracks() : tl.videoTracks();
-    if (!audio && dcore::studio::layerModeOn()) return TrackId(std::max<size_t>(tracks.size(), from));   // modo capas: capa nueva arriba
-    for (size_t i = from; i < tracks.size(); ++i) {
-        bool busy = false;
-        for (auto& c : tracks[i]->clips_) if (c->start < b && c->end() > a) { busy = true; break; }
-        if (!busy) return TrackId(i);
-    }
-    return TrackId(std::max<size_t>(tracks.size(), from));
-}
 }
 
 // ── audio del clip ────────────────────────────────────────────────────

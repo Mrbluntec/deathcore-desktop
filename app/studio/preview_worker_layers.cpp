@@ -14,11 +14,21 @@ using namespace dcore::studio;
 
 namespace {
 std::atomic<bool> g_layerMode{false};
-void logAt(AppLog::Level lv, const char* cat, const QString& text) { AppLog::post(lv, QString::fromUtf8(cat), text); }
 }
 
 namespace dcore::studio {
 bool layerModeOn() { return g_layerMode.load(); }
+// Primera pista (de vídeo ≥ `from`, o de audio) libre en [a, b); si ninguna, una nueva.
+TrackId firstFreeTrack(const Timeline& tl, bool audio, TimeUs a, TimeUs b, TrackId from) {
+    const auto& tracks = audio ? tl.audioTracks() : tl.videoTracks();
+    if (!audio && layerModeOn()) return TrackId(std::max<size_t>(tracks.size(), from));   // modo capas: capa nueva arriba
+    for (size_t i = from; i < tracks.size(); ++i) {
+        bool busy = false;
+        for (auto& c : tracks[i]->clips_) if (c->start < b && c->end() > a) { busy = true; break; }
+        if (!busy) return TrackId(i);
+    }
+    return TrackId(std::max<size_t>(tracks.size(), from));
+}
 void setLayerModeFlag(bool on) { g_layerMode = on; }
 }
 

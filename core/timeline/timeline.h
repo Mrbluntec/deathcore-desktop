@@ -34,7 +34,6 @@ public:
     TrackId addEffectsTrack()   { return addVideoTrack(TrackType::Effects); }
     TrackId addColorAdjustTrack() { return addVideoTrack(TrackType::ColorAdjust); }
     TrackId addTextTrack()      { return addVideoTrack(TrackType::Text); }
-    TrackId addFreeformTrack()  { return addVideoTrack(TrackType::Freeform); }
     // Fase B1: la pista de las capas de cámara (como en After Effects ✓).
     TrackId addCameraTrack()    { return addVideoTrack(TrackType::Camera); }
 

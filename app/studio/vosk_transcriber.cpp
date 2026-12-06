@@ -65,17 +65,6 @@ QString libraryFileName() {
 #endif
 }
 
-// El nombre de la biblioteca que se carga ✓ (en macOS, dentro del
-// framework ✓).
-QString libraryFileNameOnDisk() {
-#ifdef _WIN32
-    return QStringLiteral("libvosk.dll");
-#elif defined(__APPLE__)
-    return QStringLiteral("libvosk.dylib");
-#else
-    return QStringLiteral("libvosk.so");
-#endif
-}
 
 } // namespace
 
@@ -139,7 +128,7 @@ VoskEngine::~VoskEngine() {
 // El archivo de la biblioteca, buscado a fondo (en el .zip va dentro de una
 // carpeta ✓).
 static QString findLibraryFile(const QString& dir) {
-    const QString nombre = libraryFileNameOnDisk();
+    const QString nombre = libraryFileName();
     QDirIterator it(dir, QDir::Files | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
     while (it.hasNext()) {
         const QString p = it.next();

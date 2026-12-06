@@ -196,8 +196,6 @@ public:
 
     // La trayectoria real acumulada (los movimientos medidos) y la suavizada:
     // la diferencia entre las dos es lo que se corrige ✓.
-    Homography accumulatedTransform() const { return accumulated_.toHomography(); }
-    Homography smoothedTransform() const { return accumulatedSmoothed_.toHomography(); }
 
 private:
     // La trayectoria real acumulada hasta el fotograma `index` ✓.

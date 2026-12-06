@@ -15,6 +15,7 @@ static constexpr uint32_t kFramesInFlight = 3;
 bool DesktopRenderer::init(VulkanContext& ctx, const std::string& assetsDir, uint32_t w, uint32_t h) {
     sources_ = std::make_shared<SourceSet>();
     pipeline_ = std::make_shared<DecodePipeline>(DecodePipeline::defaultBudget(), DecodePipeline::defaultThreads());
+    pipeline_->setElastic(DecodePipeline::defaultCeiling());
     return initCommon(ctx, assetsDir, w, h, true);
 }
 
@@ -38,6 +39,7 @@ bool DesktopRenderer::initExport(VulkanContext& ctx, const std::string& assetsDi
     generators_ = from.generators_;
     nextSource_ = from.nextSource_;
     pipeline_ = std::make_shared<DecodePipeline>(DecodePipeline::defaultBudget(), DecodePipeline::defaultThreads());
+    pipeline_->setElastic(DecodePipeline::defaultCeiling());
     if (!initCommon(ctx, assetsDir, w, h, false)) return false;
     for (const auto& [id, path] : videosOriginales) {
         std::string error;

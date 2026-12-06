@@ -68,7 +68,6 @@ public:
     // falta sobremuestrear; aquí basta como techo de seguridad).
     double peakDbfs() const;
     // Duración medida, en segundos.
-    double measuredSeconds() const { return double(totalSamples_) / double(sampleRate_); }
 
     void reset();
 

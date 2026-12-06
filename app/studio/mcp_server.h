@@ -50,7 +50,6 @@ public:
     bool startHttp(quint16 port = kDefaultHttpPort);
     void stopHttp();
     bool httpRunning() const;
-    quint16 httpPort() const { return httpPort_; }
     QString httpEndpoint() const;
     QString httpError() const { return httpError_; }
     void setAllowLiveImport(bool allow) { allowLiveImport_ = allow; }
