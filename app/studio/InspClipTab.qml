@@ -44,7 +44,38 @@ ColumnLayout {
         Field { visible: !!pane.insp.clipData && pane.insp.clipData.kind === "video"; label: qsTr("Desde la fuente"); value: pane.insp.clipData ? Studio.timecode(pane.insp.clipData.in) : "" }
         Field {
             label: qsTr("Tipo")
-            value: !pane.insp.clipData ? "" : ({ video: qsTr("Video"), image: qsTr("Imagen"), text: qsTr("Título"), audio: qsTr("Audio"), comp: qsTr("Precomposición") })[pane.insp.clipData.kind] || pane.insp.clipData.kind
+            value: !pane.insp.clipData ? "" : ({
+                video: qsTr("Video"), image: qsTr("Imagen"), text: qsTr("Título"),
+                audio: qsTr("Audio"), comp: qsTr("Precomposición"),
+                solid: qsTr("Sólido"), "null": qsTr("Objeto Nulo"),
+                adjustment: qsTr("Capa de Ajuste"), shape: qsTr("Forma"),
+                model3d: qsTr("Modelo 3D"), camera: qsTr("Cámara 3D")
+            })[pane.insp.clipData.kind] || pane.insp.clipData.kind
+        }
+        ColumnLayout {
+            visible: !!pane.insp.clipData && pane.insp.clipData.kind === "solid"
+            Layout.fillWidth: true
+            spacing: 6
+            Text { text: qsTr("Color del sólido"); color: Theme.text2; font { family: Theme.sans; pixelSize: Theme.fontSmall } }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                Repeater {
+                    model: ["#0b0e17", "#1e1b4b", "#0f172a", "#ffffff", "#8b5cf6", "#06d6a0", "#ef4444", "#f59e0b"]
+                    delegate: Rectangle {
+                        required property string modelData
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 22
+                        radius: 6
+                        color: modelData
+                        border {
+                            width: (pane.insp.clipData && pane.insp.clipData.solidColor === modelData) ? 2 : 1
+                            color: (pane.insp.clipData && pane.insp.clipData.solidColor === modelData) ? Theme.interactive : Theme.lineStrong
+                        }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Studio.setSolidColor(pane.insp.clipId, modelData) }
+                    }
+                }
+            }
         }
         TextButton {
             visible: !!pane.insp.clipData && pane.insp.clipData.kind === "comp"
@@ -147,6 +178,31 @@ ColumnLayout {
             rowSpacing: Theme.s2
             TextButton { Layout.fillWidth: true; iconName: "split"; text: qsTr("Dividir"); onClicked: Studio.split(pane.insp.clipId) }
             TextButton { Layout.fillWidth: true; iconName: "plus"; text: qsTr("Duplicar"); onClicked: Studio.duplicateClip(pane.insp.clipId) }
+            TextButton {
+                Layout.fillWidth: true
+                iconName: "camera"
+                text: qsTr("Congelar")
+                ToolTip.text: qsTr("Inserta un fotograma congelado de 2 s en el cabezal")
+                onClicked: Studio.freezeFrame(pane.insp.clipId, 2.0)
+            }
+            TextButton {
+                visible: !!pane.insp.clipData && pane.insp.clipData.kind === "video"
+                Layout.fillWidth: true
+                iconName: "refresh"
+                kind: (pane.insp.clipData && pane.insp.clipData.reversed) ? "accent" : "default"
+                text: (pane.insp.clipData && pane.insp.clipData.reversed) ? qsTr("Normal") : qsTr("Invertir")
+                ToolTip.text: qsTr("Invierte el sentido de reproducción del clip")
+                onClicked: Studio.reverseClip(pane.insp.clipId)
+            }
+            TextButton {
+                visible: !!pane.insp.clipData && pane.insp.clipData.kind === "video"
+                Layout.fillWidth: true
+                Layout.columnSpan: 2
+                iconName: "audio"
+                text: qsTr("Separar audio a pista A")
+                ToolTip.text: qsTr("Silencia el video y extrae el audio sincronizado a una pista independiente")
+                onClicked: Studio.detachAudio(pane.insp.clipId)
+            }
             TextButton { Layout.fillWidth: true; kind: "danger"; iconName: "trash"; text: qsTr("Eliminar"); onClicked: Studio.removeClip(pane.insp.clipId, false) }
             TextButton { Layout.fillWidth: true; kind: "danger"; iconName: "close-gap"; text: qsTr("Y cerrar hueco"); onClicked: Studio.removeClip(pane.insp.clipId, true) }
         }

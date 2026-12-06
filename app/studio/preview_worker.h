@@ -205,6 +205,14 @@ public slots:
     void setModel3DStyle(quint32 clipId, const QVariantMap& changes);
     void addText3D(const QString& text, const QVariantMap& opts = {});
     void extrudeClipTo3D(quint32 clipId, double depth = 0.28);
+    // Capas AE + MOGA (Bloque 1): Sólido, Nulo, Capa de ajuste, Congelar, Invertir, Separar audio
+    void addSolid(const QString& colorHex = QStringLiteral("#1e1b4b"), qint64 durationUs = 5'000'000);
+    void setSolidColor(quint32 clipId, const QString& colorHex);
+    void addNullLayer(qint64 durationUs = 5'000'000);
+    void addAdjustmentLayer(qint64 durationUs = 5'000'000);
+    void freezeFrame(quint32 clipId, qint64 durationUs = 2'000'000);
+    void reverseClip(quint32 clipId);
+    void detachAudio(quint32 clipId);
     void setShapeStyle(quint32 clipId, const QVariantMap& changes);
     // El camino libre de una forma (type == "path"), editable en el lienzo:
     // coordenadas en fracciones del lado corto, con el origen en el centro.
@@ -378,6 +386,8 @@ private:
     SourceId shapeSource(const ShapeStyle& s, SourceId reuse);
     SourceId shaderSource(const QString& preset, SourceId reuse = 0);
     SourceId model3DSource(const struct Model3DStyle& s, SourceId reuse = 0);
+    SourceId solidSource(const QString& colorHex, SourceId reuse = 0);
+    SourceId nullSource(SourceId reuse = 0);
     bool refreshShape(Clip& c, bool force);
     // Mutar el camino libre y rehacer la fuente en un solo paso de deshacer.
     void editShapePath(quint32 clipId, const std::function<void(dcore::Path&)>& fn, const QString& what);

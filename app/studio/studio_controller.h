@@ -333,6 +333,14 @@ public:
     Q_INVOKABLE void setModel3DStyle(int clipId, const QVariantMap& changes);
     Q_INVOKABLE void addText3D(const QString& text = QStringLiteral("DEATHCORE"), const QVariantMap& opts = {});
     Q_INVOKABLE void extrudeClipTo3D(int clipId, double depth = 0.28);
+    // Capas AE + MOGA (Bloque 1)
+    Q_INVOKABLE void addSolid(const QString& colorHex = QStringLiteral("#1e1b4b"), double durationSec = 5.0);
+    Q_INVOKABLE void setSolidColor(int clipId, const QString& colorHex);
+    Q_INVOKABLE void addNullLayer(double durationSec = 5.0);
+    Q_INVOKABLE void addAdjustmentLayer(double durationSec = 5.0);
+    Q_INVOKABLE void freezeFrame(int clipId, double durationSec = 2.0);
+    Q_INVOKABLE void reverseClip(int clipId);
+    Q_INVOKABLE void detachAudio(int clipId);
     Q_INVOKABLE void setShapeStyle(int clipId, const QVariantMap& changes);
     // Las máscaras vectoriales de una capa (After Effects ✓).
     Q_INVOKABLE void addMask(int clipId);
@@ -600,6 +608,13 @@ signals:
     void reqSetModel3DStyle(quint32 clipId, const QVariantMap& changes);
     void reqAddText3D(const QString& text, const QVariantMap& opts);
     void reqExtrudeClipTo3D(quint32 clipId, double depth);
+    void reqAddSolid(const QString& colorHex, qint64 durationUs);
+    void reqSetSolidColor(quint32 clipId, const QString& colorHex);
+    void reqAddNullLayer(qint64 durationUs);
+    void reqAddAdjustmentLayer(qint64 durationUs);
+    void reqFreezeFrame(quint32 clipId, qint64 durationUs);
+    void reqReverseClip(quint32 clipId);
+    void reqDetachAudio(quint32 clipId);
     void reqSetShapeStyle(quint32 clipId, const QVariantMap& changes);
     void reqAddMask(quint32 clipId);
     void reqAddMaskPath(quint32 clipId, const QVariantList& path);

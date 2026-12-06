@@ -1102,8 +1102,9 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
     // exclusivamente sobre el video compuesto.
     for (auto& track : tl.videoTracks()) {
         if (track->type() != TrackType::Effects && track->type() != TrackType::ColorAdjust) continue;
+        if (track->muted) continue;
         for (auto& clip : track->clips_) {
-            if (!clip || !clip->covers(t) || clip->fxChain.empty()) continue;
+            if (!clip || clip->hidden || !clip->covers(t) || clip->fxChain.empty()) continue;
 
             // PERF (mismo atajo de "cadena muerta" que ya existe arriba para
             // processClip(), líneas 88-99 — este bloque de canal de ajuste no
@@ -1141,8 +1142,16 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
             // no puede leer y escribir la misma imagen); "blit" de vuelta
             // reusando convert() como copia con blend Normal/opacity 1.
             cur->transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-            compositor_.convert(cmd, cur->view, compositor_.regularSampler(),
-                                cur->width, cur->height, finalTarget_, pool);
+            const float adjOp = std::clamp(clip->opacity.evaluate(t), 0.f, 1.f);
+            if (adjOp >= 0.999f) {
+                compositor_.convert(cmd, cur->view, compositor_.regularSampler(),
+                                    cur->width, cur->height, finalTarget_, pool);
+            } else if (adjOp > 0.001f) {
+                LayerInput ali{cur->view, compositor_.regularSampler(), adjOp,
+                               BlendMode::Normal, Mat3::identity(),
+                               cur->width, cur->height, 0, 0, 0.f, 0, float(t) / 1'000'000.f};
+                compositor_.composite(cmd, std::span(&ali, 1), finalTarget_, pool, false);
+            }
         }
     }
 

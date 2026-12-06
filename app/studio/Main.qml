@@ -171,8 +171,15 @@ ApplicationWindow {
                 title: qsTr("Clip")
                 Platform.MenuItem { text: qsTr("Añadir título  (T)"); onTriggered: Studio.addText() }
                 Platform.MenuItem { text: qsTr("Añadir Letras 3D"); onTriggered: Studio.addText3D("DEATHCORE") }
+                Platform.MenuItem { text: qsTr("Añadir Sólido"); onTriggered: Studio.addSolid("#1e1b4b", 5.0) }
+                Platform.MenuItem { text: qsTr("Añadir Objeto Nulo (3D)"); onTriggered: Studio.addNullLayer(5.0) }
+                Platform.MenuItem { text: qsTr("Añadir Capa de Ajuste"); onTriggered: Studio.addAdjustmentLayer(5.0) }
                 Platform.MenuItem { text: qsTr("Añadir Cámara 3D"); onTriggered: { Studio.addCamera({}); WorkspaceLayout.focusPanel("3d", "right") } }
                 Platform.MenuItem { text: qsTr("Añadir Luz 3D"); onTriggered: { Studio.setLightEnabled(true); WorkspaceLayout.focusPanel("3d", "right") } }
+                Platform.MenuSeparator {}
+                Platform.MenuItem { text: qsTr("Congelar fotograma (2 s)"); enabled: win.selectedClipId > 0; onTriggered: Studio.freezeFrame(win.selectedClipId, 2.0) }
+                Platform.MenuItem { text: qsTr("Invertir clip (reversa)"); enabled: win.selectedClipId > 0; onTriggered: Studio.reverseClip(win.selectedClipId) }
+                Platform.MenuItem { text: qsTr("Separar audio a pista A"); enabled: win.selectedClipId > 0; onTriggered: Studio.detachAudio(win.selectedClipId) }
                 Platform.MenuSeparator {}
                 Platform.MenuItem { text: qsTr("Precomponer"); shortcut: "Ctrl+Shift+C"; enabled: win.selectedClipId > 0 || timeline.selection.length > 0; onTriggered: timeline.precomposeSelection() }
                 Platform.MenuItem { text: qsTr("Salir de la precomposición"); enabled: Studio.compPath.length > 1; onTriggered: Studio.closeComp(1) }

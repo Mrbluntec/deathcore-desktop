@@ -3,13 +3,19 @@
 // generada que se pinta en cada fotograma. Cada orden = un paso de deshacer.
 #include "preview_worker.h"
 #include "app_log.h"
+#include "../../platform/desktop/gpu_transfer.h"
 #include "model3d_render.h"
 #include "path_painter.h"
 #include "shader_elements.h"
 #include "shape_render.h"
+#include <QColor>
+#include <QDateTime>
+#include <QDir>
 #include <QHash>
+#include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QStandardPaths>
 #include <algorithm>
 
 using namespace dcore;
@@ -287,6 +293,22 @@ bool PreviewWorker::refreshShape(Clip& c, bool force) {
         }
         return true;
     }
+    if (c.text.bitmapPath.rfind("solid:", 0) == 0) {
+        const QString hex = QString::fromStdString(c.text.bitmapPath.substr(6));
+        if (force || !sources_.count(c.sourceId)) {
+            if (const SourceId src = solidSource(hex, 0)) c.sourceId = src;
+        }
+        return true;
+    }
+    if (c.text.bitmapPath == "null:") {
+        if (force || !sources_.count(c.sourceId)) {
+            if (const SourceId src = nullSource(0)) c.sourceId = src;
+        }
+        return true;
+    }
+    if (c.text.bitmapPath == "adj:") {
+        return true;
+    }
     ShapeStyle s;
     if (!ShapeStyle::fromClip(c, &s)) return false;
     const double d = double(c.duration) / 1e6;
@@ -556,4 +578,277 @@ void PreviewWorker::extrudeClipTo3D(quint32 clipId, double depth) {
     }
 
     emit notice(tr("Selecciona un Texto, Forma o Imagen/Logo para extruirlo a 3D."), true);
+}
+
+// ── Bloque 1: Sólido, Objeto Nulo, Capa de Ajuste, Congelar, Invertir, Separar audio ──
+
+SourceId PreviewWorker::solidSource(const QString& colorHex, SourceId reuse) {
+    QColor col(colorHex);
+    if (!col.isValid()) col = QColor(30, 27, 75, 255);
+    const QString norm = col.name(QColor::HexRgb);
+    const uint8_t r = uint8_t(col.red()), g = uint8_t(col.green()), b = uint8_t(col.blue()), a = uint8_t(col.alpha());
+    const SourceId id = reuse && renderer_->isGenerator(reuse) ? reuse : renderer_->allocateId();
+    renderer_->setGenerator(id, [r, g, b, a](TimeUs, uint32_t W, uint32_t H, std::vector<uint8_t>& out) {
+        const size_t n = size_t(W) * size_t(H);
+        out.resize(n * 4);
+        uint8_t* p = out.data();
+        for (size_t i = 0; i < n; ++i) {
+            p[i * 4 + 0] = r;
+            p[i * 4 + 1] = g;
+            p[i * 4 + 2] = b;
+            p[i * 4 + 3] = a;
+        }
+        return true;
+    }, false);
+    sources_[id] = {tr("Sólido %1").arg(norm.toUpper()), "solid", 0, tr("Sólido"), QStringLiteral("solid:") + norm};
+    return id;
+}
+
+SourceId PreviewWorker::nullSource(SourceId reuse) {
+    const SourceId id = reuse && renderer_->isGenerator(reuse) ? reuse : renderer_->allocateId();
+    renderer_->setGenerator(id, [](TimeUs, uint32_t W, uint32_t H, std::vector<uint8_t>& out) {
+        out.assign(size_t(W) * size_t(H) * 4, 0);
+        return true;
+    }, false);
+    sources_[id] = {tr("Objeto Nulo"), "null", 0, tr("Nulo"), QStringLiteral("null:")};
+    return id;
+}
+
+static TrackId firstFreeVideoTrack(const Timeline& tl, TimeUs at, TimeUs dur) {
+    const auto& v = tl.videoTracks();
+    if (v.empty()) return 0;
+    for (size_t i = 1; i < v.size(); ++i) {
+        if (v[i]->type() == TrackType::Effects || v[i]->type() == TrackType::ColorAdjust || v[i]->type() == TrackType::Camera)
+            continue;
+        bool busy = false;
+        for (auto& c : v[i]->clips_)
+            if (c->start < at + dur && c->end() > at) { busy = true; break; }
+        if (!busy) return TrackId(i);
+    }
+    return TrackId(v.size());
+}
+
+void PreviewWorker::addSolid(const QString& colorHex, qint64 durationUs) {
+    if (!session_) return;
+    QColor col(colorHex);
+    if (!col.isValid()) col = QColor(30, 27, 75);
+    const QString norm = col.name(QColor::HexRgb);
+    const TimeUs at = position_;
+    const TimeUs dur = std::clamp<TimeUs>(durationUs, 200'000, 600'000'000);
+    const SourceId src = solidSource(norm, 0);
+    auto snap = session_->snapshot();
+    const TrackId track = firstFreeVideoTrack(*snap, at, dur);
+    ClipId id = 0;
+    session_->edit([&](Timeline& tl) {
+        while (tl.videoTracks().size() <= track)
+            tl.addVideoTrack(tl.videoTracks().empty() ? TrackType::Main : TrackType::Secondary);
+        auto c = std::make_unique<Clip>();
+        c->id = tl.nextClipId();
+        c->sourceId = src;
+        c->sourceType = SourceType::Image;
+        c->start = at;
+        c->duration = dur;
+        c->text.bitmapPath = std::string("solid:") + norm.toStdString();
+        if (Clip* added = tl.addClip(track, std::move(c))) id = added->id;
+        return id != 0;
+    });
+    if (!id) return;
+    logEdit(QStringLiteral("Sólido %1 añadido en %2 s").arg(norm.toUpper()).arg(double(at) / 1e6, 0, 'f', 2));
+    publish();
+    emit clipCreated(id);
+}
+
+void PreviewWorker::setSolidColor(quint32 clipId, const QString& colorHex) {
+    if (!session_) return;
+    auto snap = session_->snapshot();
+    const Clip* c = EditSession::findClip(*snap, clipId);
+    if (!c || c->text.bitmapPath.rfind("solid:", 0) != 0) return;
+    QColor col(colorHex);
+    if (!col.isValid()) return;
+    const QString norm = col.name(QColor::HexRgb);
+    const SourceId src = solidSource(norm, 0);
+    session_->edit([&](Timeline& tl) {
+        Clip* m = EditSession::findClipMut(tl, clipId);
+        if (!m) return false;
+        m->sourceId = src;
+        m->text.bitmapPath = std::string("solid:") + norm.toStdString();
+        return true;
+    });
+    logEdit(QStringLiteral("Color de sólido → %1").arg(norm.toUpper()));
+    publish();
+}
+
+void PreviewWorker::addNullLayer(qint64 durationUs) {
+    if (!session_) return;
+    const TimeUs at = position_;
+    const TimeUs dur = std::clamp<TimeUs>(durationUs, 200'000, 600'000'000);
+    const SourceId src = nullSource(0);
+    auto snap = session_->snapshot();
+    const TrackId track = firstFreeVideoTrack(*snap, at, dur);
+    ClipId id = 0;
+    session_->edit([&](Timeline& tl) {
+        while (tl.videoTracks().size() <= track)
+            tl.addVideoTrack(tl.videoTracks().empty() ? TrackType::Main : TrackType::Secondary);
+        auto c = std::make_unique<Clip>();
+        c->id = tl.nextClipId();
+        c->sourceId = src;
+        c->sourceType = SourceType::Image;
+        c->start = at;
+        c->duration = dur;
+        c->layer3d.is3D = true;
+        c->text.bitmapPath = "null:";
+        if (Clip* added = tl.addClip(track, std::move(c))) id = added->id;
+        return id != 0;
+    });
+    if (!id) return;
+    logEdit(QStringLiteral("Objeto Nulo añadido en %1 s").arg(double(at) / 1e6, 0, 'f', 2));
+    publish();
+    emit clipCreated(id);
+}
+
+void PreviewWorker::addAdjustmentLayer(qint64 durationUs) {
+    if (!session_) return;
+    const TimeUs at = position_;
+    const TimeUs dur = std::clamp<TimeUs>(durationUs, 200'000, 600'000'000);
+    ClipId id = 0;
+    session_->edit([&](Timeline& tl) {
+        // Reusar una pista TrackType::Effects libre o crear una nueva
+        TrackId track = TrackId(tl.videoTracks().size());
+        for (size_t i = 0; i < tl.videoTracks().size(); ++i) {
+            if (tl.videoTracks()[i]->type() != TrackType::Effects) continue;
+            bool busy = false;
+            for (auto& c : tl.videoTracks()[i]->clips_)
+                if (c->start < at + dur && c->end() > at) { busy = true; break; }
+            if (!busy) { track = TrackId(i); break; }
+        }
+        if (track >= tl.videoTracks().size())
+            track = tl.addEffectsTrack();
+        auto c = std::make_unique<Clip>();
+        c->id = tl.nextClipId();
+        c->sourceId = 0;
+        c->sourceType = SourceType::Image;
+        c->start = at;
+        c->duration = dur;
+        c->text.bitmapPath = "adj:";
+        if (Clip* added = tl.addClip(track, std::move(c))) id = added->id;
+        return id != 0;
+    });
+    if (!id) return;
+    logEdit(QStringLiteral("Capa de Ajuste añadida en %1 s").arg(double(at) / 1e6, 0, 'f', 2));
+    publish();
+    emit clipCreated(id);
+}
+
+void PreviewWorker::freezeFrame(quint32 clipId, qint64 durationUs) {
+    if (!session_ || !renderer_) return;
+    auto snap = session_->snapshot();
+    const Clip* c = EditSession::findClip(*snap, clipId);
+    const TimeUs t = c ? std::clamp(position_, c->start, std::max(c->start, c->end() - 1000)) : position_;
+    gpuGate_.lockVisor();
+    const uint64_t v = renderer_->render(*snap, t);
+    const bool ok = v && renderer_->wait(v) && dcore::desktop::readbackRgba(*ctx_, renderer_->target(), pixels_);
+    gpuGate_.unlockVisor();
+    if (!ok) {
+        emit notice(tr("No se pudo capturar el fotograma para congelar."), true);
+        return;
+    }
+    QImage img(pixels_.data(), int(w_), int(h_), int(w_) * 4, QImage::Format_RGBA8888_Premultiplied);
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/freezes");
+    QDir().mkpath(dir);
+    const QString path = dir + QStringLiteral("/freeze_%1.png").arg(QDateTime::currentMSecsSinceEpoch());
+    if (!img.convertToFormat(QImage::Format_RGBA8888).save(path, "PNG")) {
+        emit notice(tr("No se pudo guardar la imagen del fotograma congelado."), true);
+        return;
+    }
+    QString why;
+    const SourceId src = registerImageFile(path, &why);
+    if (!src) {
+        emit notice(tr("No se pudo registrar el fotograma congelado: %1").arg(why), true);
+        return;
+    }
+    sources_[src].name = tr("Congelado %1s").arg(double(t) / 1e6, 0, 'f', 2);
+    const TimeUs at = position_;
+    const TimeUs dur = std::clamp<TimeUs>(durationUs, 200'000, 600'000'000);
+    const TrackId track = firstFreeVideoTrack(*snap, at, dur);
+    ClipId id = 0;
+    session_->edit([&](Timeline& tl) {
+        while (tl.videoTracks().size() <= track)
+            tl.addVideoTrack(tl.videoTracks().empty() ? TrackType::Main : TrackType::Secondary);
+        auto fc = std::make_unique<Clip>();
+        fc->id = tl.nextClipId();
+        fc->sourceId = src;
+        fc->sourceType = SourceType::Image;
+        fc->start = at;
+        fc->duration = dur;
+        if (Clip* added = tl.addClip(track, std::move(fc))) id = added->id;
+        return id != 0;
+    });
+    if (!id) return;
+    logEdit(QStringLiteral("Fotograma congelado (%1 s) insertado en %2 s").arg(double(dur) / 1e6, 0, 'f', 2).arg(double(at) / 1e6, 0, 'f', 2));
+    publish();
+    emit clipCreated(id);
+}
+
+void PreviewWorker::reverseClip(quint32 clipId) {
+    if (!session_) return;
+    bool nowReversed = false;
+    const bool ok = session_->edit([&](Timeline& tl) {
+        Clip* c = EditSession::findClipMut(tl, clipId);
+        if (!c) return false;
+        const auto& segs = c->timeMap.segments();
+        const bool wasRev = !segs.empty() && segs.front().speed < 0.0;
+        const double absSpd = !segs.empty() ? std::clamp(std::fabs(segs.front().speed), 0.05, 100.0) : 1.0;
+        if (wasRev) {
+            c->timeMap.setSegments({{0, 0, absSpd}});
+            nowReversed = false;
+        } else {
+            const TimeUs srcSpan = std::max<TimeUs>(0, TimeUs(std::llround(double(c->duration) * absSpd)));
+            c->timeMap.setSegments({{0, srcSpan, -absSpd}});
+            nowReversed = true;
+        }
+        return true;
+    });
+    if (!ok) return;
+    logEdit(QStringLiteral("%1 %2").arg(clipLabel(clipId)).arg(nowReversed ? QStringLiteral("invertido (reversa)") : QStringLiteral("en sentido normal")));
+    publish();
+}
+
+void PreviewWorker::detachAudio(quint32 clipId) {
+    if (!session_) return;
+    auto snap = session_->snapshot();
+    const Clip* orig = EditSession::findClip(*snap, clipId);
+    if (!orig || orig->sourceType != SourceType::Video || orig->sourceId == 0) {
+        emit notice(tr("Selecciona un clip de video con audio para separar la pista de audio."), true);
+        return;
+    }
+    ClipId audioId = 0;
+    session_->edit([&](Timeline& tl) {
+        Clip* vc = EditSession::findClipMut(tl, clipId);
+        if (!vc) return false;
+        vc->muted = true;
+        TrackId aTrack = TrackId(tl.audioTracks().size());
+        for (size_t i = 0; i < tl.audioTracks().size(); ++i) {
+            bool busy = false;
+            for (auto& c : tl.audioTracks()[i]->clips_)
+                if (c->start < vc->end() && c->end() > vc->start) { busy = true; break; }
+            if (!busy) { aTrack = TrackId(i); break; }
+        }
+        if (aTrack >= tl.audioTracks().size()) aTrack = tl.addAudioTrack();
+        auto ac = std::make_unique<Clip>();
+        ac->id = tl.nextClipId();
+        ac->sourceId = vc->sourceId;
+        ac->sourceType = SourceType::Video;
+        ac->start = vc->start;
+        ac->in = vc->in;
+        ac->duration = vc->duration;
+        ac->timeMap = vc->timeMap;
+        ac->volume = vc->volume;
+        ac->muted = false;
+        if (Clip* added = tl.addClip(aTrack, std::move(ac), /*isAudioTrack=*/true)) audioId = added->id;
+        return audioId != 0;
+    });
+    if (!audioId) return;
+    logEdit(QStringLiteral("Audio separado de %1 → pista A").arg(clipLabel(clipId)));
+    publish();
+    emit clipCreated(audioId);
 }

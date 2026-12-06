@@ -490,7 +490,10 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
             {"id", c.id}, {"name", name}, {"source", c.sourceId}, {"start", double(c.start)}, {"duration", double(c.duration)},
             {"in", double(c.in)}, {"kind", kind},
             {"effects", fx}, {"keyframes", keyList}, {"hidden", c.hidden}, {"muted", c.muted},
-            {"speed", c.timeMap.toSource(1'000'000) / 1e6}, {"fx", fxDetail},
+            {"speed", c.timeMap.segments().empty() ? 1.0 : std::fabs(c.timeMap.segments().front().speed)},
+            {"reversed", !c.timeMap.segments().empty() && c.timeMap.segments().front().speed < 0.0},
+            {"speedRamp", c.timeMap.segments().size() > 1},
+            {"fx", fxDetail},
             // El 3D: si la capa es 3D, si recibe luz y su profundidad ✓.
             {"is3D", c.layer3d.is3D}, {"acceptLights", c.layer3d.acceptLights}, {"posZ", double(c.layer3d.posZ.evaluate(0))},
               {"posterizeFps", c.posterizeFps},
@@ -566,6 +569,18 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
         if (ShapeStyle::fromClip(c, &ss)) { m["kind"] = QStringLiteral("shape"); m["shape"] = ss.toMap(); m["anim"] = ss.anim.toMap(); m["name"] = sources_.count(c.sourceId) ? sources_.at(c.sourceId).name : tr("Forma"); }
         Model3DStyle m3d;
         if (Model3DStyle::fromClip(c, &m3d)) { m["kind"] = QStringLiteral("model3d"); m["model3d"] = m3d.toMap(); m["name"] = sources_.count(c.sourceId) ? sources_.at(c.sourceId).name : tr("Modelo 3D"); }
+        if (c.text.bitmapPath.rfind("solid:", 0) == 0) {
+            const QString hex = QString::fromStdString(c.text.bitmapPath.substr(6));
+            m["kind"] = QStringLiteral("solid");
+            m["solidColor"] = hex;
+            m["name"] = tr("Sólido %1").arg(hex.toUpper());
+        } else if (c.text.bitmapPath == "null:") {
+            m["kind"] = QStringLiteral("null");
+            m["name"] = tr("Objeto Nulo");
+        } else if (c.text.bitmapPath == "adj:") {
+            m["kind"] = QStringLiteral("adjustment");
+            m["name"] = tr("Capa de Ajuste");
+        }
         if (!c.behaviors.empty()) m["behaviors"] = describeBehaviors(c);
         // Las máscaras vectoriales de la capa (para el inspector ✓).
         if (!c.masks.empty()) {

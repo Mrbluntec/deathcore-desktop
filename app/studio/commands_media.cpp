@@ -290,6 +290,86 @@ void registerMediaCommands(Commands& R, StudioController& S) {
                return Commands::ok({{QStringLiteral("at"), r2(at >= 0 ? at : double(S.position()) / 1e6)},
                                     {QStringLiteral("image"), payload}});
            }});
+
+    // ── Bloque 1: Sólido, Objeto Nulo, Capa de Ajuste, Congelar, Invertir, Separar audio ──
+    constexpr CmdTraits MutAll = CmdTraits::Mutating | CmdTraits::Agent | CmdTraits::Palette;
+    constexpr CmdTraits MutClip = MutAll | CmdTraits::NeedsClip;
+
+    R.add({"add_solid", "Añadir capa sólida", "Clip",
+           "Añade una capa de color sólido en el cabezal (color HEX opcional y duración en segundos).",
+           {P("color", "string", "Color HEX, ej. #1e1b4b"), P("duration", "number", "Duración en segundos (5)")},
+           MutAll,
+           [&S](const QVariantMap& a) {
+               const QString col = a.value(QStringLiteral("color"), QStringLiteral("#1e1b4b")).toString();
+               const double dur = a.value(QStringLiteral("duration"), 5.0).toDouble();
+               S.addSolid(col, dur);
+               return Commands::ok({{QStringLiteral("color"), col}, {QStringLiteral("duration"), dur}});
+           }});
+
+    R.add({"set_solid_color", "Cambiar color de sólido", "Clip",
+           "Cambia el color HEX de una capa sólida existente.",
+           {P("clip", "integer", "ID del clip sólido", true), P("color", "string", "Nuevo color HEX", true)},
+           MutClip,
+           [&S](const QVariantMap& a) {
+               const int id = a.value(QStringLiteral("clip")).toInt();
+               const QString col = a.value(QStringLiteral("color")).toString();
+               if (id <= 0 || col.isEmpty()) return Commands::fail(QStringLiteral("Falta clip o color."));
+               S.setSolidColor(id, col);
+               return Commands::ok({{QStringLiteral("clip"), id}, {QStringLiteral("color"), col}});
+           }});
+
+    R.add({"add_null", "Añadir Objeto Nulo", "Clip",
+           "Añade un Objeto Nulo 3D invisible para controlar múltiples capas emparentadas.",
+           {P("duration", "number", "Duración en segundos (5)")},
+           MutAll,
+           [&S](const QVariantMap& a) {
+               const double dur = a.value(QStringLiteral("duration"), 5.0).toDouble();
+               S.addNullLayer(dur);
+               return Commands::ok({{QStringLiteral("duration"), dur}});
+           }});
+
+    R.add({"add_adjustment", "Añadir Capa de Ajuste", "Clip",
+           "Añade una Capa de Ajuste que aplica su cadena de efectos sobre todas las capas inferiores.",
+           {P("duration", "number", "Duración en segundos (5)")},
+           MutAll,
+           [&S](const QVariantMap& a) {
+               const double dur = a.value(QStringLiteral("duration"), 5.0).toDouble();
+               S.addAdjustmentLayer(dur);
+               return Commands::ok({{QStringLiteral("duration"), dur}});
+           }});
+
+    R.add({"freeze_frame", "Congelar fotograma", "Clip",
+           "Captura el fotograma actual en el cabezal y lo inserta como imagen congelada.",
+           {P("clip", "integer", "ID del clip (opcional)"), P("duration", "number", "Duración en segundos (2)")},
+           MutAll,
+           [&S](const QVariantMap& a) {
+               const int id = a.value(QStringLiteral("clip"), 0).toInt();
+               const double dur = a.value(QStringLiteral("duration"), 2.0).toDouble();
+               S.freezeFrame(id, dur);
+               return Commands::ok({{QStringLiteral("clip"), id}, {QStringLiteral("duration"), dur}});
+           }});
+
+    R.add({"reverse_clip", "Invertir clip (reversa)", "Clip",
+           "Invierte el sentido de reproducción del clip seleccionado (o lo restaura a normal).",
+           {P("clip", "integer", "ID del clip", true)},
+           MutClip,
+           [&S](const QVariantMap& a) {
+               const int id = a.value(QStringLiteral("clip")).toInt();
+               if (id <= 0) return Commands::fail(QStringLiteral("Falta el ID del clip."));
+               S.reverseClip(id);
+               return Commands::ok({{QStringLiteral("clip"), id}});
+           }});
+
+    R.add({"detach_audio", "Separar audio", "Clip",
+           "Silencia el audio del clip de video y crea una pista de audio independiente sincronizada.",
+           {P("clip", "integer", "ID del clip de video", true)},
+           MutClip,
+           [&S](const QVariantMap& a) {
+               const int id = a.value(QStringLiteral("clip")).toInt();
+               if (id <= 0) return Commands::fail(QStringLiteral("Falta el ID del clip."));
+               S.detachAudio(id);
+               return Commands::ok({{QStringLiteral("clip"), id}});
+           }});
 }
 
 } // namespace dcore::studio

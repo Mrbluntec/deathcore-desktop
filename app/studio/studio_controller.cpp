@@ -154,6 +154,13 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
     connect(this, &StudioController::reqSetModel3DStyle, W, &PreviewWorker::setModel3DStyle);
     connect(this, &StudioController::reqAddText3D, W, &PreviewWorker::addText3D);
     connect(this, &StudioController::reqExtrudeClipTo3D, W, &PreviewWorker::extrudeClipTo3D);
+    connect(this, &StudioController::reqAddSolid, W, &PreviewWorker::addSolid);
+    connect(this, &StudioController::reqSetSolidColor, W, &PreviewWorker::setSolidColor);
+    connect(this, &StudioController::reqAddNullLayer, W, &PreviewWorker::addNullLayer);
+    connect(this, &StudioController::reqAddAdjustmentLayer, W, &PreviewWorker::addAdjustmentLayer);
+    connect(this, &StudioController::reqFreezeFrame, W, &PreviewWorker::freezeFrame);
+    connect(this, &StudioController::reqReverseClip, W, &PreviewWorker::reverseClip);
+    connect(this, &StudioController::reqDetachAudio, W, &PreviewWorker::detachAudio);
     connect(this, &StudioController::reqSetShapeStyle, W, &PreviewWorker::setShapeStyle);
     connect(this, &StudioController::reqAddMask, W, &PreviewWorker::addMask);
     connect(this, &StudioController::reqAddMaskPath, W, &PreviewWorker::addMaskPath);
@@ -571,6 +578,13 @@ void StudioController::addModel3D(const QString& source, const QVariantMap& opts
 void StudioController::setModel3DStyle(int clipId, const QVariantMap& changes) { if (clipId > 0) emit reqSetModel3DStyle(quint32(clipId), changes); }
 void StudioController::addText3D(const QString& text, const QVariantMap& opts) { emit reqAddText3D(text, opts); }
 void StudioController::extrudeClipTo3D(int clipId, double depth) { if (clipId > 0) emit reqExtrudeClipTo3D(quint32(clipId), depth); }
+void StudioController::addSolid(const QString& colorHex, double durationSec) { emit reqAddSolid(colorHex, qint64(std::max(0.2, durationSec) * 1e6)); }
+void StudioController::setSolidColor(int clipId, const QString& colorHex) { if (clipId > 0) emit reqSetSolidColor(quint32(clipId), colorHex); }
+void StudioController::addNullLayer(double durationSec) { emit reqAddNullLayer(qint64(std::max(0.2, durationSec) * 1e6)); }
+void StudioController::addAdjustmentLayer(double durationSec) { emit reqAddAdjustmentLayer(qint64(std::max(0.2, durationSec) * 1e6)); }
+void StudioController::freezeFrame(int clipId, double durationSec) { emit reqFreezeFrame(quint32(std::max(0, clipId)), qint64(std::max(0.2, durationSec) * 1e6)); }
+void StudioController::reverseClip(int clipId) { if (clipId > 0) emit reqReverseClip(quint32(clipId)); }
+void StudioController::detachAudio(int clipId) { if (clipId > 0) emit reqDetachAudio(quint32(clipId)); }
 void StudioController::setShapeStyle(int id, const QVariantMap& m) { if (id > 0) emit reqSetShapeStyle(quint32(id), m); }
 void StudioController::addMask(int clipId) { if (clipId > 0) emit reqAddMask(quint32(clipId)); }
 void StudioController::addMaskPath(int clipId, const QVariantList& path) { if (clipId > 0) emit reqAddMaskPath(quint32(clipId), path); }
