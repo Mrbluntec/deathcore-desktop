@@ -567,6 +567,59 @@ int main() {
         pieces = lottie::trimPath(arc, 0, 50, 0);
         if (pieces.size() == 1)
             checkNear(lottie::pathLength(pieces[0]), arcLen / 2, 3.0, "la mitad de la semicircunferencia");
+
+        // Rango vacío (Inicio == Fin): no dibuja nada (ni parte el trazado).
+        pieces = lottie::trimPath(arc, 40, 40, 0);
+        check(pieces.empty(), "un recorte vacío (inicio == fin) no dibuja nada");
+
+        // Curvas Bézier cúbicas con tangentes reales: recortar dentro de un
+        // solo segmento (s0 == s1) y entre varios segmentos (s0 < s1) sigue
+        // fielmente la curva original sin distorsionar las tangentes.
+        lottie::ShapePath wave;
+        wave.vertices.push_back({0.f, 0.f, 0.f, 0.f, 80.f, -120.f, false});
+        wave.vertices.push_back({200.f, 0.f, -80.f, 120.f, 80.f, -120.f, false});
+        wave.vertices.push_back({400.f, 0.f, -80.f, 120.f, 0.f, 0.f, false});
+        auto evalWaveSeg = [&](size_t seg, double u, double& x, double& y) {
+            const auto& a = wave.vertices[seg];
+            const auto& b = wave.vertices[seg + 1];
+            const double m = 1.0 - u;
+            const double x1 = a.x + a.outX, y1 = a.y + a.outY;
+            const double x2 = b.x + b.inX, y2 = b.y + b.inY;
+            x = m*m*m*a.x + 3*m*m*u*x1 + 3*m*u*u*x2 + u*u*u*b.x;
+            y = m*m*m*a.y + 3*m*m*u*y1 + 3*m*u*u*y2 + u*u*u*b.y;
+        };
+        auto maxDistToWave = [&](const lottie::ShapePath& sub) {
+            double worst = 0.0;
+            for (size_t si = 0; si + 1 < sub.vertices.size(); ++si) {
+                const auto& a = sub.vertices[si];
+                const auto& b = sub.vertices[si + 1];
+                const double x1 = a.x + a.outX, y1 = a.y + a.outY;
+                const double x2 = b.x + b.inX, y2 = b.y + b.inY;
+                for (int k = 0; k <= 16; ++k) {
+                    const double u = double(k) / 16.0, m = 1.0 - u;
+                    const double px = m*m*m*a.x + 3*m*m*u*x1 + 3*m*u*u*x2 + u*u*u*b.x;
+                    const double py = m*m*m*a.y + 3*m*m*u*y1 + 3*m*u*u*y2 + u*u*u*b.y;
+                    double best = 1e9;
+                    for (size_t wi = 0; wi + 1 < wave.vertices.size(); ++wi) {
+                        for (int wk = 0; wk <= 200; ++wk) {
+                            double wx, wy;
+                            evalWaveSeg(wi, double(wk) / 200.0, wx, wy);
+                            best = std::min(best, std::hypot(px - wx, py - wy));
+                        }
+                    }
+                    worst = std::max(worst, best);
+                }
+            }
+            return worst;
+        };
+        auto singleSeg = lottie::trimPath(wave, 10, 40, 0);
+        check(singleSeg.size() == 1, "recorte dentro de un segmento curvo da un trozo");
+        if (singleSeg.size() == 1)
+            check(maxDistToWave(singleSeg[0]) < 1.5, "el recorte en un segmento curvo sigue fielmente el trazo");
+        auto multiSeg = lottie::trimPath(wave, 15, 85, 0);
+        check(multiSeg.size() == 1, "recorte entre segmentos curvos da un trozo");
+        if (multiSeg.size() == 1)
+            check(maxDistToWave(multiSeg[0]) < 1.5, "el recorte entre segmentos curvos sigue fielmente el trazo");
     }
 
     // El "tm" de Lottie se aplica al trazo, no al relleno.

@@ -104,6 +104,7 @@ Item {
         }
         Studio.addShape({
             type: "path",
+            anim: { "in": "none", "out": "none" },
             style: {
                 type: "path",
                 path: list,

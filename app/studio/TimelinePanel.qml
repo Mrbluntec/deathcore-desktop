@@ -559,8 +559,15 @@ Rectangle {
                             MenuItem {
                                 required property var modelData
                                 text: modelData[1]
-                                onTriggered: Studio.addShape({ type: modelData[0], style: modelData[0] === "line" || modelData[0] === "arrow"
-                                                               ? { w: 0.5, h: 0.12, draw: "in" } : (modelData[0] === "rect" || modelData[0] === "path" ? {} : { w: 0.35, h: 0.35 }) })
+                                onTriggered: {
+                                    const t = modelData[0];
+                                    const opts = {
+                                        type: t,
+                                        style: t === "line" || t === "arrow" ? { w: 0.5, h: 0.12, draw: "in" } : (t === "rect" || t === "path" ? {} : { w: 0.35, h: 0.35 })
+                                    };
+                                    if (t === "line" || t === "arrow" || t === "path") opts.anim = { "in": "none", "out": "none" };
+                                    Studio.addShape(opts)
+                                }
                             }
                         }
                     }

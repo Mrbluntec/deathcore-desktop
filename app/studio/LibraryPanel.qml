@@ -782,7 +782,7 @@ Rectangle {
                         { title: qsTr("Zócalo / Lower Third"), desc: qsTr("Rótulo inferior con caja oscura translúcida"), run: () => Studio.addTitle({ text: qsTr("Nombre · Cargo"), pos_y: 0.65, style: { size: 54, weight: 700, align: 0, box: true } }) },
                         { title: qsTr("Llamada de marca"), desc: qsTr("Subtítulo minimalista en la parte baja"), run: () => Studio.addTitle({ text: qsTr("MÁS ALLÁ DEL RENDIMIENTO"), pos_y: 0.72, style: { size: 42, weight: 600, align: 1 } }) },
                         { title: qsTr("Rectángulo de fondo"), desc: qsTr("Forma vectorial editable en el cabezal"), run: () => Studio.addShape({ type: "rect", style: { w: 0.6, h: 0.2 } }) },
-                        { title: qsTr("Flecha señaladora"), desc: qsTr("Trazo animado para destacar un detalle"), run: () => Studio.addShape({ type: "arrow", style: { w: 0.45, h: 0.12, draw: "in" } }) }
+                        { title: qsTr("Flecha señaladora"), desc: qsTr("Trazo animado para destacar un detalle"), run: () => Studio.addShape({ type: "arrow", style: { w: 0.45, h: 0.12, draw: "in" }, anim: { "in": "none", "out": "none" } }) }
                     ]
                     if (lib.workspace === 2) return [
                         { title: qsTr("Pila de etalonaje completa"), desc: qsTr("Añade ruedas de color + curvas + LUT"), run: () => Studio.ensureColorGrade(lib.selectedClipId) },
@@ -800,8 +800,8 @@ Rectangle {
                         { title: qsTr("Pentágono"), desc: qsTr("Polígono regular de 5 lados"), run: () => Studio.addShape({ type: "polygon", style: { w: 0.36, h: 0.36, points: 5, fill: true, fillColor: "#ffff5a6e" } }) },
                         { title: qsTr("Hexágono"), desc: qsTr("Polígono regular de 6 lados"), run: () => Studio.addShape({ type: "polygon", style: { w: 0.36, h: 0.36, points: 6, fill: true, fillColor: "#ff8b5cf6" } }) },
                         { title: qsTr("Estrella (5 puntas)"), desc: qsTr("Estrella vectorial con radio interior ajustable"), run: () => Studio.addShape({ type: "star", style: { w: 0.38, h: 0.38, points: 5, fill: true, fillColor: "#ffffb547" } }) },
-                        { title: qsTr("Flecha animada"), desc: qsTr("Flecha con Trim Path de entrada"), run: () => Studio.addShape({ type: "arrow", style: { w: 0.48, h: 0.14, stroke: true, strokeColor: "#ffffffff", strokeWidth: 8, draw: "in" } }) },
-                        { title: qsTr("Línea / Separador"), desc: qsTr("Trazo limpio con animación de dibujado"), run: () => Studio.addShape({ type: "line", style: { w: 0.55, h: 0.02, stroke: true, strokeColor: "#ff06d6a0", strokeWidth: 6, draw: "in" } }) }
+                        { title: qsTr("Flecha animada"), desc: qsTr("Flecha con Trim Path de entrada"), run: () => Studio.addShape({ type: "arrow", style: { w: 0.48, h: 0.14, stroke: true, strokeColor: "#ffffffff", strokeWidth: 8, draw: "in" }, anim: { "in": "none", "out": "none" } }) },
+                        { title: qsTr("Línea / Separador"), desc: qsTr("Trazo limpio con animación de dibujado"), run: () => Studio.addShape({ type: "line", style: { w: 0.55, h: 0.02, stroke: true, strokeColor: "#ff06d6a0", strokeWidth: 6, draw: "in" }, anim: { "in": "none", "out": "none" } }) }
                     ]
                     if (lib.elementGroup === "3d") return [
                         { title: qsTr("Cámara 3D (Capa After Effects)"), desc: qsTr("Añade una capa de cámara 3D con FOV, enfoque y profundidad de campo animables"), run: () => { Studio.addCamera({}); WorkspaceLayout.focusPanel("3d", "right") } },

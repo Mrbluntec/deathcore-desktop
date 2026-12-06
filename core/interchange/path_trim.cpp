@@ -55,7 +55,7 @@ void splitCubic(const Cubic& c, double t, double& cx, double& cy,
     // La parte izquierda es P0,Q0,R0,S: su tangente de salida en P0 va hacia
     // Q0 y la de entrada en S viene de R0.
     leftOutX = q0x - c.x[0]; leftOutY = q0y - c.y[0];
-    leftInX = sx - r0x;  leftInY = sy - r0y;
+    leftInX = r0x - sx;  leftInY = r0y - sy;
     // La parte derecha es S,R1,Q2,P3: su tangente de salida en S va hacia R1
     // y la de entrada en P3 viene de Q2.
     rightOutX = r1x - sx;  rightOutY = r1y - sy;
@@ -86,6 +86,29 @@ Segments segmentsOf(const ShapePath& path) {
     return s;
 }
 
+// Sub-curva exacta de `c` en el intervalo [t0, t1] (0 <= t0 < t1 <= 1) mediante
+// subdivisión de De Casteljau en dos pasos: conserva fielmente las tangentes
+// sin salirse nunca del trazado original, incluso cuando ambos cortes caen en
+// el mismo segmento cúbico.
+Cubic subCubic(const Cubic& c, double t0, double t1) {
+    Cubic right = c;
+    if (t0 > 0.0) {
+        double cx, cy, lInX, lInY, lOutX, lOutY, rInX, rInY, rOutX, rOutY;
+        splitCubic(c, t0, cx, cy, lInX, lInY, lOutX, lOutY, rInX, rInY, rOutX, rOutY);
+        right = Cubic{{cx, cx + rOutX, c.x[3] + rInX, c.x[3]},
+                      {cy, cy + rOutY, c.y[3] + rInY, c.y[3]}};
+    }
+    Cubic sub = right;
+    if (t1 < 1.0) {
+        const double u = std::clamp((t1 - t0) / std::max(1e-12, 1.0 - t0), 0.0, 1.0);
+        double cx, cy, lInX, lInY, lOutX, lOutY, rInX, rInY, rOutX, rOutY;
+        splitCubic(right, u, cx, cy, lInX, lInY, lOutX, lOutY, rInX, rInY, rOutX, rOutY);
+        sub = Cubic{{right.x[0], right.x[0] + lOutX, cx + lInX, cx},
+                    {right.y[0], right.y[0] + lOutY, cy + lInY, cy}};
+    }
+    return sub;
+}
+
 // Recorta el trazado entre dos longitudes absolutas (a <= b). Devuelve el
 // trozo (como un trazado nuevo) o vacío si el tramo no cae en este trazado.
 ShapePath slicePath(const ShapePath& path, const Segments& segs, double a, double b) {
@@ -107,81 +130,43 @@ ShapePath slicePath(const ShapePath& path, const Segments& segs, double a, doubl
     };
     size_t s0 = 0, s1 = 0;
     double t0 = 0, t1 = 0;
-    locate(a, s0, t0);
-    locate(b, s1, t1);
+    locate(std::clamp(a, 0.0, segs.total), s0, t0);
+    locate(std::clamp(b, 0.0, segs.total), s1, t1);
 
-    // Un vértice del trazado, ya sin la marca de cerrado.
-    auto vtx = [&](size_t i) {
-        ShapeVertex v = path.vertices[i % n];
-        v.closed = false;
-        return v;
-    };
-    // El corte dentro de un segmento: el punto y sus tangentes.
-    struct Cut { double x = 0, y = 0, inX = 0, inY = 0, outX = 0, outY = 0; };
-    auto cutAt = [&](size_t seg, double t) {
-        Cut c;
+    if (t0 <= eps) t0 = 0.0;
+    else if (t0 >= 1.0 - eps) {
+        if (s0 + 1 < count) { ++s0; t0 = 0.0; }
+        else return out;
+    }
+    if (t1 >= 1.0 - eps) t1 = 1.0;
+    else if (t1 <= eps) {
+        if (s1 > 0) { --s1; t1 = 1.0; }
+        else return out;
+    }
+    if (s0 > s1 || (s0 == s1 && t0 >= t1 - eps)) return out;
+
+    for (size_t seg = s0; seg <= s1; ++seg) {
+        const double segT0 = (seg == s0) ? t0 : 0.0;
+        const double segT1 = (seg == s1) ? t1 : 1.0;
         const Cubic cub = cubicBetween(path.vertices[seg], path.vertices[(seg + 1) % n]);
-        double cx, cy, lInX, lInY, lOutX, lOutY, rInX, rInY, rOutX, rOutY;
-        splitCubic(cub, t, cx, cy, lInX, lInY, lOutX, lOutY, rInX, rInY, rOutX, rOutY);
-        c.x = cx; c.y = cy;
-        c.inX = lInX; c.inY = lInY;
-        c.outX = rOutX; c.outY = rOutY;
-        return c;
-    };
-
-    // ── El principio del trozo ──
-    size_t firstWhole = 0;     // el primer vértice entero que va después
-    if (t0 <= eps) {
-        out.vertices.push_back(vtx(s0));
-        firstWhole = s0 + 1;
-    } else if (t0 >= 1.0 - eps) {
-        // El corte cae justo en el siguiente vértice: ese vértice es el
-        // principio del trozo (con su tangente de entrada corregida).
-        ShapeVertex v = vtx(s0 + 1);
-        const Cut c = cutAt(s0, t0);
-        v.inX = float(c.inX); v.inY = float(c.inY);
-        out.vertices.push_back(v);
-        firstWhole = s0 + 2;
-    } else {
-        const Cut c = cutAt(s0, t0);
-        ShapeVertex v;
-        v.x = float(c.x); v.y = float(c.y);
-        v.inX = float(c.inX); v.inY = float(c.inY);
-        v.outX = float(c.outX); v.outY = float(c.outY);
-        out.vertices.push_back(v);
-        firstWhole = s0 + 1;
-    }
-
-    // ── El final del trozo ──
-    size_t midLast = 0;        // el último vértice entero del medio
-    bool endIsCut = false;
-    Cut endCut;
-    size_t endIndex = 0;
-    if (t1 <= eps) {
-        midLast = s1 > 0 ? s1 - 1 : 0;
-        endIndex = s1;
-    } else if (t1 >= 1.0 - eps) {
-        midLast = s1;
-        endIndex = s1 + 1;
-    } else {
-        midLast = s1;
-        endIsCut = true;
-        endCut = cutAt(s1, t1);
-    }
-
-    // Los vértices enteros del medio (sin repetir los extremos).
-    for (size_t i = firstWhole; i <= midLast && out.vertices.size() < n + 2; ++i)
-        out.vertices.push_back(vtx(i));
-
-    // Y el final.
-    if (endIsCut) {
-        ShapeVertex v;
-        v.x = float(endCut.x); v.y = float(endCut.y);
-        v.inX = float(endCut.inX); v.inY = float(endCut.inY);
-        v.outX = float(endCut.outX); v.outY = float(endCut.outY);
-        out.vertices.push_back(v);
-    } else {
-        out.vertices.push_back(vtx(endIndex));
+        const Cubic sub = subCubic(cub, segT0, segT1);
+        const float outX = float(sub.x[1] - sub.x[0]);
+        const float outY = float(sub.y[1] - sub.y[0]);
+        const float inX = float(sub.x[2] - sub.x[3]);
+        const float inY = float(sub.y[2] - sub.y[3]);
+        if (seg == s0) {
+            ShapeVertex v0;
+            v0.x = float(sub.x[0]); v0.y = float(sub.y[0]);
+            v0.outX = outX; v0.outY = outY;
+            out.vertices.push_back(v0);
+        } else {
+            out.vertices.back().outX = outX;
+            out.vertices.back().outY = outY;
+        }
+        ShapeVertex v1;
+        v1.x = float(sub.x[3]); v1.y = float(sub.y[3]);
+        v1.inX = inX; v1.inY = inY;
+        out.vertices.push_back(v1);
     }
     return out;
 }
@@ -204,7 +189,8 @@ std::vector<ShapePath> trimPath(const ShapePath& path, double startPct, double e
     // Un rango que da la vuelta (inicio > fin) NO se reordena: son dos
     // trozos (el stroked pasa por el final del trazado y vuelve al
     // principio), que es lo que hace un "escribir en" que da la vuelta.
-    if (e - s >= 0.9999) {
+    if (std::abs(e - s) < 1e-6) return out;
+    if (std::abs(e - s) >= 0.9999 && e > s) {
         out.push_back(path);       // el rango es todo el trazado
         return out;
     }
