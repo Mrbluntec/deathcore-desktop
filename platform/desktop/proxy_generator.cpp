@@ -157,7 +157,9 @@ bool generateVideoProxy(const std::string& originalPath, const std::string& targ
         }
         const int abierto = avcodec_open2(ctx, enc, nullptr);
         if (abierto < 0) {
-            lastError = av_err2str(abierto);
+            char errbuf[AV_ERROR_MAX_STRING_SIZE]{};
+            av_strerror(abierto, errbuf, sizeof(errbuf));
+            lastError = errbuf;
             return false;
         }
         return true;
