@@ -19,6 +19,11 @@ ColumnLayout {
 
     readonly property var animPresets: [
         { id: "deep_glow",          label: qsTr("Deep Glow 2"),             desc: qsTr("Resplandor físico con caída inversa y umbral suave") },
+        { id: "lens_flare",         label: qsTr("Destello óptico"),         desc: qsTr("Lens Flare anamórfico con iris cromático y rayos solares") },
+        { id: "light_wrap",         label: qsTr("Envoltura de luz"),        desc: qsTr("Integra bordes alfa con luz ambiental (estilo AE/Nuke)") },
+        { id: "bevel_alpha",        label: qsTr("Bisel Alfa 3D"),           desc: qsTr("Bisel especular iluminado sobre los bordes de logos y textos") },
+        { id: "corner_pin",         label: qsTr("Perspectiva 4 esquinas"),  desc: qsTr("Corner Pin para encajar pantallas y rótulos en perspectiva") },
+        { id: "radial_blur",        label: qsTr("Desenfoque radial"),       desc: qsTr("CC Radial Fast Blur con zoom y giro de alto impacto") },
         { id: "light_sweep",        label: qsTr("Barrido de luz"),          desc: qsTr("Haz especular orientable con brillo en bordes") },
         { id: "directional_blur",   label: qsTr("Desenfoque direccional"),  desc: qsTr("Motion blur lineal para entradas rápidas") },
         { id: "drop_shadow",        label: qsTr("Sombra paralela"),         desc: qsTr("Sombra suave sobre el canal alfa de la capa") },
@@ -34,8 +39,8 @@ ColumnLayout {
     ]
 
     function catOf(id) {
-        if (/blur|glow|vignette|light_sweep|dof/.test(id)) return "light_blur"
-        if (/warp|twirl|bulge|displace|tile|fisheye|linear_wipe|venetian_blinds|bend_it|ripple|mirror|kaleidoscope/.test(id)) return "distort"
+        if (/blur|glow|vignette|light_sweep|light_wrap|lens_flare|bevel_alpha|dof/.test(id)) return "light_blur"
+        if (/warp|twirl|bulge|displace|tile|fisheye|linear_wipe|venetian_blinds|bend_it|corner_pin|ripple|mirror|kaleidoscope/.test(id)) return "distort"
         if (/color|sepia|black_white|wheel|curve|lut|hsl|day_night|teal|cinematic|invert|look_|filter_|duo_tone/.test(id)) return "color"
         return "other"
     }

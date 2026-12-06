@@ -43,6 +43,8 @@ QString shaderElementName(const QString& id) {
     if (id == QLatin1String("neon_rings"))    return QObject::tr("Pulso Neón");
     if (id == QLatin1String("light_rays"))    return QObject::tr("Rayos de Luz");
     if (id == QLatin1String("halftone_scan")) return QObject::tr("Halftone / Scanlines");
+    if (id == QLatin1String("audio_spectrum")) return QObject::tr("Espectro de Audio (AE)");
+    if (id == QLatin1String("audio_waveform")) return QObject::tr("Forma de Onda (AE)");
     return QObject::tr("Shader");
 }
 
@@ -273,6 +275,72 @@ bool renderShaderElement(const QString& id, double tSec, uint32_t W, uint32_t H,
                 const float g = (0.05f + 0.82f * dot * wave) * scan;
                 const float b = (0.10f + 0.90f * dot) * scan;
                 writePremul(row + x * 4, r, g, b, 1.f);
+            }
+        }
+        return true;
+    }
+
+    if (id == QLatin1String("audio_spectrum")) {
+        // Barras de espectro simétricas con brillo neón y canal alfa transparente
+        std::memset(dst, 0, size_t(W) * H * 4);
+        const int bands = 48;
+        const float marginX = 0.08f;
+        const float spanX = 1.f - 2.f * marginX;
+        const float barW = spanX / float(bands);
+        for (uint32_t y = 0; y < H; ++y) {
+            const float v = (float(y) + 0.5f) * invH;
+            const float dy = std::fabs(v - 0.5f);
+            uint8_t* row = dst + size_t(y) * W * 4;
+            for (uint32_t x = 0; x < W; ++x) {
+                const float u = (float(x) + 0.5f) * invW;
+                if (u < marginX || u > 1.f - marginX) continue;
+                const float local = (u - marginX) / barW;
+                const int b = std::clamp(int(local), 0, bands - 1);
+                const float frac = local - float(b);
+                if (frac < 0.16f || frac > 0.84f) continue;
+                const float nb = float(b) / float(bands - 1);
+                const float env = 0.55f + 0.45f * std::sin(nb * kPi);
+                const float h = (0.04f + 0.28f * env * (0.5f + 0.5f * std::sin(t * 7.2f + float(b) * 0.55f)
+                                * std::cos(t * 3.1f - float(b) * 0.27f)));
+                const float barMask = 1.f - smoothstep(h - 0.008f, h + 0.008f, dy);
+                const float glow = std::exp(-std::max(0.f, dy - h) * 32.f) * 0.35f;
+                const float a = std::clamp(barMask + glow, 0.f, 1.f);
+                if (a <= 1e-3f) continue;
+                const float r = 0.54f * (1.f - nb) + 0.02f * nb;
+                const float g = 0.36f * (1.f - nb) + 0.84f * nb;
+                const float bl = 0.96f * (1.f - nb) + 0.63f * nb;
+                writePremul(row + x * 4, r, g, bl, a);
+            }
+        }
+        return true;
+    }
+
+    if (id == QLatin1String("audio_waveform")) {
+        // Osciloscopio de onda continua luminosa con canal alfa transparente
+        std::memset(dst, 0, size_t(W) * H * 4);
+        for (uint32_t x = 0; x < W; ++x) {
+            const float u = (float(x) + 0.5f) * invW;
+            const float env = std::sin(u * kPi);
+            const float wave = (std::sin(u * 26.f - t * 9.5f) * 0.52f
+                              + std::sin(u * 54.f + t * 14.0f) * 0.28f
+                              + std::cos(u * 13.f - t * 5.2f) * 0.20f) * 0.22f * env;
+            const float cy = 0.5f + wave;
+            const int yMin = std::max(0, int((cy - 0.05f) * float(H)));
+            const int yMax = std::min(int(H) - 1, int((cy + 0.05f) * float(H)));
+            const float r = 0.04f + 0.55f * u;
+            const float g = 0.88f - 0.45f * u;
+            const float b = 0.68f + 0.30f * u;
+            for (int y = yMin; y <= yMax; ++y) {
+                const float v = (float(y) + 0.5f) * invH;
+                const float dist = std::fabs(v - cy);
+                const float core = 1.f - smoothstep(0.002f, 0.007f, dist);
+                const float glow = std::exp(-dist * 58.f) * 0.65f;
+                const float a = std::clamp(core + glow, 0.f, 1.f);
+                if (a <= 1e-3f) continue;
+                writePremul(dst + (size_t(y) * W + x) * 4,
+                            std::min(1.f, r + core * 0.4f),
+                            std::min(1.f, g + core * 0.3f),
+                            std::min(1.f, b + core * 0.3f), a);
             }
         }
         return true;

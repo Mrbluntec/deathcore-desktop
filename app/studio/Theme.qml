@@ -83,7 +83,12 @@ QtObject {
             "drop_shadow": qsTr("Sombra paralela"), "linear_wipe": qsTr("Barrido lineal"),
             "venetian_blinds": qsTr("Persianas venecianas"), "bend_it": qsTr("Curvar capa"),
             "deep_glow": qsTr("Resplandor profundo (Deep Glow)"),
-            "saber": qsTr("Sable de luz")
+            "saber": qsTr("Sable de luz"),
+            "light_wrap": qsTr("Envoltura de luz (Light Wrap)"),
+            "corner_pin": qsTr("Perspectiva 4 esquinas (Corner Pin)"),
+            "bevel_alpha": qsTr("Bisel Alfa 3D (Bevel Alpha)"),
+            "lens_flare": qsTr("Destello óptico (Lens Flare)"),
+            "radial_blur": qsTr("Desenfoque radial (Radial Blur)")
         }
         if (known[id] !== undefined) return known[id]
         const words = id.replace(/^(fx|filter|look)_/, "").split("_")
@@ -103,6 +108,11 @@ QtObject {
             "frequency": qsTr("Frecuencia"), "amplitude": qsTr("Amplitud"), "angle": qsTr("Ángulo"),
             "angleDeg": qsTr("Ángulo"), "rotation": qsTr("Giro"), "segments": qsTr("Segmentos"),
             "centerX": qsTr("Centro X"), "centerY": qsTr("Centro Y"), "scaleX": qsTr("Escala X"), "scaleY": qsTr("Escala Y"),
+            "anamorphic": qsTr("Anamórfico"), "warmth": qsTr("Calidez"), "spin": qsTr("Giro"),
+            "tlX": qsTr("Sup. Izq. X"), "tlY": qsTr("Sup. Izq. Y"),
+            "trX": qsTr("Sup. Der. X"), "trY": qsTr("Sup. Der. Y"),
+            "blX": qsTr("Inf. Izq. X"), "blY": qsTr("Inf. Izq. Y"),
+            "brX": qsTr("Inf. Der. X"), "brY": qsTr("Inf. Der. Y"),
             "offset": qsTr("Desplazamiento"), "pixelSize": qsTr("Píxel"), "blockSize": qsTr("Bloque"),
             "scanlines": qsTr("Líneas"), "scratches": qsTr("Rayas"), "glow": qsTr("Brillo"), "vignette": qsTr("Viñeta"),
             "curvature": qsTr("Curvatura"), "roundness": qsTr("Redondez"), "similarity": qsTr("Similitud"),

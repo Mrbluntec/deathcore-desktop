@@ -1440,6 +1440,131 @@ private:
     struct Params { float bend, startX, startY, endX, endY; };
 };
 
+// ── Bloque 3: Shaders VFX insignia de AE 2027 (Vulkan GPU) ──
+
+class LightWrapEffect : public GpuEffectNode {
+public:
+    Property<float> radius{0.025f}, intensity{0.85f}, softness{0.9f};
+    Property<float> colorR{1.0f}, colorG{0.92f}, colorB{0.82f};
+
+    explicit LightWrapEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/light_wrap.frag.spv",
+             sizeof(Params), "light_wrap");
+        addParam("radius", &radius);
+        addParam("intensity", &intensity);
+        addParam("softness", &softness);
+        addParam("colorR", &colorR);
+        addParam("colorG", &colorG);
+        addParam("colorB", &colorB);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->radius    = radius.evaluate(t);
+        p->intensity = intensity.evaluate(t);
+        p->softness  = softness.evaluate(t);
+        p->colorR    = colorR.evaluate(t);
+        p->colorG    = colorG.evaluate(t);
+        p->colorB    = colorB.evaluate(t);
+    }
+private:
+    struct Params { float radius, intensity, softness, colorR, colorG, colorB; };
+};
+
+class CornerPinEffect : public GpuEffectNode {
+public:
+    Property<float> tlX{0.08f}, tlY{0.08f}, trX{0.92f}, trY{0.14f};
+    Property<float> blX{0.04f}, blY{0.92f}, brX{0.96f}, brY{0.86f};
+
+    explicit CornerPinEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/corner_pin.frag.spv",
+             sizeof(Params), "corner_pin");
+        addParam("tlX", &tlX); addParam("tlY", &tlY);
+        addParam("trX", &trX); addParam("trY", &trY);
+        addParam("blX", &blX); addParam("blY", &blY);
+        addParam("brX", &brX); addParam("brY", &brY);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->tlX = tlX.evaluate(t); p->tlY = tlY.evaluate(t);
+        p->trX = trX.evaluate(t); p->trY = trY.evaluate(t);
+        p->blX = blX.evaluate(t); p->blY = blY.evaluate(t);
+        p->brX = brX.evaluate(t); p->brY = brY.evaluate(t);
+    }
+private:
+    struct Params { float tlX, tlY, trX, trY, blX, blY, brX, brY; };
+};
+
+class BevelAlphaEffect : public GpuEffectNode {
+public:
+    Property<float> thickness{0.008f}, angleDeg{-45.f}, intensity{0.9f}, softness{1.2f};
+
+    explicit BevelAlphaEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/bevel_alpha.frag.spv",
+             sizeof(Params), "bevel_alpha");
+        addParam("thickness", &thickness);
+        addParam("angleDeg", &angleDeg);
+        addParam("intensity", &intensity);
+        addParam("softness", &softness);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->thickness = thickness.evaluate(t);
+        p->angleDeg  = angleDeg.evaluate(t);
+        p->intensity = intensity.evaluate(t);
+        p->softness  = softness.evaluate(t);
+    }
+private:
+    struct Params { float thickness, angleDeg, intensity, softness; };
+};
+
+class LensFlareEffect : public GpuEffectNode {
+public:
+    Property<float> centerX{0.3f}, centerY{0.32f}, intensity{1.1f}, anamorphic{0.85f}, warmth{0.25f};
+
+    explicit LensFlareEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/lens_flare.frag.spv",
+             sizeof(Params), "lens_flare");
+        addParam("centerX", &centerX);
+        addParam("centerY", &centerY);
+        addParam("intensity", &intensity);
+        addParam("anamorphic", &anamorphic);
+        addParam("warmth", &warmth);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->centerX    = centerX.evaluate(t);
+        p->centerY    = centerY.evaluate(t);
+        p->intensity  = intensity.evaluate(t);
+        p->anamorphic = anamorphic.evaluate(t);
+        p->warmth     = warmth.evaluate(t);
+    }
+private:
+    struct Params { float centerX, centerY, intensity, anamorphic, warmth; };
+};
+
+class RadialBlurEffect : public GpuEffectNode {
+public:
+    Property<float> centerX{0.5f}, centerY{0.5f}, amount{0.35f}, spin{0.f};
+
+    explicit RadialBlurEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/radial_blur.frag.spv",
+             sizeof(Params), "radial_blur");
+        addParam("centerX", &centerX);
+        addParam("centerY", &centerY);
+        addParam("amount", &amount);
+        addParam("spin", &spin);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->centerX = centerX.evaluate(t);
+        p->centerY = centerY.evaluate(t);
+        p->amount  = amount.evaluate(t);
+        p->spin    = spin.evaluate(t);
+    }
+private:
+    struct Params { float centerX, centerY, amount, spin; };
+};
+
 // Fin de stylize/distort — continuar con el resto del catálogo existente.
 
 class AsciiArtEffect : public GpuEffectNode {
@@ -2451,6 +2576,11 @@ void registerCatalog([[maybe_unused]] VulkanContext& ctx) {
     EffectRegistry::reg("linear_wipe",      [](VulkanContext& c){ return std::make_unique<LinearWipeEffect>(c); });
     EffectRegistry::reg("venetian_blinds",  [](VulkanContext& c){ return std::make_unique<VenetianBlindsEffect>(c); });
     EffectRegistry::reg("bend_it",          [](VulkanContext& c){ return std::make_unique<BendItEffect>(c); });
+    EffectRegistry::reg("light_wrap",       [](VulkanContext& c){ return std::make_unique<LightWrapEffect>(c); });
+    EffectRegistry::reg("corner_pin",       [](VulkanContext& c){ return std::make_unique<CornerPinEffect>(c); });
+    EffectRegistry::reg("bevel_alpha",      [](VulkanContext& c){ return std::make_unique<BevelAlphaEffect>(c); });
+    EffectRegistry::reg("lens_flare",       [](VulkanContext& c){ return std::make_unique<LensFlareEffect>(c); });
+    EffectRegistry::reg("radial_blur",      [](VulkanContext& c){ return std::make_unique<RadialBlurEffect>(c); });
     EffectRegistry::reg("ascii_art",      [](VulkanContext& c){ return std::make_unique<AsciiArtEffect>(c); });
     EffectRegistry::reg("heat_haze",      [](VulkanContext& c){ return std::make_unique<HeatHazeEffect>(c); });
     EffectRegistry::reg("filter_film_portra",   [](VulkanContext& c){ return std::make_unique<FilmPortraEffect>(c); });

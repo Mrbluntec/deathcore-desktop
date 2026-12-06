@@ -824,11 +824,18 @@ Rectangle {
                         { title: qsTr("Campo de Estrellas (Alfa)"), desc: qsTr("Estrellas en paralaje con transparencia para superponer"), run: () => Studio.addShaderElement("starfield") },
                         { title: qsTr("Pulso Neón (Alfa)"), desc: qsTr("Anillos concéntricos luminosos con canal alfa"), run: () => Studio.addShaderElement("neon_rings") },
                         { title: qsTr("Rayos de Luz (Alfa)"), desc: qsTr("Haces volumétricos radiales ideales en modo Pantalla/Añadir"), run: () => Studio.addShaderElement("light_rays") },
+                        { title: qsTr("Espectro de Audio (Alfa)"), desc: qsTr("Barras de frecuencias animadas con brillo neón (estilo AE)"), run: () => Studio.addShaderElement("audio_spectrum") },
+                        { title: qsTr("Forma de Onda Audio (Alfa)"), desc: qsTr("Osciloscopio luminoso continuo con transparencia (estilo AE)"), run: () => Studio.addShaderElement("audio_waveform") },
                         { title: qsTr("Halftone / Scanlines"), desc: qsTr("Trama de puntos animada + líneas CRT retro"), run: () => Studio.addShaderElement("halftone_scan") }
                     ]
                     return [
                         { title: qsTr("Suavizar keyframes (Easy Ease · F9)"), desc: qsTr("Curva cúbica natural en las claves del clip"), run: () => { if (lib.selectedClipId > 0) Studio.setKeyInterp(lib.selectedClipId, -1, "*", 2, true) } },
                         { title: qsTr("Resplandor profundo (Deep Glow 2)"), desc: qsTr("Glow físico multi-nivel con caída óptica y anamórfico"), run: () => Studio.addEffect(lib.selectedClipId, "deep_glow") },
+                        { title: qsTr("Destello óptico (Lens Flare)"), desc: qsTr("Flare anamórfico con fantasmas de iris y control de calidez"), run: () => Studio.addEffect(lib.selectedClipId, "lens_flare") },
+                        { title: qsTr("Envoltura de luz (Light Wrap)"), desc: qsTr("Luz ambiental que envuelve bordes alfa para integración VFX"), run: () => Studio.addEffect(lib.selectedClipId, "light_wrap") },
+                        { title: qsTr("Bisel Alfa 3D (Bevel Alpha)"), desc: qsTr("Relieve especular 3D en bordes de textos, logos y formas"), run: () => Studio.addEffect(lib.selectedClipId, "bevel_alpha") },
+                        { title: qsTr("Perspectiva 4 esquinas (Corner Pin)"), desc: qsTr("Deformación proyectiva de 4 esquinas para mockups y pantallas"), run: () => Studio.addEffect(lib.selectedClipId, "corner_pin") },
+                        { title: qsTr("Desenfoque radial (Radial Blur)"), desc: qsTr("Zoom y giro radial de alta velocidad para transiciones"), run: () => Studio.addEffect(lib.selectedClipId, "radial_blur") },
                         { title: qsTr("Barrido de luz (Light Sweep)"), desc: qsTr("Haz especular animable para logos y rótulos"), run: () => Studio.addEffect(lib.selectedClipId, "light_sweep") },
                         { title: qsTr("Desenfoque direccional"), desc: qsTr("Motion blur direccional para entradas rápidas"), run: () => Studio.addEffect(lib.selectedClipId, "directional_blur") },
                         { title: qsTr("Sombra paralela (Drop Shadow)"), desc: qsTr("Sombra suave sobre el canal alfa de la capa"), run: () => Studio.addEffect(lib.selectedClipId, "drop_shadow") },
