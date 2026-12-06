@@ -44,13 +44,13 @@ graph TD
 | `core/effects/saber.*` + `render/effects/saber.*` + `shaders/saber.frag` | Sable de luz (Saber de VideoCopilot): el trazo de la capa engordado hasta la hoja, con núcleo blanco, filo de calor y resplandor | jarvis-code | ✓ (`dcore_saber_tests` 86/86 · 36/36 suites · golden) |
 | `core/effects/deepglow2.*` + `render/effects/deepglow2.*` | Glow físico multi-nivel Kawase + umbral suave + anamórfico + `deepglow2.frag` | jarvis-code | ✓ (`dcore_deepglow2_tests` 20/20 · golden) |
 | `cmake/` + `app/studio/CMakeLists.txt` | compila desde una ruta CON ESPACIOS (filtro `._*`, `lrelease` propio) | jarvis-code | ✓ (3-dic) |
-| `app/studio/commands_*.cpp` | el registro de órdenes partido por dominios (140 órdenes MCP, incluye `commands_workspace.cpp`) | jarvis-code | ✓ (5-dic) |
+| `app/studio/commands_*.cpp` | el registro de órdenes partido por dominios (**174 órdenes** en el registro, las 7 funciones de registro se llaman todas; `list_commands` del MCP devuelve las 174) | jarvis-code | ✓ (5-dic) |
 | `core/media/media_analysis.*` + `auto_edit.*` | lo que se MIDE del material y la auto-edición determinista (núcleo puro) | jarvis-code | ✓ (auto-edición: `90/90` en `dcore_auto_edit_tests`) |
-| `core/interchange/fcpxml.*` + `app/studio/perception.*` | FCPXML 1.10 y la percepción como orden del registro (capa compartida) | jarvis-code | en curso |
+| `core/interchange/fcpxml.*` + `app/studio/perception.*` | FCPXML 1.10 (orden `export_fcpxml`) y la percepción como orden del registro (capa compartida) | jarvis-code | ✓ (`dcore_fcpxml_tests` ✓ · 31/38 de la suite) |
 | `app/studio/timeline_{layout,canvas}.*` + `Timeline{TrackHeaders,RangeBars}.qml` | lienzo nativo único C++ (`QPainter`), sub-filas de keyframes, cabeceras sincronizadas, `ZoomScrollBar`/`RowScaleBar` y `MarkerPanel` | jarvis-code | ✓ (3-dic) |
 | `app/studio/model3d_render.*` + `extrude3d.*` + `core/graphics/mesh3d.*` | 3D unificado real (`.obj`/`.glb`/primitivas/letras-formas-logos extruidos, Z-buffer compartido, shadow map PCF 3×3) | jarvis-code | ✓ (`f27e74e`..`501b7ab`) |
 | `core/timeline/layer3d.h` + `Clip::light` + `ViewerPanel.qml` | Multi-Luces 3D AE (Puntual/Foco/Direccional/Ambiente, color RGB, sombras) + Órbita 3D y Gizmo XYZ | jarvis-code | ✓ (`501b7ab`) |
-| `shaders/{light_wrap,corner_pin,bevel_alpha,lens_flare,radial_blur,cc_*,cel_toon}.frag` | 10 nuevos shaders Vulkan VFX de After Effects 2027 + visualizadores `audio_spectrum` / `audio_waveform` | jarvis-code | ✓ (`c6fbae7`..`501b7ab`) |
+| `shaders/{light_wrap,corner_pin,bevel_alpha,lens_flare,radial_blur,cc_*,cel_toon}.frag` | 10 shaders Vulkan VFX de After Effects 2027 (+ los visualizadores `audio_spectrum`/`audio_waveform`, que son elementos de QML en `app/studio/shader_elements.cpp`, NO shaders) | jarvis-code | ✓ (`c6fbae7`..`501b7ab`) |
 | `app/studio/preview_worker_shapes.cpp` + `commands_media.cpp` | Sólido, Objeto Nulo, Capa de Ajuste, Congelar, Invertir, Separar Audio, Rampa de velocidad, Empaquetar proyecto, Camera Tracker 3D | jarvis-code | ✓ (`3dfda15`..`b367cbe`) |
 | `tools/connect_mcp.sh` | registrar el editor como servidor MCP en Claude Code / Claude Desktop | jarvis-code | ✓ (3-dic) |
 
@@ -90,17 +90,56 @@ graph TD
 - La sincronía entre pistas (`Timeline::rippleLinkedTracks`) tiene UNA sola implementación: la llama el motor Y la llama el planificador de la auto-edición. Copiarla es dejar dos reglas que derivan en silencio ✓.
 - El plan de auto-edición se calcula ACCIÓN A ACCIÓN sobre el estado real: si se calculara de golpe, los objetivos de las acciones siguientes quedarían anticuados ✗.
 
-## Checkpoint ejecutivo (5 de diciembre de 2026 · `501b7ab`)
+## Checkpoint ejecutivo (5 de diciembre de 2026 · código `501b7ab`, mapa `e306c08`)
 
-- **Verificado en Mac**: `38/38` suites ✓ · `118` golden idénticos ✓ · `capas: ok` ✓ · `atajos: 76/76` ✓ · `.app` firmada y verificada (`CODESIGN_OK`, cero dependencias `/opt/homebrew` activas tras corrección de `@rpath` de frameworks Qt).
+- **Verificado en Mac sobre `HEAD`** (5-dic, compilado en `build-ssd`): `38/38` suites ✓ ·
+  `118` golden idénticos ✓ · `capas: ok` ✓ · `atajos: 76/76` ✓ · compilación sin errores ✓ ·
+  **174 órdenes** en el registro, contadas **en vivo** por el MCP (`list_commands`) ✓ ·
+  `233` ficheros todavía sin el formato normalizado.
+- **Toda función del programa es alcanzable por el MCP** ✓ (5-dic): los `182` `Q_INVOKABLE`
+  del controlador están cubiertos por una orden propia o por una equivalente. Las que sólo
+  vivían en la interfaz —modelo 3D, texto 3D extruido, extruir un clip, mover la cámara con
+  el ratón, el estilo de un modelo 3D, el camino completo de una máscara, los elementos de
+  shader procedural y las consultas (fuentes, voces, curvas, easing, bitrate)— tienen ya
+  orden (`add_model_3d`, `set_model_3d_style`, `add_text_3d`, `extrude_clip_3d`, `pan_camera`,
+  `dolly_camera`, `set_layer_property`, `set_light_layer_property`, `set_mask_path`,
+  `add_shader_element`, `list_fonts`, `list_voice_models`, `eval_curve`, `ease_curve`,
+  `export_bitrate`, `animation_pose`, `select_track`…). Las 12 que siguen sin orden propia
+  son fontanería de la interfaz (miniaturas, errores, recientes, primer arranque) o están
+  cubiertas por un alias (`add_title`, `toggle_layer_keyframe`, `import_media`, `play`/`pause`).
+  `describe_command` devuelve además el **esquema de los parámetros** (5-dic: no lo daba, y
+  sin él no se puede llamar bien a una orden que no se conoce).
+- **CI verde** ✓ con los **cuatro** jobs en `e306c08` (macOS, el núcleo en Linux, el núcleo en
+  Windows y la app en Windows): todos los pasos en success, comprobado paso a paso ✓.
+- **La `.app` está firmada y verificada** (`CODESIGN_OK` ✓) y **ninguna dependencia**
+  (`LC_LOAD_DYLIB`) apunta a `/opt/homebrew` ✓ — pero **eso no es lo mismo que ser
+  portable**: **40 frameworks conservan su id de instalación absoluto** en
+  `/opt/homebrew/opt/qt…` (no se ven mirando dependencias) y los plugins QML arrastran un
+  `RPATH` heredado de Homebrew (`@loader_path/../../../../../../lib`), que dentro del paquete
+  no existe. En esta máquina arranca **porque aquí hay Homebrew**. En un Mac limpio sin
+  Homebrew **no está probado** y hay motivos concretos para que falle. El arreglo
+  correcto es dejar **ids y referencias de los frameworks en `@rpath`** (no sólo el id:
+  si se cambia el id y no las referencias, se CREA la doble carga) y dar a cada binario un
+  `RPATH` que exista dentro del paquete.
 - **Entregado y sincronizado en `origin/main`**:
   - **UI Obsidian Liquid Glass** (`6a9abe7`..`679d1e4`): sin marcos ni emojis (100% SVG), Source Monitor (`QtMultimediaQuick.framework`), pestañas acoplables (`WorkspaceLayout`/`DockArea`), tarjetas horizontales y `AlignBar`.
   - **Bloque 1 AE + MOGA** (`3dfda15`): Sólido con paleta HEX, Objeto Nulo 3D, Capa de Ajuste con opacidad/mute, Fotograma congelado, Invertir clip, Separar audio a pista A.
   - **Bloque 2 Tiempo & Portabilidad** (`0c4e850`): Rampa de velocidad (`TimeMap::setKeyframes`) con presets + Empaquetar proyecto (*Collect Files*).
   - **Bloque 3 & 5 Shaders AE 2027 Vulkan** (`c6fbae7`, `501b7ab`): `light_wrap`, `corner_pin`, `bevel_alpha`, `lens_flare`, `radial_blur`, `cc_glass`, `cc_light_burst`, `cc_toner`, `cc_page_turn`, `cel_toon` + `audio_spectrum`/`audio_waveform`.
   - **Bloque 4 & 3D Unificado Real** (`b367cbe`, `501b7ab`): `renderUnifiedModel3DFrame` con Z-buffer compartido, Shadow Map PCF 3×3 y Plano/Suelo 3D receptor; Multi-Luces AE independientes (`Clip::light`, Puntual/Foco/Direccional/Ambiente, POI, RGB, sombras animables con cronómetro); Camera Tracker 3D RANSAC; Órbita 3D + Gizmo XYZ en Visor; acceso directo a `Deep Glow 2`.
-- **Instalador de macOS**: `tools/package_macos.sh --dmg` (`BUILD=build-atajos DIST=~/DeathcoreDist`). Al copiar binario manual a `/Applications/Deathcore Studio.app`, reescribir `.framework/Versions/A/*` a `@rpath/...` (verificado el 5-dic para evitar doble carga de `QtCore`/`QtGui`).
+- **Instalador de macOS**: `tools/package_macos.sh --dmg` — **`DIST` fuera del volumen del repo**
+  (`DIST=~/DeathcoreDist`): en exFAT `install_name_tool` no puede renombrar un fichero para
+  sustituirlo y `macdeployqt` tarda una hora y falla. `BUILD` tiene que ser un árbol de este
+  mismo código (`build/` es un fantasma: apunta a la carpeta de antes). El `.app` **no** se
+  copia a `/Applications` a mano sin revisar: los ids y los `RPATH` hay que normalizarlos
+  (ver arriba).
 
 ### Siguiente paso / abierto
 - Probar interactivamente en `/Applications/Deathcore Studio.app` escenas combinadas con Toroide/Letras 3D + Suelo 3D + Múltiples Luces Spot + `Deep Glow 2` + Órbita 3D.
-- Pendientes históricos: optimización copia-cero de decodificador en GPU y normalización gradual con `.clang-format`.
+- **El instalador de macOS no es portable todavía** ✗: hay que normalizar ids y `RPATH` (ver el checkpoint) y **re-empaquetar desde `HEAD`** — el `.dmg` que hay en `~/DeathcoreDist` es del 4 de diciembre y es anterior al bloque AE (3D, luces, shaders), así que **no se puede publicar tal cual**.
+- **D3 · los efectos que faltan** ✗: *animate* ✗ y relleno consciente del contenido ✗ (no están en el catálogo).
+- **El bloque de rendimiento** ✗: copia cero del decodificador ✗, preview sin copia a la CPU ✗, fotograma en vuelo ✗ (10-nov: 3,1 ms/f a 1080p).
+- **La app completa en Windows** ✗: el job va en `continue-on-error` (aunque hoy compila y pasa sus pruebas ✓) — un fallo futuro no rompería la CI, sólo se avisaría.
+- **El formato del código** ✗ (a medias): `.clang-format` ya refleja el estilo real y `tools/check_format.sh` ya ignora los `._*` de macOS ✓, pero el código heredado **no** está normalizado (`233` ficheros) y la CI sólo lo informa. Normalizarlo: por lotes, en su propio commit ✓.
+- **Los jobs con GPU** ✗: no pueden correr (hace falta el runner propio; bloqueada por gasto).
+- **RE de efectos de After Effects**: Saber ✓ (núcleo + Vulkan + shader + `.spv` versionado ✓) · DeepGlow2 ✓ — sin pendientes.

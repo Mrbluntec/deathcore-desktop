@@ -742,9 +742,22 @@ QJsonObject McpServer::toolCall(const QJsonObject& args, const QString& agentNam
         const QString cmd = params.value("command").toString();
         const Command* c = C->find(cmd);
         if (!c) return err(QStringLiteral("no existe la orden «%1»").arg(cmd));
+        // El esquema de los parámetros: sin él, quien pregunta no puede
+        // llamar bien a la orden (y la descripción de esta herramienta promete
+        // justamente eso).
+        QJsonObject props;
+        QJsonArray req;
+        for (const auto& p : c->params) {
+            props[p.name] = p.schema.isEmpty()
+                ? QJsonObject{{"type", p.type}, {"description", p.description}}
+                : p.schema;
+            if (p.required) req.append(p.name);
+        }
+        QJsonObject schema{{"type", "object"}, {"properties", props}};
+        if (!req.isEmpty()) schema["required"] = req;
         return okJson(QJsonObject{{"name", c->name}, {"title", c->title}, {"category", c->category},
                                   {"description", c->description}, {"mutating", c->mutating()},
-                                  {"needs_clip", c->needsClip()}});
+                                  {"needs_clip", c->needsClip()}, {"schema", schema}});
     }
     if (name == QLatin1String("execute_command")) {
         const QString cmd = params.value("command").toString();

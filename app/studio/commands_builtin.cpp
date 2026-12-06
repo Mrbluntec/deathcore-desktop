@@ -659,9 +659,22 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
 
     // ── línea de tiempo ─────────────────────────────────────────────
     R.add({"add_media", "Añadir medio de la biblioteca", "Línea de tiempo",
-           "Pone en la línea de tiempo un medio ya importado (source de media_library). Video: al final de la pista principal; imagen o precomposición: capa en el cabezal; audio: pista de música y voz.",
-           {P("source", "integer", "id del medio", true)}, Mutating | Agent,
-           [s](const QVariantMap& a) { s->addSourceToTimeline(a.value("source").toInt()); return Commands::ok(); }});
+           "Pone en la línea de tiempo un medio ya importado (source de media_library). Video: al final de la pista principal; imagen o precomposición: capa en el cabezal; audio: pista de música y voz. "
+           "Con 'in' y 'out' (segundos) se recorta el trozo del medio que se usa.",
+           {P("source", "integer", "id del medio", true),
+            P("in", "number", "inicio del trozo, en segundos"),
+            P("out", "number", "fin del trozo, en segundos")}, Mutating | Agent,
+           [s](const QVariantMap& a) {
+               const int src = a.value("source").toInt();
+               // Con rango se recorta el medio; sin él, se añade entero.
+               if (a.contains("in") && a.contains("out")) {
+                   s->addSourceToTimelineRange(src, qlonglong(std::max(0.0, a.value("in").toDouble()) * 1e6),
+                                               qlonglong(std::max(0.0, a.value("out").toDouble()) * 1e6));
+               } else {
+                   s->addSourceToTimeline(src);
+               }
+               return Commands::ok();
+           }});
     R.add({"import_media", "Importar archivo", "Línea de tiempo", "Importa un archivo (ruta absoluta del Mac) y lo añade a la línea de tiempo.",
            {P("path", "string", "ruta absoluta", true)}, Mutating | Agent | FileAccess,
            [s](const QVariantMap& a) { s->importMedia(QUrl::fromLocalFile(a.value("path").toString())); return Commands::ok(); }});   // lee un archivo de una ruta arbitraria: la IA necesita permiso
@@ -1467,9 +1480,10 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
            }});
     R.add({"set_preference", "Cambiar una preferencia", "Proyecto",
            "Cambia un ajuste de la aplicación (no del proyecto): el idioma, la carpeta de exportación, la calidad por defecto, "
-           "si se normaliza la sonoridad y a qué nivel, o si los proyectos nuevos usan el espacio de trabajo flotante. "
-           "Los ajustes se guardan al instante. El idioma se aplica al reiniciar.",
-           {P("name", "string", "ajuste", true, {"language", "export_folder", "export_quality", "loudness", "loudness_target", "float_workspace"}),
+           "si se normaliza la sonoridad y a qué nivel, si los proyectos nuevos usan el espacio de trabajo flotante, "
+           "la GPU preferida ('gpu', vacía = automática) o si se enciende el panel de scopes ('scopes'). "
+           "Los ajustes se guardan al instante. El idioma y la GPU se aplican al reiniciar.",
+           {P("name", "string", "ajuste", true, {"language", "export_folder", "export_quality", "loudness", "loudness_target", "float_workspace", "gpu", "scopes"}),
             P("value", "string", "valor (texto; para calidad: 0 normal, 1 alta, 2 máxima)")},
            Agent,
            [s](const QVariantMap& a) {
@@ -1508,6 +1522,17 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                    const bool on = (value == QLatin1String("1") || value.compare(QLatin1String("true"), Qt::CaseInsensitive) == 0);
                    s->setFloatWorkspaceDefault(on);
                    return Commands::ok({{"float_workspace", on}});
+               }
+               // El selector de GPU: se aplica al volver a abrir la app.
+               if (name == QLatin1String("gpu")) {
+                   s->setPreferredGpu(value);
+                   return Commands::ok({{"gpu", value}});
+               }
+               // El panel de scopes (audio/video): se enciende o se apaga.
+               if (name == QLatin1String("scopes")) {
+                   const bool on = (value == QLatin1String("1") || value.compare(QLatin1String("true"), Qt::CaseInsensitive) == 0);
+                   s->setScopesEnabled(on);
+                   return Commands::ok({{"scopes", on}});
                }
                return Commands::fail(QObject::tr("Ajuste desconocido: %1.").arg(name));
            }});

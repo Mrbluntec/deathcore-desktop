@@ -35,6 +35,10 @@ CommandParam P(const char* name, const char* type, const QString& desc, bool req
 }
 double r2(double v) { return std::round(v * 100.0) / 100.0; }
 
+// Segundos → microsegundos: el tiempo del motor es en µs, pero quien llama
+// habla en segundos (que es lo que ve en el visor).
+qlonglong usSec(const QVariant& v) { return qlonglong(std::max(0.0, v.toDouble()) * 1e6); }
+
 // El tiempo máximo de una orden que espera al motor (ms), del parámetro
 // "timeout" (segundos). Acotado: ni tan corto que no sirva, ni tan largo que
 // el cliente se quede mirando.
@@ -425,6 +429,302 @@ void registerMediaCommands(Commands& R, StudioController& S) {
            [&S](const QVariantMap& a) {
                S.orbitCamera(a.value(QStringLiteral("yaw")).toDouble(), a.value(QStringLiteral("pitch")).toDouble());
                return Commands::ok({{QStringLiteral("ok"), true}});
+           }});
+
+    // ── El bloque 3D, alcanzable también por el agente ──────────────────────
+    // Estas operaciones existían SÓLO en la interfaz: sin orden, el MCP no las
+    // alcanza. Un archivo .obj/.glb, un texto extruido, extruir un clip, mover
+    // la cámara con el ratón o cambiar una propiedad de la capa eran cosas que
+    // sólo se podían hacer a mano.
+
+    R.add({"add_model_3d", "Añadir modelo 3D", "3D",
+           "Añade una capa 3D: un modelo importado (ruta .obj/.glb) o una primitiva "
+           "('primitive:toroide', 'primitive:esfera', 'primitive:cubo', 'primitive:plano'). "
+           "Opciones en 'options': color, metallic, roughness, scale, rotX, rotY, rotZ, pos_x, pos_y, "
+           "shadow, shadowColor, shadowDist, spinSpeed, wireframe, tint, rimIntensity, lightIntensity, "
+           "lightAzimuth, lightElevation.",
+           {P("source", "string", "ruta del .obj/.glb, o 'primitive:<nombre>'", true),
+            P("options", "object", "opciones del modelo (ver descripción)"),
+            P("start", "number", "inicio en segundos"),
+            P("duration", "number", "duración en segundos (5)")},
+           MutAll,
+           [&S](const QVariantMap& a) {
+               const QString src = a.value(QStringLiteral("source")).toString();
+               if (src.isEmpty()) return Commands::fail(QStringLiteral("Falta la fuente del modelo."));
+               QVariantMap o = a.value(QStringLiteral("options")).toMap();
+               if (a.contains(QStringLiteral("start"))) o[QStringLiteral("startUs")] = qlonglong(usSec(a.value(QStringLiteral("start"))));
+               if (a.contains(QStringLiteral("duration"))) o[QStringLiteral("durationUs")] = qlonglong(usSec(a.value(QStringLiteral("duration"))));
+               S.addModel3D(src, o);
+               return Commands::ok({{QStringLiteral("source"), src}});
+           }});
+
+    R.add({"set_model_3d_style", "Cambiar el estilo de un modelo 3D", "3D",
+           "Cambia material y aspecto de una capa 3D: color, metallic, roughness, wireframe, shadow, "
+           "shadowColor, shadowDist, tint, rimIntensity, lightIntensity, lightAzimuth, lightElevation.",
+           {P("clip", "integer", "id del clip 3D", true), P("changes", "object", "cambios (ver descripción)")},
+           MutClip,
+           [&S](const QVariantMap& a) {
+               const int id = a.value(QStringLiteral("clip")).toInt();
+               if (id <= 0) return Commands::fail(QStringLiteral("Falta el ID del clip 3D."));
+               S.setModel3DStyle(id, a.value(QStringLiteral("changes")).toMap());
+               return Commands::ok({{QStringLiteral("clip"), id}});
+           }});
+
+    R.add({"add_text_3d", "Añadir texto 3D extruido", "3D",
+           "Añade una capa de texto 3D extruido (letras, formas y logos con volumen). "
+           "Opciones en 'options': font, bold, size, depth, color, fill, stroke, strokeWidth, "
+           "bevel, spinSpeed, startUs, durationUs.",
+           {P("text", "string", "texto (por defecto DEATHCORE)"),
+            P("options", "object", "opciones (ver descripción)"),
+            P("start", "number", "inicio en segundos"),
+            P("duration", "number", "duración en segundos (5)")},
+           MutAll,
+           [&S](const QVariantMap& a) {
+               QVariantMap o = a.value(QStringLiteral("options")).toMap();
+               if (a.contains(QStringLiteral("start"))) o[QStringLiteral("startUs")] = qlonglong(usSec(a.value(QStringLiteral("start"))));
+               if (a.contains(QStringLiteral("duration"))) o[QStringLiteral("durationUs")] = qlonglong(usSec(a.value(QStringLiteral("duration"))));
+               const QString txt = a.value(QStringLiteral("text"), QStringLiteral("DEATHCORE")).toString();
+               S.addText3D(txt, o);
+               return Commands::ok({{QStringLiteral("text"), txt}});
+           }});
+
+    R.add({"extrude_clip_3d", "Extruir un clip a 3D", "3D",
+           "Convierte una capa 2D en una capa 3D extruida, con profundidad.",
+           {P("clip", "integer", "id del clip", true), P("depth", "number", "profundidad de la extrusión (0.28)")},
+           MutClip,
+           [&S](const QVariantMap& a) {
+               const int id = a.value(QStringLiteral("clip")).toInt();
+               if (id <= 0) return Commands::fail(QStringLiteral("Falta el ID del clip."));
+               S.extrudeClipTo3D(id, a.value(QStringLiteral("depth"), 0.28).toDouble());
+               return Commands::ok({{QStringLiteral("clip"), id}});
+           }});
+
+    R.add({"pan_camera", "Mover la cámara 3D", "3D",
+           "Desplaza la cámara 3D en el visor (lo que hace arrastrar con el ratón), en píxeles.",
+           {P("dx", "number", "desplazamiento horizontal en píxeles", true),
+            P("dy", "number", "desplazamiento vertical en píxeles", true)},
+           MutAll,
+           [&S](const QVariantMap& a) {
+               S.panCamera(a.value(QStringLiteral("dx")).toDouble(), a.value(QStringLiteral("dy")).toDouble());
+               return Commands::ok();
+           }});
+
+    R.add({"dolly_camera", "Acercar o alejar la cámara 3D", "3D",
+           "Mueve la cámara 3D hacia delante o atrás (lo que hace la rueda del ratón), en píxeles. "
+           "Positivo acerca, negativo aleja.",
+           {P("dz", "number", "desplazamiento en profundidad", true)},
+           MutAll,
+           [&S](const QVariantMap& a) {
+               S.dollyCamera(a.value(QStringLiteral("dz")).toDouble());
+               return Commands::ok();
+           }});
+
+    R.add({"set_layer_property", "Cambiar una propiedad de la capa", "Animación",
+           "Cambia una propiedad de la CAPA (la pista), no de un clip: opacidad, modo de fusión, "
+           "volumen… El clip sólo sirve para saber a qué pista pertenece.",
+           {P("clip", "integer", "id de un clip de esa pista", true),
+            P("prop", "string", "nombre de la propiedad", true),
+            P("value", "number", "valor", true)},
+           MutClip,
+           [&S](const QVariantMap& a) {
+               const int id = a.value(QStringLiteral("clip")).toInt();
+               if (id <= 0) return Commands::fail(QStringLiteral("Falta el ID del clip."));
+               S.setLayerProperty(id, a.value(QStringLiteral("prop")).toString(), a.value(QStringLiteral("value")).toDouble());
+               return Commands::ok({{QStringLiteral("clip"), id}});
+           }});
+
+    R.add({"set_light_layer_property", "Cambiar una propiedad de una capa de luz 3D", "3D",
+           "Cambia una propiedad de una capa de luz: intensity, color_r, color_g, color_b, pos_x, "
+           "pos_y, pos_z, casts_shadows, cone_angle, cone_feather.",
+           {P("clip", "integer", "id del clip de luz", true),
+            P("prop", "string", "propiedad", true),
+            P("value", "number", "valor", true)},
+           MutClip,
+           [&S](const QVariantMap& a) {
+               const int id = a.value(QStringLiteral("clip")).toInt();
+               if (id <= 0) return Commands::fail(QStringLiteral("Falta el ID del clip de luz."));
+               S.setLightLayerProperty(id, a.value(QStringLiteral("prop")).toString(), a.value(QStringLiteral("value")).toDouble());
+               return Commands::ok({{QStringLiteral("clip"), id}});
+           }});
+
+    // ── Elementos de shader: también se crean desde aquí ─────────────────────
+    R.add({"add_shader_element", "Añadir elemento de shader procedural", "Efectos",
+           "Añade una capa generativa (elemento de shader): audio_spectrum, audio_waveform, aurora, "
+           "cyber_grid, halftone_scan, light_rays, liquid_waves, neon_rings, plasma, starfield.",
+           {P("preset", "string", "elemento a añadir", true,
+              {"audio_spectrum", "audio_waveform", "aurora", "cyber_grid", "halftone_scan",
+               "light_rays", "liquid_waves", "neon_rings", "plasma", "starfield"}),
+            P("options", "object", "opciones del elemento"),
+            P("start", "number", "inicio en segundos"),
+            P("duration", "number", "duración en segundos (5)")},
+           MutAll,
+           [&S](const QVariantMap& a) {
+               const QString preset = a.value(QStringLiteral("preset")).toString();
+               if (preset.isEmpty()) return Commands::fail(QStringLiteral("Falta el preset del shader."));
+               QVariantMap o = a.value(QStringLiteral("options")).toMap();
+               if (a.contains(QStringLiteral("start"))) o[QStringLiteral("startUs")] = qlonglong(usSec(a.value(QStringLiteral("start"))));
+               if (a.contains(QStringLiteral("duration"))) o[QStringLiteral("durationUs")] = qlonglong(usSec(a.value(QStringLiteral("duration"))));
+               S.addShaderElement(preset, o);
+               return Commands::ok({{QStringLiteral("preset"), preset}});
+           }});
+
+    // ── Consultas: lo que la interfaz sabe y el agente no podía preguntar ───
+    constexpr CmdTraits Only = CmdTraits::Agent | CmdTraits::Palette;
+
+    R.add({"list_fonts", "Listar las fuentes disponibles", "Interfaz",
+           "Devuelve las familias tipográficas instaladas que el editor puede usar.",
+           {}, Only,
+           [&S](const QVariantMap&) {
+               const QStringList f = S.fontFamilies();
+               QVariantList out;
+               for (const QString& s : f) out << s;
+               return Commands::ok({{QStringLiteral("fonts"), out}, {QStringLiteral("count"), out.size()}});
+           }});
+
+    R.add({"list_voice_models", "Listar las voces de locución", "Interfaz",
+           "Devuelve las voces de síntesis de voz disponibles para la locución.",
+           {}, Only,
+           [&S](const QVariantMap&) {
+               const QVariantList v = S.voiceModels();
+               return Commands::ok({{QStringLiteral("voices"), v}, {QStringLiteral("count"), v.size()}});
+           }});
+
+    R.add({"select_track", "Elegir la pista de destino", "Interfaz",
+           "Elige la pista sobre la que actúan las órdenes que no llevan clip (las de la capa). "
+           "Es lo que hace la persona al pinchar la cabecera de una pista.",
+           {P("track", "integer", "índice de la pista (0 = la primera)")},
+           Only,
+           [&S](const QVariantMap& a) {
+               const int t = a.value(QStringLiteral("track")).toInt();
+               S.setActiveTrackTarget(t);
+               return Commands::ok({{QStringLiteral("track"), t}});
+           }});
+
+    R.add({"set_mask_path", "Fijar el camino de una máscara", "Máscaras",
+           "Sustituye el camino de una máscara por los puntos dados (en coordenadas de la capa). "
+           "Cada punto es [x, y]. Es lo que hace la persona al dibujar el contorno.",
+           {P("clip", "integer", "id del clip", true),
+            P("points", "array", "puntos del camino [[x, y], …]", true)},
+           MutClip,
+           [&S](const QVariantMap& a) {
+               const int id = a.value(QStringLiteral("clip")).toInt();
+               if (id <= 0) return Commands::fail(QStringLiteral("Falta el ID del clip."));
+               S.addMaskPath(id, a.value(QStringLiteral("points")).toList());
+               return Commands::ok({{QStringLiteral("clip"), id}});
+           }});
+
+    // ── Proyectos: los recientes y la recuperación ───────────────────────────
+    R.add({"open_recent_project", "Abrir un proyecto reciente", "Proyecto",
+           "Abre uno de los proyectos recientes (la misma lista que muestra la pantalla de inicio).",
+           {P("path", "string", "ruta del proyecto", true)},
+           Mutating | Agent | FileAccess,
+           [&S](const QVariantMap& a) {
+               const QString p = a.value(QStringLiteral("path")).toString();
+               if (p.isEmpty()) return Commands::fail(QStringLiteral("Falta la ruta del proyecto."));
+               S.openRecentProject(p);
+               return Commands::ok({{QStringLiteral("path"), p}});
+           }});
+
+    R.add({"remove_recent_project", "Quitar un proyecto de la lista de recientes", "Proyecto",
+           "Quita un proyecto de la lista de recientes (no borra el archivo).",
+           {P("path", "string", "ruta del proyecto", true)},
+           Agent | FileAccess,
+           [&S](const QVariantMap& a) {
+               const QString p = a.value(QStringLiteral("path")).toString();
+               if (p.isEmpty()) return Commands::fail(QStringLiteral("Falta la ruta del proyecto."));
+               S.removeRecentProject(p);
+               return Commands::ok({{QStringLiteral("path"), p}});
+           }});
+
+    R.add({"open_recovered_project", "Abrir un proyecto recuperado", "Proyecto",
+           "Abre un proyecto de la carpeta de recuperación (tras un cierre inesperado).",
+           {P("path", "string", "ruta del proyecto recuperado", true)},
+           Mutating | Agent | FileAccess,
+           [&S](const QVariantMap& a) {
+               const QString p = a.value(QStringLiteral("path")).toString();
+               if (p.isEmpty()) return Commands::fail(QStringLiteral("Falta la ruta del proyecto recuperado."));
+               S.openRecovered(p);
+               return Commands::ok({{QStringLiteral("path"), p}});
+           }});
+
+    R.add({"reveal_in_finder", "Mostrar un archivo en el Finder", "Proyecto",
+           "Abre el Finder con el archivo seleccionado.",
+           {P("path", "string", "ruta del archivo", true)},
+           Agent | FileAccess,
+           [&S](const QVariantMap& a) {
+               const QString p = a.value(QStringLiteral("path")).toString();
+               if (p.isEmpty()) return Commands::fail(QStringLiteral("Falta la ruta del archivo."));
+               S.revealInFinder(p);
+               return Commands::ok({{QStringLiteral("path"), p}});
+           }});
+
+    R.add({"clear_error", "Limpiar el error mostrado", "Interfaz",
+           "Quita el mensaje de error que esté mostrando la interfaz.",
+           {}, Only,
+           [&S](const QVariantMap&) {
+               S.clearError();
+               return Commands::ok();
+           }});
+
+    R.add({"eval_curve", "Evaluar una curva de animación", "Animación",
+           "Evalúa una curva (Catmull-Rom) en un punto: devuelve el valor de la curva en x. "
+           "Los puntos van como [[x, y], …].",
+           {P("points", "array", "puntos de la curva [[x, y], …]", true),
+            P("x", "number", "punto donde se evalúa", true)},
+           Only,
+           [&S](const QVariantMap& a) {
+               const double v = S.evalCurve(a.value(QStringLiteral("points")).toList(), a.value(QStringLiteral("x")).toDouble());
+               return Commands::ok({{QStringLiteral("value"), v}});
+           }});
+
+    R.add({"animation_pose", "Consultar la pose de un clip animado", "Animación",
+           "Devuelve cómo está la animación de un clip en una fase dada (0..1): posición, rotación, "
+           "escala y opacidad. Sirve para saber qué hace la animación sin tener que mirarla.",
+           {P("clip", "integer", "id del clip", true),
+            P("style", "string", "estilo de animación (pop, fade, typewriter, …)"),
+            P("phase", "number", "fase de la animación (0..1)"),
+            P("mode", "integer", "modo de la animación"),
+            P("cycle", "number", "segundos por ciclo"),
+            P("amount", "number", "intensidad")},
+           Only,
+           [&S](const QVariantMap& a) {
+               const int id = a.value(QStringLiteral("clip")).toInt();
+               if (id <= 0) return Commands::fail(QStringLiteral("Falta el ID del clip."));
+               const QVariantMap pose = S.animationPose(quint32(id),
+                                                       a.value(QStringLiteral("style")).toString(),
+                                                       a.value(QStringLiteral("phase")).toDouble(),
+                                                       a.value(QStringLiteral("mode")).toInt(),
+                                                       a.value(QStringLiteral("cycle")).toDouble(),
+                                                       a.value(QStringLiteral("amount")).toDouble());
+               return Commands::ok({{QStringLiteral("pose"), pose}});
+           }});
+
+    R.add({"ease_curve", "Evaluar una curva de facilidad", "Animación",
+           "Devuelve el valor de una curva de facilidad (easing) en f (0..1). "
+           "Modos: 0=Lineal, 1=Mantener, 2=Suave, 3=Entrada, 4=Salida, 5=Rebote, 6=Elástico, 7=Saltito.",
+           {P("mode", "integer", "modo de la curva", true), P("f", "number", "posición en la curva (0..1)", true)},
+           Only,
+           [&S](const QVariantMap& a) {
+               const double v = S.easeCurve(a.value(QStringLiteral("mode")).toInt(), a.value(QStringLiteral("f")).toDouble());
+               return Commands::ok({{QStringLiteral("value"), v}});
+           }});
+
+    R.add({"export_bitrate", "Calcular el bitrate de una exportación", "Proyecto",
+           "Calcula los bits por segundo de una exportación con los mismos criterios que usa el editor.",
+           {P("width", "integer", "ancho en píxeles", true), P("height", "integer", "alto en píxeles", true),
+            P("fps", "number", "cuadros por segundo", true),
+            P("hevc", "boolean", "1 = HEVC, 0 = H.264"),
+            P("quality", "integer", "calidad (0..3)"),
+            P("format", "string", "formato", false, {"h264", "hevc", "prores", "prores422", "png"})},
+           Only,
+           [&S](const QVariantMap& a) {
+               const double bps = S.exportBitrate(a.value(QStringLiteral("width")).toInt(),
+                                                 a.value(QStringLiteral("height")).toInt(),
+                                                 a.value(QStringLiteral("fps")).toDouble(),
+                                                 a.value(QStringLiteral("hevc")).toBool(),
+                                                 a.value(QStringLiteral("quality")).toInt(),
+                                                 a.value(QStringLiteral("format"), QStringLiteral("h264")).toString());
+               return Commands::ok({{QStringLiteral("bitrate_bps"), bps}});
            }});
 }
 
