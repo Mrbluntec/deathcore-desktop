@@ -341,6 +341,9 @@ public:
     Q_INVOKABLE void freezeFrame(int clipId, double durationSec = 2.0);
     Q_INVOKABLE void reverseClip(int clipId);
     Q_INVOKABLE void detachAudio(int clipId);
+    // Bloque 2: Rampa de velocidad y Empaquetado de proyecto
+    Q_INVOKABLE void setSpeedRamp(int clipId, const QVariantList& keys);
+    Q_INVOKABLE void packageProject(const QString& destDir);
     Q_INVOKABLE void setShapeStyle(int clipId, const QVariantMap& changes);
     // Las máscaras vectoriales de una capa (After Effects ✓).
     Q_INVOKABLE void addMask(int clipId);
@@ -615,6 +618,8 @@ signals:
     void reqFreezeFrame(quint32 clipId, qint64 durationUs);
     void reqReverseClip(quint32 clipId);
     void reqDetachAudio(quint32 clipId);
+    void reqSetSpeedRamp(quint32 clipId, const QVariantList& keys);
+    void reqPackageProject(const QString& destDir);
     void reqSetShapeStyle(quint32 clipId, const QVariantMap& changes);
     void reqAddMask(quint32 clipId);
     void reqAddMaskPath(quint32 clipId, const QVariantList& path);

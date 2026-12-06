@@ -852,3 +852,37 @@ void PreviewWorker::detachAudio(quint32 clipId) {
     publish();
     emit clipCreated(audioId);
 }
+
+// ── Bloque 2: Rampa de velocidad (TimeMap::setKeyframes) ──
+void PreviewWorker::setSpeedRamp(quint32 clipId, const QVariantList& keys) {
+    if (!session_) return;
+    const bool ok = session_->edit([&](Timeline& tl) {
+        Clip* c = EditSession::findClipMut(tl, clipId);
+        if (!c) return false;
+        if (keys.isEmpty()) {
+            c->timeMap.setSegments({{0, 0, 1.0}});
+            return true;
+        }
+        std::vector<std::pair<TimeUs, double>> pts;
+        pts.reserve(size_t(keys.size()));
+        for (const QVariant& item : keys) {
+            const QVariantMap m = item.toMap();
+            TimeUs tUs = 0;
+            if (m.contains(QStringLiteral("frac"))) {
+                const double f = std::clamp(m.value(QStringLiteral("frac")).toDouble(), 0.0, 1.0);
+                tUs = TimeUs(std::llround(f * double(c->duration)));
+            } else {
+                tUs = TimeUs(std::llround(std::max(0.0, m.value(QStringLiteral("t")).toDouble()) * 1e6));
+            }
+            const double spd = std::clamp(m.value(QStringLiteral("speed"), 1.0).toDouble(), 0.05, 16.0);
+            pts.push_back({tUs, spd});
+        }
+        std::sort(pts.begin(), pts.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+        c->timeMap.setKeyframes(pts);
+        return true;
+    });
+    if (!ok) return;
+    reapplyAnim(clipId);
+    logEdit(QStringLiteral("Rampa de velocidad (%1 puntos) en %2").arg(keys.size()).arg(clipLabel(clipId)));
+    publish();
+}

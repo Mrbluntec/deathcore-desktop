@@ -2284,6 +2284,72 @@ void PreviewWorker::saveProject(const QString& path) {
     emitFileState();
 }
 
+// Bloque 2: Empaquetar proyecto (Collect Files estilo AE / MOGA Video Edit)
+void PreviewWorker::packageProject(const QString& destDir) {
+    if (!session_ || destDir.isEmpty()) return;
+    QString dirPath = destDir;
+    if (dirPath.startsWith(QLatin1String("file://")))
+        dirPath = QUrl(dirPath).toLocalFile();
+    QDir rootDir(dirPath);
+    if (!rootDir.exists() && !QDir().mkpath(dirPath)) {
+        emit notice(tr("No se pudo crear la carpeta de empaquetado: %1").arg(dirPath), true);
+        return;
+    }
+    const QString mediaDirPath = rootDir.filePath(QStringLiteral("media"));
+    QDir().mkpath(mediaDirPath);
+
+    std::map<SourceId, QString> originalPaths;
+    int copied = 0;
+    for (auto& [id, src] : sources_) {
+        if (src.path.isEmpty() || src.path.startsWith(QLatin1String("generated:")) ||
+            src.path.startsWith(QLatin1String("shader:")) || src.path.startsWith(QLatin1String("solid:")) ||
+            src.path.startsWith(QLatin1String("null:")) || src.path.startsWith(QLatin1String("primitive:")))
+            continue;
+        QFileInfo fi(src.path);
+        if (!fi.exists() || !fi.isFile()) continue;
+        QString dstName = fi.fileName();
+        QString dstPath = QDir(mediaDirPath).filePath(dstName);
+        if (QFileInfo::exists(dstPath) && QFileInfo(dstPath).absoluteFilePath() != fi.absoluteFilePath()) {
+            dstName = QStringLiteral("%1_%2.%3").arg(fi.completeBaseName()).arg(id).arg(fi.suffix());
+            dstPath = QDir(mediaDirPath).filePath(dstName);
+        }
+        if (QFileInfo(dstPath).absoluteFilePath() != fi.absoluteFilePath()) {
+            QFile::remove(dstPath);
+            if (!QFile::copy(fi.absoluteFilePath(), dstPath)) continue;
+            // Si es un modelo .obj, copiar también su .mtl compañero si existe
+            if (fi.suffix().compare(QLatin1String("obj"), Qt::CaseInsensitive) == 0) {
+                const QString mtlSrc = fi.dir().filePath(fi.completeBaseName() + QStringLiteral(".mtl"));
+                if (QFileInfo::exists(mtlSrc)) {
+                    const QString mtlDst = QDir(mediaDirPath).filePath(fi.completeBaseName() + QStringLiteral(".mtl"));
+                    QFile::remove(mtlDst);
+                    QFile::copy(mtlSrc, mtlDst);
+                }
+            }
+        }
+        originalPaths[id] = src.path;
+        src.path = dstPath;
+        ++copied;
+    }
+
+    const QString baseName = projectPath_.isEmpty()
+        ? QStringLiteral("proyecto_empaquetado.dcproj")
+        : QFileInfo(projectPath_).fileName();
+    const QString dcprojOut = rootDir.filePath(baseName.endsWith(QLatin1String(".dcproj")) ? baseName : baseName + QStringLiteral(".dcproj"));
+    QString err;
+    const bool ok = writeProject(dcprojOut, &err);
+
+    // Restaurar las rutas originales de la sesión abierta
+    for (const auto& [id, orig] : originalPaths)
+        sources_[id].path = orig;
+
+    if (!ok) {
+        emit notice(tr("Error al empaquetar proyecto: %1").arg(err), true);
+        return;
+    }
+    logAt(AppLog::Info, "Proyecto", QStringLiteral("Proyecto empaquetado en %1 (%2 archivos)").arg(dirPath).arg(copied));
+    emit notice(tr("Proyecto empaquetado en %1 (%2 archivos copiados).").arg(dirPath).arg(copied), false);
+}
+
 // Quita del proyecto las fuentes actuales (la biblioteca empieza de cero).
 void PreviewWorker::resetSources() {
     sources_.clear();

@@ -161,6 +161,8 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
     connect(this, &StudioController::reqFreezeFrame, W, &PreviewWorker::freezeFrame);
     connect(this, &StudioController::reqReverseClip, W, &PreviewWorker::reverseClip);
     connect(this, &StudioController::reqDetachAudio, W, &PreviewWorker::detachAudio);
+    connect(this, &StudioController::reqSetSpeedRamp, W, &PreviewWorker::setSpeedRamp);
+    connect(this, &StudioController::reqPackageProject, W, &PreviewWorker::packageProject);
     connect(this, &StudioController::reqSetShapeStyle, W, &PreviewWorker::setShapeStyle);
     connect(this, &StudioController::reqAddMask, W, &PreviewWorker::addMask);
     connect(this, &StudioController::reqAddMaskPath, W, &PreviewWorker::addMaskPath);
@@ -585,6 +587,8 @@ void StudioController::addAdjustmentLayer(double durationSec) { emit reqAddAdjus
 void StudioController::freezeFrame(int clipId, double durationSec) { emit reqFreezeFrame(quint32(std::max(0, clipId)), qint64(std::max(0.2, durationSec) * 1e6)); }
 void StudioController::reverseClip(int clipId) { if (clipId > 0) emit reqReverseClip(quint32(clipId)); }
 void StudioController::detachAudio(int clipId) { if (clipId > 0) emit reqDetachAudio(quint32(clipId)); }
+void StudioController::setSpeedRamp(int clipId, const QVariantList& keys) { if (clipId > 0) emit reqSetSpeedRamp(quint32(clipId), keys); }
+void StudioController::packageProject(const QString& destDir) { if (!destDir.isEmpty()) emit reqPackageProject(destDir); }
 void StudioController::setShapeStyle(int id, const QVariantMap& m) { if (id > 0) emit reqSetShapeStyle(quint32(id), m); }
 void StudioController::addMask(int clipId) { if (clipId > 0) emit reqAddMask(quint32(clipId)); }
 void StudioController::addMaskPath(int clipId, const QVariantList& path) { if (clipId > 0) emit reqAddMaskPath(quint32(clipId), path); }

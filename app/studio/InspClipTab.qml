@@ -120,10 +120,42 @@ ColumnLayout {
                     onClicked: { Studio.setClipSpeed(pane.insp.clipId, 0.5); Studio.setPosterizeFps(pane.insp.clipId, 12) }
                     ToolTip.text: qsTr("Ralentizar a la mitad con la imagen congelada a 12 fps")
                 }
+                    TextButton {
+                        text: qsTr("¼×")
+                        onClicked: { Studio.setClipSpeed(pane.insp.clipId, 0.25); Studio.setPosterizeFps(pane.insp.clipId, 12) }
+                        ToolTip.text: qsTr("Ralentizar a un cuarto con la imagen congelada a 12 fps")
+                    }
+            }
+            // Rampa de velocidad (Speed Ramp)
+            Text {
+                text: (pane.insp.clipData && pane.insp.clipData.speedRamp) ? qsTr("Rampa de velocidad · Activa") : qsTr("Rampa de velocidad")
+                color: (pane.insp.clipData && pane.insp.clipData.speedRamp) ? Theme.interactive : Theme.text2
+                font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: (pane.insp.clipData && pane.insp.clipData.speedRamp) ? Font.Medium : Font.Normal }
+            }
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 2
+                columnSpacing: 4
+                rowSpacing: 4
                 TextButton {
-                    text: qsTr("¼×")
-                    onClicked: { Studio.setClipSpeed(pane.insp.clipId, 0.25); Studio.setPosterizeFps(pane.insp.clipId, 12) }
-                    ToolTip.text: qsTr("Ralentizar a un cuarto con la imagen congelada a 12 fps")
+                    Layout.fillWidth: true
+                    text: qsTr("Flash 1×→3×→1×")
+                    onClicked: Studio.setSpeedRamp(pane.insp.clipId, [{ frac: 0.0, speed: 1.0 }, { frac: 0.35, speed: 3.0 }, { frac: 0.65, speed: 3.0 }, { frac: 1.0, speed: 1.0 }])
+                }
+                TextButton {
+                    Layout.fillWidth: true
+                    text: qsTr("Slow-Mo 1×→0.25×")
+                    onClicked: Studio.setSpeedRamp(pane.insp.clipId, [{ frac: 0.0, speed: 1.0 }, { frac: 0.3, speed: 0.25 }, { frac: 0.7, speed: 0.25 }, { frac: 1.0, speed: 1.0 }])
+                }
+                TextButton {
+                    Layout.fillWidth: true
+                    text: qsTr("Acelerar 0.5×→2.5×")
+                    onClicked: Studio.setSpeedRamp(pane.insp.clipId, [{ frac: 0.0, speed: 0.5 }, { frac: 1.0, speed: 2.5 }])
+                }
+                TextButton {
+                    Layout.fillWidth: true
+                    text: qsTr("Restaurar 1×")
+                    onClicked: Studio.setSpeedRamp(pane.insp.clipId, [])
                 }
             }
             // Posterize Time (como el de After Effects): la imagen solo

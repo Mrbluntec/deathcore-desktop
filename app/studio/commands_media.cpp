@@ -370,6 +370,30 @@ void registerMediaCommands(Commands& R, StudioController& S) {
                S.detachAudio(id);
                return Commands::ok({{QStringLiteral("clip"), id}});
            }});
+
+    // ── Bloque 2: Rampa de velocidad y Empaquetado de proyecto ──
+    R.add({"set_speed_ramp", "Rampa de velocidad", "Clip",
+           "Aplica una curva de velocidad variable al clip. keys: [{t: segundos, speed: factor}] o [{frac: 0..1, speed: factor}]. Lista vacía restaura 1×.",
+           {P("clip", "integer", "ID del clip", true), P("keys", "array", "Puntos de velocidad [{t|frac, speed}]", true)},
+           MutClip,
+           [&S](const QVariantMap& a) {
+               const int id = a.value(QStringLiteral("clip")).toInt();
+               if (id <= 0) return Commands::fail(QStringLiteral("Falta el ID del clip."));
+               const QVariantList keys = a.value(QStringLiteral("keys")).toList();
+               S.setSpeedRamp(id, keys);
+               return Commands::ok({{QStringLiteral("clip"), id}, {QStringLiteral("points"), keys.size()}});
+           }});
+
+    R.add({"package_project", "Empaquetar proyecto (Collect Files)", "Proyecto",
+           "Copia todos los medios, imágenes y modelos 3D referenciados a <dest>/media/ y genera un .dcproj autocontenido.",
+           {P("dest", "string", "Carpeta de destino", true)},
+           CmdTraits::Agent | CmdTraits::Palette,
+           [&S](const QVariantMap& a) {
+               const QString dest = a.value(QStringLiteral("dest")).toString();
+               if (dest.isEmpty()) return Commands::fail(QStringLiteral("Falta la carpeta de destino (dest)."));
+               S.packageProject(dest);
+               return Commands::ok({{QStringLiteral("dest"), dest}});
+           }});
 }
 
 } // namespace dcore::studio

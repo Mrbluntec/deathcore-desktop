@@ -161,6 +161,7 @@ ApplicationWindow {
                 Platform.MenuSeparator {}
                 Platform.MenuItem { text: qsTr("Guardar"); shortcut: "Ctrl+S"; onTriggered: win.save(null) }
                 Platform.MenuItem { text: qsTr("Guardar como…"); shortcut: "Ctrl+Shift+S"; onTriggered: win.saveAs(null) }
+                Platform.MenuItem { text: qsTr("Empaquetar proyecto (Collect Files)…"); onTriggered: packageDialog.open() }
                 Platform.MenuSeparator {}
                 Platform.MenuItem { text: qsTr("Importar medios…"); shortcut: "Ctrl+I"; onTriggered: fileDialog.open() }
                 Platform.MenuItem { text: qsTr("Exportar…"); shortcut: "Ctrl+E"; onTriggered: exportDialog.openSetup() }
@@ -721,6 +722,11 @@ ApplicationWindow {
             if (!p.toLowerCase().endsWith(".json")) p += ".json"
             Studio.startLottieExport(p)
         }
+    }
+    FolderDialog {
+        id: packageDialog
+        title: qsTr("Elegir carpeta para empaquetar el proyecto")
+        onAccepted: Studio.packageProject(selectedFolder)
     }
     CompositionDialog { id: compDialog; objectName: "compDialog" }
     Shortcut { sequences: ShortcutRegistry.sequences("comp.new"); onActivated: compDialog.openSetup() }

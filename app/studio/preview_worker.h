@@ -213,6 +213,9 @@ public slots:
     void freezeFrame(quint32 clipId, qint64 durationUs = 2'000'000);
     void reverseClip(quint32 clipId);
     void detachAudio(quint32 clipId);
+    // Bloque 2: Rampa de velocidad y Empaquetado de proyecto
+    void setSpeedRamp(quint32 clipId, const QVariantList& keys);
+    void packageProject(const QString& destDir);
     void setShapeStyle(quint32 clipId, const QVariantMap& changes);
     // El camino libre de una forma (type == "path"), editable en el lienzo:
     // coordenadas en fracciones del lado corto, con el origen en el centro.
