@@ -151,7 +151,14 @@ std::shared_ptr<const PreparedModel3D> loadPreparedModel3D(const QString& source
         source.startsWith(QLatin1String("image3d:"))) {
         return loadExtrudedModel3D(source, error);
     } else if (source.startsWith(QLatin1String("primitive:"))) {
-        const QString kind = source.mid(10);
+        QString kind = source.mid(10).trimmed().toLower();
+        if (kind == QLatin1String("cubo")) kind = QStringLiteral("cube");
+        else if (kind == QLatin1String("esfera")) kind = QStringLiteral("sphere");
+        else if (kind == QLatin1String("toroide") || kind == QLatin1String("toro")) kind = QStringLiteral("torus");
+        else if (kind == QLatin1String("cilindro")) kind = QStringLiteral("cylinder");
+        else if (kind == QLatin1String("cono")) kind = QStringLiteral("cone");
+        else if (kind == QLatin1String("piramide") || kind == QLatin1String("pirámide")) kind = QStringLiteral("pyramid");
+        else if (kind == QLatin1String("plano") || kind == QLatin1String("suelo")) kind = QStringLiteral("plane");
         prep->mesh = dcore::makePrimitiveMesh(kind.toStdString());
         prep->displayName = primitiveLabel(kind);
     } else {

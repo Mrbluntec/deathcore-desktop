@@ -543,8 +543,11 @@ void TimelineCanvas::mousePressEvent(QMouseEvent* e) {
         QVariantList next = selection_;
         if (next.isEmpty() && selectedClipId_ > 0) next.push_back(selectedClipId_);
         const int idx = next.indexOf(h.clipId);
-        if (idx >= 0) next.removeAt(idx);
-        else next.push_back(h.clipId);
+        if (idx >= 0) {
+            next.removeAt(idx);
+        } else {
+            next.push_back(h.clipId);
+        }
         emit selectionUpdated(next);
         emit clipSelected(h.clipId);
         return;

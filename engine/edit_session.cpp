@@ -790,7 +790,7 @@ bool EditSession::setCameraDof(bool enabled, int irisSides, TimeUs at) {
 bool EditSession::setCameraEnabled(bool enabled, TimeUs at) {
     return store_.editTrackedIf([&](Timeline& tl) -> bool {
         ClipId owner = 0;
-        Camera3DData& cam = *editingCameraMut(tl, at, &owner);
+        (void)editingCameraMut(tl, at, &owner);
         if (owner) {
             // La capa: apagarla es ocultarla (el ojo de la capa ✓).
             Clip* c = EditSession::findClipMut(tl, owner);

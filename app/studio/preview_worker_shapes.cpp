@@ -425,10 +425,10 @@ void PreviewWorker::addModel3D(const QString& source, const QVariantMap& opts) {
     if (!session_ || source.isEmpty()) return;
     Model3DStyle s = Model3DStyle::fromMap(opts);
     s.source = source;
-    if (!opts.contains(QStringLiteral("spinSpeed")) && source.startsWith(QLatin1String("primitive:")) &&
-        source != QLatin1String("primitive:plane"))
+    const bool isPlane = (source == QLatin1String("primitive:plane") || source == QLatin1String("primitive:plano") || source == QLatin1String("primitive:suelo"));
+    if (!opts.contains(QStringLiteral("spinSpeed")) && source.startsWith(QLatin1String("primitive:")) && !isPlane)
         s.spinSpeed = 24.0;   // giro suave por defecto en primitivas (excepto suelo 3D)
-    if (source == QLatin1String("primitive:plane")) {
+    if (isPlane) {
         if (!opts.contains(QStringLiteral("rotX"))) s.rotX = 0.0;
         if (!opts.contains(QStringLiteral("rotY"))) s.rotY = 0.0;
         if (!opts.contains(QStringLiteral("scale"))) s.scale = 1.4;

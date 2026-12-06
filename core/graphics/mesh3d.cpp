@@ -201,7 +201,11 @@ bool loadObjMesh(const std::string& path, Mesh3D* out, std::string* error) {
     std::vector<std::array<float, 3>> pos;
     std::vector<std::array<float, 3>> norm;
     std::vector<std::array<float, 2>> uv;
-    out->materials.push_back(MeshMaterial{"default"});
+    {
+        MeshMaterial defMat;
+        defMat.name = "default";
+        out->materials.push_back(std::move(defMat));
+    }
     std::unordered_map<std::string, int> matMap{{"default", 0}};
     int activeMat = 0;
     bool hasNormals = false;
@@ -422,7 +426,11 @@ bool loadGlbMesh(const std::string& path, Mesh3D* out, std::string* error) {
             out->materials.push_back(std::move(mat));
         }
     }
-    if (out->materials.empty()) out->materials.push_back(MeshMaterial{"default"});
+    if (out->materials.empty()) {
+        MeshMaterial defMat;
+        defMat.name = "default";
+        out->materials.push_back(std::move(defMat));
+    }
 
     struct AccessorView {
         const uint8_t* ptr = nullptr;

@@ -202,7 +202,6 @@ void PreviewWorker::transcribeMedia(quint32 clipId, const QString& lang) {
         return;
     }
     const QString path = it->second.path;
-    const TimeUs start = c->start;
     transcribing_ = true;
     emit transcribeStarted(lang);
     emit notice(tr("Transcribiendo… (el motor de voz puede tardar)"), false);

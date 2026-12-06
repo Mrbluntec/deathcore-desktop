@@ -424,7 +424,7 @@ ColumnLayout {
                     required property var modelData
                     Layout.fillWidth: true
                     text: modelData.t
-                    checked: ((pane.activeLight && pane.activeLight.light_type !== undefined)
+                    current: ((pane.activeLight && pane.activeLight.light_type !== undefined)
                               ? pane.activeLight.light_type : 0) === modelData.v
                     onClicked: pane.setLightVal("light_type", modelData.v)
                 }
