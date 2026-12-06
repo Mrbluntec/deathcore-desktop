@@ -35,6 +35,8 @@ Rectangle {
     signal selectClip(int id)
     signal editTextRequested(int id)
     signal openGraphRequested()
+    signal importRequested()
+    readonly property bool isEmptyComp: Studio.engineReady && Studio.duration <= 0
 
     readonly property var selInfo: { Studio.tracks; return selectedClipId > 0 ? Project.find(selectedClipId) : null }
     readonly property var selClip: selInfo ? selInfo.clip : null
@@ -209,6 +211,66 @@ Rectangle {
                         width: parent.width * 0.80; height: parent.height * 0.80
                         color: "transparent"
                         border { width: 1; color: Qt.rgba(185/255, 160/255, 1, 0.35) }
+                    }
+                }
+
+                // Estado vacío guiado del Visor (exacto a Referencia 1)
+                Item {
+                    anchors.fill: parent
+                    visible: viewer.isEmptyComp
+                    z: 22
+                    Column {
+                        anchors.centerIn: parent
+                        spacing: 14
+                        IconImage {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            source: "icons/film.svg"
+                            sourceSize: Qt.size(46, 46)
+                            color: Theme.accentLight
+                            opacity: 0.78
+                        }
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: qsTr("Tu composición comienza aquí")
+                            color: Theme.text1
+                            font { family: Theme.sans; pixelSize: 22; weight: Font.Bold }
+                        }
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: qsTr("Importa medios o crea un título para empezar a editar.")
+                            color: Theme.text3
+                            font { family: Theme.sans; pixelSize: Theme.fontBase }
+                        }
+                        Row {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            spacing: 12
+                            AbstractButton {
+                                id: emptyImportBtn
+                                implicitHeight: 38
+                                leftPadding: 18; rightPadding: 18
+                                hoverEnabled: true
+                                onClicked: viewer.importRequested()
+                                contentItem: Row {
+                                    spacing: 7
+                                    IconImage { anchors.verticalCenter: parent.verticalCenter; source: "icons/import.svg"; sourceSize: Qt.size(15, 15); color: Theme.ink }
+                                    Text { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Importar medios"); color: Theme.ink; font { family: Theme.sans; pixelSize: Theme.fontBase; weight: Font.Bold } }
+                                }
+                                background: Rectangle { radius: Theme.radiusButton; color: emptyImportBtn.hovered ? "#48f0b4" : Theme.interactive }
+                            }
+                            AbstractButton {
+                                id: emptyTitleBtn
+                                implicitHeight: 38
+                                leftPadding: 18; rightPadding: 18
+                                hoverEnabled: true
+                                onClicked: Studio.addText()
+                                contentItem: Row {
+                                    spacing: 7
+                                    IconImage { anchors.verticalCenter: parent.verticalCenter; source: "icons/text.svg"; sourceSize: Qt.size(15, 15); color: Theme.accentLight }
+                                    Text { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Crear título"); color: Theme.text1; font { family: Theme.sans; pixelSize: Theme.fontBase; weight: Font.Bold } }
+                                }
+                                background: Rectangle { radius: Theme.radiusButton; color: emptyTitleBtn.hovered ? Theme.glassAccentBg : Theme.glassBgSoft; border.color: Theme.accent }
+                            }
+                        }
                     }
                 }
 
@@ -725,21 +787,33 @@ Rectangle {
                 IconButton { name: "frame-next"; tip: qsTr("Fotograma siguiente (→)"); onClicked: Studio.stepFrames(1) }
                 IconButton { name: "skip-end"; tip: qsTr("Ir al final (Fin)"); onClicked: Studio.seek(Studio.duration - 1) }
                 Item { Layout.fillWidth: true }
-                Text {
-                    Layout.preferredWidth: 160
-                    horizontalAlignment: Text.AlignRight
-                    text: qsTr("%1 ms por fotograma").arg(Studio.renderMs.toFixed(1))
-                    color: Studio.renderMs > 1000 / Math.max(1, Studio.fps) ? Theme.snap : Theme.text3
-                    font { family: Theme.mono; pixelSize: Theme.fontMeta }
+                RowLayout {
+                    spacing: 8
+                    ChoiceChip {
+                        visible: viewer.workspace === 0
+                        iconName: "shape"
+                        text: qsTr("Pluma")
+                        current: viewer.activeMotionTool === "pen"
+                        Layout.fillWidth: false
+                        implicitHeight: 26
+                        ToolTip.text: qsTr("Pluma Bézier: dibujar figuras, máscaras y shaders")
+                        onClicked: viewer.activeMotionTool = viewer.activeMotionTool === "pen" ? "select" : "pen"
+                    }
+                    Text {
+                        text: qsTr("%1 ms").arg(Studio.renderMs.toFixed(1))
+                        color: Studio.renderMs > 1000 / Math.max(1, Studio.fps) ? Theme.snap : Theme.text3
+                        font { family: Theme.mono; pixelSize: Theme.fontMeta }
+                    }
                 }
             }
         }
 
-        // ── barra de herramientas contextual por espacio de trabajo ──────────
+        // ── barra de herramientas contextual (solo en Animar / Color / Audio / Subtítulos; en Editar el visor queda limpio como en las referencias) ──
         Rectangle {
+            visible: viewer.workspace !== 0
             Layout.fillWidth: true
             Layout.preferredHeight: 38
-            color: Theme.surface1
+            color: Theme.glassBgSoft
             Rectangle { anchors { left: parent.left; right: parent.right; top: parent.top } height: 1; color: Theme.line }
 
             // 0: EDITAR — barra NLE In/Out/Recorte

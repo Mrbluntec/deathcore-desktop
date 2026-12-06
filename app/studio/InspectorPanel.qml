@@ -326,71 +326,95 @@ Rectangle {
                 }
             }
 
-            // Sin selección: tarjeta de Composición + Acciones rápidas con iconos SVG
+            // Sin selección: diseño limpio de Referencia 1 (puntero centrado + Accesos rápidos)
             Item {
                 visible: !ip.clipData && !ip.trackMode && ip.current !== "subs"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 ColumnLayout {
-                    anchors { left: parent.left; right: parent.right; top: parent.top; margins: Theme.s4 }
-                    spacing: Theme.s3
+                    anchors { left: parent.left; right: parent.right; top: parent.top; margins: 18 }
+                    spacing: 18
 
-                    // Resumen de la composición activa
-                    Rectangle {
+                    ColumnLayout {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: compInfoCol.implicitHeight + 24
-                        radius: Theme.radiusButton
-                        color: Theme.surface1
-                        border.color: Theme.line
-                        ColumnLayout {
-                            id: compInfoCol
-                            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
-                            spacing: 6
-                            RowLayout {
+                        Layout.topMargin: 16
+                        spacing: 10
+                        IconImage {
+                            Layout.alignment: Qt.AlignHCenter
+                            source: "icons/select.svg"
+                            sourceSize: Qt.size(28, 28)
+                            color: Theme.text2
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignHCenter
+                            wrapMode: Text.WordWrap
+                            text: qsTr("Selecciona un clip para ver\nsus propiedades.")
+                            color: Theme.text1
+                            font { family: Theme.sans; pixelSize: Theme.fontBase; weight: Font.DemiBold }
+                        }
+                    }
+
+                    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
+
+                    Text {
+                        text: qsTr("Accesos rápidos")
+                        color: Theme.text3
+                        font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.DemiBold }
+                    }
+
+                    // 3 tarjetas cuadradas limpias (Título · Forma · Letras 3D) como Referencia 1
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        Repeater {
+                            model: [
+                                { icon: "text",    label: qsTr("Título"),    run: () => Studio.addText() },
+                                { icon: "shape",   label: qsTr("Forma"),     run: () => Studio.addShape({ type: "rect", style: { w: 0.36, h: 0.24 } }) },
+                                { icon: "cube",    label: qsTr("Letras 3D"), run: () => Studio.addText3D("DEATHCORE") }
+                            ]
+                            delegate: AbstractButton {
+                                id: qaCard
+                                required property var modelData
                                 Layout.fillWidth: true
-                                spacing: 8
-                                IconImage { source: "icons/film.svg"; sourceSize: Qt.size(16, 16); color: Theme.accentLight }
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: qsTr("Composición activa")
-                                    color: Theme.text1
-                                    font { family: Theme.sans; pixelSize: Theme.fontBase; weight: Font.Bold }
+                                Layout.preferredHeight: 74
+                                hoverEnabled: true
+                                onClicked: modelData.run()
+                                scale: down ? 0.97 : 1.0
+                                Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                                contentItem: Column {
+                                    anchors.centerIn: parent
+                                    spacing: 8
+                                    IconImage {
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        source: "icons/" + qaCard.modelData.icon + ".svg"
+                                        sourceSize: Qt.size(20, 20)
+                                        color: qaCard.hovered ? Theme.accentLight : Theme.text2
+                                    }
+                                    Text {
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        text: qaCard.modelData.label
+                                        color: qaCard.hovered ? Theme.text1 : Theme.text2
+                                        font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.DemiBold }
+                                    }
                                 }
-                            }
-                            Text {
-                                Layout.fillWidth: true
-                                elide: Text.ElideRight
-                                text: qsTr("%1×%2 · %3 fps · %4")
-                                      .arg(Studio.frameWidth).arg(Studio.frameHeight)
-                                      .arg(Math.round(Studio.fps)).arg(Studio.timecode(Studio.duration))
-                                color: Theme.text2
-                                font { family: Theme.mono; pixelSize: Theme.fontMeta }
-                            }
-                            Text {
-                                Layout.fillWidth: true
-                                wrapMode: Text.WordWrap
-                                text: qsTr("Haz clic en cualquier clip de la línea de tiempo para editar sus propiedades, efectos y keyframes.")
-                                color: Theme.text3
-                                font { family: Theme.sans; pixelSize: Theme.fontMeta }
+                                background: Rectangle {
+                                    radius: 10
+                                    color: qaCard.hovered ? Theme.glassHover : Theme.glassBgSoft
+                                    border.width: 1
+                                    border.color: qaCard.hovered ? Theme.accentLight : Theme.glassBorder
+                                    Behavior on color { ColorAnimation { duration: Theme.quick } }
+                                }
                             }
                         }
                     }
 
-                    Text {
-                        text: qsTr("CREAR RÁPIDO EN EL CABEZAL")
-                        color: Theme.text3
-                        font { family: Theme.mono; pixelSize: 10; weight: Font.Bold; letterSpacing: 0.8 }
-                    }
-
-                    GridLayout {
+                    // Acciones secundarias (Cubo 3D · Shader)
+                    RowLayout {
                         Layout.fillWidth: true
-                        columns: 2
-                        columnSpacing: 8
-                        rowSpacing: 8
-                        ChoiceChip { iconName: "text"; text: qsTr("Letras 3D"); sub: qsTr("Texto extruido"); onClicked: Studio.addText3D("DEATHCORE") }
-                        ChoiceChip { iconName: "shape"; text: qsTr("Forma"); sub: qsTr("Vectorial → 3D"); onClicked: Studio.addShape({ type: "star", style: { w: 0.36, h: 0.36, points: 5, fill: true, fillColor: "#ffb547" } }) }
-                        ChoiceChip { iconName: "cube"; text: qsTr("Cubo 3D"); sub: qsTr("PBR animable"); onClicked: Studio.addModel3D("primitive:cube", {}) }
-                        ChoiceChip { iconName: "sparkle"; text: qsTr("Shader"); sub: qsTr("Fondo Aurora"); onClicked: Studio.addShaderElement("aurora", {}) }
+                        spacing: 8
+                        ChoiceChip { iconName: "cube"; text: qsTr("Cubo 3D"); onClicked: Studio.addModel3D("primitive:cube", {}) }
+                        ChoiceChip { iconName: "sparkle"; text: qsTr("Shader Aurora"); onClicked: Studio.addShaderElement("aurora", {}) }
                     }
                 }
             }

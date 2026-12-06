@@ -396,6 +396,7 @@ ApplicationWindow {
                     activeMask: win.activeMask
                     onSelectClip: (id) => win.select(id)
                     onEditTextRequested: (id) => win.editTextOf(id)
+                    onImportRequested: fileDialog.open()
                     onOpenGraphRequested: {
                         if (WorkspaceLayout.leftTabs.indexOf("graph") >= 0 || WorkspaceLayout.rightTabs.indexOf("graph") >= 0)
                             WorkspaceLayout.focusPanel("graph", "left")

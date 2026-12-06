@@ -242,8 +242,8 @@ Rectangle {
         id: mg
         property var items: []
         signal rightClicked(var item)
-        cellWidth: Math.max(100, Math.floor(width / 2))
-        cellHeight: 84
+        cellWidth: Math.max(160, width)
+        cellHeight: 64
         clip: true
         activeFocusOnTab: true
         keyNavigationEnabled: true
@@ -264,69 +264,109 @@ Rectangle {
             height: GridView.view.cellHeight
             readonly property bool selectedCard: modelData.id === lib.selectedMediaId || (GridView.isCurrentItem && mg.activeFocus)
             Rectangle {
-                anchors { fill: parent; margins: 3 }
-                radius: Theme.radiusControl
-                color: cardWrap.selectedCard ? Theme.surface3 : (hov.containsMouse ? Theme.surface2 : Theme.surface1)
-                border.color: cardWrap.selectedCard ? Theme.accent : (hov.containsMouse ? Theme.lineStrong : Theme.line)
-                ColumnLayout {
-                    anchors { fill: parent; margins: 4 }
-                    spacing: 3
+                anchors { fill: parent; topMargin: 3; bottomMargin: 3; leftMargin: 1; rightMargin: 1 }
+                radius: 10
+                color: cardWrap.selectedCard ? Theme.glassAccentBg : (hov.containsMouse ? Theme.glassHover : Theme.glassBgSoft)
+                border.width: 1
+                border.color: cardWrap.selectedCard ? Theme.accentLight : (hov.containsMouse ? Theme.glassBorderStrong : Theme.glassBorder)
+                Behavior on color { ColorAnimation { duration: Theme.quick } }
+
+                RowLayout {
+                    anchors { fill: parent; leftMargin: 7; rightMargin: 8; topMargin: 6; bottomMargin: 6 }
+                    spacing: 10
+
+                    // Miniatura 16:9 redondeada a la izquierda (referencias 2 y 3)
                     Rectangle {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        radius: 4
+                        Layout.preferredWidth: 68
+                        Layout.preferredHeight: 44
+                        radius: 6
+                        clip: true
                         readonly property var look: ({
                             missing: [Theme.dangerTint, "icons/alert.svg", Theme.danger],
-                            video:   ["#123a2c", "icons/film.svg", Theme.interactive],
-                            audio:   ["#123049", "icons/volume.svg", "#5ab4ff"],
-                            comp:    ["#3d2a66", "icons/film.svg", "#c9b2ff"],
-                            image:   ["#2a2350", "icons/image.svg", "#b9a0ff"]
-                        })[cardWrap.modelData.kind] || ["#2a2350", "icons/image.svg", "#b9a0ff"]
+                            video:   ["#0f2d24", "icons/film.svg", Theme.interactive],
+                            audio:   ["#1a1738", "icons/volume.svg", Theme.accentLight],
+                            model3d: ["#1c193d", "icons/cube.svg", Theme.accentLight],
+                            comp:    ["#2a1d4a", "icons/layers.svg", "#c9b2ff"],
+                            image:   ["#151c2e", "icons/image.svg", "#b9a0ff"]
+                        })[cardWrap.modelData.kind] || ["#151c2e", "icons/image.svg", "#b9a0ff"]
                         color: look[0]
+                        border.color: Theme.line
+
+                        Image {
+                            anchors.fill: parent
+                            visible: cardWrap.modelData.kind === "image" && !!(cardWrap.modelData.path && cardWrap.modelData.path.length > 0)
+                            source: visible ? ("file://" + cardWrap.modelData.path) : ""
+                            fillMode: Image.PreserveAspectCrop
+                            smooth: true
+                            mipmap: true
+                        }
                         IconImage {
+                            visible: !(cardWrap.modelData.kind === "image" && !!(cardWrap.modelData.path && cardWrap.modelData.path.length > 0))
                             anchors.centerIn: parent
                             source: parent.look[1]
-                            sourceSize: Qt.size(18, 18)
+                            sourceSize: Qt.size(20, 20)
                             color: parent.look[2]
                         }
                         Rectangle {
                             visible: !!cardWrap.modelData.inTimeline
                             anchors { left: parent.left; top: parent.top; margins: 4 }
-                            width: 6; height: 6; radius: 3; color: Theme.interactive
+                            width: 7; height: 7; radius: 3.5; color: Theme.interactive
                         }
-                        Rectangle {
-                            visible: (cardWrap.modelData.detail || "").length > 0
-                            anchors { right: parent.right; bottom: parent.bottom; margins: 3 }
-                            radius: 3; color: Qt.rgba(10/255, 11/255, 15/255, 0.8)
-                            width: Math.min(parent.width - 8, badgeTxt.implicitWidth + 8)
-                            height: 14
-                            Text {
-                                id: badgeTxt
-                                anchors.centerIn: parent
-                                width: parent.width - 4
-                                horizontalAlignment: Text.AlignHCenter
-                                elide: Text.ElideRight
-                                text: cardWrap.modelData.kind === "video" ? qsTr("VIDEO")
-                                    : cardWrap.modelData.kind === "audio" ? qsTr("AUDIO")
-                                    : cardWrap.modelData.kind === "comp" ? qsTr("COMP") : qsTr("IMG")
-                                color: Theme.text1
-                                font { family: Theme.mono; pixelSize: 8; weight: Font.Medium }
+                    }
+
+                    // Nombre + subtítulo técnico
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        Text {
+                            Layout.fillWidth: true
+                            text: cardWrap.modelData.name
+                            elide: Text.ElideMiddle
+                            color: Theme.text1
+                            font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: Font.Bold }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: cardWrap.modelData.detail || (cardWrap.modelData.kind || "").toUpperCase()
+                            elide: Text.ElideRight
+                            color: Theme.text3
+                            font { family: Theme.sans; pixelSize: 10 }
+                        }
+                    }
+
+                    // Duración o acciones rápidas en hover
+                    Text {
+                        visible: !hov.containsMouse && (cardWrap.modelData.duration || 0) > 0
+                        text: Studio.timecode(cardWrap.modelData.duration || 0).slice(0, 8)
+                        color: Theme.text3
+                        font { family: Theme.mono; pixelSize: 10 }
+                    }
+                    Row {
+                        visible: hov.containsMouse || cardWrap.selectedCard
+                        spacing: 2
+                        IconButton {
+                            name: "plus"; size: 22; tint: Theme.interactive
+                            tip: qsTr("Añadir a la línea de tiempo")
+                            onClicked: Studio.addSourceToTimeline(cardWrap.modelData.id)
+                        }
+                        IconButton {
+                            name: "trash"; size: 22; tint: Theme.danger
+                            tip: qsTr("Eliminar del proyecto (Supr / ⌫)")
+                            onClicked: {
+                                if (lib.selectedMediaId === cardWrap.modelData.id) lib.selectedMediaId = 0
+                                Studio.removeMedia(cardWrap.modelData.id)
                             }
                         }
                     }
-                    Text {
-                        Layout.fillWidth: true
-                        text: cardWrap.modelData.name
-                        elide: Text.ElideMiddle
-                        color: Theme.text1
-                        font { family: Theme.sans; pixelSize: 10; weight: Font.DemiBold }
-                    }
                 }
+
                 MouseArea {
                     id: hov
                     anchors.fill: parent
+                    anchors.rightMargin: (hov.containsMouse || cardWrap.selectedCard) ? 54 : 0
                     hoverEnabled: true
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    cursorShape: Qt.PointingHandCursor
                     onClicked: (m) => {
                         mg.currentIndex = cardWrap.index
                         lib.selectedMediaId = cardWrap.modelData.id
@@ -337,21 +377,9 @@ Rectangle {
                     }
                     onDoubleClicked: (m) => { if (m.button === Qt.LeftButton) Studio.addSourceToTimeline(cardWrap.modelData.id) }
                 }
-                IconButton {
-                    visible: hov.containsMouse || cardWrap.selectedCard
-                    anchors { right: parent.right; top: parent.top; margins: 4 }
-                    name: "trash"
-                    size: 20
-                    tint: Theme.danger
-                    tip: qsTr("Eliminar del proyecto (Supr / ⌫)")
-                    onClicked: {
-                        if (lib.selectedMediaId === cardWrap.modelData.id) lib.selectedMediaId = 0
-                        Studio.removeMedia(cardWrap.modelData.id)
-                    }
-                }
                 ToolTip.visible: hov.containsMouse
                 ToolTip.delay: 700
-                ToolTip.text: cardWrap.modelData.name + " · " + cardWrap.modelData.detail + "\n" + qsTr("Doble clic: añadir a la línea de tiempo")
+                ToolTip.text: cardWrap.modelData.name + " · " + (cardWrap.modelData.detail || "") + "\n" + qsTr("Clic: ver en Origen · Doble clic: bajar al timeline")
             }
         }
     }
@@ -415,74 +443,40 @@ Rectangle {
         return title
     }
 
-    // ── Riel vertical de secciones con iconos SVG (estilo CapCut Pro / DaVinci) ──
-    Rectangle {
-        id: libRail
-        anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-        width: 64
-        color: Theme.glassBgSoft
-        Rectangle { anchors { right: parent.right; top: parent.top; bottom: parent.bottom } width: 1; color: Theme.line }
+    // ── cuerpo principal (ancho completo limpio como en las referencias) ──
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 0
 
-        Column {
-            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 5 }
-            spacing: 4
-            Repeater {
-                model: lib.tabTitles
-                delegate: AbstractButton {
-                    id: railTab
-                    required property string modelData
-                    required property int index
-                    readonly property bool current: lib.tab === index
-                    width: parent.width
-                    height: 52
-                    hoverEnabled: true
-                    focusPolicy: Qt.StrongFocus
-                    Accessible.role: Accessible.PageTab
-                    Accessible.name: modelData
-                    onClicked: lib.tab = index
-                    ToolTip.visible: hovered
-                    ToolTip.delay: 400
-                    ToolTip.text: modelData
-                    contentItem: Column {
-                        anchors.centerIn: parent
-                        spacing: 4
-                        IconImage {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            source: "icons/" + lib.tabIconOf(railTab.modelData) + ".svg"
-                            sourceSize: Qt.size(18, 18)
-                            color: railTab.current ? Theme.accentLight : (railTab.hovered ? Theme.text1 : Theme.text3)
-                        }
-                        Text {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            width: railTab.width - 4
-                            horizontalAlignment: Text.AlignHCenter
-                            elide: Text.ElideRight
-                            text: lib.shortTabLabel(railTab.modelData)
-                            color: railTab.current ? Theme.text1 : (railTab.hovered ? Theme.text2 : Theme.text3)
-                            font { family: Theme.sans; pixelSize: 10; weight: railTab.current ? Font.Bold : Font.DemiBold }
-                        }
-                    }
-                    background: Rectangle {
-                        radius: 8
-                        color: railTab.current ? Theme.accentTint : (railTab.hovered ? Theme.surface2 : "transparent")
-                        border.width: railTab.current ? 1 : 0
-                        border.color: railTab.current ? Theme.accent : "transparent"
-                        Rectangle {
-                            visible: railTab.current
-                            anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-                            width: 3; height: 22; radius: 2
-                            color: Theme.accentLight
-                        }
+        // Selector compacto de secciones internas de Biblioteca (Medios · Transic. · Títulos · Efectos · 3D/FX)
+        Flickable {
+            visible: lib.tabTitles.length > 1
+            Layout.fillWidth: true
+            Layout.preferredHeight: 36
+            contentWidth: libSecRow.implicitWidth + 16
+            contentHeight: height
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            Row {
+                id: libSecRow
+                x: 10
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 4
+                Repeater {
+                    model: lib.tabTitles
+                    delegate: ChoiceChip {
+                        required property string modelData
+                        required property int index
+                        Layout.fillWidth: false
+                        implicitHeight: 26
+                        iconName: lib.tabIconOf(modelData)
+                        text: lib.shortTabLabel(modelData)
+                        current: lib.tab === index
+                        onClicked: lib.tab = index
                     }
                 }
             }
         }
-    }
-
-    // ── cuerpo principal ──────────────────────────────────────────────────
-    ColumnLayout {
-        anchors { left: libRail.right; right: parent.right; top: parent.top; bottom: parent.bottom; rightMargin: 1 }
-        spacing: 0
 
         // ─────────────────────────────────────────────────────────────────
         // VISTA 1: MEDIOS + CONTEXTO INFERIOR (Editar=Transiciones, Animar/Color=Efectos)
@@ -494,46 +488,39 @@ Rectangle {
             Layout.margins: Theme.s2
             spacing: Theme.s2
 
-            // Botón principal "+ Importar medios" + eliminar
-            RowLayout {
+            // Botón prominente ancho completo "↑ Importar" (exacto a las referencias)
+            AbstractButton {
+                id: bigImportBtn
                 Layout.fillWidth: true
-                spacing: 6
-                AbstractButton {
-                    id: bigImportBtn
-                    Layout.fillWidth: true
-                    implicitHeight: 32
-                    hoverEnabled: true
-                    onClicked: lib.importRequested()
-                    ToolTip.visible: hovered; ToolTip.delay: 400
-                    ToolTip.text: qsTr("Importar video, audio, imágenes o modelos 3D (⌘I)")
-                    contentItem: Row {
+                implicitHeight: 38
+                hoverEnabled: true
+                onClicked: lib.importRequested()
+                ToolTip.visible: hovered; ToolTip.delay: 400
+                ToolTip.text: qsTr("Importar video, audio, imágenes o modelos 3D (⌘I)")
+                scale: bigImportBtn.down ? 0.98 : 1.0
+                Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                contentItem: Item {
+                    Row {
                         anchors.centerIn: parent
-                        spacing: 6
+                        spacing: 7
                         IconImage {
                             anchors.verticalCenter: parent.verticalCenter
                             source: "icons/import.svg"
-                            sourceSize: Qt.size(14, 14)
+                            sourceSize: Qt.size(15, 15)
                             color: Theme.ink
                         }
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             text: qsTr("Importar")
                             color: Theme.ink
-                            font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: Font.Bold }
+                            font { family: Theme.sans; pixelSize: Theme.fontBase; weight: Font.Bold }
                         }
                     }
-                    background: Rectangle {
-                        radius: 6
-                        color: bigImportBtn.hovered ? "#55ebb2" : Theme.interactive
-                    }
                 }
-                IconButton {
-                    name: "trash"
-                    size: 32
-                    enabled: lib.selectedMediaId > 0
-                    tint: enabled ? Theme.danger : Theme.text4
-                    tip: qsTr("Eliminar medio seleccionado (Supr / ⌫)")
-                    onClicked: lib.quitarElegido()
+                background: Rectangle {
+                    radius: Theme.radiusButton
+                    color: bigImportBtn.hovered ? "#48f0b4" : Theme.interactive
+                    Behavior on color { ColorAnimation { duration: Theme.quick } }
                 }
             }
 

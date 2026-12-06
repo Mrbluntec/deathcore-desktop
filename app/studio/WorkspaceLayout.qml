@@ -29,7 +29,7 @@ QtObject {
     }
 
     // Estado vivo de los Docks
-    property var leftTabs: ["library", "source"]
+    property var leftTabs: ["library", "effects", "source"]
     property string leftActive: "library"
     property var rightTabs: ["inspector"]
     property string rightActive: "inspector"
@@ -45,14 +45,14 @@ QtObject {
 
     // Persistencia en QSettings
     property Settings store: Settings {
-        category: "workspaceLayoutV2"
-        property string leftTabsJson: '["library","source"]'
+        category: "workspaceLayoutV3"
+        property string leftTabsJson: '["library","effects","source"]'
         property string leftActive: "library"
         property string rightTabsJson: '["inspector"]'
         property string rightActive: "inspector"
-        property int leftWidth: 300
+        property int leftWidth: 310
         property int rightWidth: 376
-        property int timelineHeight: 330
+        property int timelineHeight: 310
     }
 
     property bool loaded: false
