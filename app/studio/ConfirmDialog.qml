@@ -60,7 +60,9 @@ Popup {
                 kind: "primary"
                 text: dlg.acceptText
                 onClicked: { dlg.close(); dlg.accepted() }
+                Keys.onShortcutOverride: (e) => { if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) e.accepted = true }
                 Keys.onReturnPressed: clicked()
+                Keys.onEnterPressed: clicked()
             }
         }
     }

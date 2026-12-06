@@ -21,7 +21,7 @@ QtObject {
     // de «linea» y los de «capas» nunca están activos a la vez.
     readonly property var entries: [
         { id: "nav.arrow",        scope: "general", description: qsTr("Mover con las flechas"),            defaultSequences: ["Left", "Right", "Up", "Down"] },
-        { id: "play.toggle",      scope: "general", description: qsTr("Reproducir o pausar"),             defaultSequences: ["Space"] },
+        { id: "play.toggle",      scope: "general", description: qsTr("Reproducir o pausar"),             defaultSequences: ["Space", "Return", "Enter"] },
         { id: "capture.window",   scope: "general", description: qsTr("Capturar la ventana"),             defaultSequences: ["Ctrl+Alt+C"] },
         { id: "play.toggleKey",   scope: "linea",   description: qsTr("Reproducir o pausar"),             defaultSequences: ["K"] },
         { id: "play.start",       scope: "general", description: qsTr("Reproducir"),                      defaultSequences: ["L"] },

@@ -92,6 +92,11 @@ ApplicationWindow {
         const n = it.toString()
         return n.indexOf("TextInput") >= 0 || n.indexOf("TextEdit") >= 0
     }
+    function isModalOpen() {
+        return palette.visible || welcome.visible || help.visible || transitions.visible
+            || exportDialog.visible || settings.visible || manual.visible || compDialog.visible
+            || unsaved.visible || tour.visible || logWindow.visible || recovery.visible
+    }
     function nudge(dx, dy) {
         const ids = timeline.selection.length ? timeline.selection
                                               : (win.selectedClipId > 0 ? [win.selectedClipId] : [])
@@ -582,7 +587,11 @@ ApplicationWindow {
     }
 
     // ── atajos (convenciones de Premiere y Final Cut; ⌘ = Ctrl en Windows) ──
-    Shortcut { sequences: ShortcutRegistry.sequences("play.toggle"); enabled: !win.showHome && !win.isTextEditing(); onActivated: Studio.togglePlay() }
+    Shortcut {
+        sequences: ShortcutRegistry.sequences("play.toggle")
+        enabled: !win.showHome && !win.isTextEditing() && !win.isModalOpen() && !ShortcutRegistry.capturing
+        onActivated: Studio.togglePlay()
+    }
     Shortcut { sequences: ShortcutRegistry.sequences("capture.window"); onActivated: Studio.captureWindow() }   // ⌥⌘C: captura de la ventana
     Shortcut { sequences: ShortcutRegistry.sequences("play.toggleKey"); enabled: !Studio.layerMode; onActivated: Studio.togglePlay() }   // en modo capas K = clave siguiente (AE)
     Shortcut { sequences: ShortcutRegistry.sequences("play.start"); onActivated: Studio.setPlaying(true) }

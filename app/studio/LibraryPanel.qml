@@ -249,7 +249,11 @@ Rectangle {
         keyNavigationEnabled: true
         model: items
         Keys.onReturnPressed: if (currentIndex >= 0 && items[currentIndex]) Studio.addSourceToTimeline(items[currentIndex].id)
-        Keys.onShortcutOverride: (e) => { if (e.key === Qt.Key_Delete || e.key === Qt.Key_Backspace) e.accepted = true }
+        Keys.onEnterPressed: if (currentIndex >= 0 && items[currentIndex]) Studio.addSourceToTimeline(items[currentIndex].id)
+        Keys.onShortcutOverride: (e) => {
+            if (e.key === Qt.Key_Delete || e.key === Qt.Key_Backspace || e.key === Qt.Key_Return || e.key === Qt.Key_Enter)
+                e.accepted = true
+        }
         Keys.onPressed: (e) => {
             if (e.key === Qt.Key_Delete || e.key === Qt.Key_Backspace) {
                 lib.quitarElegido()
@@ -901,7 +905,9 @@ Rectangle {
                 activeFocusOnTab: true
                 keyNavigationEnabled: true
                 model: lib.filteredEffects
+                Keys.onShortcutOverride: (e) => { if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) e.accepted = true }
                 Keys.onReturnPressed: if (currentIndex >= 0) Studio.addEffect(lib.selectedClipId, model[currentIndex])
+                Keys.onEnterPressed: if (currentIndex >= 0) Studio.addEffect(lib.selectedClipId, model[currentIndex])
                 delegate: Item {
                     id: fx
                     required property string modelData

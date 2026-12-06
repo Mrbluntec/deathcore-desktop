@@ -90,7 +90,9 @@ Popup {
             model: Theme.transitions
             activeFocusOnTab: true
             keyNavigationEnabled: true
+            Keys.onShortcutOverride: (e) => { if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) e.accepted = true }
             Keys.onReturnPressed: if (currentIndex >= 0) dlg.apply(Theme.transitions[currentIndex].type)
+            Keys.onEnterPressed: if (currentIndex >= 0) dlg.apply(Theme.transitions[currentIndex].type)
             ScrollBar.vertical: ScrollBar { contentItem: Rectangle { implicitWidth: 6; radius: 3; color: Theme.surface3 } }
             delegate: Item {
                 id: tile

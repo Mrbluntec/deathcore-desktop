@@ -46,6 +46,8 @@ RowLayout {
     // La pista de la capa a la que pertenece este clip (-1 = el clip solo).
     readonly property int layerTrack: {
         if (fxIndex !== -1 || clipId <= 0 || (!Studio.layerMode && !asLayer)) return -1
+        if (["pos_x", "pos_y", "scale", "scale_x", "scale_y", "rotation", "anchor_x", "anchor_y", "opacity"].indexOf(prop) < 0)
+            return -1
         const f = Project.find(clipId)
         if (!f || f.track.isAudio) return -1
         return asLayer || f.track.index === 0 || (f.track.clips || []).length > 1 ? f.track.index : -1

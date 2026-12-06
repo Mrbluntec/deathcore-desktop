@@ -63,8 +63,9 @@ Rectangle {
                         : (name === "pos_y" ? "tpy"
                         : (name === "rotation" ? "trot"
                         : (name === "anchor_x" ? "tax"
-                        : (name === "anchor_y" ? "tay" : "topacity"))))))
-            return layerData[clave] || null
+                        : (name === "anchor_y" ? "tay"
+                        : (name === "opacity" ? "topacity" : "")))))))
+            if (clave) return layerData[clave] || null
         }
         // «scale» es la escala uniforme: el motor la publica como scale_x
         // (antes se pedía «scale», que no existe, y la fila marcaba 0 %).

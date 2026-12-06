@@ -136,6 +136,7 @@ Item {
 
     onActiveChanged: if (!active) reset()
 
+    Keys.onShortcutOverride: (e) => { if (active && (e.key === Qt.Key_Return || e.key === Qt.Key_Enter)) e.accepted = true }
     Keys.onEscapePressed: { reset(); pen.finished() }
     Keys.onReturnPressed: commit(points.length >= 3)
     Keys.onEnterPressed: commit(points.length >= 3)

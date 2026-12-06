@@ -274,7 +274,7 @@ bool renderModel3DFrame(const PreparedModel3D& model, const Model3DStyle& style,
             if (!v0.valid || !v1.valid || !v2.valid) continue;
 
             const float area = edgeFn(v0.sx, v0.sy, v1.sx, v1.sy, v2.sx, v2.sy);
-            if (std::fabs(area) < 0.25f) continue;
+            if (std::fabs(area) < 1e-4f) continue;
 
             if (style.wireframe) {
                 drawLineAlpha(dst, W, H, v0.sx, v0.sy, v1.sx, v1.sy, toU8(tintR), toU8(tintG), toU8(tintB), 235);
@@ -489,7 +489,7 @@ void rasterDepthTri(float* zbuf, int W, int H,
                     float x1, float y1, float z1,
                     float x2, float y2, float z2) {
     const float area = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
-    if (std::fabs(area) < 0.25f) return;
+    if (std::fabs(area) < 1e-4f) return;
     const float invArea = 1.f / area;
     const int minX = std::max(0, int(std::floor(std::min({x0, x1, x2}))));
     const int maxX = std::min(W - 1, int(std::ceil(std::max({x0, x1, x2}))));
@@ -768,7 +768,7 @@ bool renderUnifiedModel3DFrame(
             if (!v0.valid || !v1.valid || !v2.valid) continue;
 
             const float area = edgeFn(v0.sx, v0.sy, v1.sx, v1.sy, v2.sx, v2.sy);
-            if (std::fabs(area) < 0.25f) continue;
+            if (std::fabs(area) < 1e-4f) continue;
 
             if (style.wireframe) {
                 const uint8_t wr = toU8(mat.baseColor[0] * tintR);
@@ -819,7 +819,7 @@ bool renderUnifiedModel3DFrame(
                         const float u = v0.u * p0 + v1.u * p1 + v2.u * p2;
                         const float tv = v0.v * p0 + v1.v * p1 + v2.v * p2;
                         const float fu = u - std::floor(u);
-                        const float fv = 1.f - (tv - std::floor(tv));
+                        const float fv = tv - std::floor(tv);
                         const int tx = std::clamp(int(fu * float(tw - 1)), 0, tw - 1);
                         const int ty = std::clamp(int(fv * float(th - 1)), 0, th - 1);
                         const uint8_t* tp = tbits + size_t(ty) * tstride + size_t(tx) * 4;

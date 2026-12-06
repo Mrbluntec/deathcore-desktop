@@ -41,6 +41,9 @@ struct Mesh3D {
 // Centra la malla en (0, 0, 0) y escala su extensión máxima a 1.0 (unidades de escena).
 void normalizeMesh3D(Mesh3D& mesh);
 
+// Simplifica mallas de muy alto poligonaje conservando silueta, materiales, UVs y normales.
+void simplifyMesh3D(Mesh3D& mesh, size_t maxTriangles = 140000);
+
 // Calcula normales suaves por vértice cuando el archivo no las trae.
 void computeSmoothNormals(Mesh3D& mesh);
 

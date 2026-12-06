@@ -32,6 +32,10 @@ ColumnLayout {
     }
     property real extrudeDepth: 0.28
     function setM3D(k, v) { const o = {}; o[k] = v; Studio.setModel3DStyle(pane.insp.clipId, o) }
+    function m3dProp(name, fallback) {
+        const p = pane.insp.propData(name)
+        return p ? p : { def: fallback, keys: [] }
+    }
     function updateText3D(changes) {
         if (!text3DData) return
         const next = Object.assign({}, text3DData, changes)
@@ -108,21 +112,16 @@ ColumnLayout {
         title: qsTr("Modelo 3D (.obj / .glb) · Animable")
         accent: true
 
-        function m3dProp(name, fallback) {
-            const p = pane.insp.propData(name)
-            return p ? p : { def: fallback, keys: [] }
-        }
-
-        PropertyRow { label: qsTr("Giro X"); clipId: pane.insp.clipId; prop: "m3d_rot_x"; pdata: parent.m3dProp("m3d_rot_x", pane.m3d ? pane.m3d.rotX : 12); min: -360; max: 360; unit: "°" }
-        PropertyRow { label: qsTr("Giro Y"); clipId: pane.insp.clipId; prop: "m3d_rot_y"; pdata: parent.m3dProp("m3d_rot_y", pane.m3d ? pane.m3d.rotY : -25); min: -360; max: 360; unit: "°" }
-        PropertyRow { label: qsTr("Giro Z"); clipId: pane.insp.clipId; prop: "m3d_rot_z"; pdata: parent.m3dProp("m3d_rot_z", pane.m3d ? pane.m3d.rotZ : 0); min: -360; max: 360; unit: "°" }
-        PropertyRow { label: qsTr("Rotación auto"); clipId: pane.insp.clipId; prop: "m3d_spin"; pdata: parent.m3dProp("m3d_spin", pane.m3d ? pane.m3d.spinSpeed : 0); min: -180; max: 180; unit: "°/s" }
-        PropertyRow { label: qsTr("Escala 3D"); clipId: pane.insp.clipId; prop: "m3d_scale"; pdata: parent.m3dProp("m3d_scale", pane.m3d ? pane.m3d.scale : 1.0); min: 0.1; max: 4.0; decimals: 2; unit: "×" }
-        PropertyRow { label: qsTr("Luz ángulo"); clipId: pane.insp.clipId; prop: "m3d_light_az"; pdata: parent.m3dProp("m3d_light_az", pane.m3d ? pane.m3d.lightAzimuth : 40); min: -180; max: 180; unit: "°" }
-        PropertyRow { label: qsTr("Luz altura"); clipId: pane.insp.clipId; prop: "m3d_light_el"; pdata: parent.m3dProp("m3d_light_el", pane.m3d ? pane.m3d.lightElevation : 42); min: -80; max: 80; unit: "°" }
-        PropertyRow { label: qsTr("Intensidad luz"); clipId: pane.insp.clipId; prop: "m3d_light_int"; pdata: parent.m3dProp("m3d_light_int", pane.m3d ? pane.m3d.lightIntensity : 1.35); min: 0.1; max: 3.0; decimals: 2 }
-        PropertyRow { label: qsTr("Metálico"); clipId: pane.insp.clipId; prop: "m3d_metallic"; pdata: parent.m3dProp("m3d_metallic", pane.m3d && pane.m3d.metallic >= 0 ? pane.m3d.metallic : 0.2); min: 0.0; max: 1.0; factor: 100; unit: " %" }
-        PropertyRow { label: qsTr("Rugosidad"); clipId: pane.insp.clipId; prop: "m3d_roughness"; pdata: parent.m3dProp("m3d_roughness", pane.m3d && pane.m3d.roughness >= 0 ? pane.m3d.roughness : 0.4); min: 0.08; max: 1.0; factor: 100; unit: " %" }
+        PropertyRow { label: qsTr("Giro X"); clipId: pane.insp.clipId; prop: "m3d_rot_x"; pdata: pane.m3dProp("m3d_rot_x", pane.m3d ? pane.m3d.rotX : 12); min: -360; max: 360; unit: "°" }
+        PropertyRow { label: qsTr("Giro Y"); clipId: pane.insp.clipId; prop: "m3d_rot_y"; pdata: pane.m3dProp("m3d_rot_y", pane.m3d ? pane.m3d.rotY : -25); min: -360; max: 360; unit: "°" }
+        PropertyRow { label: qsTr("Giro Z"); clipId: pane.insp.clipId; prop: "m3d_rot_z"; pdata: pane.m3dProp("m3d_rot_z", pane.m3d ? pane.m3d.rotZ : 0); min: -360; max: 360; unit: "°" }
+        PropertyRow { label: qsTr("Rotación auto"); clipId: pane.insp.clipId; prop: "m3d_spin"; pdata: pane.m3dProp("m3d_spin", pane.m3d ? pane.m3d.spinSpeed : 0); min: -180; max: 180; unit: "°/s" }
+        PropertyRow { label: qsTr("Escala 3D"); clipId: pane.insp.clipId; prop: "m3d_scale"; pdata: pane.m3dProp("m3d_scale", pane.m3d ? pane.m3d.scale : 1.0); min: 0.1; max: 4.0; decimals: 2; unit: "×" }
+        PropertyRow { label: qsTr("Luz ángulo"); clipId: pane.insp.clipId; prop: "m3d_light_az"; pdata: pane.m3dProp("m3d_light_az", pane.m3d ? pane.m3d.lightAzimuth : 40); min: -180; max: 180; unit: "°" }
+        PropertyRow { label: qsTr("Luz altura"); clipId: pane.insp.clipId; prop: "m3d_light_el"; pdata: pane.m3dProp("m3d_light_el", pane.m3d ? pane.m3d.lightElevation : 42); min: -80; max: 80; unit: "°" }
+        PropertyRow { label: qsTr("Intensidad luz"); clipId: pane.insp.clipId; prop: "m3d_light_int"; pdata: pane.m3dProp("m3d_light_int", pane.m3d ? pane.m3d.lightIntensity : 1.35); min: 0.1; max: 3.0; decimals: 2 }
+        PropertyRow { label: qsTr("Metálico"); clipId: pane.insp.clipId; prop: "m3d_metallic"; pdata: pane.m3dProp("m3d_metallic", pane.m3d && pane.m3d.metallic >= 0 ? pane.m3d.metallic : 0.2); min: 0.0; max: 1.0; factor: 100; unit: " %" }
+        PropertyRow { label: qsTr("Rugosidad"); clipId: pane.insp.clipId; prop: "m3d_roughness"; pdata: pane.m3dProp("m3d_roughness", pane.m3d && pane.m3d.roughness >= 0 ? pane.m3d.roughness : 0.4); min: 0.08; max: 1.0; factor: 100; unit: " %" }
         RowLayout {
             Layout.fillWidth: true
             Text {

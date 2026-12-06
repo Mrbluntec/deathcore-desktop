@@ -1433,14 +1433,15 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
            }});
     R.add({"press_key", "Pulsar una tecla", "Interfaz",
            "Pulsa una tecla como si la pulsara la persona (para los atajos de teclado).",
-           {P("key", "string", "tecla", true, {"Left", "Right", "Up", "Down", "Space", "Tab", "Escape",
+           {P("key", "string", "tecla", true, {"Left", "Right", "Up", "Down", "Space", "Return", "Enter", "Tab", "Escape",
                                                "Delete", "Backspace", "Home", "End", "PgUp", "PgDown", "F9", "?"}),
             P("shift", "boolean", "con ⇧"), P("ctrl", "boolean", "con ⌘")},
            None,
            [](const QVariantMap& a) {
                static const QHash<QString, int> keys{
                    {"Left", Qt::Key_Left}, {"Right", Qt::Key_Right}, {"Up", Qt::Key_Up}, {"Down", Qt::Key_Down},
-                   {"Space", Qt::Key_Space}, {"Tab", Qt::Key_Tab}, {"Escape", Qt::Key_Escape}, {"Delete", Qt::Key_Delete},
+                   {"Space", Qt::Key_Space}, {"Return", Qt::Key_Return}, {"Enter", Qt::Key_Enter},
+                   {"Tab", Qt::Key_Tab}, {"Escape", Qt::Key_Escape}, {"Delete", Qt::Key_Delete},
                    {"Backspace", Qt::Key_Backspace}, {"Home", Qt::Key_Home}, {"End", Qt::Key_End},
                    {"PgUp", Qt::Key_PageUp}, {"PgDown", Qt::Key_PageDown}, {"F9", Qt::Key_F9}};
                const QString name = a.value("key").toString();

@@ -716,7 +716,7 @@ Rectangle {
                 visible: Studio.engineReady
                 onSelectRequested: (id) => viewer.selectClip(id)
                 onEditTextRequested: (id) => viewer.editTextRequested(id)
-                onEmptyClicked: Studio.togglePlay()
+                onEmptyClicked: viewer.selectClip(0)
             }
 
             // Herramienta de seguimiento (mantiene objectName: "trackerOverlay" intacto)
