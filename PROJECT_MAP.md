@@ -48,6 +48,10 @@ graph TD
 | `core/media/media_analysis.*` + `auto_edit.*` | lo que se MIDE del material y la auto-edición determinista (núcleo puro) | jarvis-code | ✓ (auto-edición: `90/90` en `dcore_auto_edit_tests`) |
 | `core/interchange/fcpxml.*` + `app/studio/perception.*` | FCPXML 1.10 y la percepción como orden del registro (capa compartida) | jarvis-code | en curso |
 | `app/studio/timeline_{layout,canvas}.*` + `Timeline{TrackHeaders,RangeBars}.qml` | lienzo nativo único C++ (`QPainter`), sub-filas de keyframes, cabeceras sincronizadas, `ZoomScrollBar`/`RowScaleBar` y `MarkerPanel` | jarvis-code | ✓ (3-dic) |
+| `app/studio/model3d_render.*` + `extrude3d.*` + `core/graphics/mesh3d.*` | 3D unificado real (`.obj`/`.glb`/primitivas/letras-formas-logos extruidos, Z-buffer compartido, shadow map PCF 3×3) | jarvis-code | ✓ (`f27e74e`..`501b7ab`) |
+| `core/timeline/layer3d.h` + `Clip::light` + `ViewerPanel.qml` | Multi-Luces 3D AE (Puntual/Foco/Direccional/Ambiente, color RGB, sombras) + Órbita 3D y Gizmo XYZ | jarvis-code | ✓ (`501b7ab`) |
+| `shaders/{light_wrap,corner_pin,bevel_alpha,lens_flare,radial_blur,cc_*,cel_toon}.frag` | 10 nuevos shaders Vulkan VFX de After Effects 2027 + visualizadores `audio_spectrum` / `audio_waveform` | jarvis-code | ✓ (`c6fbae7`..`501b7ab`) |
+| `app/studio/preview_worker_shapes.cpp` + `commands_media.cpp` | Sólido, Objeto Nulo, Capa de Ajuste, Congelar, Invertir, Separar Audio, Rampa de velocidad, Empaquetar proyecto, Camera Tracker 3D | jarvis-code | ✓ (`3dfda15`..`b367cbe`) |
 | `tools/connect_mcp.sh` | registrar el editor como servidor MCP en Claude Code / Claude Desktop | jarvis-code | ✓ (3-dic) |
 
 ## Design Tokens activos (`app/studio/Theme.qml`)
@@ -86,97 +90,17 @@ graph TD
 - La sincronía entre pistas (`Timeline::rippleLinkedTracks`) tiene UNA sola implementación: la llama el motor Y la llama el planificador de la auto-edición. Copiarla es dejar dos reglas que derivan en silencio ✓.
 - El plan de auto-edición se calcula ACCIÓN A ACCIÓN sobre el estado real: si se calculara de golpe, los objetivos de las acciones siguientes quedarían anticuados ✗.
 
-## Checkpoint ejecutivo (5 de diciembre de 2026)
+## Checkpoint ejecutivo (5 de diciembre de 2026 · `501b7ab`)
 
-- **Verificado en Mac**: `38/38` suites ✓ · `118` golden idénticos ✓ · `capas: ok` ✓.
-  Dos pruebas (expresiones y la de interfaz) son sensibles a la carga.
-- **La CI está VERDE** ✓ (los cuatro jobs): llevaba en rojo desde el 31 de
-  octubre sin que nadie lo viera ✓. Los jobs con **GPU** siguen sin poder correr.
-- **`main` está SUBIDO y sincronizado con `origin/main`** ✓. Una sola rama: se
-  limpiaron las `21` ramas de sesiones viejas, con su trabajo ya en `main` ✓.
-- **Release `v0.1.0` publicada** ✓ (3-dic, 22:01): `DeathcoreStudio-0.1.0.dmg`
-  (90,2 MB) en *Releases*, con los pasos de instalación en las notas ✓.
-- **Instalador de macOS** ✓ (3-dic): `tools/package_macos.sh --dmg` deja
-  `dist/DeathcoreStudio-0.1.0.dmg` (app + Qt + MoltenVK + shaders, firmado
-  *ad-hoc*, sin notarizar ✓). **`BUILD` y `DIST` salen del entorno** ✓: el
-  `build/` de este repo es un fantasma (su `CMakeCache.txt` apunta a
-  `/Users/godfilms/…` ✗) y **exFAT no sirve para empaquetar** ✗ —
-  `install_name_tool` no puede renombrar ficheros ahí (`cannot rename … to
-  ….XXXXXX` ✗) y `macdeployqt` tarda una hora ✗. Se empaqueta en el disco
-  interno (APFS) ✓: `BUILD=build-atajos DIST=~/DeathcoreDist zsh
-  tools/package_macos.sh --dmg` ✓.
+- **Verificado en Mac**: `38/38` suites ✓ · `118` golden idénticos ✓ · `capas: ok` ✓ · `atajos: 76/76` ✓ · `.app` firmada y verificada (`CODESIGN_OK`, cero dependencias `/opt/homebrew` activas tras corrección de `@rpath` de frameworks Qt).
+- **Entregado y sincronizado en `origin/main`**:
+  - **UI Obsidian Liquid Glass** (`6a9abe7`..`679d1e4`): sin marcos ni emojis (100% SVG), Source Monitor (`QtMultimediaQuick.framework`), pestañas acoplables (`WorkspaceLayout`/`DockArea`), tarjetas horizontales y `AlignBar`.
+  - **Bloque 1 AE + MOGA** (`3dfda15`): Sólido con paleta HEX, Objeto Nulo 3D, Capa de Ajuste con opacidad/mute, Fotograma congelado, Invertir clip, Separar audio a pista A.
+  - **Bloque 2 Tiempo & Portabilidad** (`0c4e850`): Rampa de velocidad (`TimeMap::setKeyframes`) con presets + Empaquetar proyecto (*Collect Files*).
+  - **Bloque 3 & 5 Shaders AE 2027 Vulkan** (`c6fbae7`, `501b7ab`): `light_wrap`, `corner_pin`, `bevel_alpha`, `lens_flare`, `radial_blur`, `cc_glass`, `cc_light_burst`, `cc_toner`, `cc_page_turn`, `cel_toon` + `audio_spectrum`/`audio_waveform`.
+  - **Bloque 4 & 3D Unificado Real** (`b367cbe`, `501b7ab`): `renderUnifiedModel3DFrame` con Z-buffer compartido, Shadow Map PCF 3×3 y Plano/Suelo 3D receptor; Multi-Luces AE independientes (`Clip::light`, Puntual/Foco/Direccional/Ambiente, POI, RGB, sombras animables con cronómetro); Camera Tracker 3D RANSAC; Órbita 3D + Gizmo XYZ en Visor; acceso directo a `Deep Glow 2`.
+- **Instalador de macOS**: `tools/package_macos.sh --dmg` (`BUILD=build-atajos DIST=~/DeathcoreDist`). Al copiar binario manual a `/Applications/Deathcore Studio.app`, reescribir `.framework/Versions/A/*` a `@rpath/...` (verificado el 5-dic para evitar doble carga de `QtCore`/`QtGui`).
 
-### Añadido después del checkpoint del 3 de diciembre (16 commits)
-
-- **Línea de tiempo nativa** ✓ (`3174372`, `601350e`): lienzo C++ (`TimelineLayout`
-  + `TimelineCanvas`), cabeceras y barras de rango estilo Moga Video Edit,
-  sub-filas desplegables de keyframes interactivos y `MarkerPanel` flotante ✓.
-- **MCP con cobertura completa** ✓ (`bd952a9`, `50d2f95`): +26 órdenes
-  (proyectos, keyframes, NLE, capas, control) → **140 órdenes** ✓; `import_media`
-  por control HTTP en vivo con validación de tipo ✓.
-- **Modelos 3D** ✓ (`f27e74e`): importador `.obj`/`.glb` con renderizador PBR,
-  y **Pen Tool unificado** (formas, máscaras, shaders, curvas de animación) ✓.
-- **Pestañas acoplables estilo AE** ✓ (`f7b453a`): Source Monitor tipo Premiere,
-  cronómetro en todos los parámetros e inspector reorganizado ✓.
-- **Proxy sin pixelado** ✓ (`4437497`): fuera los proxies 1/4 en 720p/1080p y
-  nitidez al 100% en pausa ✓.
-- **Botón Magic en vivo** ✓ (`d2895a0`): formatos pro de exportación ✓ y
-  registro en `~/.gemini/settings.json` ✓ (`6de5ff0`).
-- **Instalador** ✓: `DIST` por entorno (`de6a836`) y AppleDouble excluido +
-  `xattr` antes de firmar (`19c3fda`) ✓.
-
-### Cerrado el 3 de diciembre (seis frentes; correcciones de auditoría en curso)
-
-- **MCP en vez del asistente embebido** ✓: la percepción vive ya en `app/studio/perception.{h,cpp}` ✓.
-  El asistente embebido se **retiró entero** (3-dic): `app/studio/ai/` y
-  `AssistantPanel.qml` ya no existen, la app no lee la llavero ni habla con
-  ningún modelo ✓, y su lugar lo ocupa el servidor MCP (`--mcp`: 8 herramientas
-  y 140 órdenes verificadas en vivo, cobertura completa de proyectos, keyframes, NLE y control ✓).
-- **Auto-edición determinista** ✓ (`core/media/{media_analysis,auto_edit}.*`):
-  la orden `auto_edit` tiene dos modos —`plan` (no toca nada) y `apply` (UN
-  gesto, un paso de deshacer)—; cada acción lleva su `reason` ✓. El plan se
-  calcula acción a acción sobre el estado real ✓. `dcore_auto_edit_tests`
-  `90/90` ✓. Detalle en `ESTADO.md` ✓.
-- **FCPXML 1.10** ✓ (`core/interchange/fcpxml.*`) · **Rotoscopia** ✓ (`clip.h` +
-  producción cableada ✓) · **Deshacer con nombre** ✓ (`snapshot_store.h` + el
-  puente instalado ✓) · **Sable de luz** ✓ (`core/effects/saber.*`) ·
-  **Atajos editables** ✓ (`app/studio/ShortcutRegistry.qml`): un registro único
-  del que salen los `76` `Shortcut {}` y el diálogo, que ahora se busca, se
-  reasigna, se restablece y avisa de los conflictos; persiste en `QSettings` ✓
-  y `tools/check_shortcuts.py` falla si alguien escribe una secuencia a mano ✓.
-- **Auditoría independiente** (solo lectura): cinco APTO CON OBSERVACIONES y dos NO
-  APTO (rotoscopia y deshacer: núcleo bien, producción sin cablear). Los dictámenes
-  volvieron a su sesión dueña ✓ y se corrigieron ✓, incluido el GRAVE: la puerta
-  `FileAccess` no cerraba en el MCP (exfiltración) ✓.
-
-### Cerrado en la tanda de noviembre
-
-- **Deep Glow 2** (`deep_glow`, 6 niveles Kawase/Jimenez ✓) · **21:9** y `Escala X/Y` ✓ · pantalla de inicio e icono ✓ · `ProjectHub.qml` con proyectos recientes ✓.
-- **Pack EffectCraft** (6 efectos GPU: `light_sweep`, `directional_blur`, `drop_shadow`, `linear_wipe`, `venetian_blinds`, `bend_it` ✓) + Z-order flotante ✓ + `Curva de easing`/`ScopesPanel`/EQ de audio ✓.
-- **UI de 5 espacios contextuales** (`Editar`·`Animar`·`Color`·`Audio`·`Subtítulos`) ✓, con cero avisos QML en vivo y `29/29` suites ✓.
-- **Partículas** (balística pura ✓ + GPU, 7 formas de sprite ✓) y **Stylize** (`motion_tile`, `brush_strokes` ✓).
-- **Estabilizador planar en la interfaz** ✓ (error medido: giro σ 0,41°, escala σ 0,015 ✓).
-- **La cola de render** ✓ (`f71dc79`) · **degradados y formas por sub-grupo** ✓ (`0b8c984`) · **recorrido guiado** ✓ (`c5582b7`) · **CI con GPU** ✓ (`397458b`).
-- **3D**: la cámara como capa ✓ (`a095542`) · la mezcla en el espacio de la cámara ✓ (`04830ea`) · las máscaras 3D con plano propio ✓ (`ba915be` + `70d5d82`).
-- **El recuadro y el punto del seguimiento** ✓ (`0527e28`).
-
-Detalle de cada punto: `ESTADO.md` ✓.
-
-### Lo que sigue abierto
-
-1. **D3 · los efectos que faltan** ✗: *animate* ✗ y relleno consciente del contenido ✗.
-2. **Efectos de Adobe After Effects (RE pendiente)** ✗: Saber cerrado ✓ (núcleo + Vulkan + shader + `.spv` versionado ✓); DeepGlow2 ✓.
-3. **El bloque de rendimiento** ✗: copia cero del decodificador ✗, preview sin copia a la CPU ✗, fotograma en vuelo ✗ (10-nov: 3,1 ms/f a 1080p).
-4. **La app completa en Windows** ✗ (su job va en `continue-on-error` ✗) y **la
-   CI** ✓ (3-dic: en rojo desde el 31 de octubre sin que nadie lo viera; eran
-   dos fallos y los dos están corregidos ✓). Los jobs con **GPU** siguen sin
-   poder correr (hace falta el runner propio ✓; bloqueada por gasto ✓).
-5. **La superficie MCP sustituye al asistente embebido** ✓ (3-dic): la
-   percepción ya está en la capa compartida ✓; la puerta `FileAccess` cierra en
-   las DOS puertas ✓ (vive en `app/studio/perception.*`). El asistente embebido
-   se retiró entero (3-dic) ✓: ya no queda IA dentro de la app.
-6. **La rotoscopia** ✓ (3-dic: las muestras medidas van en `Mask::track` ✓ y el interruptor `followsTrack` llega al modelo, al proyecto y a la UI ✓) y **el deshacer con nombre** ✓ (el puente con el historial está instalado ✓: la interfaz muestra «Deshacer «%1»» ✓).
-7. **El formato del código** ✗ (a medias): `.clang-format` ya refleja el
-   estilo real del repo y `tools/check_format.sh` ya ignora los `._*` de macOS
-   ✓, pero el código heredado NO está normalizado (`231` ficheros) y la CI sólo
-   lo informa. Normalizarlo: por lotes, en su propio commit ✓.
+### Siguiente paso / abierto
+- Probar interactivamente en `/Applications/Deathcore Studio.app` escenas combinadas con Toroide/Letras 3D + Suelo 3D + Múltiples Luces Spot + `Deep Glow 2` + Órbita 3D.
+- Pendientes históricos: optimización copia-cero de decodificador en GPU y normalización gradual con `.clang-format`.
