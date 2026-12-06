@@ -52,7 +52,7 @@ graph TD
 | `core/timeline/layer3d.h` + `Clip::light` + `ViewerPanel.qml` | Multi-Luces 3D AE (Puntual/Foco/Direccional/Ambiente, color RGB, sombras) + Órbita 3D y Gizmo XYZ | jarvis-code | ✓ (`501b7ab`) |
 | `shaders/{light_wrap,corner_pin,bevel_alpha,lens_flare,radial_blur,cc_*,cel_toon}.frag` | 10 shaders Vulkan VFX de After Effects 2027 (+ los visualizadores `audio_spectrum`/`audio_waveform`, que son elementos de QML en `app/studio/shader_elements.cpp`, NO shaders) | jarvis-code | ✓ (`c6fbae7`..`501b7ab`) |
 | `app/studio/preview_worker_shapes.cpp` + `commands_media.cpp` | Sólido, Objeto Nulo, Capa de Ajuste, Congelar, Invertir, Separar Audio, Rampa de velocidad, Empaquetar proyecto, Camera Tracker 3D | jarvis-code | ✓ (`3dfda15`..`b367cbe`) |
-| `tools/connect_mcp.sh` | registrar el editor como servidor MCP en Claude Code / Claude Desktop | jarvis-code | ✓ (3-dic) |
+| `tools/connect_mcp.sh` | registrar el editor como servidor MCP en Claude Code / Claude Desktop | jarvis-code | ✓ (3-dic · **registrado** el 5-dic en ambos) |
 
 ## Design Tokens activos (`app/studio/Theme.qml`)
 
@@ -109,6 +109,9 @@ graph TD
   cubiertas por un alias (`add_title`, `toggle_layer_keyframe`, `import_media`, `play`/`pause`).
   `describe_command` devuelve además el **esquema de los parámetros** (5-dic: no lo daba, y
   sin él no se puede llamar bien a una orden que no se conoce).
+- **El editor es servidor MCP y ya está registrado** ✓ (5-dic) en Claude Code y en Claude
+  Desktop (`build-ssd/…/Deathcore Studio`): en vivo, `list_commands` → **174** órdenes,
+  `describe_command` → con esquema, `list_fonts` → 2278 fuentes ✓.
 - **CI verde** ✓ con los **cuatro** jobs en `e306c08` (macOS, el núcleo en Linux, el núcleo en
   Windows y la app en Windows): todos los pasos en success, comprobado paso a paso ✓.
 - **La `.app` es portable** ✓ (5-dic): antes sólo se comprobaban las **dependencias**
@@ -119,9 +122,9 @@ graph TD
   **porque en esta máquina hay Homebrew**. `tools/normalize_macos_bundle.py` lo arregla:
   ids **y** referencias de los frameworks del paquete en `@rpath` (si se cambia el id y no
   las referencias, se CREA la doble carga) y un `RPATH` por binario que exista dentro del
-  paquete; los frameworks del sistema y el runtime de Swift se dejan intactos. Va **antes
-  de firmar** (`install_name_tool` invalida la firma: firmarlo después da `rc=137`).
-  Auditoría del `.dmg` final: `ids absolutos: 0 · binarios con RPATH a Homebrew: 0` ✓, firma válida ✓, arranca y dibuja ✓, `Vulkan listo` ✓.
+  paquete; los frameworks del sistema y Swift quedan intactos. Va **antes de firmar**
+  (`install_name_tool` invalida la firma: firmarlo después da `rc=137`).
+  Auditoría del `.dmg`: `ids absolutos: 0 · RPATH a Homebrew: 0` ✓, firma válida ✓, arranca y dibuja ✓, `Vulkan listo` ✓.
 - **Entregado y sincronizado en `origin/main`**:
   - **UI Obsidian Liquid Glass** (`6a9abe7`..`679d1e4`): sin marcos ni emojis (100% SVG), Source Monitor (`QtMultimediaQuick.framework`), pestañas acoplables (`WorkspaceLayout`/`DockArea`), tarjetas horizontales y `AlignBar`.
   - **Bloque 1 AE + MOGA** (`3dfda15`): Sólido con paleta HEX, Objeto Nulo 3D, Capa de Ajuste con opacidad/mute, Fotograma congelado, Invertir clip, Separar audio a pista A.
@@ -138,9 +141,8 @@ graph TD
 ### Siguiente paso / abierto
 - Probar interactivamente en `/Applications/Deathcore Studio.app` escenas combinadas con Toroide/Letras 3D + Suelo 3D + Múltiples Luces Spot + `Deep Glow 2` + Órbita 3D.
 - **El instalador de macOS en un Mac limpio** ✗ *sin comprobar*: el `.dmg` auditado no
-  menciona Homebrew en ningún sitio y arranca aquí, pero **no se ha probado en una
-  máquina sin Homebrew** — no hay con qué probarlo. La portableabilidad está garantizada
-  por construcción (ids y `RPATH` dentro del paquete), no por medición en otro equipo.
+  menciona Homebrew y arranca aquí, pero **no se ha probado en una máquina sin Homebrew** —
+  no hay con qué medirlo: la portabilidad está garantizada por construcción, no medida.
 - **D3 · los efectos que faltan** ✗: *animate* ✗ y relleno consciente del contenido ✗ (no están en el catálogo).
 - **El bloque de rendimiento** ✗: copia cero del decodificador ✗, preview sin copia a la CPU ✗, fotograma en vuelo ✗ (10-nov: 3,1 ms/f a 1080p).
 - **La app completa en Windows** ✗: el job va en `continue-on-error` (aunque hoy compila y pasa sus pruebas ✓) — un fallo futuro no rompería la CI, sólo se avisaría.
