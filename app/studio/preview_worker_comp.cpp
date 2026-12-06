@@ -88,6 +88,9 @@ QVariantMap PreviewWorker::compositionInfo() const {
             {"ambient",   double(l.ambient.evaluate(position_))},
             {"specular",  double(l.specular.evaluate(position_))},
             {"shininess", double(l.shininess.evaluate(position_))},
+            {"light_type", int(std::lround(l.lightType.evaluate(position_)))},
+            {"cone_angle", double(l.coneAngle.evaluate(position_))},
+            {"fill_intensity", double(l.fillIntensity.evaluate(position_))},
             {"props", QVariantMap{
                 {"pos_x",     describeCompProp(l.posX)},
                 {"pos_y",     describeCompProp(l.posY)},
@@ -95,7 +98,10 @@ QVariantMap PreviewWorker::compositionInfo() const {
                 {"intensity", describeCompProp(l.intensity)},
                 {"ambient",   describeCompProp(l.ambient)},
                 {"specular",  describeCompProp(l.specular)},
-                {"shininess", describeCompProp(l.shininess)}
+                {"shininess", describeCompProp(l.shininess)},
+                {"light_type", describeCompProp(l.lightType)},
+                {"cone_angle", describeCompProp(l.coneAngle)},
+                {"fill_intensity", describeCompProp(l.fillIntensity)}
             }}
         };
     }

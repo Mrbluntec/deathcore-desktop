@@ -715,6 +715,18 @@ Property<float>* resolveLightProp(Light3DData& lt, const std::string& prop, floa
         if (clampVal) *clampVal = std::clamp(*clampVal, 1.f, 256.f);
         return &lt.shininess;
     }
+    if (prop == "light_type") {
+        if (clampVal) *clampVal = std::clamp(std::round(*clampVal), 0.f, 3.f);
+        return &lt.lightType;
+    }
+    if (prop == "cone_angle") {
+        if (clampVal) *clampVal = std::clamp(*clampVal, 5.f, 160.f);
+        return &lt.coneAngle;
+    }
+    if (prop == "fill_intensity") {
+        if (clampVal) *clampVal = std::clamp(*clampVal, 0.f, 2.f);
+        return &lt.fillIntensity;
+    }
     return nullptr;
 }
 } // namespace

@@ -236,6 +236,7 @@ public:
     Q_INVOKABLE void setTrackerRegion(int clipId, const QVariantMap& region);
     Q_INVOKABLE void trackPoint(int clipId, int maskIndex = -1);
     Q_INVOKABLE void stabilizeMotion(int clipId, bool planar = false);
+    Q_INVOKABLE void trackCamera3D(int clipId);
     Q_INVOKABLE void cancelTracking();
     Q_INVOKABLE void clearTracking(int clipId);
     Q_INVOKABLE void setLayerAcceptLights(int clipId, bool accept);

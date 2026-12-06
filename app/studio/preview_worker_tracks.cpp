@@ -231,7 +231,7 @@ void PreviewWorker::trackMotion(quint32 clipId, int kind, bool apply, int maskIn
     }
     // El planar completo solo en el estabilizador (con «seguir rasgo» no pinta
     // nada ✓): sin él, cae al modo que venga ✓.
-    if (planar && kind != 1) planar = false;
+    if (planar && kind != 1 && kind != 2) planar = false;
     // El destino máscara: solo con «seguir rasgo» (el estabilizador mueve el
     // CONTENTIDO entero; una máscara que persigue un rasgo dentro de un
     // contenido estabilizado no tiene respuesta sólida ✓).
@@ -255,8 +255,8 @@ void PreviewWorker::trackMotion(quint32 clipId, int kind, bool apply, int maskIn
 
     TrackJob job;
     job.clipId = clipId;
-    job.kind = kind == 1 ? 1 : 0;
-    job.planar = planar && job.kind == 1;
+    job.kind = kind == 2 ? 2 : (kind == 1 ? 1 : 0);
+    job.planar = (job.kind == 2) || (planar && job.kind == 1);
     job.maskIndex = maskIndex;
     job.apply = apply;
     job.path = it->second.path;          // el ORIGINAL (el proxy es para la vista ✓)
@@ -266,7 +266,7 @@ void PreviewWorker::trackMotion(quint32 clipId, int kind, bool apply, int maskIn
     job.timeMap = c->timeMap;            // las claves van al tiempo de la LÍNEA ✓
     job.compW = compW_;                  // el lienzo: NDC → px del camino ✓
     job.compH = compH_;
-    job.region = c->tracker;
+    job.region = (job.kind == 2) ? TrackerRegion{0.5f, 0.5f, 0.82f, 0.82f} : c->tracker;
 
     trackRunning_ = true;
     trackCancel_ = false;
@@ -318,7 +318,7 @@ void PreviewWorker::trackJob(TrackJob job) {
     // El planar completo pide fotograma SIN giro de la fuente (la rotación
     // del móvil cambia el eje del giro y la corrección saldría mal ✗): con
     // giro, cae al estabilizador de traslación con aviso ✓.
-    if (job.planar && job.kind == 1 && rot.deg != 0) {
+    if (job.planar && job.kind >= 1 && rot.deg != 0) {
         AppLog::post(AppLog::Warning, QStringLiteral("Seguimiento"),
                      tr("El vídeo trae giro de la fuente (%1°): el estabilizador planar completo no lo soporta aún; se estabiliza solo la posición.").arg(rot.deg));
         job.planar = false;
@@ -423,7 +423,7 @@ void PreviewWorker::trackJob(TrackJob job) {
             pts.push_back(t);
             accX.push_back(dxAcc);
             accY.push_back(dyAcc);
-            if (job.kind == 1) {
+            if (job.kind >= 1) {
                 // El movimiento de la CÁMERA es el del contenido entero ✓; la
                 // corrección de un fotograma se entrega con retraso (la
                 // ventana centrada ✓) en orden estricto ✓.
@@ -443,7 +443,7 @@ void PreviewWorker::trackJob(TrackJob job) {
 
     // La cola del estabilizador: los fotogramas del final, cuya ventana nunca
     // se llena, se corrigen con la ventana recortada ✓.
-    if (ok && job.kind == 1) stabilizer.flush(corr, stab);
+    if (ok && job.kind >= 1) stabilizer.flush(corr, stab);
 
     if (!ok) {
         fail(why);
@@ -528,6 +528,58 @@ void PreviewWorker::trackFinished(const TrackJob& job, bool ok, TrackNote note) 
     emit trackProgress(job.clipId, 0);
     if (!ok) {
         emit trackDone(false, note.message);
+        return;
+    }
+    if (job.apply && session_ && !note.samples.empty() && job.kind == 2) {
+        // Bloque 4: Camera Tracker 3D → crea una capa de Cámara 3D animada
+        // sincronizada con el movimiento real de la cámara del vídeo.
+        ClipId camId = 0;
+        const float halfW = float(std::max(1, job.compW)) * 0.5f;
+        const float halfH = float(std::max(1, job.compH)) * 0.5f;
+        constexpr float kRadToDeg = 57.2957795f;
+        session_->edit([&](Timeline& tl) {
+            const Clip* srcClip = EditSession::findClip(tl, job.clipId);
+            if (!srcClip) return false;
+            TrackId camTrack = TrackId(tl.videoTracks().size());
+            for (size_t i = 0; i < tl.videoTracks().size(); ++i) {
+                if (tl.videoTracks()[i]->type() != TrackType::Camera) continue;
+                bool busy = false;
+                for (auto& existing : tl.videoTracks()[i]->clips_)
+                    if (existing->start < srcClip->end() && existing->end() > srcClip->start) { busy = true; break; }
+                if (!busy) { camTrack = TrackId(i); break; }
+            }
+            if (camTrack >= tl.videoTracks().size()) camTrack = tl.addCameraTrack();
+            auto cc = std::make_unique<Clip>();
+            cc->id = tl.nextClipId();
+            cc->start = srcClip->start;
+            cc->duration = srcClip->duration;
+            cc->cam = std::make_unique<Camera3DData>();
+            cc->cam->enabled = true;
+            const float fov = 50.f;
+            cc->cam->fov.setKeys({{0, fov, Interp::Linear}});
+            const float baseD = halfH / std::tan(fov * 0.5f / kRadToDeg);
+            for (const auto& s : note.samples) {
+                if (s.t < srcClip->start || s.t >= srcClip->end()) continue;
+                const float cx = float(-s.vx) * halfW;
+                const float cy = float(s.vy) * halfH;
+                const float scl = std::clamp(float(s.scl), 0.35f, 3.0f);
+                const float cz = -baseD / scl;
+                const float rz = float(s.rot) * kRadToDeg;
+                cc->cam->posX.setKey(s.t, cx, Interp::Linear);
+                cc->cam->posY.setKey(s.t, cy, Interp::Linear);
+                cc->cam->posZ.setKey(s.t, cz, Interp::Linear);
+                cc->cam->rotZ.setKey(s.t, rz, Interp::Linear);
+            }
+            if (Clip* added = tl.addClip(camTrack, std::move(cc))) camId = added->id;
+            return camId != 0;
+        });
+        if (camId) {
+            logEdit(QStringLiteral("Camera Tracker 3D: cámara animada (%1 claves) generada de %2")
+                        .arg(note.samples.size()).arg(clipLabel(job.clipId)));
+            publish();
+            emit clipCreated(camId);
+        }
+        emit trackDone(true, tr("Cámara 3D rastreada (%n fotogramas)", "", int(note.samples.size())));
         return;
     }
     if (job.apply && session_ && !note.samples.empty()) {

@@ -394,6 +394,18 @@ void registerMediaCommands(Commands& R, StudioController& S) {
                S.packageProject(dest);
                return Commands::ok({{QStringLiteral("dest"), dest}});
            }});
+
+    // ── Bloque 4: Camera Tracker 3D ──
+    R.add({"track_camera_3d", "Rastrear Cámara 3D (Camera Tracker)", "3D",
+           "Analiza el movimiento de cámara del clip de vídeo (homografía RANSAC) y genera una capa de Cámara 3D animada.",
+           {P("clip", "integer", "ID del clip de vídeo", true)},
+           MutClip,
+           [&S](const QVariantMap& a) {
+               const int id = a.value(QStringLiteral("clip")).toInt();
+               if (id <= 0) return Commands::fail(QStringLiteral("Falta el ID del clip de vídeo."));
+               S.trackCamera3D(id);
+               return Commands::ok({{QStringLiteral("clip"), id}, {QStringLiteral("status"), QStringLiteral("tracking_started")}});
+           }});
 }
 
 } // namespace dcore::studio

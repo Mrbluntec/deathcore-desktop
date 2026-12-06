@@ -160,6 +160,11 @@ struct Light3DData {
     Property<float> ambient{0.35f};
     Property<float> specular{0.25f};
     Property<float> shininess{32.f};
+    // Bloque 4: Tipo de luz (0=Puntual, 1=Foco/Spot, 2=Direccional, 3=Ambiente),
+    // ángulo de cono para Spot (grados) e intensidad de luz de relleno opuesta (0..2).
+    Property<float> lightType{0.f};
+    Property<float> coneAngle{45.f};
+    Property<float> fillIntensity{0.f};
 };
 
 // La matriz 4×4 del modelo de una capa 3D: su posición (2D y 3D), su escala
@@ -392,28 +397,68 @@ inline void layer3DLighting(const Mat4& model, const Camera3DData& cam,
     // Plano de dos caras (como en After Effects): la cara visible mira al observador.
     if (nx * vx + ny * vy + nz * vz < 0.f) { nx = -nx; ny = -ny; nz = -nz; }
 
-    // Vector hacia la luz puntual.
-    float lx = light.posX.evaluate(t) - px;
-    float ly = light.posY.evaluate(t) - py;
-    float lz = light.posZ.evaluate(t) - pz;
+    // Evaluación de la luz según tipo: 0=Puntual, 1=Foco (Spot), 2=Direccional, 3=Ambiente
+    const int lType = std::clamp(int(std::lround(light.lightType.evaluate(t))), 0, 3);
+    const float amb   = std::clamp(light.ambient.evaluate(t), 0.f, 1.f);
+    const float inten = std::max(0.f, light.intensity.evaluate(t));
+
+    if (lType == 3) {
+        // Luz Ambiente pura: iluminación uniforme omnidireccional
+        outShade = std::max(1e-4f, amb + (1.f - amb) * inten * 0.75f);
+        outSpec = 0.f;
+        return;
+    }
+
+    const float lpx = light.posX.evaluate(t);
+    const float lpy = light.posY.evaluate(t);
+    const float lpz = light.posZ.evaluate(t);
+
+    float lx = (lType == 2) ? lpx : (lpx - px);
+    float ly = (lType == 2) ? lpy : (lpy - py);
+    float lz = (lType == 2) ? lpz : (lpz - pz);
     const float lLen = std::sqrt(lx * lx + ly * ly + lz * lz);
     if (lLen > 1e-6f) { lx /= lLen; ly /= lLen; lz /= lLen; }
     else { lx = 0.f; ly = 0.f; lz = -1.f; }
 
+    float spotAtten = 1.f;
+    if (lType == 1) {
+        // Foco (Spot) apuntando desde la luz hacia el centro de la escena (0,0,0)
+        const float aimLen = std::sqrt(lpx * lpx + lpy * lpy + lpz * lpz);
+        if (aimLen > 1e-6f) {
+            const float ax = -lpx / aimLen, ay = -lpy / aimLen, az = -lpz / aimLen;
+            // Vector desde la luz al punto es (-lx, -ly, -lz)
+            const float cosAng = std::clamp((-lx) * ax + (-ly) * ay + (-lz) * az, -1.f, 1.f);
+            const float halfCone = std::clamp(light.coneAngle.evaluate(t), 5.f, 160.f) * 0.5f * deg2rad;
+            const float cosOuter = std::cos(halfCone);
+            const float cosInner = std::cos(halfCone * 0.65f);
+            const float denom = std::max(1e-4f, cosInner - cosOuter);
+            const float u = std::clamp((cosAng - cosOuter) / denom, 0.f, 1.f);
+            spotAtten = u * u * (3.f - 2.f * u);
+        }
+    }
+
     const float ndotl = std::max(0.f, nx * lx + ny * ly + nz * lz);
-    const float amb   = std::clamp(light.ambient.evaluate(t), 0.f, 1.f);
-    const float inten = std::max(0.f, light.intensity.evaluate(t));
-    outShade = std::max(1e-4f, amb + (1.f - amb) * inten * ndotl);
+    // Luz de relleno / contraluz opuesta (estudio 2-point lighting)
+    float fillContrib = 0.f;
+    const float fillInt = std::max(0.f, light.fillIntensity.evaluate(t));
+    if (fillInt > 1e-4f) {
+        float fx = -lpx - px, fy = -lpy * 0.4f - py, fz = lpz - pz;
+        const float fLen = std::sqrt(fx * fx + fy * fy + fz * fz);
+        if (fLen > 1e-6f) { fx /= fLen; fy /= fLen; fz /= fLen; }
+        fillContrib = std::max(0.f, nx * fx + ny * fy + nz * fz) * fillInt * 0.65f;
+    }
+
+    outShade = std::max(1e-4f, amb + (1.f - amb) * (inten * ndotl * spotAtten + fillContrib));
 
     const float specStrength = std::clamp(light.specular.evaluate(t), 0.f, 2.f);
-    if (ndotl > 0.f && specStrength > 0.f && inten > 0.f) {
+    if (ndotl > 0.f && specStrength > 0.f && inten > 0.f && spotAtten > 0.f) {
         float hx = lx + vx, hy = ly + vy, hz = lz + vz;
         const float hLen = std::sqrt(hx * hx + hy * hy + hz * hz);
         if (hLen > 1e-6f) {
             hx /= hLen; hy /= hLen; hz /= hLen;
             const float ndoth = std::max(0.f, nx * hx + ny * hy + nz * hz);
             const float shin  = std::clamp(light.shininess.evaluate(t), 1.f, 256.f);
-            outSpec = specStrength * inten * std::pow(ndoth, shin);
+            outSpec = specStrength * inten * spotAtten * std::pow(ndoth, shin);
         }
     }
 }

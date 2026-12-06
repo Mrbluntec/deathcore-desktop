@@ -226,6 +226,14 @@ ColumnLayout {
                 Accessible.name: qsTr("Cámara 3D")
             }
         }
+        TextButton {
+            visible: !!pane.insp.clipData && pane.insp.clipData.kind === "video"
+            Layout.fillWidth: true
+            iconName: "camera"
+            text: qsTr("Rastrear cámara 3D del clip")
+            ToolTip.text: qsTr("Analiza el movimiento del vídeo (RANSAC) y crea una capa de Cámara 3D animada")
+            onClicked: Studio.trackCamera3D(pane.insp.clipId)
+        }
         PropertyRow {
             visible: !!(Studio.composition && Studio.composition.camera && Studio.composition.camera.enabled)
             label: qsTr("Cám. X"); clipId: 0; fxIndex: -2; prop: "pos_x"
@@ -375,6 +383,34 @@ ColumnLayout {
                 Accessible.name: qsTr("Luz 3D")
             }
         }
+        // Tipo de luz 3D (Puntual · Foco/Spot · Direccional · Ambiente)
+        RowLayout {
+            visible: !!(Studio.composition && Studio.composition.light && Studio.composition.light.enabled)
+            Layout.fillWidth: true
+            spacing: 4
+            Repeater {
+                model: [
+                    { v: 0, t: qsTr("Puntual") },
+                    { v: 1, t: qsTr("Foco") },
+                    { v: 2, t: qsTr("Direcc.") },
+                    { v: 3, t: qsTr("Ambiente") }
+                ]
+                delegate: ChoiceChip {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    text: modelData.t
+                    checked: ((Studio.composition && Studio.composition.light && Studio.composition.light.light_type !== undefined)
+                              ? Studio.composition.light.light_type : 0) === modelData.v
+                    onClicked: Studio.setLightProperty("light_type", modelData.v)
+                }
+            }
+        }
+        PropertyRow {
+            visible: !!(Studio.composition && Studio.composition.light && Studio.composition.light.enabled && (Studio.composition.light.light_type === 1))
+            label: qsTr("Cono"); clipId: 0; fxIndex: -3; prop: "cone_angle"
+            pdata: pane.insp.lightPropData("cone_angle")
+            min: 5; max: 160; factor: 1; unit: " °"
+        }
         PropertyRow {
             visible: !!(Studio.composition && Studio.composition.light && Studio.composition.light.enabled)
             label: qsTr("Luz X"); clipId: 0; fxIndex: -3; prop: "pos_x"
@@ -409,6 +445,12 @@ ColumnLayout {
             visible: !!(Studio.composition && Studio.composition.light && Studio.composition.light.enabled)
             label: qsTr("Especular"); clipId: 0; fxIndex: -3; prop: "specular"
             pdata: pane.insp.lightPropData("specular")
+            min: 0; max: 2; factor: 100; unit: " %"
+        }
+        PropertyRow {
+            visible: !!(Studio.composition && Studio.composition.light && Studio.composition.light.enabled)
+            label: qsTr("Relleno 2"); clipId: 0; fxIndex: -3; prop: "fill_intensity"
+            pdata: pane.insp.lightPropData("fill_intensity")
             min: 0; max: 2; factor: 100; unit: " %"
         }
     }

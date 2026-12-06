@@ -668,6 +668,9 @@ std::string toJson(const Timeline& tl, const SourceMap& sources) {
         lt.set("ambient", propToJson(tl.light.ambient));
         lt.set("specular", propToJson(tl.light.specular));
         lt.set("shininess", propToJson(tl.light.shininess));
+        lt.set("lightType", propToJson(tl.light.lightType));
+        lt.set("coneAngle", propToJson(tl.light.coneAngle));
+        lt.set("fillIntensity", propToJson(tl.light.fillIntensity));
         root.set("light", std::move(lt));
     }
 
@@ -777,6 +780,9 @@ std::unique_ptr<Timeline> fromJson(const json::Value& rootIn, SourceMap* sources
         jsonToProp(lv->find("ambient"), tl->light.ambient);
         jsonToProp(lv->find("specular"), tl->light.specular);
         jsonToProp(lv->find("shininess"), tl->light.shininess);
+        jsonToProp(lv->find("lightType"), tl->light.lightType);
+        jsonToProp(lv->find("coneAngle"), tl->light.coneAngle);
+        jsonToProp(lv->find("fillIntensity"), tl->light.fillIntensity);
     }
 
     if (auto* vt = root.find("videoTracks")) {
