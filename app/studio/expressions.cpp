@@ -31,9 +31,6 @@ constexpr double kPi = 3.14159265358979323846;
 // el que crates/expr de EffectCraft reemplaza el contexto tras un timeout).
 
 constexpr int kMaxNesting = 32;          // niveles de anidamiento de llaves
-#if QT_VERSION < QT_VERSION_CHECK(6, 9, 0)
-constexpr int kMaxOps = 2'000'000;       // operaciones de script por evaluación
-#endif
 constexpr int kCheckTimeoutMs = 1500;    // comprobación en la GUI
 constexpr int kFrameTimeoutMs = 250;     // por fotograma en el motor
 
@@ -189,15 +186,9 @@ private:
         engine->globalObject().setProperty(QStringLiteral("eval"), QJSValue(QJSValue::UndefinedValue));
         engine->globalObject().setProperty(QStringLiteral("Function"), QJSValue(QJSValue::UndefinedValue));
 #if QT_VERSION < QT_VERSION_CHECK(6, 9, 0)
-        // En Qt < 6.9 la vía de interrupción es el manejador, que se llama
-        // periódicamente desde el intérprete.
-        engine->setInterruptHandler([this](QJSValue::ExceptionType&) {
-            ++ops_;
-            if (ops_ > kMaxOps || std::chrono::steady_clock::now() > deadline_) {
-                aborted_ = true;
-                throw std::runtime_error("expresión abortada");
-            }
-        });
+        // Qt < 6.9 no expone QJSEngine::setInterrupted(); queda limitado por
+        // estimación de anidamiento sin manejador de interrupción externo.
+        (void)deadline_;
 #endif
     }
 
