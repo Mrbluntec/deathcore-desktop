@@ -398,23 +398,45 @@ SourceId PreviewWorker::model3DSource(const Model3DStyle& s, SourceId reuse) {
     }
     const SourceId id = reuse && renderer_->isGenerator(reuse) ? reuse : renderer_->allocateId();
     const Model3DStyle copy = s;
-    renderer_->setGenerator(id, [this, id, prep, copy](TimeUs local, uint32_t W, uint32_t H, std::vector<uint8_t>& out) {
-        if (session_) {
+    if (renderer_->hasMeshRenderer()) {
+        renderer_->setScene3DGenerator(id, [this](ClipId clipId, TimeUs local, uint32_t W, uint32_t H,
+                                                  dcore::Scene3DFrame& out) {
+            if (!session_) return false;
             auto snap = session_->snapshot();
+            TimeUs evalT = local;
             for (const auto& trk : snap->videoTracks()) {
                 for (const auto& cp : trk->clips_) {
-                    if (cp->sourceId == id) {
-                        const TimeUs t = cp->start + local;
-                        return renderUnifiedModel3DFrame(
-                            *snap, cp->id, t, W, H,
-                            [](const QString& src) { return cachedModel3D(src, nullptr); },
-                            out.data());
+                    if (cp && cp->id == clipId) {
+                        evalT = cp->start + local;
+                        auto coreLoader = [](const std::string& src) -> std::shared_ptr<const dcore::PreparedMeshAsset> {
+                            auto p = cachedModel3D(QString::fromStdString(src), nullptr);
+                            return p ? p->asset : nullptr;
+                        };
+                        return dcore::buildScene3DFrame(*snap, clipId, evalT, W, H, coreLoader, &out);
                     }
                 }
             }
-        }
-        return renderModel3DFrame(*prep, copy, double(local) / 1e6, W, H, out.data());
-    }, true);
+            return false;
+        });
+    } else {
+        renderer_->setGenerator(id, [this, id, prep, copy](TimeUs local, uint32_t W, uint32_t H, std::vector<uint8_t>& out) {
+            if (session_) {
+                auto snap = session_->snapshot();
+                for (const auto& trk : snap->videoTracks()) {
+                    for (const auto& cp : trk->clips_) {
+                        if (cp->sourceId == id) {
+                            const TimeUs t = cp->start + local;
+                            return renderUnifiedModel3DFrame(
+                                *snap, cp->id, t, W, H,
+                                [](const QString& src) { return cachedModel3D(src, nullptr); },
+                                out.data());
+                        }
+                    }
+                }
+            }
+            return renderModel3DFrame(*prep, copy, double(local) / 1e6, W, H, out.data());
+        }, true);
+    }
     sources_[id] = {prep->displayName, "model3d", 0,
                     tr("Modelo 3D · %1 triángulos").arg(qulonglong(prep->mesh.triangleCount())),
                     s.source};
@@ -508,11 +530,33 @@ void PreviewWorker::setModel3DStyle(quint32 clipId, const QVariantMap& changes) 
         if (!mc) return false;
         mc->sourceId = src;
         mc->text.bitmapPath = encoded;
-        if (changes.contains(QStringLiteral("wireframe")))
-            mc->customProps["m3d_wireframe"] = Property<float>{s.wireframe ? 1.f : 0.f};
+        auto syncProp = [&](const char* changeKey, const char* propKey, float val) {
+            if (!changes.contains(QLatin1String(changeKey))) return;
+            auto& p = mc->customProps[propKey];
+            if (p.keys().empty()) p = Property<float>{val};
+            else p.setKey(position_, val);
+        };
+        syncProp("rotX", "m3d_rot_x", float(s.rotX));
+        syncProp("rotY", "m3d_rot_y", float(s.rotY));
+        syncProp("rotZ", "m3d_rot_z", float(s.rotZ));
+        syncProp("spinSpeed", "m3d_spin", float(s.spinSpeed));
+        syncProp("scale", "m3d_scale", float(s.scale));
+        syncProp("lightAzimuth", "m3d_light_az", float(s.lightAzimuth));
+        syncProp("lightElevation", "m3d_light_el", float(s.lightElevation));
+        syncProp("lightIntensity", "m3d_light_int", float(s.lightIntensity));
+        syncProp("metallic", "m3d_metallic", float(s.metallic >= 0 ? s.metallic : 0.2));
+        syncProp("roughness", "m3d_roughness", float(s.roughness >= 0 ? s.roughness : 0.4));
+        syncProp("rimIntensity", "m3d_rim", float(s.rimIntensity));
+        syncProp("wireframe", "m3d_wireframe", s.wireframe ? 1.f : 0.f);
+        if (changes.contains(QStringLiteral("tint"))) {
+            syncProp("tint", "m3d_tint_r", float(s.tint.redF()));
+            syncProp("tint", "m3d_tint_g", float(s.tint.greenF()));
+            syncProp("tint", "m3d_tint_b", float(s.tint.blueF()));
+        }
         return true;
     });
     publish();
+    renderAt(position_);
 }
 
 void PreviewWorker::addText3D(const QString& text, const QVariantMap& opts) {

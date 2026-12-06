@@ -7,9 +7,11 @@
 #include "effects/effect_registry.h"
 #include "frame_history.h"
 #include "vk/path_renderer.h"
+#include "vk/mesh3d_renderer.h"
 #include "../core/timeline/timeline.h"
 #include "../core/timeline/transform_world.h"
 #include "../core/graphics/shape.h"
+#include "../core/graphics/scene3d.h"
 #include "../core/util/thread_pool.h"
 #include <functional>
 #include <memory>
@@ -40,6 +42,10 @@ struct SourceFrame {
     // propio renderizador en la GPU (con el rasterizador de caminos ✓, el
     // mismo que las máscaras ✓): la app no pinta píxeles, solo caminos ✓.
     std::shared_ptr<const std::vector<ShapeDraw>> shapes;
+    // Escena 3D unificada (mallas glTF/OBJ/primitivas, luces AE y cámara 3D):
+    // cuando está presente y Mesh3DRenderer está activo, la capa se rasteriza
+    // directamente en GPU compartiendo profundidad D32 con las capas planas 3D.
+    std::shared_ptr<const Scene3DFrame> scene3d;
 };
 using SourceProvider = std::function<SourceFrame(const FrameRequest&)>;
 
@@ -81,7 +87,12 @@ public:
               // El shader de la MEZCLA EN EL ESPACIO DE LA CÁMARA
               // (copy_camera.frag ✓): sin él, las capas 3D con fusión se
               // dibujan en el espacio de la pantalla ✓.
-              const uint32_t* camFs = nullptr, size_t camFsSize = 0);
+              const uint32_t* camFs = nullptr, size_t camFsSize = 0,
+              // Shaders del renderizador de mallas 3D (mesh3d.*.spv).
+              const uint32_t* meshVs = nullptr, size_t meshVsSize = 0,
+              const uint32_t* meshFs = nullptr, size_t meshFsSize = 0,
+              const uint32_t* meshShadowVs = nullptr, size_t meshShadowVsSize = 0,
+              const uint32_t* meshShadowFs = nullptr, size_t meshShadowFsSize = 0);
     void destroy();
 
     // Nombre de la GPU con la que se está dibujando (lo elige el motor: la
@@ -125,6 +136,7 @@ public:
     // ¿Hay rasterizador de caminos? (si no, las máscaras se rasterizan en
     // CPU ✓).
     bool pathRendererReady() const { return pathRenderer_.ready(); }
+    bool meshRendererReady() const { return meshRenderer_.isValid(); }
     // Las máscaras vectoriales de una capa, EN ORDEN, como caminos: las dibuja
     // el propio renderizador en la GPU (con MSAA ✓) a la resolución de SU
     // lienzo — la del visor o la de la exportación ✓ — y las combina según
@@ -177,6 +189,7 @@ public:
     std::map<ClipId, SourceId> clipMasks_;   // máscaras vectoriales por capa (imagen)
     std::map<ClipId, std::vector<GpuMask>> clipMaskPaths_;   // máscaras vectoriales por capa (en orden)
     PathRenderer pathRenderer_;                // el rasterizador de caminos
+    Mesh3DRenderer meshRenderer_;              // renderizador GPU de mallas 3D (Bloque B1-B3)
     bool displayActive_ = false;
     // Desenfoque de movimiento de las capas que lo activan: obturador (µs,
     // 180° = media duración de fotograma) y muestras (vista previa 6, exportar 16).
@@ -276,6 +289,13 @@ private:
         SourceFrame src;
     };
     std::vector<RenderItem> items_;               // capas activas del fotograma (reutilizado)
+    struct DirectSceneEntry {
+        std::shared_ptr<const Scene3DFrame> scene;
+        bool hasDepthMap = false;
+        float depthAlpha = 0.f;
+        float depthBeta = 0.f;
+    };
+    std::vector<DirectSceneEntry> directScenes3D_; // escenas 3D directas con Z unificado
     std::vector<LayerInput> mbLayers_;            // muestras del desenfoque de movimiento (reutilizado)
     std::vector<LayerInput> runScratch_;          // tramo de capas entre modos por shader (reutilizado)
     std::vector<LayerInput> layers_; // capas de video

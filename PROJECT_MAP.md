@@ -48,7 +48,8 @@ graph TD
 | `core/media/media_analysis.*` + `auto_edit.*` | lo que se MIDE del material y la auto-edición determinista (núcleo puro) | jarvis-code | ✓ (auto-edición: `90/90` en `dcore_auto_edit_tests`) |
 | `core/interchange/fcpxml.*` + `app/studio/perception.*` | FCPXML 1.10 (orden `export_fcpxml`) y la percepción como orden del registro (capa compartida) | jarvis-code | ✓ (`dcore_fcpxml_tests` ✓ · 31/38 de la suite) |
 | `app/studio/timeline_{layout,canvas}.*` + `Timeline{TrackHeaders,RangeBars}.qml` | lienzo nativo único C++ (`QPainter`), sub-filas de keyframes, cabeceras sincronizadas, `ZoomScrollBar`/`RowScaleBar` y `MarkerPanel` | jarvis-code | ✓ (3-dic) |
-| `app/studio/model3d_render.*` + `extrude3d.*` + `core/graphics/mesh3d.*` | 3D unificado real (`.obj`/`.glb`/primitivas/letras-formas-logos extruidos, Z-buffer compartido, shadow map PCF 3×3) | jarvis-code | ✓ (`f27e74e`..`501b7ab`) |
+| `core/graphics/scene3d.*` + `render/vk/mesh3d_renderer.*` | contrato puro `Scene3DFrame` + renderizador Vulkan 3D modular (shaders `mesh3d*`, shadow PCF, caché GPU y profundidad `D32_SFLOAT` unificada con `Compositor`) | jarvis-code | ✓ (6-dic · Bloque C1+B1-B3) |
+| `app/studio/model3d_render.*` + `preview_worker_{shapes,state}.cpp` | carga GLB/OBJ/primitivas, `PreparedMeshAsset`, introspección separada y respaldo CPU cuando no hay GPU | jarvis-code | ✓ (`c21bb46`..B3) |
 | `core/timeline/layer3d.h` + `Clip::light` + `ViewerPanel.qml` | Multi-Luces 3D AE (Puntual/Foco/Direccional/Ambiente, color RGB, sombras) + Órbita 3D y Gizmo XYZ | jarvis-code | ✓ (`501b7ab`) |
 | `shaders/{light_wrap,corner_pin,bevel_alpha,lens_flare,radial_blur,cc_*,cel_toon}.frag` | 10 shaders Vulkan VFX de After Effects 2027 (+ los visualizadores `audio_spectrum`/`audio_waveform`, que son elementos de QML en `app/studio/shader_elements.cpp`, NO shaders) | jarvis-code | ✓ (`c6fbae7`..`501b7ab`) |
 | `app/studio/preview_worker_shapes.cpp` + `commands_media.cpp` | Sólido, Objeto Nulo, Capa de Ajuste, Congelar, Invertir, Separar Audio, Rampa de velocidad, Empaquetar proyecto, Camera Tracker 3D | jarvis-code | ✓ (`3dfda15`..`b367cbe`) |
@@ -90,61 +91,13 @@ graph TD
 - La sincronía entre pistas (`Timeline::rippleLinkedTracks`) tiene UNA sola implementación: la llama el motor Y la llama el planificador de la auto-edición. Copiarla es dejar dos reglas que derivan en silencio ✓.
 - El plan de auto-edición se calcula ACCIÓN A ACCIÓN sobre el estado real: si se calculara de golpe, los objetivos de las acciones siguientes quedarían anticuados ✗.
 
-## Checkpoint ejecutivo (5 de diciembre de 2026 · código `36f9c90`, mapa en este commit)
+## Checkpoint ejecutivo (6 de diciembre de 2026 · arquitectura modular 3D GPU C+B)
 
-- **Verificado en Mac sobre `HEAD`** (5-dic, compilado en `build-ssd`): `38/38` suites ✓ ·
-  `118` golden idénticos ✓ · `capas: ok` ✓ · `atajos: 76/76` ✓ · compilación sin errores ✓ ·
-  **174 órdenes** en el registro, contadas **en vivo** por el MCP (`list_commands`) ✓ ·
-  `233` ficheros todavía sin el formato normalizado.
-- **Toda función del programa es alcanzable por el MCP** ✓ (5-dic): los `182` `Q_INVOKABLE`
-  del controlador están cubiertos por una orden propia o por una equivalente. Las que sólo
-  vivían en la interfaz —modelo 3D, texto 3D extruido, extruir un clip, mover la cámara con
-  el ratón, el estilo de un modelo 3D, el camino completo de una máscara, los elementos de
-  shader procedural y las consultas (fuentes, voces, curvas, easing, bitrate)— tienen ya
-  orden (`add_model_3d`, `set_model_3d_style`, `add_text_3d`, `extrude_clip_3d`, `pan_camera`,
-  `dolly_camera`, `set_layer_property`, `set_light_layer_property`, `set_mask_path`,
-  `add_shader_element`, `list_fonts`, `list_voice_models`, `eval_curve`, `ease_curve`,
-  `export_bitrate`, `animation_pose`, `select_track`…). Las 12 que siguen sin orden propia
-  son fontanería de la interfaz (miniaturas, errores, recientes, primer arranque) o están
-  cubiertas por un alias (`add_title`, `toggle_layer_keyframe`, `import_media`, `play`/`pause`).
-  `describe_command` devuelve además el **esquema de los parámetros** (5-dic: no lo daba, y
-  sin él no se puede llamar bien a una orden que no se conoce).
-- **El editor es servidor MCP y ya está registrado** ✓ (5-dic) en Claude Code y en Claude
-  Desktop (`build-ssd/…/Deathcore Studio`): en vivo, `list_commands` → **174** órdenes,
-  `describe_command` → con esquema, `list_fonts` → 2278 fuentes ✓.
-- **CI verde** ✓ con los **cuatro** jobs en `e306c08` (macOS, el núcleo en Linux, el núcleo en
-  Windows y la app en Windows): todos los pasos en success, comprobado paso a paso ✓.
-- **La `.app` es portable** ✓ (5-dic): antes sólo se comprobaban las **dependencias**
-  (`LC_LOAD_DYLIB`), y eso no bastaba: **40 frameworks conservaban su id de instalación
-  absoluto** en `/opt/homebrew/opt/qt…` (el id es el nombre con el que el cargador busca
-  la librería, y **no** sale al mirar dependencias) y los plugins QML arrastraban un
-  `RPATH` heredado de Homebrew que dentro del paquete no existe — la app sólo arrancaba
-  **porque en esta máquina hay Homebrew**. `tools/normalize_macos_bundle.py` lo arregla:
-  ids **y** referencias de los frameworks del paquete en `@rpath` (si se cambia el id y no
-  las referencias, se CREA la doble carga) y un `RPATH` por binario que exista dentro del
-  paquete; los frameworks del sistema y Swift quedan intactos. Va **antes de firmar**
-  (`install_name_tool` invalida la firma: firmarlo después da `rc=137`).
-  Auditoría del `.dmg`: `ids absolutos: 0 · RPATH a Homebrew: 0` ✓, firma válida ✓, arranca y dibuja ✓, `Vulkan listo` ✓.
-- **Entregado y sincronizado en `origin/main`**:
-  - **UI Obsidian Liquid Glass** (`6a9abe7`..`679d1e4`): sin marcos ni emojis (100% SVG), Source Monitor (`QtMultimediaQuick.framework`), pestañas acoplables (`WorkspaceLayout`/`DockArea`), tarjetas horizontales y `AlignBar`.
-  - **Bloque 1 AE + MOGA** (`3dfda15`): Sólido con paleta HEX, Objeto Nulo 3D, Capa de Ajuste con opacidad/mute, Fotograma congelado, Invertir clip, Separar audio a pista A. **Bloque 2 Tiempo & Portabilidad** (`0c4e850`): Rampa de velocidad (`TimeMap::setKeyframes`) con presets + Empaquetar proyecto (*Collect Files*).
-  - **Bloque 3 & 5 Shaders AE 2027 Vulkan** (`c6fbae7`, `501b7ab`): `light_wrap`, `corner_pin`, `bevel_alpha`, `lens_flare`, `radial_blur`, `cc_glass`, `cc_light_burst`, `cc_toner`, `cc_page_turn`, `cel_toon` + `audio_spectrum`/`audio_waveform`.
-  - **Bloque 4 & 3D Unificado Real** (`b367cbe`, `501b7ab`): `renderUnifiedModel3DFrame` con Z-buffer compartido, Shadow Map PCF 3×3 y Plano/Suelo 3D receptor; Multi-Luces AE independientes (`Clip::light`, Puntual/Foco/Direccional/Ambiente, POI, RGB, sombras animables con cronómetro); Camera Tracker 3D RANSAC; Órbita 3D + Gizmo XYZ en Visor; acceso directo a `Deep Glow 2`.
-- **Instalador de macOS**: `tools/package_macos.sh --dmg` — **`DIST` fuera del volumen del repo**
-  (`DIST=~/DeathcoreDist`): en exFAT `install_name_tool` no puede renombrar un fichero para
-  sustituirlo y `macdeployqt` tarda una hora y falla. `BUILD` tiene que ser un árbol de este
-  mismo código (`build/` es un fantasma: apunta a la carpeta de antes). El script normaliza
-  los ids y los `RPATH` antes de firmar y **falla si queda alguno absoluto** ✓.
-  **Release `v0.1.0` publicada** ✓ (5-dic) con el `.dmg` ya portable y auditado (`84c5cbcb…`, 92.269.741 bytes) y los pasos para ejecutarlo en las notas.
+- **Verificado en Mac** (6-dic, compilado en `build-atajos`): **39/39** suites ✓ (`dcore_mesh3d_gpu_tests` 32/32 comprobaciones con intersección hardware D32 entre planos `Capa 3D` y mallas 3D) · `118` golden ✓ · `capas: ok` ✓ · `atajos: 76/76` ✓ · instalado y probado en `/Applications/Deathcore Studio.app` con `Andres Guzhmer.glb` (118.406 triángulos en GPU Vulkan ~19 ms/f UI) ✓.
+- **Refactor modular C1 + B1–B3** ✓: `core/graphics/scene3d.*` (contrato puro C++20 sin Qt/Vulkan) · `app/studio/preview_worker_state.cpp` (`preview_worker.cpp` reducido) · `render/vk/mesh3d_renderer.*` + `shaders/mesh3d*.{vert,frag}` (PBR, multi-luz AE, shadow map PCF y Z-buffer compartido con `Compositor` mediante `depth3DMap`) · `FrameRenderer` → `DesktopRenderer` → `PreviewWorker` (con respaldo CPU automático).
+- **Edición en vivo, atajos y keyframes 3D** (`c21bb46`, `8c098dd`) ✓: Space/Enter/Return para play/pausa; clic vacío deselecciona; rotación 3D directa con botón derecho/central; refresco instantáneo en pausa; keyframes completos para 3D, tinte RGB y luces AE.
+- **Estado heredado previo** ✓: **174 órdenes** MCP · CI 4 jobs (`e306c08`) · bundle Mac portable `tools/normalize_macos_bundle.py` (`ids absolutos: 0`, `Release v0.1.0`).
 
 ### Siguiente paso / abierto
-- Probar interactivamente en `/Applications/Deathcore Studio.app` escenas combinadas con Toroide/Letras 3D + Suelo 3D + Múltiples Luces Spot + `Deep Glow 2` + Órbita 3D.
-- **El instalador de macOS en un Mac limpio** ✗ *sin comprobar*: el `.dmg` auditado no
-  menciona Homebrew y arranca aquí, pero **no se ha probado en una máquina sin Homebrew** —
-  no hay con qué medirlo: la portabilidad está garantizada por construcción, no medida.
-- **D3 · los efectos que faltan** ✗: *animate* ✗ y relleno consciente del contenido ✗ (no están en el catálogo).
-- **El bloque de rendimiento** ✗: copia cero del decodificador ✗, preview sin copia a la CPU ✗, fotograma en vuelo ✗ (10-nov: 3,1 ms/f a 1080p).
-- **La app completa en Windows** ✗: el job va en `continue-on-error` (aunque hoy compila y pasa sus pruebas ✓) — un fallo futuro no rompería la CI, sólo se avisaría.
-- **El formato del código** ✗ (a medias): `.clang-format` ya refleja el estilo real y `tools/check_format.sh` ya ignora los `._*` de macOS ✓, pero el código heredado **no** está normalizado (`233` ficheros) y la CI sólo lo informa. Normalizarlo: por lotes, en su propio commit ✓.
-- **Los jobs con GPU** ✗: no pueden correr (hace falta el runner propio; bloqueada por gasto).
-- **RE de efectos de After Effects**: Saber ✓ (núcleo + Vulkan + shader + `.spv` versionado ✓) · DeepGlow2 ✓ — sin pendientes.
+- Evaluar desglose adicional de `app/studio/preview_worker.cpp` (~2.4k líneas) y módulos pendientes en `app/studio/` si crece la carga.
+- `.dmg` en Mac limpio sin Homebrew ✗ *sin medir en hardware externo* · `233` ficheros sin formato normalizado · FX *animate* / *content-aware fill* ✗.

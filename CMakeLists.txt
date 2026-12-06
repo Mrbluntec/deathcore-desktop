@@ -64,6 +64,7 @@ add_library(dcore_core STATIC
     core/audio/loudness.cpp              # sonoridad EBU R128 (medidor + normalización)
     core/graphics/path.cpp               # caminos vectoriales (Bézier) del núcleo
     core/graphics/mesh3d.cpp             # mallas 3D (.obj/.mtl, .glb glTF 2.0 y primitivas)
+    core/graphics/scene3d.cpp            # escena 3D unificada (cámara AE, multi-luz y matrices)
     core/effects/particles.cpp           # la simulación de partículas (fase 6, sin GPU)
     core/effects/deepglow2.cpp           # matemática y pirámide de Deep Glow 2 (sin GPU)
     core/effects/saber.cpp               # el sable de luz: la matemática pura (sin GPU)
@@ -152,6 +153,7 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
         render/frame_renderer.cpp
         render/frame_history.cpp
         render/vk/path_renderer.cpp
+        render/vk/mesh3d_renderer.cpp
         platform/desktop/gpu_transfer.cpp
         platform/desktop/video_source.cpp
         platform/desktop/decode_pipeline.cpp
@@ -241,6 +243,18 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
             if(APPLE)
                 get_filename_component(DCORE_VULKAN_LIBDIR "${Vulkan_LIBRARY}" DIRECTORY)
                 set_tests_properties(dcore_shape_gpu_tests PROPERTIES
+                    ENVIRONMENT "DYLD_FALLBACK_LIBRARY_PATH=${DCORE_VULKAN_LIBDIR}")
+            endif()
+
+            add_executable(dcore_mesh3d_gpu_tests tests/mesh3d_gpu_tests.cpp)
+            target_link_libraries(dcore_mesh3d_gpu_tests PRIVATE dcore_render)
+            target_compile_definitions(dcore_mesh3d_gpu_tests PRIVATE DCORE_ASSETS_DIR="${DCORE_ASSETS_DIR}")
+            dcore_warnings(dcore_mesh3d_gpu_tests)
+            add_test(NAME dcore_mesh3d_gpu_tests COMMAND dcore_mesh3d_gpu_tests)
+            set_tests_properties(dcore_mesh3d_gpu_tests PROPERTIES SKIP_RETURN_CODE 77)
+            if(APPLE)
+                get_filename_component(DCORE_VULKAN_LIBDIR "${Vulkan_LIBRARY}" DIRECTORY)
+                set_tests_properties(dcore_mesh3d_gpu_tests PROPERTIES
                     ENVIRONMENT "DYLD_FALLBACK_LIBRARY_PATH=${DCORE_VULKAN_LIBDIR}")
             endif()
             # Expresiones: código no confiable (también lo escribe la IA). Se

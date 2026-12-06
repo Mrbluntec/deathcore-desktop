@@ -2,6 +2,7 @@
 // ESCRITORIO · Renderizador de modelos 3D (.obj / .glb / primitivas) con
 // Z-buffer, texturas PBR, iluminación de estudio de 3 puntos y canal alfa real.
 #include "../../core/graphics/mesh3d.h"
+#include "../../core/graphics/scene3d.h"
 #include "../../core/timeline/clip.h"
 #include "../../core/timeline/timeline.h"
 #include <QColor>
@@ -43,6 +44,7 @@ struct PreparedModel3D {
     dcore::Mesh3D mesh;
     std::vector<QImage> textures;           // RGBA8888 por material (puede ser nulo si sin textura)
     QString displayName;
+    std::shared_ptr<const dcore::PreparedMeshAsset> asset;  // activo puro cacheado para GPU / núcleo
 };
 
 // Carga y prepara un modelo 3D (desde archivo .obj/.glb o "primitive:<tipo>").

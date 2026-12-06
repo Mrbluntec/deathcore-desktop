@@ -111,6 +111,12 @@ public:
     void setShapeGenerator(SourceId id, ShapeGenerator g);   // g vacío = quitar
     bool isShapeGenerator(SourceId id) const;
 
+    // Fuentes 3D unificadas (mallas glTF/OBJ/primitivas evaluadas como Scene3DFrame en GPU).
+    using Scene3DGenerator = std::function<bool(ClipId clipId, TimeUs local, uint32_t w, uint32_t h,
+                                                Scene3DFrame& out)>;
+    void setScene3DGenerator(SourceId id, Scene3DGenerator g); // g vacío = quitar
+    bool isScene3DGenerator(SourceId id) const;
+
     // Abre un archivo de video como fuente. 0 = error (motivo en *error).
     // hardware=false fuerza el decodificado por software (pruebas).
     // gpuColor=false convierte el color en CPU (más lento; para comparar y pruebas).
@@ -126,6 +132,7 @@ public:
     bool rebindVideoSource(SourceId id, const std::string& path, std::string* error);
     // ¿Hay rasterizador de caminos? (las máscaras vectoriales en la GPU ✓).
     bool hasPathRenderer() const { return renderer_.pathRendererReady(); }
+    bool hasMeshRenderer() const { return renderer_.meshRendererReady(); }
     // Las máscaras vectoriales de una capa, en orden, como caminos con su
     // estilo: las dibuja, refina y combina el dibujante en la GPU ✓.
     void setClipMaskPaths(ClipId clip, std::vector<GpuMask> masks) {
@@ -188,6 +195,9 @@ private:
         // Las fuentes de FORMA (la geometría, no una imagen ✓).
         struct ShapeEntry { std::shared_ptr<const ShapeGenerator> fn; };
         std::unordered_map<SourceId, ShapeEntry> shapes;
+        // Las fuentes 3D GPU (escena 3D unificada).
+        struct Scene3DEntry { std::shared_ptr<const Scene3DGenerator> fn; };
+        std::unordered_map<SourceId, Scene3DEntry> scenes3d;
         uint64_t nextVersion = 1;
         std::atomic<uint64_t> epoch{1};
     };

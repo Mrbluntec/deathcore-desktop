@@ -54,6 +54,9 @@ struct LayerInput {
     // profundidad del punto del plano que ve en cada píxel ✓.
     bool cameraSpace = false;
     float invZA = 0.f, invZB = 0.f, invZC = 0.f;
+    // Índice en FrameRenderer::directScenes3D_ cuando la capa es una malla 3D
+    // dibujada directamente sobre finalTarget_ compartiendo depth_ (-1 = capa 2D/3D plana).
+    int scene3dIdx = -1;
 };
 
 // Mezcla final de N capas con blend modes. Push: mat3 std430 (48B) + opacity (52B).
@@ -96,6 +99,8 @@ public:
                  GpuImage& out, DescriptorPool& pool, int32_t rotationDeg = 0);
 
     VkSampler regularSampler() const { return regularSampler_; }
+    GpuImage& depth() { return depth_; }
+    bool hasDepth() const { return depth_.image != VK_NULL_HANDLE; }
     // Fondo: al limpiar `target` se usa este color (el resto, transparente).
     void setBackground(VkImage target, float r, float g, float b, float a) { bgTarget_ = target; bgClear_.color = {{r * a, g * a, b * a, a}}; }
 

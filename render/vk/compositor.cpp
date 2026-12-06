@@ -243,6 +243,7 @@ void Compositor::composite(VkCommandBuffer cmd, std::span<const LayerInput> laye
                            target.height == depth_.height;
     VkRenderingAttachmentInfo depthAtt{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
     if (withDepth) {
+        depth_.transition(cmd, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
         depthAtt.imageView = depth_.view;
         depthAtt.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
         depthAtt.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
@@ -258,6 +259,7 @@ void Compositor::composite(VkCommandBuffer cmd, std::span<const LayerInput> laye
     vkCmdSetScissor(cmd, 0, 1, &sc);
 
     for (const auto& l : layers) {
+        if (l.scene3dIdx >= 0) continue;
         Program& p = programFor(l.sampler);
         // La capa 3D se dibuja con el pipeline que PRUEBA la profundidad: su
         // fragmento se descarta si ya hay algo más cerca (el cruce de dos

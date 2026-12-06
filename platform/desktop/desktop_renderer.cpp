@@ -92,6 +92,10 @@ bool DesktopRenderer::initCommon(VulkanContext& ctx, const std::string& assetsDi
     // rasterizan en CPU (el plan B ✓).
     auto pathVs = loadSpv(&assets_, "shaders/path.vert.spv");
     auto pathFs = loadSpv(&assets_, "shaders/path.frag.spv");
+    auto meshVs = loadSpv(&assets_, "shaders/mesh3d.vert.spv");
+    auto meshFs = loadSpv(&assets_, "shaders/mesh3d.frag.spv");
+    auto meshShadowVs = loadSpv(&assets_, "shaders/mesh3d_shadow.vert.spv");
+    auto meshShadowFs = loadSpv(&assets_, "shaders/mesh3d_shadow.frag.spv");
     if (!sync_.init(ctx)) { LOGE("TimelineSync falló"); return false; }
     if (!pool_.init(ctx, kFramesInFlight, 256)) { LOGE("DescriptorPool falló"); return false; }
     // El espacio de trabajo flotante (HDR con margen real) se puede activar
@@ -100,7 +104,11 @@ bool DesktopRenderer::initCommon(VulkanContext& ctx, const std::string& assetsDi
         renderer_.setFloatWorkspace(true);
     if (!renderer_.init(ctx, w, h, vs.data(), vs.size() * 4, fs.data(), fs.size() * 4,
                         pathVs.data(), pathVs.size() * 4, pathFs.data(), pathFs.size() * 4,
-                        camFs.empty() ? nullptr : camFs.data(), camFs.size() * 4)) {
+                        camFs.empty() ? nullptr : camFs.data(), camFs.size() * 4,
+                        meshVs.empty() ? nullptr : meshVs.data(), meshVs.size() * 4,
+                        meshFs.empty() ? nullptr : meshFs.data(), meshFs.size() * 4,
+                        meshShadowVs.empty() ? nullptr : meshShadowVs.data(), meshShadowVs.size() * 4,
+                        meshShadowFs.empty() ? nullptr : meshShadowFs.data(), meshShadowFs.size() * 4)) {
         LOGE("FrameRenderer falló (%ux%u)", w, h);
         return false;
     }
@@ -126,6 +134,24 @@ bool DesktopRenderer::initCommon(VulkanContext& ctx, const std::string& assetsDi
             if (!(*shapeGen)(local, W, H, *shapes)) return {};
             SourceFrame f;
             f.shapes = shapes;
+            f.sampler = renderer_.compositor().regularSampler();
+            f.srcW = W; f.srcH = H;
+            return f;
+        }
+        // Fuente 3D unificada: evaluación de escena directa para Mesh3DRenderer GPU.
+        std::shared_ptr<const Scene3DGenerator> scene3dGen;
+        {
+            std::lock_guard lk(generators_->mtx);
+            if (auto g = generators_->scenes3d.find(req.src); g != generators_->scenes3d.end())
+                scene3dGen = g->second.fn;
+        }
+        if (scene3dGen && renderer_.meshRendererReady()) {
+            const uint32_t W = renderer_.width(), H = renderer_.height();
+            const TimeUs local = std::max<TimeUs>(0, req.sourcePts - req.minPts);
+            auto scene = std::make_shared<Scene3DFrame>();
+            if (!(*scene3dGen)(req.clipId, local, W, H, *scene)) return {};
+            SourceFrame f;
+            f.scene3d = scene;
             f.sampler = renderer_.compositor().regularSampler();
             f.srcW = W; f.srcH = H;
             return f;
@@ -330,7 +356,7 @@ void DesktopRenderer::invalidateGenerators() {
 }
 bool DesktopRenderer::isGenerator(SourceId id) const {
     std::lock_guard lk(generators_->mtx);
-    return generators_->map.count(id) > 0 || generators_->shapes.count(id) > 0;
+    return generators_->map.count(id) > 0 || generators_->shapes.count(id) > 0 || generators_->scenes3d.count(id) > 0;
 }
 void DesktopRenderer::setShapeGenerator(SourceId id, ShapeGenerator g) {
     std::lock_guard lk(generators_->mtx);
@@ -340,6 +366,15 @@ void DesktopRenderer::setShapeGenerator(SourceId id, ShapeGenerator g) {
 bool DesktopRenderer::isShapeGenerator(SourceId id) const {
     std::lock_guard lk(generators_->mtx);
     return generators_->shapes.count(id) > 0;
+}
+void DesktopRenderer::setScene3DGenerator(SourceId id, Scene3DGenerator g) {
+    std::lock_guard lk(generators_->mtx);
+    if (!g) { generators_->scenes3d.erase(id); return; }
+    generators_->scenes3d[id] = {std::make_shared<const Scene3DGenerator>(std::move(g))};
+}
+bool DesktopRenderer::isScene3DGenerator(SourceId id) const {
+    std::lock_guard lk(generators_->mtx);
+    return generators_->scenes3d.count(id) > 0;
 }
 
 const VideoInfo* DesktopRenderer::videoInfo(SourceId id) const { return pipeline_ ? pipeline_->info(id) : nullptr; }
@@ -557,9 +592,20 @@ bool DesktopRenderer::recreate(uint32_t w, uint32_t h) {
     auto vs = loadSpv(&assets_, "shaders/compositor.vert.spv");
     auto fs = loadSpv(&assets_, "shaders/copy.frag.spv");
     auto camFs = loadSpv(&assets_, "shaders/copy_camera.frag.spv");
+    auto pathVs = loadSpv(&assets_, "shaders/path.vert.spv");
+    auto pathFs = loadSpv(&assets_, "shaders/path.frag.spv");
+    auto meshVs = loadSpv(&assets_, "shaders/mesh3d.vert.spv");
+    auto meshFs = loadSpv(&assets_, "shaders/mesh3d.frag.spv");
+    auto meshShadowVs = loadSpv(&assets_, "shaders/mesh3d_shadow.vert.spv");
+    auto meshShadowFs = loadSpv(&assets_, "shaders/mesh3d_shadow.frag.spv");
     if (!renderer_.init(*ctx_, w, h, vs.data(), vs.size() * 4, fs.data(), fs.size() * 4,
-                        nullptr, 0, nullptr, 0,
-                        camFs.empty() ? nullptr : camFs.data(), camFs.size() * 4)) {
+                        pathVs.empty() ? nullptr : pathVs.data(), pathVs.size() * 4,
+                        pathFs.empty() ? nullptr : pathFs.data(), pathFs.size() * 4,
+                        camFs.empty() ? nullptr : camFs.data(), camFs.size() * 4,
+                        meshVs.empty() ? nullptr : meshVs.data(), meshVs.size() * 4,
+                        meshFs.empty() ? nullptr : meshFs.data(), meshFs.size() * 4,
+                        meshShadowVs.empty() ? nullptr : meshShadowVs.data(), meshShadowVs.size() * 4,
+                        meshShadowFs.empty() ? nullptr : meshShadowFs.data(), meshShadowFs.size() * 4)) {
         LOGE("FrameRenderer falló al cambiar a %ux%u", w, h);
         ready_ = false;
         return false;

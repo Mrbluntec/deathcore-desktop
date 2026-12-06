@@ -183,6 +183,36 @@ std::shared_ptr<const PreparedModel3D> loadPreparedModel3D(const QString& source
             prep->textures[i] = img.convertToFormat(QImage::Format_RGBA8888);
         }
     }
+
+    auto coreAsset = std::make_shared<dcore::PreparedMeshAsset>();
+    coreAsset->mesh = prep->mesh;
+    coreAsset->displayName = prep->displayName.toStdString();
+    coreAsset->textures.resize(prep->textures.size());
+    for (size_t i = 0; i < prep->textures.size(); ++i) {
+        const QImage& qi = prep->textures[i];
+        if (qi.isNull()) continue;
+        coreAsset->textures[i].width = uint32_t(qi.width());
+        coreAsset->textures[i].height = uint32_t(qi.height());
+        coreAsset->textures[i].rgba.assign(qi.constBits(), qi.constBits() + size_t(qi.sizeInBytes()));
+    }
+    // Firma determinista y AABB de vértices para caché GPU y rango Z compartido.
+    if (!prep->mesh.vertices.empty()) {
+        float mn[3] = {prep->mesh.vertices[0].px, prep->mesh.vertices[0].py, prep->mesh.vertices[0].pz};
+        float mx[3] = {mn[0], mn[1], mn[2]};
+        for (const auto& v : prep->mesh.vertices) {
+            mn[0] = std::min(mn[0], v.px); mx[0] = std::max(mx[0], v.px);
+            mn[1] = std::min(mn[1], v.py); mx[1] = std::max(mx[1], v.py);
+            mn[2] = std::min(mn[2], v.pz); mx[2] = std::max(mx[2], v.pz);
+        }
+        for (int k = 0; k < 3; ++k) {
+            coreAsset->boundsMin[k] = mn[k];
+            coreAsset->boundsMax[k] = mx[k];
+        }
+    }
+    uint64_t sig = uint64_t(prep->mesh.vertices.size()) * 1315423911ULL ^ uint64_t(prep->mesh.indices.size());
+    for (char ch : source.toStdString()) sig = (sig * 1099511628211ULL) ^ uint8_t(ch);
+    coreAsset->signature = sig ? sig : 1ULL;
+    prep->asset = std::move(coreAsset);
     return prep;
 }
 
@@ -522,131 +552,46 @@ bool renderUnifiedModel3DFrame(
     if (!dst || W == 0 || H == 0 || !modelLoader) return false;
     std::memset(dst, 0, size_t(W) * size_t(H) * 4);
 
-    const float halfH = 540.f;
-    const float halfW = halfH * (float(W) / std::max(1.f, float(H)));
+    // Toda la evaluación de escena (objetos, cámara AE, multi-luz, matrices) viene del núcleo puro.
+    dcore::Scene3DFrame scene;
+    auto coreLoader = [&](const std::string& src) -> std::shared_ptr<const dcore::PreparedMeshAsset> {
+        auto p = modelLoader(QString::fromStdString(src));
+        return p ? p->asset : nullptr;
+    };
+    if (!dcore::buildScene3DFrame(tl, targetClipId, evalT, W, H, coreLoader, &scene))
+        return true;
 
-    // 1. Recolectar TODOS los modelos 3D volumétricos activos en `evalT`
-    std::vector<SceneObj> objects;
-    int targetIdx = -1;
-    for (const auto& track : tl.videoTracks()) {
-        if (track->muted) continue;
-        for (const auto& cp : track->clips_) {
-            if (!cp || cp->hidden || !cp->isVolumetric3D() || !cp->covers(evalT)) continue;
-            Model3DStyle st;
-            if (!Model3DStyle::fromClip(*cp, &st)) continue;
-            // Evaluar propiedades animadas m3d_* si existen
-            auto getP = [&](const char* k, double& outVal) {
-                auto it = cp->customProps.find(k);
-                if (it != cp->customProps.end()) outVal = double(it->second.evaluate(evalT));
-            };
-            getP("m3d_rot_x", st.rotX);
-            getP("m3d_rot_y", st.rotY);
-            getP("m3d_rot_z", st.rotZ);
-            getP("m3d_spin", st.spinSpeed);
-            getP("m3d_scale", st.scale);
-            getP("m3d_light_az", st.lightAzimuth);
-            getP("m3d_light_el", st.lightElevation);
-            getP("m3d_light_int", st.lightIntensity);
-            getP("m3d_metallic", st.metallic);
-            getP("m3d_roughness", st.roughness);
-            getP("m3d_rim", st.rimIntensity);
-            double wf = st.wireframe ? 1.0 : 0.0;
-            getP("m3d_wireframe", wf);
-            st.wireframe = wf >= 0.5;
-            double tr = st.tint.redF(), tg = st.tint.greenF(), tb = st.tint.blueF();
-            getP("m3d_tint_r", tr);
-            getP("m3d_tint_g", tg);
-            getP("m3d_tint_b", tb);
-            st.tint = QColor::fromRgbF(std::clamp(float(tr), 0.f, 1.f),
-                                       std::clamp(float(tg), 0.f, 1.f),
-                                       std::clamp(float(tb), 0.f, 1.f),
-                                       float(st.tint.alphaF()));
+    const float halfW = scene.camera.halfW;
+    const float halfH = scene.camera.halfH;
+    const float D = scene.camera.focalD;
+    const Vec3 camPos{scene.camera.pos.x, scene.camera.pos.y, scene.camera.pos.z};
+    const Vec3 camRight{scene.camera.right.x, scene.camera.right.y, scene.camera.right.z};
+    const Vec3 camUp{scene.camera.up.x, scene.camera.up.y, scene.camera.up.z};
+    const Vec3 camFwd{scene.camera.fwd.x, scene.camera.fwd.y, scene.camera.fwd.z};
 
-            auto prep = modelLoader(st.source);
-            if (!prep || prep->mesh.vertices.empty() || prep->mesh.indices.size() < 3) continue;
-
-            // Matriz local del modelo (escala en píxeles AE + rotación propia + spin)
-            const double localSec = double(evalT - cp->start) / 1e6;
-            const float basePx = 460.f * float(st.scale);
-            const dcore::Quat qLocal = dcore::quatFromEuler(
-                float(st.rotX) * kDeg2Rad,
-                float(st.rotY + st.spinSpeed * localSec) * kDeg2Rad,
-                float(st.rotZ) * kDeg2Rad);
-            const dcore::Mat4 localM = dcore::mat4Mul(dcore::mat4FromQuat(qLocal),
-                                                      dcore::mat4Scale(basePx, basePx, basePx));
-            // Componer con la transformación 3D real del clip (Capa 3D + padre + anclaje)
-            const dcore::Mat4 clipM = dcore::worldModelMatrix3D(tl, *cp, evalT, halfW, halfH);
-            const dcore::Mat4 worldM = dcore::mat4Mul(clipM, localM);
-
-            if (cp->id == targetClipId) targetIdx = int(objects.size());
-            objects.push_back({cp->id, prep, st, worldM, cp->layer3d.acceptLights});
-        }
-    }
-    if (targetIdx < 0) return true;
-
-    // 2. Cámara 3D activa de After Effects (misma base ortonormal que projectModelMatrix3D)
-    const auto activeCam = dcore::activeCamera3D(tl, evalT, halfW, halfH);
-    const dcore::Camera3DData& cam = activeCam;
-    const float fovY = std::clamp(cam.fov.evaluate(evalT), 5.f, 160.f);
-    const float D = halfH / std::tan(fovY * 0.5f * kDeg2Rad);
-    Vec3 camPos{0.f, 0.f, -D};
-    Vec3 camRight{1.f, 0.f, 0.f};
-    Vec3 camUp{0.f, 1.f, 0.f};
-    Vec3 camFwd{0.f, 0.f, 1.f};
-    if (cam.enabled) {
-        const dcore::Camera3D cc = cam.camera(evalT);
-        camPos = {cc.x, cc.y, cc.z};
-        const dcore::Mat4 R = dcore::mat4FromQuat(cc.rot);
-        camRight = {-R.at(0, 0), -R.at(0, 1), -R.at(0, 2)};
-        camUp    = { R.at(1, 0),  R.at(1, 1),  R.at(1, 2)};
-        camFwd   = {-R.at(2, 0), -R.at(2, 1), -R.at(2, 2)};
-    }
-
-    // 3. Recolectar TODAS las Luces 3D activas de After Effects
-    const auto rawLights = dcore::activeLights3D(tl, evalT);
     std::vector<EvalLight3D> lights;
-    lights.reserve(rawLights.size() + 1);
-    for (const dcore::Light3DData* l : rawLights) {
+    lights.reserve(scene.lights.size());
+    for (const auto& sl : scene.lights) {
         EvalLight3D el;
-        el.type = std::clamp(int(std::lround(l->lightType.evaluate(evalT))), 0, 3);
-        el.pos = {l->posX.evaluate(evalT), -l->posY.evaluate(evalT), l->posZ.evaluate(evalT)};
-        el.poi = {l->poiX.evaluate(evalT), -l->poiY.evaluate(evalT), l->poiZ.evaluate(evalT)};
-        el.color = {std::clamp(l->colorR.evaluate(evalT), 0.f, 1.f),
-                    std::clamp(l->colorG.evaluate(evalT), 0.f, 1.f),
-                    std::clamp(l->colorB.evaluate(evalT), 0.f, 1.f)};
-        el.intensity = std::max(0.f, l->intensity.evaluate(evalT));
-        el.ambient = std::clamp(l->ambient.evaluate(evalT), 0.f, 1.f);
-        el.specular = std::clamp(l->specular.evaluate(evalT), 0.f, 2.f);
-        el.shininess = std::clamp(l->shininess.evaluate(evalT), 1.f, 256.f);
-        el.coneAngleDeg = std::clamp(l->coneAngle.evaluate(evalT), 5.f, 160.f);
-        el.coneFeather = std::clamp(l->coneFeather.evaluate(evalT), 0.f, 100.f);
-        el.fillIntensity = std::max(0.f, l->fillIntensity.evaluate(evalT));
-        el.castsShadows = l->castsShadows.evaluate(evalT) >= 0.5f;
-        el.shadowDarkness = std::clamp(l->shadowDarkness.evaluate(evalT), 0.f, 100.f) / 100.f;
+        el.type = sl.type;
+        el.pos = {sl.pos.x, sl.pos.y, sl.pos.z};
+        el.poi = {sl.poi.x, sl.poi.y, sl.poi.z};
+        el.color = {sl.color.x, sl.color.y, sl.color.z};
+        el.intensity = sl.intensity;
+        el.ambient = sl.ambient;
+        el.specular = sl.specular;
+        el.shininess = sl.shininess;
+        el.coneAngleDeg = sl.coneAngleDeg;
+        el.coneFeather = sl.coneFeather;
+        el.fillIntensity = sl.fillIntensity;
+        el.castsShadows = sl.castsShadows;
+        el.shadowDarkness = sl.shadowDarkness;
         lights.push_back(el);
-    }
-    if (lights.empty()) {
-        // Luz de estudio por defecto (basada en azimut/elevación del modelo objetivo)
-        const auto& st = objects[size_t(targetIdx)].style;
-        const float az = float(st.lightAzimuth) * kDeg2Rad;
-        const float elv = float(st.lightElevation) * kDeg2Rad;
-        EvalLight3D def;
-        def.type = 0;
-        def.pos = {900.f * std::cos(elv) * std::sin(az),
-                   900.f * std::sin(elv),
-                  -900.f * std::cos(elv) * std::cos(az)};
-        def.intensity = float(st.lightIntensity);
-        def.ambient = 0.22f;
-        def.specular = 0.75f;
-        def.fillIntensity = 0.30f;
-        def.castsShadows = objects.size() > 1;
-        def.shadowDarkness = 0.65f;
-        lights.push_back(def);
     }
 
     // 4. Shadow Map Pass (sombras reales proyectadas entre objetos 3D)
     ShadowCam shadow;
-    if (objects.size() > 1) {
+    if (scene.objects.size() > 1) {
         for (const auto& l : lights) {
             if (l.castsShadows && l.type != 3 && l.intensity > 0.01f) {
                 shadow.init(l);
@@ -655,8 +600,8 @@ bool renderUnifiedModel3DFrame(
         }
     }
     if (shadow.active) {
-        for (const auto& obj : objects) {
-            const auto& mesh = obj.model->mesh;
+        for (const auto& obj : scene.objects) {
+            const auto& mesh = obj.asset->mesh;
             const size_t nv = mesh.vertices.size();
             std::vector<float> sx(nv), sy(nv), sz(nv);
             std::vector<uint8_t> ok(nv, 0);
@@ -694,11 +639,11 @@ bool renderUnifiedModel3DFrame(
         return true;
     };
 
-    if (objects.size() > 1) {
-        for (size_t oi = 0; oi < objects.size(); ++oi) {
-            if (int(oi) == targetIdx) continue;
-            const auto& obj = objects[oi];
-            const auto& mesh = obj.model->mesh;
+    if (scene.objects.size() > 1) {
+        for (size_t oi = 0; oi < scene.objects.size(); ++oi) {
+            if (int(oi) == scene.targetIndex) continue;
+            const auto& obj = scene.objects[oi];
+            const auto& mesh = obj.asset->mesh;
             const size_t nv = mesh.vertices.size();
             std::vector<float> sx(nv), sy(nv), sz(nv);
             std::vector<uint8_t> ok(nv, 0);
@@ -719,10 +664,10 @@ bool renderUnifiedModel3DFrame(
     }
 
     // 6. Sombreado PBR del objeto objetivo con Z-test unificado + Shadow Map + Multi-Luz AE
-    const auto& obj = objects[size_t(targetIdx)];
-    const auto& model = *obj.model;
-    const auto& style = obj.style;
-    const size_t nv = model.mesh.vertices.size();
+    const auto& obj = scene.objects[size_t(scene.targetIndex)];
+    const auto& asset = *obj.asset;
+    const auto& style = obj.params;
+    const size_t nv = asset.mesh.vertices.size();
 
     struct ProjV {
         float sx, sy, invZ, zCam;
@@ -732,7 +677,7 @@ bool renderUnifiedModel3DFrame(
     };
     std::vector<ProjV> pv(nv);
     for (size_t i = 0; i < nv; ++i) {
-        const auto& v = model.mesh.vertices[i];
+        const auto& v = asset.mesh.vertices[i];
         const Vec3 wp = mulMat4Point(obj.worldModel, {v.px, v.py, v.pz});
         const Vec3 wn = normalize(mulMat4Dir(obj.worldModel, {v.nx, v.ny, v.nz}));
         float sx, sy, zc;
@@ -743,36 +688,36 @@ bool renderUnifiedModel3DFrame(
         pv[i] = {sx, sy, 1.f / zc, zc, wp, wn, v.u, v.v, true};
     }
 
-    const float tintR = float(style.tint.redF());
-    const float tintG = float(style.tint.greenF());
-    const float tintB = float(style.tint.blueF());
+    const float tintR = style.tint[0];
+    const float tintG = style.tint[1];
+    const float tintB = style.tint[2];
     const float rimInt = float(style.rimIntensity);
 
     auto edgeFn = [](float ax, float ay, float bx, float by, float px, float py) {
         return (px - ax) * (by - ay) - (py - ay) * (bx - ax);
     };
 
-    for (const auto& sm : model.mesh.submeshes) {
-        const size_t mi = (sm.materialIndex >= 0 && size_t(sm.materialIndex) < model.mesh.materials.size())
+    for (const auto& sm : asset.mesh.submeshes) {
+        const size_t mi = (sm.materialIndex >= 0 && size_t(sm.materialIndex) < asset.mesh.materials.size())
                               ? size_t(sm.materialIndex) : 0;
-        const auto& mat = model.mesh.materials[mi];
-        const QImage& tex = (mi < model.textures.size()) ? model.textures[mi] : QImage{};
-        const bool hasTex = !tex.isNull();
-        const int tw = hasTex ? tex.width() : 0;
-        const int th = hasTex ? tex.height() : 0;
-        const uint8_t* tbits = hasTex ? tex.constBits() : nullptr;
-        const int tstride = hasTex ? int(tex.bytesPerLine()) : 0;
+        const auto& mat = asset.mesh.materials[mi];
+        const dcore::Scene3DTexture* tex = (mi < asset.textures.size() && !asset.textures[mi].rgba.empty()) ? &asset.textures[mi] : nullptr;
+        const bool hasTex = tex && tex->width > 0 && tex->height > 0;
+        const int tw = hasTex ? int(tex->width) : 0;
+        const int th = hasTex ? int(tex->height) : 0;
+        const uint8_t* tbits = hasTex ? tex->rgba.data() : nullptr;
+        const int tstride = hasTex ? int(tex->width) * 4 : 0;
 
         const float metallic = style.metallic >= 0.0 ? float(style.metallic) : mat.metallic;
         const float roughness = std::clamp(style.roughness >= 0.0 ? float(style.roughness) : mat.roughness, 0.06f, 0.98f);
         const float shininess = std::max(4.f, (1.f - roughness) * (1.f - roughness) * 160.f);
         const float specBase = 0.25f + 0.75f * (1.f - roughness);
 
-        const uint32_t endIdx = std::min<uint32_t>(uint32_t(model.mesh.indices.size()), sm.firstIndex + sm.indexCount);
+        const uint32_t endIdx = std::min<uint32_t>(uint32_t(asset.mesh.indices.size()), sm.firstIndex + sm.indexCount);
         for (uint32_t ti = sm.firstIndex; ti + 2 < endIdx; ti += 3) {
-            const uint32_t i0 = model.mesh.indices[ti];
-            const uint32_t i1 = model.mesh.indices[ti + 1];
-            const uint32_t i2 = model.mesh.indices[ti + 2];
+            const uint32_t i0 = asset.mesh.indices[ti];
+            const uint32_t i1 = asset.mesh.indices[ti + 1];
+            const uint32_t i2 = asset.mesh.indices[ti + 2];
             if (i0 >= nv || i1 >= nv || i2 >= nv) continue;
             const auto& v0 = pv[i0];
             const auto& v1 = pv[i1];

@@ -20,7 +20,7 @@ qt_add_qml_module(dcore_studio
     VERSION 1.0
     SOURCES
         studio_controller.h studio_controller.cpp
-        preview_worker.h preview_worker.cpp
+        preview_worker.h preview_worker.cpp preview_worker_state.cpp
         preview_item.h preview_item.cpp
         fx_thumbs.h
         app_log.h app_log.cpp

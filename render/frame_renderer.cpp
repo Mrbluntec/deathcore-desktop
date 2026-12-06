@@ -187,7 +187,11 @@ bool FrameRenderer::init(VulkanContext& ctx, uint32_t w, uint32_t h,
                          const uint32_t* compFs, size_t compFsSize,
                          const uint32_t* pathVs, size_t pathVsSize,
                          const uint32_t* pathFs, size_t pathFsSize,
-                         const uint32_t* camFs, size_t camFsSize) {
+                         const uint32_t* camFs, size_t camFsSize,
+                         const uint32_t* meshVs, size_t meshVsSize,
+                         const uint32_t* meshFs, size_t meshFsSize,
+                         const uint32_t* meshShadowVs, size_t meshShadowVsSize,
+                         const uint32_t* meshShadowFs, size_t meshShadowFsSize) {
     ctx_ = &ctx; w_ = w; h_ = h;
     // El contexto sabe el formato del lienzo: los pipelines de los efectos
     // se compilan para él (el compositor y los efectos usan el mismo).
@@ -209,6 +213,11 @@ bool FrameRenderer::init(VulkanContext& ctx, uint32_t w, uint32_t h,
     // Si no hay shaders, no se crea: las máscaras se rasterizan en CPU ✓.
     if (pathVs && pathFs && pathVsSize > 0 && pathFsSize > 0)
         pathRenderer_.init(ctx, w, h, ws, pathVs, pathVsSize, pathFs, pathFsSize);
+    if (meshVs && meshFs && meshShadowVs && meshShadowFs &&
+        meshVsSize > 0 && meshFsSize > 0 && meshShadowVsSize > 0 && meshShadowFsSize > 0) {
+        meshRenderer_.init(ctx, ws, meshVs, meshVsSize, meshFs, meshFsSize,
+                           meshShadowVs, meshShadowVsSize, meshShadowFs, meshShadowFsSize);
+    }
     pingA_ = GpuImage::create(ctx, w, h, ws, usage);
     pingB_ = GpuImage::create(ctx, w, h, ws, usage);
     fxFinal_ = GpuImage::create(ctx, w, h, ws, usage);
@@ -283,12 +292,14 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
 
     layers_.clear();
     textLayers_.clear();
+    directScenes3D_.clear();
     // El z-buffer del compositor tiene que estar en su layout ANTES de la
     // primera validación que lo lleve como attachment (las composiciones
     // intermedias de las máscaras y los mates). El vaciado a "lejos" se
     // hace más abajo, solo si el fotograma tiene capas 3D ✓.
     compositor_.clearDepth(cmd, false);
     pathRenderer_.beginFrame();   // libera las mallas retiradas hace kRetireFrames fotogramas
+    meshRenderer_.beginFrame();   // libera búferes 3D diferidos >= kRetireFrames fotogramas
     size_t mbCount = 0;
     // Las salidas por capa (máscara, mate, profundidad de campo): la lista de
     // capas se compone al final, así que dos capas del mismo instante no
@@ -391,7 +402,7 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
         // operen sin aplastar el volumen como una tarjeta 2D.
         const bool isVol3D = clip->isVolumetric3D();
         const bool is3D = !isVol3D && isChain3D(tl, *clip);
-        const float depth = is3D
+        const float depth = (is3D || isVol3D)
             ? worldLayerDepth(tl, *clip, evalClipT, float(w_) * 0.5f, float(h_) * 0.5f)
             : 0.f;
 
@@ -426,10 +437,13 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
     //
     // El orden es ESTABLE: dos capas 3D a la misma profundidad (o los dos
     // clips de una transición) conservan su orden de pista ✓.
+    auto in3DGroup = [](const RenderItem& it) {
+        return it.is3D || (it.clip && it.clip->isVolumetric3D());
+    };
     for (size_t i = 0; i < items.size(); ) {
-        if (!items[i].is3D) { ++i; continue; }
+        if (!in3DGroup(items[i])) { ++i; continue; }
         size_t j = i + 1;
-        while (j < items.size() && items[j].is3D) ++j;
+        while (j < items.size() && in3DGroup(items[j])) ++j;
         if (j - i > 1) {
             // Inserción: estable y sin memoria auxiliar (std::stable_sort pide
             // un búfer temporal en cada fotograma). Con las pocas capas de un
@@ -465,6 +479,52 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
             shapeImg->layout = VK_IMAGE_LAYOUT_UNDEFINED;
             if (drawShapes(cmd, *item.src.shapes, *shapeImg, item.clip->id)) {
                 item.src.view = shapeImg->view;
+                item.src.sampler = compositor_.regularSampler();
+                item.src.srcW = w_; item.src.srcH = h_;
+                item.src.rotationDeg = 0;
+            }
+        }
+        // Una ESCENA 3D (glTF/OBJ/primitiva): si no tiene FX activos, máscaras, mates,
+        // blur ni opacidad/fusión distinta de Normal, entra por pase directo en
+        // `finalTarget_` compartiendo el Z-buffer D32 con las capas planas 3D (Bloque B3).
+        // Si tiene efectos/máscaras/fusión/opacidad, se rasteriza antes a una imagen de
+        // capa (Bloque B2) y continúa el grafo normal.
+        if (item.src.scene3d && !item.src.scene3d->objects.empty() && meshRenderer_.isValid()) {
+            bool anyActiveFx = false;
+            if (item.req.fx) {
+                for (size_t i = 0; i < item.req.fx->size(); ++i) {
+                    if ((*item.req.fx)[i]->activeAt(item.evalT)) { anyActiveFx = true; break; }
+                }
+            }
+            const bool hasPathMask = clipMaskPaths_.count(item.clip->id) > 0 && !clipMaskPaths_.at(item.clip->id).empty();
+            const bool hasImgMask = clipMasks_.count(item.clip->id) > 0 && !hasPathMask;
+            const bool hasMatte = (item.clip->maskClipId != 0 && item.clip->matteMode != 0 && matteFx_ && matteFx_->isValid()) ||
+                                  (hasPathMask && pathRenderer_.ready() && maskFx_ && maskFx_->isValid()) ||
+                                  (hasImgMask && maskFx_ && maskFx_->isValid());
+            const bool hasMb = item.clip->motionBlur && mbShutter_ > 0 && mbSamples_ > 1;
+            const bool isVol3D = item.clip->isVolumetric3D();
+            const bool canDirect3D = isVol3D && !item.isText && compositor_.hasDepth() &&
+                                     item.req.blend == BlendMode::Normal &&
+                                     (item.req.opacity * item.opacityMul) >= 0.999f &&
+                                     !anyActiveFx && !hasMatte && !hasMb && item.filterType == 0;
+            if (canDirect3D) {
+                const int idx = int(directScenes3D_.size());
+                directScenes3D_.push_back(DirectSceneEntry{item.src.scene3d, false, 0.f, 0.f});
+                LayerInput li{VK_NULL_HANDLE, compositor_.regularSampler(), 1.f, BlendMode::Normal,
+                              Mat3::identity(), w_, h_, 0, 0, 0.f, 0, float(t) / 1'000'000.f,
+                              0.f, 0.f};
+                li.is3D = true;
+                li.depthTest = true;
+                li.scene3dIdx = idx;
+                layers_.push_back(li);
+                continue;
+            }
+            GpuImage* meshImg = nextShapeOut();
+            meshImg->layout = VK_IMAGE_LAYOUT_UNDEFINED;
+            if (meshRenderer_.drawScene(cmd, *item.src.scene3d, *meshImg,
+                                        Mesh3DRenderOptions{.clearColor = true, .clearDepth = true, .isolateTarget = true})) {
+                meshImg->transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+                item.src.view = meshImg->view;
                 item.src.sampler = compositor_.regularSampler();
                 item.src.srcW = w_; item.src.srcH = h_;
                 item.src.rotationDeg = 0;
@@ -872,6 +932,17 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
                         msrc.srcW = w_; msrc.srcH = h_; msrc.rotationDeg = 0;
                     }
                 }
+                if (!msrc.view && msrc.scene3d && !msrc.scene3d->objects.empty() && meshRenderer_.isValid()) {
+                    GpuImage* img = nextShapeOut();
+                    img->layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                    if (meshRenderer_.drawScene(cmd, *msrc.scene3d, *img,
+                                                Mesh3DRenderOptions{.clearColor = true, .clearDepth = true, .isolateTarget = true})) {
+                        img->transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+                        msrc.view = img->view;
+                        msrc.sampler = compositor_.regularSampler();
+                        msrc.srcW = w_; msrc.srcH = h_; msrc.rotationDeg = 0;
+                    }
+                }
                 if (msrc.view) {
                     if (msrc.image != VK_NULL_HANDLE) barrierImported(cmd, msrc.image);
                     const float tSec = float(t) / 1'000'000.f;
@@ -1235,6 +1306,18 @@ void FrameRenderer::setupDepth3D(VkCommandBuffer cmd) {
         bool any = false;
         for (size_t k = i; k < j; ++k) {
             if (!layers_[k].depthTest) continue;
+            if (layers_[k].scene3dIdx >= 0) {
+                const auto& sc = directScenes3D_[size_t(layers_[k].scene3dIdx)].scene;
+                if (sc && sc->targetIndex >= 0 && size_t(sc->targetIndex) < sc->objects.size()) {
+                    float mMin = 0.f, mMax = 0.f;
+                    if (sceneItemInvZRange(sc->objects[size_t(sc->targetIndex)], sc->camera, mMin, mMax)) {
+                        uMin = std::min(uMin, mMin);
+                        uMax = std::max(uMax, mMax);
+                        any = true;
+                    }
+                }
+                continue;
+            }
             const LayerDepth3D r = layerDepth3DRange(layers_[k].transform, layers_[k].depthInvD);
             if (!r.usable) continue;
             uMin = std::min(uMin, r.uMin);
@@ -1248,6 +1331,12 @@ void FrameRenderer::setupDepth3D(VkCommandBuffer cmd) {
                 if (!layers_[k].depthTest) continue;
                 layers_[k].depthAlpha = map.alpha;
                 layers_[k].depthBeta = map.beta;
+                if (layers_[k].scene3dIdx >= 0) {
+                    auto& ds = directScenes3D_[size_t(layers_[k].scene3dIdx)];
+                    ds.hasDepthMap = true;
+                    ds.depthAlpha = map.alpha;
+                    ds.depthBeta = map.beta;
+                }
             }
         } else {
             // Ninguna capa del bloque sirve (plano detrás de la cámara, o
@@ -1272,7 +1361,7 @@ void FrameRenderer::compositeVideoLayers(VkCommandBuffer cmd, DescriptorPool& po
                blendFx_ && blendFx_->isValid() && blendLayer_.image && blendOut_.image;
     };
     bool any = false;
-    for (auto& L : layers_) if (byShader(L.mode)) { any = true; break; }
+    for (auto& L : layers_) if (byShader(L.mode) || L.scene3dIdx >= 0) { any = true; break; }
     if (!any) { compositor_.composite(cmd, layers_, finalTarget_, pool, true); return; }
     std::vector<LayerInput>& run = runScratch_;   // miembro: sin reservar por fotograma
     run.clear();
@@ -1283,6 +1372,26 @@ void FrameRenderer::compositeVideoLayers(VkCommandBuffer cmd, DescriptorPool& po
         clear = false; run.clear();
     };
     for (const LayerInput& L : layers_) {
+        if (L.scene3dIdx >= 0) {
+            flush();
+            if (clear) {
+                compositor_.composite(cmd, std::span<const LayerInput>{}, finalTarget_, pool, true);
+                clear = false;
+            }
+            const auto& ds = directScenes3D_[size_t(L.scene3dIdx)];
+            if (ds.scene && !ds.scene->objects.empty() && meshRenderer_.isValid()) {
+                Mesh3DRenderOptions opts;
+                opts.clearColor = false;
+                opts.clearDepth = false;
+                opts.isolateTarget = true;
+                opts.sharedDepth = &compositor_.depth();
+                opts.depthMapEnabled = ds.hasDepthMap;
+                opts.depthAlpha = ds.depthAlpha;
+                opts.depthBeta = ds.depthBeta;
+                meshRenderer_.drawScene(cmd, *ds.scene, finalTarget_, opts);
+            }
+            continue;
+        }
         if (!byShader(L.mode)) { run.push_back(L); continue; }
         flush();
         LayerInput n = L; n.mode = BlendMode::Normal;
@@ -1401,6 +1510,8 @@ void FrameRenderer::destroy() {
     maskBlurTmp_.destroy(); maskRefined_.destroy(); maskAccum2_.destroy();
     maskRefineFx_.reset();
     pathRenderer_.destroy();
+    meshRenderer_.shutdown();
+    directScenes3D_.clear();
     clipMaskPaths_.clear();
     maskFx_.reset();
     matteFx_.reset();
