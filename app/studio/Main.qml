@@ -170,6 +170,10 @@ ApplicationWindow {
             Platform.Menu {
                 title: qsTr("Clip")
                 Platform.MenuItem { text: qsTr("Añadir título  (T)"); onTriggered: Studio.addText() }
+                Platform.MenuItem { text: qsTr("Añadir Letras 3D"); onTriggered: Studio.addText3D("DEATHCORE") }
+                Platform.MenuItem { text: qsTr("Añadir Cámara 3D"); onTriggered: { Studio.addCamera({}); WorkspaceLayout.focusPanel("3d", "right") } }
+                Platform.MenuItem { text: qsTr("Añadir Luz 3D"); onTriggered: { Studio.setLightEnabled(true); WorkspaceLayout.focusPanel("3d", "right") } }
+                Platform.MenuSeparator {}
                 Platform.MenuItem { text: qsTr("Precomponer"); shortcut: "Ctrl+Shift+C"; enabled: win.selectedClipId > 0 || timeline.selection.length > 0; onTriggered: timeline.precomposeSelection() }
                 Platform.MenuItem { text: qsTr("Salir de la precomposición"); enabled: Studio.compPath.length > 1; onTriggered: Studio.closeComp(1) }
                 Platform.MenuSeparator {}

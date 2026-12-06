@@ -405,10 +405,23 @@ Rectangle {
                         }
                     }
 
-                    // Acciones secundarias (Cubo 3D · Shader)
-                    RowLayout {
+                    // Acciones secundarias (Cámara 3D · Luz 3D · Cubo 3D · Shader)
+                    GridLayout {
                         Layout.fillWidth: true
-                        spacing: 8
+                        columns: 2
+                        columnSpacing: 8
+                        rowSpacing: 8
+                        ChoiceChip {
+                            iconName: "camera"
+                            text: qsTr("Cámara 3D")
+                            onClicked: { Studio.addCamera({}); WorkspaceLayout.focusPanel("3d", "right") }
+                        }
+                        ChoiceChip {
+                            iconName: "sparkle"
+                            text: qsTr("Luz 3D")
+                            current: !!(Studio.composition && Studio.composition.light && Studio.composition.light.enabled)
+                            onClicked: { Studio.setLightEnabled(true); WorkspaceLayout.focusPanel("3d", "right") }
+                        }
                         ChoiceChip { iconName: "cube"; text: qsTr("Cubo 3D"); onClicked: Studio.addModel3D("primitive:cube", {}) }
                         ChoiceChip { iconName: "sparkle"; text: qsTr("Shader Aurora"); onClicked: Studio.addShaderElement("aurora", {}) }
                     }
