@@ -123,6 +123,7 @@ qt_add_qml_module(dcore_studio
         WorkspaceLayout.qml
         DockArea.qml
         SourceMonitorPanel.qml
+        AlignBar.qml
     RESOURCES
         fonts/Manrope-Variable.ttf
         fonts/IBMPlexMono-Regular.ttf

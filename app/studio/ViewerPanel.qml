@@ -11,17 +11,8 @@ Rectangle {
     id: viewer
     color: Theme.glassBg
     radius: Theme.radiusPanel
-    border.width: 1
-    border.color: Theme.glassBorder
+    border.width: 0
     clip: true
-
-    // Reflejo especular superior de cristal
-    Rectangle {
-        anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 14; rightMargin: 14; topMargin: 1 }
-        height: 1
-        color: Theme.glassSpecular
-        z: 30
-    }
     property int workspace: 0
     property int selectedClipId: 0
     property int activeMask: 0

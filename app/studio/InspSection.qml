@@ -99,8 +99,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.leftMargin: 4
         Layout.topMargin: 2
-        Layout.bottomMargin: Theme.s3
+        Layout.bottomMargin: Theme.s4
         spacing: Theme.s2
     }
-    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
 }

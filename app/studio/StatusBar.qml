@@ -10,8 +10,7 @@ Rectangle {
     signal logRequested()
     color: Theme.glassBgStrong
     radius: Theme.radiusButton
-    border.width: 1
-    border.color: Theme.glassBorder
+    border.width: 0
 
     readonly property string aspectStr: {
         const w = Studio.frameWidth, h = Studio.frameHeight

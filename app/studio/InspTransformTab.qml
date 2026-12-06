@@ -71,6 +71,7 @@ ColumnLayout {
                 }
             }
         }
+        AlignBar { insp: pane.insp }
         PropertyRow {
             label: qsTr("Posición X"); clipId: pane.insp.clipId; prop: "pos_x"
             pdata: pane.insp.propData("pos_x")

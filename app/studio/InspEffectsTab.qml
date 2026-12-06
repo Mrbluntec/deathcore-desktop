@@ -113,8 +113,8 @@ ColumnLayout {
             Layout.fillWidth: true
             Layout.preferredHeight: fxCol.implicitHeight + 16
             radius: Theme.radiusButton
-            color: Theme.surface1
-            border.color: Theme.line
+            color: Theme.glassBgSoft
+            border.width: 0
             ColumnLayout {
                 id: fxCol
                 anchors { left: parent.left; right: parent.right; top: parent.top; margins: 8 }
@@ -196,8 +196,8 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.preferredHeight: pickerCol.implicitHeight + 24
         radius: Theme.radiusButton
-        color: Theme.surface1
-        border.color: Theme.line
+        color: Theme.glassBgSoft
+        border.width: 0
 
         ColumnLayout {
             id: pickerCol

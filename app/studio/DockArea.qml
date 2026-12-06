@@ -23,17 +23,8 @@ Rectangle {
 
     color: Theme.glassBg
     radius: Theme.radiusPanel
-    border.width: 1
-    border.color: Theme.glassBorder
+    border.width: 0
     clip: true
-
-    // Reflejo especular superior de cristal
-    Rectangle {
-        anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 14; rightMargin: 14; topMargin: 1 }
-        height: 1
-        color: Theme.glassSpecular
-        z: 10
-    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -45,12 +36,6 @@ Rectangle {
             Layout.preferredHeight: 38
             color: Theme.glassBgSoft
             z: 5
-
-            Rectangle {
-                anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-                height: 1
-                color: Theme.line
-            }
 
             RowLayout {
                 anchors { fill: parent; leftMargin: 6; rightMargin: 6 }

@@ -61,9 +61,8 @@ AbstractButton {
     background: Rectangle {
         radius: Theme.radiusControl
         color: chip.current ? Theme.glassAccentBg : (chip.hovered ? Theme.glassHover : Theme.glassBgSoft)
-        border.width: chip.visualFocus ? 2 : 1
-        border.color: chip.current || chip.visualFocus ? Theme.accentLight : (chip.hovered ? Theme.glassBorderStrong : Theme.glassBorder)
+        border.width: chip.current || chip.visualFocus ? 1 : 0
+        border.color: chip.current || chip.visualFocus ? Theme.accentLight : "transparent"
         Behavior on color { ColorAnimation { duration: Theme.quick } }
-        Behavior on border.color { ColorAnimation { duration: Theme.quick } }
     }
 }

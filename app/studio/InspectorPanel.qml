@@ -181,8 +181,7 @@ Rectangle {
                 visible: ip.tabs.length > 0
                 Layout.fillWidth: true
                 Layout.preferredHeight: 38
-                color: Theme.surface1
-                Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: Theme.line }
+                color: Theme.glassBgSoft
                 Flickable {
                     anchors { fill: parent; leftMargin: 8; rightMargin: 8 }
                     contentWidth: secRow.implicitWidth
@@ -290,7 +289,6 @@ Rectangle {
                         font { family: Theme.mono; pixelSize: Theme.fontMeta }
                     }
                 }
-                Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: Theme.line }
                 // Los datos de la pista elegida, para la cabecera.
                 QtObject {
                     id: headTrack
@@ -355,8 +353,6 @@ Rectangle {
                         }
                     }
 
-                    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
-
                     Text {
                         text: qsTr("Accesos rápidos")
                         color: Theme.text3
@@ -401,8 +397,8 @@ Rectangle {
                                 background: Rectangle {
                                     radius: 10
                                     color: qaCard.hovered ? Theme.glassHover : Theme.glassBgSoft
-                                    border.width: 1
-                                    border.color: qaCard.hovered ? Theme.accentLight : Theme.glassBorder
+                                    border.width: qaCard.hovered ? 1 : 0
+                                    border.color: qaCard.hovered ? Theme.accentLight : "transparent"
                                     Behavior on color { ColorAnimation { duration: Theme.quick } }
                                 }
                             }
@@ -627,6 +623,7 @@ Rectangle {
                         onClicked: Studio.setFitMode(ip.clipId, 1)
                     }
                 }
+                AlignBar { insp: ip }
                 PropertyRow { label: qsTr("Posición X"); clipId: ip.clipId; prop: "pos_x"; pdata: ip.propData("pos_x"); min: -2; max: 2; factor: Studio.frameWidth / 2; unit: " px" }
                 PropertyRow { label: qsTr("Posición Y"); clipId: ip.clipId; prop: "pos_y"; pdata: ip.propData("pos_y"); min: -2; max: 2; factor: Studio.frameHeight / 2; unit: " px" }
                 RowLayout {
