@@ -90,7 +90,7 @@ graph TD
 - La sincronía entre pistas (`Timeline::rippleLinkedTracks`) tiene UNA sola implementación: la llama el motor Y la llama el planificador de la auto-edición. Copiarla es dejar dos reglas que derivan en silencio ✓.
 - El plan de auto-edición se calcula ACCIÓN A ACCIÓN sobre el estado real: si se calculara de golpe, los objetivos de las acciones siguientes quedarían anticuados ✗.
 
-## Checkpoint ejecutivo (5 de diciembre de 2026 · código `501b7ab`, mapa `e306c08`)
+## Checkpoint ejecutivo (5 de diciembre de 2026 · código `36f9c90`, mapa en este commit)
 
 - **Verificado en Mac sobre `HEAD`** (5-dic, compilado en `build-ssd`): `38/38` suites ✓ ·
   `118` golden idénticos ✓ · `capas: ok` ✓ · `atajos: 76/76` ✓ · compilación sin errores ✓ ·
@@ -111,16 +111,17 @@ graph TD
   sin él no se puede llamar bien a una orden que no se conoce).
 - **CI verde** ✓ con los **cuatro** jobs en `e306c08` (macOS, el núcleo en Linux, el núcleo en
   Windows y la app en Windows): todos los pasos en success, comprobado paso a paso ✓.
-- **La `.app` está firmada y verificada** (`CODESIGN_OK` ✓) y **ninguna dependencia**
-  (`LC_LOAD_DYLIB`) apunta a `/opt/homebrew` ✓ — pero **eso no es lo mismo que ser
-  portable**: **40 frameworks conservan su id de instalación absoluto** en
-  `/opt/homebrew/opt/qt…` (no se ven mirando dependencias) y los plugins QML arrastran un
-  `RPATH` heredado de Homebrew (`@loader_path/../../../../../../lib`), que dentro del paquete
-  no existe. En esta máquina arranca **porque aquí hay Homebrew**. En un Mac limpio sin
-  Homebrew **no está probado** y hay motivos concretos para que falle. El arreglo
-  correcto es dejar **ids y referencias de los frameworks en `@rpath`** (no sólo el id:
-  si se cambia el id y no las referencias, se CREA la doble carga) y dar a cada binario un
-  `RPATH` que exista dentro del paquete.
+- **La `.app` es portable** ✓ (5-dic): antes sólo se comprobaban las **dependencias**
+  (`LC_LOAD_DYLIB`), y eso no bastaba: **40 frameworks conservaban su id de instalación
+  absoluto** en `/opt/homebrew/opt/qt…` (el id es el nombre con el que el cargador busca
+  la librería, y **no** sale al mirar dependencias) y los plugins QML arrastraban un
+  `RPATH` heredado de Homebrew que dentro del paquete no existe — la app sólo arrancaba
+  **porque en esta máquina hay Homebrew**. `tools/normalize_macos_bundle.py` lo arregla:
+  ids **y** referencias de los frameworks del paquete en `@rpath` (si se cambia el id y no
+  las referencias, se CREA la doble carga) y un `RPATH` por binario que exista dentro del
+  paquete; los frameworks del sistema y el runtime de Swift se dejan intactos. Va **antes
+  de firmar** (`install_name_tool` invalida la firma: firmarlo después da `rc=137`).
+  Auditoría del `.dmg` final: `ids absolutos: 0 · binarios con RPATH a Homebrew: 0` ✓, firma válida ✓, arranca y dibuja ✓, `Vulkan listo` ✓.
 - **Entregado y sincronizado en `origin/main`**:
   - **UI Obsidian Liquid Glass** (`6a9abe7`..`679d1e4`): sin marcos ni emojis (100% SVG), Source Monitor (`QtMultimediaQuick.framework`), pestañas acoplables (`WorkspaceLayout`/`DockArea`), tarjetas horizontales y `AlignBar`.
   - **Bloque 1 AE + MOGA** (`3dfda15`): Sólido con paleta HEX, Objeto Nulo 3D, Capa de Ajuste con opacidad/mute, Fotograma congelado, Invertir clip, Separar audio a pista A.
@@ -130,13 +131,16 @@ graph TD
 - **Instalador de macOS**: `tools/package_macos.sh --dmg` — **`DIST` fuera del volumen del repo**
   (`DIST=~/DeathcoreDist`): en exFAT `install_name_tool` no puede renombrar un fichero para
   sustituirlo y `macdeployqt` tarda una hora y falla. `BUILD` tiene que ser un árbol de este
-  mismo código (`build/` es un fantasma: apunta a la carpeta de antes). El `.app` **no** se
-  copia a `/Applications` a mano sin revisar: los ids y los `RPATH` hay que normalizarlos
-  (ver arriba).
+  mismo código (`build/` es un fantasma: apunta a la carpeta de antes). El script normaliza
+  los ids y los `RPATH` antes de firmar y **falla si queda alguno absoluto** ✓.
+  **Release `v0.1.0` publicada** ✓ (5-dic) con el `.dmg` ya portable y auditado (`84c5cbcb…`, 92.269.741 bytes) y los pasos para ejecutarlo en las notas.
 
 ### Siguiente paso / abierto
 - Probar interactivamente en `/Applications/Deathcore Studio.app` escenas combinadas con Toroide/Letras 3D + Suelo 3D + Múltiples Luces Spot + `Deep Glow 2` + Órbita 3D.
-- **El instalador de macOS no es portable todavía** ✗: hay que normalizar ids y `RPATH` (ver el checkpoint) y **re-empaquetar desde `HEAD`** — el `.dmg` que hay en `~/DeathcoreDist` es del 4 de diciembre y es anterior al bloque AE (3D, luces, shaders), así que **no se puede publicar tal cual**.
+- **El instalador de macOS en un Mac limpio** ✗ *sin comprobar*: el `.dmg` auditado no
+  menciona Homebrew en ningún sitio y arranca aquí, pero **no se ha probado en una
+  máquina sin Homebrew** — no hay con qué probarlo. La portableabilidad está garantizada
+  por construcción (ids y `RPATH` dentro del paquete), no por medición en otro equipo.
 - **D3 · los efectos que faltan** ✗: *animate* ✗ y relleno consciente del contenido ✗ (no están en el catálogo).
 - **El bloque de rendimiento** ✗: copia cero del decodificador ✗, preview sin copia a la CPU ✗, fotograma en vuelo ✗ (10-nov: 3,1 ms/f a 1080p).
 - **La app completa en Windows** ✗: el job va en `continue-on-error` (aunque hoy compila y pasa sus pruebas ✓) — un fallo futuro no rompería la CI, sólo se avisaría.

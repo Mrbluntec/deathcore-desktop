@@ -98,6 +98,12 @@ for lib in $APP/Contents/Frameworks/*.dylib(N); do
 done
 
 echo "[6/8] Comprobación y firma ad-hoc"
+# Los ids de los frameworks y los RPATH se normalizan ANTES de firmar
+# (install_name_tool invalida la firma): ids y referencias a @rpath, y un
+# RPATH que exista dentro del paquete. Sin esto el .app sólo arranca en una
+# máquina con Homebrew, aunque no tenga ni una dependencia de Homebrew.
+python3 $ROOT/tools/normalize_macos_bundle.py "$APP"
+
 bad=0
 while IFS= read -r f; do
     if otool -L "$f" 2>/dev/null | tail -n +2 | grep -q "/opt/homebrew\|/usr/local"; then
@@ -108,16 +114,21 @@ while IFS= read -r f; do
 done < <(find $APP -type f \( -name "*.dylib" -o -perm -u+x \) -exec sh -c 'file "$1" | grep -q Mach-O && echo "$1"' _ {} \;)
 [[ $bad == 0 ]] || { echo "El paquete no es autónomo."; exit 1; }
 
-# Los RPATH también: antes solo se miraban las dependencias, y el binario se
-# llevaba el RPATH /opt/homebrew/lib y tres dylibs los RPATH del Cellar. En
-# un Mac sin Homebrew el cargador cae a @executable_path y funciona, pero es
-# una fuga del entorno de compilación y una trampa. Se quitan aquí.
-echo "      quitando los RPATH absolutos de Homebrew…"
-while IFS= read -r f; do
-    for rp in $(otool -l "$f" 2>/dev/null | awk '/LC_RPATH/{getline; getline; print $2}' | grep "^/opt/homebrew\|^/usr/local"); do
-        install_name_tool -delete_rpath "$rp" "$f" 2>/dev/null && echo "        ${f#$APP/}: $rp"
-    done
-done < <(find $APP -type f \( -name "*.dylib" -o -perm -u+x \) -exec sh -c 'file "$1" | grep -q Mach-O && echo "$1"' _ {} \;)
+# El id de instalación de un framework NO sale en `otool -L`: es el nombre con
+# el que el cargador lo busca. Si queda absoluto (la ruta de Homebrew), en un
+# Mac sin Homebrew sencillamente no existe — y la comprobación de arriba no lo
+# ve, porque sólo mira las dependencias.
+for fw in $APP/Contents/Frameworks/*.framework(N); do
+    b=${fw:t:r}
+    m="$fw/Versions/A/$b"
+    [[ -f $m ]] || continue
+    id=$(otool -D "$m" | tail -n +2)
+    if [[ "$id" == /opt/homebrew/* || "$id" == /usr/local/* ]]; then
+        echo "  ✗ el framework $b conserva el id absoluto: $id"
+        bad=1
+    fi
+done
+[[ $bad == 0 ]] || { echo "Quedan frameworks atados a Homebrew."; exit 1; }
 
 while IFS= read -r f; do
     if otool -l "$f" 2>/dev/null | grep -A2 "LC_RPATH" | grep -q "/opt/homebrew\|/usr/local"; then
