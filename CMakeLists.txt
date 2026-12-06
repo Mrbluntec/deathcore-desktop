@@ -302,10 +302,12 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
         # hash EXACTO de los píxeles. Si un shader o el compositor cambian un
         # solo píxel, el build falla. Referencia en tests/golden/hashes.txt;
         # se regenera a propósito con: bash tools/golden.sh --update
-        add_test(NAME dcore_golden
-                 COMMAND ${CMAKE_COMMAND} -E env BUILD=${CMAKE_CURRENT_BINARY_DIR}
-                         ${CMAKE_SOURCE_DIR}/tools/golden.sh)
-        set_tests_properties(dcore_golden PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+        if(NOT WIN32)
+            add_test(NAME dcore_golden
+                     COMMAND ${CMAKE_COMMAND} -E env BUILD=${CMAKE_CURRENT_BINARY_DIR}
+                             ${CMAKE_SOURCE_DIR}/tools/golden.sh)
+            set_tests_properties(dcore_golden PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+        endif()
         # Sin GPU (p. ej. un runner de CI): OMITIDAS, nunca aprobadas (ver tests/gpu_skip.h).
         set_tests_properties(dcore_render_smoke PROPERTIES SKIP_RETURN_CODE 77)
 
@@ -334,20 +336,22 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
             set_tests_properties(dcore_shortcut_tests PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
                                  SKIP_RETURN_CODE 77 TIMEOUT 120)
 
-            # Servidor MCP: el protocolo se prueba de verdad, mandando
-            # peticiones JSON-RPC por la entrada estándar de la aplicación.
-            add_test(NAME dcore_mcp_tests
-                     COMMAND ${CMAKE_COMMAND} -E env
-                             ${CMAKE_SOURCE_DIR}/tools/mcp_test.sh "${DCORE_STUDIO_BIN}")
-            set_tests_properties(dcore_mcp_tests PROPERTIES TIMEOUT 120)
+            if(NOT WIN32)
+                # Servidor MCP: el protocolo se prueba de verdad, mandando
+                # peticiones JSON-RPC por la entrada estándar de la aplicación.
+                add_test(NAME dcore_mcp_tests
+                         COMMAND ${CMAKE_COMMAND} -E env
+                                 ${CMAKE_SOURCE_DIR}/tools/mcp_test.sh "${DCORE_STUDIO_BIN}")
+                set_tests_properties(dcore_mcp_tests PROPERTIES TIMEOUT 120)
 
-            # Traducciones: se comprueba que el catálogo llega al binario y
-            # que el traductor se instala (si no, la app arranca en español
-            # sin avisar y nadie lo nota hasta que alguien traduce).
-            add_test(NAME dcore_i18n_tests
-                     COMMAND ${CMAKE_COMMAND} -E env
-                             ${CMAKE_SOURCE_DIR}/tools/i18n_test.sh "${DCORE_STUDIO_BIN}")
-            set_tests_properties(dcore_i18n_tests PROPERTIES TIMEOUT 120)
+                # Traducciones: se comprueba que el catálogo llega al binario y
+                # que el traductor se instala (si no, la app arranca en español
+                # sin avisar y nadie lo nota hasta que alguien traduce).
+                add_test(NAME dcore_i18n_tests
+                         COMMAND ${CMAKE_COMMAND} -E env
+                                 ${CMAKE_SOURCE_DIR}/tools/i18n_test.sh "${DCORE_STUDIO_BIN}")
+                set_tests_properties(dcore_i18n_tests PROPERTIES TIMEOUT 120)
+            endif()
         endif()
     endif()
 elseif(DCORE_BUILD_RENDER)

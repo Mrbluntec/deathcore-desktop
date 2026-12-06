@@ -15,6 +15,7 @@
 #include "core/audio/audio_fx.h"
 #include <cmath>
 #include <iostream>
+#include <string>
 #include <vector>
 
 namespace {

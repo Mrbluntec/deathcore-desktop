@@ -26,6 +26,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <iostream>
+#include <string>
 #include <vector>
 
 #ifndef DCORE_ASSETS_DIR
