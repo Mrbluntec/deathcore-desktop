@@ -96,7 +96,7 @@ graph TD
 ## Checkpoint ejecutivo (6 de diciembre de 2026 · Formas/Trim animables + 3D GPU + AGPL-3.0 + Windows + Magic/MCP)
 
 - **Verificado en Mac** (6-dic, `build-atajos`, `39d49a8`): **39/39** suites ✓ (incluidos `dcore_lottie_tests` `157`, `dcore_shape_tests`, `dcore_mesh3d_gpu_tests`, `dcore_studio_ui_tests`, `dcore_mcp_tests`) · `118` golden ✓ · `capas: ok` ✓ · `atajos: 76/76` ✓.
-- **App instalada en `/Applications/Deathcore Studio.app`** (6-dic `12:56`, compilación `5ce877d`; `39d49a8` listo en repo para reempaquetar) ✓.
+- **App instalada en `/Applications/Deathcore Studio.app`** (6-dic `13:24`, compilación `39d49a8`, `195M`, `285` binarios `@rpath`, firma estricta `codesign` y Vulkan comprobado) ✓.
 - **Formas, Pluma, Recorte animable y Trazo AE avanzado** (`949e75e` → `39d49a8`) ✓: `subCubic` De Casteljau fiel, `trim_*` animable por keyframes, `StrokeOptions` en núcleo + Vulkan/CPU (`Cap`/`Join`/`Miter`, `Dashes`, `Taper`, `Wave`), barra del Visor (`Controles`, `Transp.`, resolución `Auto/1:1/1:2/1:3/1:4` + `viewer_controls` MCP) e Inspector filtrado por tipo de capa (`camera`/`light`/`null`/botón `Abrir` precomp).
 - **Refactor modular C1 + B1–B3 & malla estanca** (`0e13c22`, `7136465`) ✓: `core/graphics/scene3d.*` · `app/studio/preview_worker_state.cpp` · `render/vk/mesh3d_renderer.*` + `shaders/mesh3d*.{vert,frag}` · `D32_SFLOAT` unificado · `simplifyMesh3D()` en 2 pasos (tope `450k` tris).
 - **Licencia pública** (`9678402`) ✓: [`LICENSE`](LICENSE) **GNU AGPL-3.0**, `licenses/THIRD_PARTY_NOTICES.md` y `README.md` validados por GitHub (`agpl-3.0`).
