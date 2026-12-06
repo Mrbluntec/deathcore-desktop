@@ -855,7 +855,14 @@ void PreviewWorker::renderAt(qint64 us) {
     auto msSince = [](clk::time_point a) { return std::chrono::duration<double, std::milli>(clk::now() - a).count(); };
     const auto t0 = clk::now();
     auto snap = session_->snapshot();
-    renderedRevision_ = session_->revision();
+    const uint64_t rev = session_->revision();
+    if (rev != renderedRevision_) {
+        if (renderer_) renderer_->invalidateGenerators();
+        for (auto& [cid, comp] : comps_)
+            for (auto& [sz, r] : comp.renderers)
+                if (r) r->invalidateGenerators();
+    }
+    renderedRevision_ = rev;
     const PipelineStats before = renderer_->pipelineStats();
     bool ok = false;
     double prepMs = 0.0, gpuMs = 0.0, readMs = 0.0;

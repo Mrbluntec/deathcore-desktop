@@ -131,15 +131,17 @@ bool DesktopRenderer::initCommon(VulkanContext& ctx, const std::string& assetsDi
             return f;
         }
         // Fuente generada (títulos letra a letra): se pinta para este
-        // instante y se sube como un fotograma; en pausa no se repinta.
+        // instante y se sube como un fotograma; en pausa no se repinta salvo que cambie el estado del proyecto.
         std::shared_ptr<const Generator> gen;
         uint64_t genVer = 0;
+        uint64_t genEpoch = 0;
         bool genTimeVarying = true;
         {
             std::lock_guard lk(generators_->mtx);
             if (auto g = generators_->map.find(req.src); g != generators_->map.end()) {
                 gen = g->second.fn; genVer = g->second.version; genTimeVarying = g->second.timeVarying;
             }
+            genEpoch = generators_->epoch.load(std::memory_order_relaxed);
         }
         if (gen) {
             const uint32_t W = renderer_.width(), H = renderer_.height();
@@ -147,7 +149,7 @@ bool DesktopRenderer::initCommon(VulkanContext& ctx, const std::string& assetsDi
             ClipTex& v = clipTex(req.clipId, req.src);
             std::lock_guard lk(v.mtx);
             v.lastFrame.store(frame_, std::memory_order_relaxed);
-            if (!v.genValid || (genTimeVarying && v.genT != local) || v.genW != W || v.genH != H || v.genVer != genVer) {
+            if (!v.genValid || (genTimeVarying && v.genT != local) || v.genW != W || v.genH != H || v.genVer != genVer || v.genEpoch != genEpoch) {
                 thread_local std::vector<uint8_t> buf;
                 buf.assign(size_t(W) * H * 4, 0);
                 if (!(*gen)(local, W, H, buf)) return {};
@@ -155,7 +157,7 @@ bool DesktopRenderer::initCommon(VulkanContext& ctx, const std::string& assetsDi
                 if (v.texture.image.image && (v.genW != W || v.genH != H)) { vkDeviceWaitIdle(ctx_->device()); v.texture.destroy(); }
                 if (!v.texture.image.image && !v.texture.create(*ctx_, W, H)) return {};
                 if (!v.texture.upload(buf.data())) return {};
-                v.genValid = true; v.genT = local; v.genW = W; v.genH = H; v.genVer = genVer;
+                v.genValid = true; v.genT = local; v.genW = W; v.genH = H; v.genVer = genVer; v.genEpoch = genEpoch;
                 v.showingYuv = false;
                 v.shown.reset();
             }
@@ -322,6 +324,9 @@ void DesktopRenderer::setGenerator(SourceId id, Generator g, bool timeVarying) {
     std::lock_guard lk(generators_->mtx);
     if (!g) { generators_->map.erase(id); return; }
     generators_->map[id] = {std::make_shared<const Generator>(std::move(g)), generators_->nextVersion++, timeVarying};
+}
+void DesktopRenderer::invalidateGenerators() {
+    generators_->epoch.fetch_add(1, std::memory_order_relaxed);
 }
 bool DesktopRenderer::isGenerator(SourceId id) const {
     std::lock_guard lk(generators_->mtx);

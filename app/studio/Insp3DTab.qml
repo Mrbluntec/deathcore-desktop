@@ -36,6 +36,35 @@ ColumnLayout {
         const p = pane.insp.propData(name)
         return p ? p : { def: fallback, keys: [] }
     }
+
+    component KeyDiamond: Item {
+        id: kd
+        property int clipId: 0
+        property int fxIndex: -1
+        property string prop: ""
+        property var pdata: null
+        readonly property bool anim: Project.animated(pdata)
+        readonly property bool keyHere: Project.keyAt(pdata, Studio.position)
+        width: 18; height: 22
+        Accessible.role: Accessible.Button
+        Accessible.name: keyHere ? qsTr("Quitar keyframe de %1").arg(prop) : qsTr("Añadir keyframe en %1").arg(prop)
+        Rectangle {
+            anchors.centerIn: parent
+            width: 9; height: 9; rotation: 45
+            color: kd.keyHere ? Theme.accent : "transparent"
+            border { width: 1.5; color: kd.anim ? Theme.accentLight : (kma.containsMouse ? Theme.text1 : Theme.text3) }
+        }
+        MouseArea {
+            id: kma
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: Studio.toggleKeyframe(kd.clipId, kd.fxIndex, kd.prop)
+        }
+        ToolTip.visible: kma.containsMouse
+        ToolTip.delay: 400
+        ToolTip.text: kd.keyHere ? qsTr("Quitar keyframe") : qsTr("Animar propiedad con keyframe en el cabezal")
+    }
     function updateText3D(changes) {
         if (!text3DData) return
         const next = Object.assign({}, text3DData, changes)
@@ -116,23 +145,28 @@ ColumnLayout {
         PropertyRow { label: qsTr("Giro Y"); clipId: pane.insp.clipId; prop: "m3d_rot_y"; pdata: pane.m3dProp("m3d_rot_y", pane.m3d ? pane.m3d.rotY : -25); min: -360; max: 360; unit: "°" }
         PropertyRow { label: qsTr("Giro Z"); clipId: pane.insp.clipId; prop: "m3d_rot_z"; pdata: pane.m3dProp("m3d_rot_z", pane.m3d ? pane.m3d.rotZ : 0); min: -360; max: 360; unit: "°" }
         PropertyRow { label: qsTr("Rotación auto"); clipId: pane.insp.clipId; prop: "m3d_spin"; pdata: pane.m3dProp("m3d_spin", pane.m3d ? pane.m3d.spinSpeed : 0); min: -180; max: 180; unit: "°/s" }
-        PropertyRow { label: qsTr("Escala 3D"); clipId: pane.insp.clipId; prop: "m3d_scale"; pdata: pane.m3dProp("m3d_scale", pane.m3d ? pane.m3d.scale : 1.0); min: 0.1; max: 4.0; decimals: 2; unit: "×" }
+        PropertyRow { label: qsTr("Escala 3D"); clipId: pane.insp.clipId; prop: "m3d_scale"; pdata: pane.m3dProp("m3d_scale", pane.m3d ? pane.m3d.scale : 1.0); min: 0.05; max: 6.0; decimals: 2; unit: "×" }
         PropertyRow { label: qsTr("Luz ángulo"); clipId: pane.insp.clipId; prop: "m3d_light_az"; pdata: pane.m3dProp("m3d_light_az", pane.m3d ? pane.m3d.lightAzimuth : 40); min: -180; max: 180; unit: "°" }
         PropertyRow { label: qsTr("Luz altura"); clipId: pane.insp.clipId; prop: "m3d_light_el"; pdata: pane.m3dProp("m3d_light_el", pane.m3d ? pane.m3d.lightElevation : 42); min: -80; max: 80; unit: "°" }
         PropertyRow { label: qsTr("Intensidad luz"); clipId: pane.insp.clipId; prop: "m3d_light_int"; pdata: pane.m3dProp("m3d_light_int", pane.m3d ? pane.m3d.lightIntensity : 1.35); min: 0.1; max: 3.0; decimals: 2 }
         PropertyRow { label: qsTr("Metálico"); clipId: pane.insp.clipId; prop: "m3d_metallic"; pdata: pane.m3dProp("m3d_metallic", pane.m3d && pane.m3d.metallic >= 0 ? pane.m3d.metallic : 0.2); min: 0.0; max: 1.0; factor: 100; unit: " %" }
         PropertyRow { label: qsTr("Rugosidad"); clipId: pane.insp.clipId; prop: "m3d_roughness"; pdata: pane.m3dProp("m3d_roughness", pane.m3d && pane.m3d.roughness >= 0 ? pane.m3d.roughness : 0.4); min: 0.08; max: 1.0; factor: 100; unit: " %" }
+        PropertyRow { label: qsTr("Luz borde"); clipId: pane.insp.clipId; prop: "m3d_rim"; pdata: pane.m3dProp("m3d_rim", pane.m3d ? pane.m3d.rimIntensity : 0.45); min: 0.0; max: 3.0; decimals: 2 }
+        PropertyRow { label: qsTr("Tinte rojo"); clipId: pane.insp.clipId; prop: "m3d_tint_r"; pdata: pane.m3dProp("m3d_tint_r", 1.0); min: 0.0; max: 1.0; factor: 100; unit: " %" }
+        PropertyRow { label: qsTr("Tinte verde"); clipId: pane.insp.clipId; prop: "m3d_tint_g"; pdata: pane.m3dProp("m3d_tint_g", 1.0); min: 0.0; max: 1.0; factor: 100; unit: " %" }
+        PropertyRow { label: qsTr("Tinte azul"); clipId: pane.insp.clipId; prop: "m3d_tint_b"; pdata: pane.m3dProp("m3d_tint_b", 1.0); min: 0.0; max: 1.0; factor: 100; unit: " %" }
         RowLayout {
             Layout.fillWidth: true
+            KeyDiamond { clipId: pane.insp.clipId; fxIndex: -1; prop: "m3d_wireframe"; pdata: pane.m3dProp("m3d_wireframe", pane.m3d && pane.m3d.wireframe ? 1 : 0) }
             Text {
-                Layout.preferredWidth: 86
+                Layout.preferredWidth: 68
                 text: qsTr("Alambre")
                 color: Theme.text2
                 font { family: Theme.sans; pixelSize: Theme.fontMeta }
             }
             AppSwitch {
-                checked: !!(pane.m3d && pane.m3d.wireframe)
-                onToggled: pane.setM3D("wireframe", checked)
+                checked: Project.evaluate(pane.m3dProp("m3d_wireframe", pane.m3d && pane.m3d.wireframe ? 1 : 0), Studio.position) >= 0.5
+                onToggled: Studio.setProperty(pane.insp.clipId, -1, "m3d_wireframe", checked ? 1.0 : 0.0)
                 Accessible.name: qsTr("Modo alambre 3D")
             }
         }
@@ -412,6 +446,7 @@ ColumnLayout {
             visible: !!(pane.activeLight && pane.activeLight.enabled)
             Layout.fillWidth: true
             spacing: 4
+            KeyDiamond { clipId: pane.activeLightClipId; fxIndex: -3; prop: "light_type"; pdata: pane.insp.lightPropData("light_type") }
             Repeater {
                 model: [
                     { v: 0, t: qsTr("Puntual") },
@@ -483,9 +518,28 @@ ColumnLayout {
                 }
             }
         }
+        PropertyRow {
+            visible: !!(pane.activeLight && pane.activeLight.enabled)
+            label: qsTr("Color rojo"); clipId: pane.activeLightClipId; fxIndex: -3; prop: "color_r"
+            pdata: pane.insp.lightPropData("color_r")
+            min: 0; max: 1; factor: 100; unit: " %"
+        }
+        PropertyRow {
+            visible: !!(pane.activeLight && pane.activeLight.enabled)
+            label: qsTr("Color verde"); clipId: pane.activeLightClipId; fxIndex: -3; prop: "color_g"
+            pdata: pane.insp.lightPropData("color_g")
+            min: 0; max: 1; factor: 100; unit: " %"
+        }
+        PropertyRow {
+            visible: !!(pane.activeLight && pane.activeLight.enabled)
+            label: qsTr("Color azul"); clipId: pane.activeLightClipId; fxIndex: -3; prop: "color_b"
+            pdata: pane.insp.lightPropData("color_b")
+            min: 0; max: 1; factor: 100; unit: " %"
+        }
         RowLayout {
             visible: !!(pane.activeLight && pane.activeLight.enabled)
             Layout.fillWidth: true
+            KeyDiamond { clipId: pane.activeLightClipId; fxIndex: -3; prop: "casts_shadows"; pdata: pane.insp.lightPropData("casts_shadows") }
             Text {
                 Layout.fillWidth: true
                 text: qsTr("Proyectar sombras 3D")

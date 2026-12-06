@@ -478,6 +478,11 @@ void PreviewWorker::addModel3D(const QString& source, const QVariantMap& opts) {
         c->customProps["m3d_light_int"] = Property<float>{float(s.lightIntensity)};
         c->customProps["m3d_metallic"] = Property<float>{float(s.metallic >= 0 ? s.metallic : 0.2)};
         c->customProps["m3d_roughness"] = Property<float>{float(s.roughness >= 0 ? s.roughness : 0.4)};
+        c->customProps["m3d_rim"] = Property<float>{float(s.rimIntensity)};
+        c->customProps["m3d_wireframe"] = Property<float>{s.wireframe ? 1.f : 0.f};
+        c->customProps["m3d_tint_r"] = Property<float>{float(s.tint.redF())};
+        c->customProps["m3d_tint_g"] = Property<float>{float(s.tint.greenF())};
+        c->customProps["m3d_tint_b"] = Property<float>{float(s.tint.blueF())};
         if (Clip* added = tl.addClip(track, std::move(c))) id = added->id;
         return id != 0;
     });
@@ -503,6 +508,8 @@ void PreviewWorker::setModel3DStyle(quint32 clipId, const QVariantMap& changes) 
         if (!mc) return false;
         mc->sourceId = src;
         mc->text.bitmapPath = encoded;
+        if (changes.contains(QStringLiteral("wireframe")))
+            mc->customProps["m3d_wireframe"] = Property<float>{s.wireframe ? 1.f : 0.f};
         return true;
     });
     publish();

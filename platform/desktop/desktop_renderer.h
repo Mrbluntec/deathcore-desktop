@@ -95,6 +95,8 @@ public:
     // QPainter, más la subida de 8 MB) en cada fotograma.
     void setGenerator(SourceId id, Generator g, bool timeVarying = true);   // g vacío = quitar
     bool isGenerator(SourceId id) const;
+    // Invalida el caché de fotogramas de generadores (cuando cambia un parámetro 3D, cámara, luz o capa en pausa).
+    void invalidateGenerators();
 
     // Fuentes de FORMAS: en vez de una imagen, la fuente lleva la FORMA (su
     // geometría y su estilo ✓). La rasteriza el dibujante en la GPU, con el
@@ -187,6 +189,7 @@ private:
         struct ShapeEntry { std::shared_ptr<const ShapeGenerator> fn; };
         std::unordered_map<SourceId, ShapeEntry> shapes;
         uint64_t nextVersion = 1;
+        std::atomic<uint64_t> epoch{1};
     };
     std::shared_ptr<Generators> generators_ = std::make_shared<Generators>();
     // Los fotogramas salen de la tubería (caché + lectores + precarga). Cada
@@ -200,7 +203,7 @@ private:
         std::mutex mtx;
         std::atomic<uint32_t> lastFrame{0};   // último fotograma de dibujo que la usó
         // fuente generada: qué hay pintado ahora (para no repintar en pausa)
-        bool genValid = false; TimeUs genT = 0; uint32_t genW = 0, genH = 0; uint64_t genVer = 0;
+        bool genValid = false; TimeUs genT = 0; uint32_t genW = 0, genH = 0; uint64_t genVer = 0; uint64_t genEpoch = 0;
     };
     ClipTex& clipTex(ClipId clip, SourceId src);
     void pruneClipTextures();

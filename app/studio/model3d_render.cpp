@@ -549,6 +549,18 @@ bool renderUnifiedModel3DFrame(
             getP("m3d_light_int", st.lightIntensity);
             getP("m3d_metallic", st.metallic);
             getP("m3d_roughness", st.roughness);
+            getP("m3d_rim", st.rimIntensity);
+            double wf = st.wireframe ? 1.0 : 0.0;
+            getP("m3d_wireframe", wf);
+            st.wireframe = wf >= 0.5;
+            double tr = st.tint.redF(), tg = st.tint.greenF(), tb = st.tint.blueF();
+            getP("m3d_tint_r", tr);
+            getP("m3d_tint_g", tg);
+            getP("m3d_tint_b", tb);
+            st.tint = QColor::fromRgbF(std::clamp(float(tr), 0.f, 1.f),
+                                       std::clamp(float(tg), 0.f, 1.f),
+                                       std::clamp(float(tb), 0.f, 1.f),
+                                       float(st.tint.alphaF()));
 
             auto prep = modelLoader(st.source);
             if (!prep || prep->mesh.vertices.empty() || prep->mesh.indices.size() < 3) continue;

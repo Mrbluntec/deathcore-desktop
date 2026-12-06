@@ -1166,6 +1166,17 @@ std::vector<Property<float>*> EditSession::allAnimProps(Clip& c) {
             if (auto* p = resolveAnimPropsC(c, n).front(); p) out.push_back(p);
         return out;
     }
+    if (c.light) {
+        std::vector<Property<float>*> out;
+        out.reserve(16);
+        const char* names[] = {"light_type", "pos_x", "pos_y", "pos_z", "poi_x", "poi_y", "poi_z",
+                               "intensity", "ambient", "specular", "shininess", "cone_angle",
+                               "cone_feather", "fill_intensity", "color_r", "color_g", "color_b",
+                               "casts_shadows", "shadow_darkness"};
+        for (const char* n : names)
+            if (auto* p = resolveLightProp(*c.light, n); p) out.push_back(p);
+        return out;
+    }
     std::vector<Property<float>*> out;
     out.reserve(kAnimProps.size() + c.customProps.size());
     for (const auto& s : kAnimProps)
@@ -1186,6 +1197,17 @@ std::vector<const Property<float>*> EditSession::allAnimProps(const Clip& c) {
                                "dof_focus", "dof_aperture", "dof_blur", "iris_rotation"};
         for (const char* n : names)
             if (auto* p = resolveAnimPropsC(const_cast<Clip&>(c), n).front(); p) out.push_back(p);
+        return out;
+    }
+    if (c.light) {
+        std::vector<const Property<float>*> out;
+        out.reserve(19);
+        const char* names[] = {"light_type", "pos_x", "pos_y", "pos_z", "poi_x", "poi_y", "poi_z",
+                               "intensity", "ambient", "specular", "shininess", "cone_angle",
+                               "cone_feather", "fill_intensity", "color_r", "color_g", "color_b",
+                               "casts_shadows", "shadow_darkness"};
+        for (const char* n : names)
+            if (auto* p = resolveLightProp(*const_cast<Clip&>(c).light, n); p) out.push_back(p);
         return out;
     }
     std::vector<const Property<float>*> out;

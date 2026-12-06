@@ -253,6 +253,44 @@ Rectangle {
                         wheel.accepted = true
                     }
                 }
+                // Rotación 3D directa sobre el modelo o capa 3D con botón derecho/central (sin salir de Edición)
+                MouseArea {
+                    id: model3DRotateArea
+                    anchors.fill: parent
+                    visible: !viewer.orbitMode && !!viewer.selClip && (viewer.selClip.kind === "model3d" || viewer.selClip.is3D)
+                    z: 5
+                    acceptedButtons: Qt.RightButton | Qt.MiddleButton
+                    cursorShape: pressed ? Qt.ClosedHandCursor : Qt.ArrowCursor
+                    property real lastX: 0
+                    property real lastY: 0
+                    property real baseRx: 0
+                    property real baseRy: 0
+                    property bool moved: false
+                    function curProp(prop, fallback) {
+                        const c = viewer.selClip
+                        if (!c || !c.props || !c.props[prop]) return fallback
+                        return Project.evaluate(c.props[prop], Studio.position)
+                    }
+                    onPressed: (mouse) => {
+                        lastX = mouse.x; lastY = mouse.y; moved = false
+                        const isM3d = viewer.selClip && viewer.selClip.kind === "model3d"
+                        baseRx = curProp(isM3d ? "m3d_rot_x" : "rot_x", isM3d ? 12 : 0)
+                        baseRy = curProp(isM3d ? "m3d_rot_y" : "rot_y", isM3d ? -25 : 0)
+                        Studio.beginGesture()
+                    }
+                    onPositionChanged: (mouse) => {
+                        if (!pressed || !viewer.selClip) return
+                        const dx = mouse.x - lastX, dy = mouse.y - lastY
+                        if (Math.abs(dx) > 1 || Math.abs(dy) > 1) moved = true
+                        const isM3d = viewer.selClip.kind === "model3d"
+                        baseRy = Math.max(-360, Math.min(360, baseRy + dx * 0.45))
+                        baseRx = Math.max(-360, Math.min(360, baseRx + dy * 0.45))
+                        lastX = mouse.x; lastY = mouse.y
+                        Studio.setProperty(viewer.selClip.id, -1, isM3d ? "m3d_rot_y" : "rot_y", baseRy)
+                        Studio.setProperty(viewer.selClip.id, -1, isM3d ? "m3d_rot_x" : "rot_x", baseRx)
+                    }
+                    onReleased: Studio.endGesture(moved)
+                }
                 Canvas {
                     id: gizmo3D
                     width: 84; height: 84
