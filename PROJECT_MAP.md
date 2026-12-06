@@ -91,13 +91,14 @@ graph TD
 - La sincronía entre pistas (`Timeline::rippleLinkedTracks`) tiene UNA sola implementación: la llama el motor Y la llama el planificador de la auto-edición. Copiarla es dejar dos reglas que derivan en silencio ✓.
 - El plan de auto-edición se calcula ACCIÓN A ACCIÓN sobre el estado real: si se calculara de golpe, los objetivos de las acciones siguientes quedarían anticuados ✗.
 
-## Checkpoint ejecutivo (6 de diciembre de 2026 · arquitectura modular 3D GPU C+B)
+## Checkpoint ejecutivo (6 de diciembre de 2026 · 3D GPU C+B + AGPL-3.0 + Windows)
 
-- **Verificado en Mac** (6-dic, compilado en `build-atajos`): **39/39** suites ✓ (`dcore_mesh3d_gpu_tests` 32/32 comprobaciones con intersección hardware D32 entre planos `Capa 3D` y mallas 3D) · `118` golden ✓ · `capas: ok` ✓ · `atajos: 76/76` ✓ · instalado y probado en `/Applications/Deathcore Studio.app` con `Andres Guzhmer.glb` (118.406 triángulos en GPU Vulkan ~19 ms/f UI) ✓.
-- **Refactor modular C1 + B1–B3** ✓: `core/graphics/scene3d.*` (contrato puro C++20 sin Qt/Vulkan) · `app/studio/preview_worker_state.cpp` (`preview_worker.cpp` reducido) · `render/vk/mesh3d_renderer.*` + `shaders/mesh3d*.{vert,frag}` (PBR, multi-luz AE, shadow map PCF y Z-buffer compartido con `Compositor` mediante `depth3DMap`) · `FrameRenderer` → `DesktopRenderer` → `PreviewWorker` (con respaldo CPU automático).
-- **Edición en vivo, atajos y keyframes 3D** (`c21bb46`, `8c098dd`) ✓: Space/Enter/Return para play/pausa; clic vacío deselecciona; rotación 3D directa con botón derecho/central; refresco instantáneo en pausa; keyframes completos para 3D, tinte RGB y luces AE.
-- **Estado heredado previo** ✓: **174 órdenes** MCP · CI 4 jobs (`e306c08`) · bundle Mac portable `tools/normalize_macos_bundle.py` (`ids absolutos: 0`, `Release v0.1.0`).
+- **Verificado en Mac** (6-dic, `build-atajos`): **39/39** suites ✓ (`dcore_mesh3d_gpu_tests` `33/33` con intersección hardware D32 y prueba de costuras UV herméticas) · `118` golden ✓ · `capas: ok` ✓ · `atajos: 76/76` ✓ · comprobado en vivo en `/Applications/Deathcore Studio.app` con `animacion obj` (`Andres Guzhmer.glb`, `371.188` tris, `2.9–4.9 ms/f` GPU Vulkan, cero grietas).
+- **Refactor modular C1 + B1–B3 & malla estanca** (`0e13c22`, `7136465`) ✓: `core/graphics/scene3d.*` · `app/studio/preview_worker_state.cpp` · `render/vk/mesh3d_renderer.*` + `shaders/mesh3d*.{vert,frag}` · `FrameRenderer` ↔ `DesktopRenderer` ↔ `Compositor` (`D32_SFLOAT` unificado) · `simplifyMesh3D()` en 2 pasos (costuras UV herméticas, tope GPU `450k` tris).
+- **Licencia pública** (`9678402`) ✓: [`LICENSE`](LICENSE) oficial **GNU AGPL-3.0**, avisos en `licenses/THIRD_PARTY_NOTICES.md` y `README.md` alineados y validados por GitHub (`agpl-3.0`).
+- **Versión Windows x64 lista**: shaders SPIR-V en `assets/shaders/` actualizados (`89` `.spv` incl. `mesh3d*`) · `app/studio/CMakeLists.txt` + `tools/package_windows.ps1` corregidos (MSVC, `third_party/ffmpeg-lgpl/bin/*.dll`, `windeployqt`, `LICENSE`) · `.github/workflows/ci.yml` (`app_windows` con `msvc-dev-cmd`, `VULKAN_SDK`, FFmpeg LGPL y artefacto `DeathcoreStudio-Windows-x64.zip`).
+- **Estado heredado previo** ✓: **174 órdenes** MCP · bundle Mac portable `tools/normalize_macos_bundle.py` (`ids absolutos: 0`, `Release v0.1.0`).
 
 ### Siguiente paso / abierto
-- Evaluar desglose adicional de `app/studio/preview_worker.cpp` (~2.4k líneas) y módulos pendientes en `app/studio/` si crece la carga.
-- `.dmg` en Mac limpio sin Homebrew ✗ *sin medir en hardware externo* · `233` ficheros sin formato normalizado · FX *animate* / *content-aware fill* ✗.
+- Verificar artefacto `DeathcoreStudio-Windows-x64.zip` generado por el job `App completa (Windows)` en GitHub Actions y validar ejecución visual en una máquina Windows física.
+- Evaluar desglose adicional de `app/studio/preview_worker.cpp` (~2.4k líneas) · `.dmg` en Mac limpio sin Homebrew ✗ · `233` ficheros sin formato normalizado · FX *animate* / *content-aware fill* ✗.

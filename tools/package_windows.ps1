@@ -1,35 +1,29 @@
-# Deathcore Studio · paquete autónomo para Windows.
+﻿# Deathcore Studio · paquete autónomo para Windows (x64 MSVC).
 #
 #   powershell -ExecutionPolicy Bypass -File tools/package_windows.ps1
-#   → dist/Deathcore Studio/  (una carpeta que se puede comprimir en .zip)
+#   → dist/Deathcore Studio/  (carpeta autónoma comprimible en .zip)
 #
-# Es el equivalente de tools/package_macos.sh: mete en la carpeta TODO lo que
-# la app necesita fuera del sistema (Qt y sus plugins QML con windeployqt, las
-# DLL de FFmpeg, el cargador de Vulkan y los shaders SPIR-V). Una carpeta
-# copiada a otro equipo tiene que funcionar sin instalar nada.
-#
-# Lo que NO se puede hacer aquí (y hay que hacer a mano en Windows):
-#   · firmar el ejecutable (Authenticode): sin firma, Windows SmartScreen
-#     avisa al usuario la primera vez;
-#   · el instalador (WiX/MSIX): esto deja la carpeta, no un instalador.
+# Variables opcionales: BUILD (por defecto ./build) y DIST (por defecto ./dist).
 $ErrorActionPreference = "Stop"
 
 $Root = Split-Path -Parent $PSScriptRoot
-$Build = Join-Path $Root "build"
-$Dist = Join-Path $Root "dist"
+$Build = if ($env:BUILD) { $env:BUILD } else { Join-Path $Root "build" }
+$Dist = if ($env:DIST) { $env:DIST } else { Join-Path $Root "dist" }
 $OutDir = Join-Path $Dist "Deathcore Studio"
 $Exe = Join-Path $Build "app\studio\Deathcore Studio.exe"
 
 function Say($msg) { Write-Host "[package] $msg" }
 
-Say "Compilando dcore_studio…"
+Say "Compilando dcore_studio en $Build…"
 cmake --build $Build --target dcore_studio --config Release
 if ($LASTEXITCODE -ne 0) { throw "La compilación falló." }
 
-# El ejecutable puede estar en build/app/studio (Ninja) o en
-# build/app/studio/Release (Visual Studio).
 if (-not (Test-Path $Exe)) {
     $alt = Join-Path $Build "app\studio\Release\Deathcore Studio.exe"
+    if (Test-Path $alt) { $Exe = $alt }
+}
+if (-not (Test-Path $Exe)) {
+    $alt = Join-Path $Build "app\studio\RelWithDebInfo\Deathcore Studio.exe"
     if (Test-Path $alt) { $Exe = $alt }
 }
 if (-not (Test-Path $Exe)) { throw "No se encontró 'Deathcore Studio.exe' en $Build." }
@@ -37,15 +31,18 @@ if (-not (Test-Path $Exe)) { throw "No se encontró 'Deathcore Studio.exe' en $B
 Say "Copiando a $OutDir…"
 if (Test-Path $OutDir) { Remove-Item -Recurse -Force $OutDir }
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
-Copy-Item -Recurse -Force (Split-Path -Parent $Exe) (Join-Path $OutDir "app")
-# La carpeta se llama igual que la app: se aplana el nivel "app/studio".
-$Inner = Join-Path $OutDir "app"
-Get-ChildItem $Inner | ForEach-Object {
-    Move-Item $_.FullName (Join-Path $OutDir $_.Name) -Force
-}
-Remove-Item -Recurse -Force $Inner
+Copy-Item -Recurse -Force (Join-Path (Split-Path -Parent $Exe) "*") $OutDir
 
-# Los shaders: los recién compilados por CMake; si no, los versionados.
+# DLLs de FFmpeg LGPL si no vinieron copiadas ya en el directorio de compilación.
+$ffBin = Join-Path $Root "third_party\ffmpeg-lgpl\bin"
+if (Test-Path $ffBin) {
+    Get-ChildItem $ffBin -Filter *.dll | ForEach-Object {
+        Copy-Item $_.FullName (Join-Path $OutDir $_.Name) -Force
+    }
+    Say "FFmpeg LGPL DLLs copiadas desde third_party\ffmpeg-lgpl\bin"
+}
+
+# Shaders SPIR-V: preferir los compilados en $Build; si no, los versionados en assets/shaders.
 $ShadersSrc = Join-Path $Root "assets\shaders"
 $Built = Join-Path $Build "assets\shaders"
 if ((Test-Path $Built) -and (Get-ChildItem $Built -Filter *.spv -ErrorAction SilentlyContinue)) {
@@ -53,47 +50,64 @@ if ((Test-Path $Built) -and (Get-ChildItem $Built -Filter *.spv -ErrorAction Sil
 }
 $ShadersOut = Join-Path $OutDir "assets\shaders"
 New-Item -ItemType Directory -Force -Path $ShadersOut | Out-Null
-Copy-Item "$ShadersSrc\*.spv" $ShadersOut -Force
+Get-ChildItem $ShadersSrc -Filter *.spv | Where-Object { -not $_.Name.StartsWith("._") } | ForEach-Object {
+    Copy-Item $_.FullName (Join-Path $ShadersOut $_.Name) -Force
+}
 Say "shaders: $((Get-ChildItem $ShadersOut -Filter *.spv).Count) archivos SPIR-V"
 
-# Las licencias de terceros (obligatorias: LGPL de FFmpeg, LGPLv3 de Qt).
+# Licencia AGPL-3.0 propia y avisos de terceros (LGPL FFmpeg / Qt, Apache MoltenVK/Vosk, MIT).
+$RootLicense = Join-Path $Root "LICENSE"
+if (Test-Path $RootLicense) {
+    Copy-Item $RootLicense (Join-Path $OutDir "LICENSE") -Force
+}
 $Licenses = Join-Path $OutDir "licenses"
 New-Item -ItemType Directory -Force -Path $Licenses | Out-Null
-Copy-Item -Recurse -Force (Join-Path $Root "licenses\*") $Licenses
+Get-ChildItem (Join-Path $Root "licenses") | Where-Object { -not $_.Name.StartsWith("._") } | ForEach-Object {
+    Copy-Item $_.FullName (Join-Path $Licenses $_.Name) -Force
+}
 Say "licencias incluidas: $((Get-ChildItem $Licenses).Count)"
 
-# windeployqt: Qt, los plugins QML y el cargador de Vulkan.
-$Qt = (Get-Command windeployqt -ErrorAction SilentlyContinue)
-if (-not $Qt) {
-    $candidates = @(
-        "C:\Qt\6.8.0\msvc2022_64\bin\windeployqt.exe",
-        "C:\Qt\6.7.0\msvc2022_64\bin\windeployqt.exe",
-        "C:\Qt\6.6.0\msvc2022_64\bin\windeployqt.exe"
-    )
-    $Qt = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+# windeployqt: Qt, plugins QML y runtime.
+$Qt = (Get-Command windeployqt -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -ErrorAction SilentlyContinue)
+if (-not $Qt -and $env:CMAKE_PREFIX_PATH) {
+    $cand = Join-Path $env:CMAKE_PREFIX_PATH "bin\windeployqt.exe"
+    if (Test-Path $cand) { $Qt = $cand }
 }
 if (-not $Qt) {
-    Say "AVISO: no se encontró windeployqt; la carpeta NO será autónoma (falta Qt)."
-} else {
-    Say "windeployqt…"
-    & $Qt --qmldir (Join-Path $Root "app\studio") --no-translations --no-system-d3d-compiler `
-          --no-opengl-sw --no-quick-import --no-quick-import --release --dir $OutDir (Join-Path $OutDir "Deathcore Studio.exe")
-    if ($LASTEXITCODE -ne 0) { Say "AVISO: windeployqt devolvió $LASTEXITCODE." }
+    $Qt = Get-ChildItem "C:\Qt\*\msvc2022_64\bin\windeployqt.exe" -ErrorAction SilentlyContinue |
+          Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
 }
+if (-not $Qt) {
+    throw "No se encontró windeployqt.exe: configura CMAKE_PREFIX_PATH o Qt MSVC."
+}
+Say "windeployqt: $Qt"
+& $Qt --qmldir (Join-Path $Root "app\studio") --no-translations --no-system-d3d-compiler `
+      --no-opengl-sw --release --dir $OutDir (Join-Path $OutDir "Deathcore Studio.exe")
+if ($LASTEXITCODE -ne 0) { throw "windeployqt devolvió $LASTEXITCODE." }
 
-# El cargador de Vulkan: sin él, la app no encuentra la GPU.
-$vulkan = Get-ChildItem "C:\VulkanSDK\*\Bin\vulkan-1.dll" -ErrorAction SilentlyContinue |
-          Sort-Object FullName -Descending | Select-Object -First 1
+# Cargador de Vulkan: sin él, la app no encuentra la GPU si el equipo destino no tiene drivers completos.
+$vulkan = $null
+if ($env:VULKAN_SDK -and (Test-Path (Join-Path $env:VULKAN_SDK "Bin\vulkan-1.dll"))) {
+    $vulkan = Join-Path $env:VULKAN_SDK "Bin\vulkan-1.dll"
+}
+if (-not $vulkan) {
+    $vulkan = Get-ChildItem "C:\VulkanSDK\*\Bin\vulkan-1.dll" -ErrorAction SilentlyContinue |
+              Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+}
 if ($vulkan) {
-    Copy-Item $vulkan.FullName (Join-Path $OutDir "vulkan-1.dll") -Force
-    Say "cargador de Vulkan: $($vulkan.FullName)"
+    Copy-Item $vulkan (Join-Path $OutDir "vulkan-1.dll") -Force
+    Say "cargador de Vulkan: $vulkan"
 } else {
-    Say "AVISO: no se encontró vulkan-1.dll (instala el Vulkan SDK o copia el cargador a mano)."
+    Say "AVISO: no se encontró vulkan-1.dll en VULKAN_SDK (se usará el del sistema Windows en el equipo destino)."
 }
 
-# Comprobación: ninguna DLL debe venir de fuera del paquete. Si el equipo de
-# entrega tiene el mismo Visual Studio y FFmpeg, la app arranca igual, pero el
-# paquete ya no es autónomo.
+# Validación estructural mínima del paquete autónomo.
+foreach ($req in @("Deathcore Studio.exe", "Qt6Core.dll", "Qt6Quick.dll", "LICENSE", "licenses\THIRD_PARTY_NOTICES.md", "assets\shaders\mesh3d.vert.spv")) {
+    if (-not (Test-Path (Join-Path $OutDir $req))) {
+        throw "Falta archivo obligatorio en el paquete Windows: $req"
+    }
+}
+
 $stray = @()
 foreach ($dll in Get-ChildItem $OutDir -Filter *.dll -Recurse) {
     $bytes = [System.IO.File]::ReadAllBytes($dll.FullName)
@@ -101,8 +115,7 @@ foreach ($dll in Get-ChildItem $OutDir -Filter *.dll -Recurse) {
     if ($text -match "C:\\Program Files" -or $text -match "vcpkg") { $stray += $dll.Name }
 }
 if ($stray.Count -gt 0) {
-    Say "AVISO: estas DLL parecen venir de fuera: $($stray -join ', ')"
+    Say "AVISO: posibles rutas absolutas en DLL: $($stray -join ', ')"
 }
 
 Say "Listo: $OutDir"
-Say "Para entregarlo: comprime esa carpeta en .zip (sin firma: SmartScreen avisará la primera vez)."

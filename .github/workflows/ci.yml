@@ -110,9 +110,7 @@ jobs:
       - name: Pruebas del núcleo
         run: ctest --test-dir build-core --output-on-failure
 
-  # La app COMPLETA en Windows (Qt + FFmpeg + Vulkan). Sigue en marcha: el
-  # objetivo es que informe de lo que falta en vez de que nadie lo pruebe a
-  # mano. Pasa a bloquear cuando esté verde.
+  # La app COMPLETA en Windows (Qt + FFmpeg LGPL + Vulkan + empaquetado portátil .zip).
   app_windows:
     name: App completa (Windows)
     runs-on: windows-latest
@@ -120,33 +118,69 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
       - name: Instalar Qt
-        # aqtinstall baja el Qt oficial para MSVC; el resto (Ninja, CMake)
-        # ya viene en la imagen de Windows.
+        # aqtinstall baja el Qt oficial para MSVC; Ninja y MSVC ya quedan en entorno.
         run: |
           python -m pip install --upgrade pip aqtinstall
           aqt install-qt windows desktop 6.8.0 win64_msvc2022_64 -O C:\Qt -m qtmultimedia
           echo "CMAKE_PREFIX_PATH=C:\Qt\6.8.0\msvc2022_64" >> $env:GITHUB_ENV
 
-      - name: Instalar FFmpeg y el cargador de Vulkan
+      - name: Instalar FFmpeg LGPL, Ninja y Vulkan SDK
         run: |
-          choco install ninja ffmpeg -y
-          # El SDK de Vulkan trae el cargador (vulkan-1.dll) que usa la app.
-          choco install vulkan-sdk -y --no-progress || echo "sin SDK de Vulkan (las cabeceras están en el árbol)"
+          choco install ninja vulkan-sdk -y --no-progress
+          $vk = Get-ChildItem "C:\VulkanSDK" -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
+          if ($vk) {
+            echo "VULKAN_SDK=$($vk.FullName)" >> $env:GITHUB_ENV
+            echo "$($vk.FullName)\Bin" >> $env:GITHUB_PATH
+          }
+          $ffZip = "$env:RUNNER_TEMP\ffmpeg-lgpl.zip"
+          $ffTmp = "$env:RUNNER_TEMP\ffmpeg-unpack"
+          try {
+            Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n7.1-latest-win64-lgpl-shared-7.1.zip" -OutFile $ffZip
+          } catch {
+            Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl-shared.zip" -OutFile $ffZip
+          }
+          Expand-Archive -Path $ffZip -DestinationPath $ffTmp -Force
+          $inner = Get-ChildItem $ffTmp -Directory | Select-Object -First 1
+          New-Item -ItemType Directory -Force -Path "third_party\ffmpeg-lgpl" | Out-Null
+          Copy-Item -Recurse -Force "$($inner.FullName)\*" "third_party\ffmpeg-lgpl\"
 
       - name: Configurar
         run: >
           cmake -S . -B build-app -G Ninja
-          -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          -DCMAKE_C_COMPILER=cl
+          -DCMAKE_CXX_COMPILER=cl
+          -DCMAKE_BUILD_TYPE=Release
           -DCMAKE_PREFIX_PATH=C:/Qt/6.8.0/msvc2022_64
           -DDCORE_BUILD_RENDER=ON
           -DDCORE_BUILD_TESTS=ON
 
       - name: Compilar
-        run: cmake --build build-app
+        run: cmake --build build-app --target dcore_studio dcore_shaders -j 4
 
-      - name: Pruebas
-        run: ctest --test-dir build-app --output-on-failure
+      - name: Pruebas del núcleo y compilación
+        run: |
+          cmake --build build-app -j 4
+          ctest --test-dir build-app --output-on-failure
+
+      - name: Empaquetar versión portátil (Windows)
+        shell: pwsh
+        run: |
+          $env:BUILD = "build-app"
+          $env:DIST = "dist"
+          powershell -ExecutionPolicy Bypass -File tools/package_windows.ps1
+          Compress-Archive -Path "dist\Deathcore Studio" -DestinationPath "dist\DeathcoreStudio-Windows-x64.zip" -Force
+
+      - name: Subir artefacto Windows x64
+        uses: actions/upload-artifact@v4
+        with:
+          name: DeathcoreStudio-Windows-x64
+          path: dist/DeathcoreStudio-Windows-x64.zip
+          retention-days: 30
 
   # La compilación del núcleo (sin GPU, sin Qt, sin FFmpeg) tiene que seguir
   # funcionando sola: es la garantía de que el motor se puede probar en
