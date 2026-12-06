@@ -54,6 +54,8 @@ graph TD
 | `shaders/{light_wrap,corner_pin,bevel_alpha,lens_flare,radial_blur,cc_*,cel_toon}.frag` | 10 shaders Vulkan VFX de After Effects 2027 (+ los visualizadores `audio_spectrum`/`audio_waveform`, que son elementos de QML en `app/studio/shader_elements.cpp`, NO shaders) | jarvis-code | ✓ (`c6fbae7`..`501b7ab`) |
 | `app/studio/preview_worker_shapes.cpp` + `commands_media.cpp` | Sólido, Objeto Nulo, Capa de Ajuste, Congelar, Invertir, Separar Audio, Rampa de velocidad, Empaquetar proyecto, Camera Tracker 3D | jarvis-code | ✓ (`3dfda15`..`b367cbe`) |
 | `tools/connect_mcp.sh` | registrar el editor como servidor MCP en Claude Code / Claude Desktop | jarvis-code | ✓ (3-dic · **registrado** el 5-dic en ambos) |
+| `app/studio/magic_controller.*` + `mcp_server.*` | Asistente Magic (Claude, Codex, Antigravity `agy` `--print=`/`stream-json`, local) y servidor MCP HTTP (`:47930`) + `--bridge` | jarvis-code | ✓ (`06bb6a6` · `26/26` + vivo) |
+| `tools/package_windows.ps1` + `.github/workflows/ci.yml` | Portátil Windows x64 (`App completa`: MSVC, Qt `6.10.3`, Vulkan SDK, FFmpeg LGPL, `89` `.spv`, `LICENSE` AGPL-3.0) | jarvis-code | ✓ (`47640885284`) |
 
 ## Design Tokens activos (`app/studio/Theme.qml`)
 
@@ -93,11 +95,12 @@ graph TD
 
 ## Checkpoint ejecutivo (6 de diciembre de 2026 · 3D GPU C+B + AGPL-3.0 + Windows + Magic/MCP)
 
-- **Verificado en Mac** (6-dic, `build-atajos`): **39/39** suites ✓ (`dcore_mesh3d_gpu_tests` `33/33` con intersección D32 y costuras UV herméticas · `mcp_test` `26/26` + HTTP/bridge en vivo) · `118` golden ✓ · `capas: ok` ✓ · `atajos: 76/76` ✓.
+- **Verificado en Mac** (6-dic, `build-atajos`): **39/39** suites ✓ (`dcore_mesh3d_gpu_tests` `33/33` con intersección D32 y costuras UV herméticas · `mcp_test` `26/26` + HTTP/`:47930` y `--mcp --bridge` en vivo) · `118` golden ✓ · `capas: ok` ✓ · `atajos: 76/76` ✓ · comprobado visualmente en `animacion obj` (`Andres Guzhmer.glb`, `371.188` tris, `2.9–4.9 ms/f`, cero grietas).
+- **App instalada en `/Applications/Deathcore Studio.app`** (6-dic `06:06`) ✓: empaquetado APFS con `tools/package_macos.sh` (`195M`, `285` binarios normalizados `@rpath`, firma estricta `codesign`, MoltenVK + shaders + avisos AGPL/LGPL), escuchando en `:47930`.
 - **Refactor modular C1 + B1–B3 & malla estanca** (`0e13c22`, `7136465`) ✓: `core/graphics/scene3d.*` · `app/studio/preview_worker_state.cpp` · `render/vk/mesh3d_renderer.*` + `shaders/mesh3d*.{vert,frag}` · `D32_SFLOAT` unificado · `simplifyMesh3D()` en 2 pasos (tope `450k` tris).
 - **Licencia pública** (`9678402`) ✓: [`LICENSE`](LICENSE) **GNU AGPL-3.0**, `licenses/THIRD_PARTY_NOTICES.md` y `README.md` validados por GitHub (`agpl-3.0`).
-- **Magic + MCP** ✓: `app/studio/magic_controller.{h,cpp}` (`agy --print=<brief>`, parser `stream-json` de Antigravity, `PATH`/`findBinary` multiplataforma) y `app/studio/mcp_server.cpp` (`initialize` con `params.protocolVersion`/`clientInfo`, protección de socket HTTP).
-- **Windows x64 verificado en CI** (`2582a8a` · run `47639712029`) ✓: MSVC x64 + Qt 6.10.3 + Vulkan SDK + FFmpeg LGPL + `89` `.spv` · **4/4 jobs en verde** incluyendo `App completa (Windows)` y artefacto `DeathcoreStudio-Windows-x64` (`168 MB`).
+- **Magic + MCP** (`06bb6a6`) ✓: `agy --print=<brief>` + parser `stream-json` de Antigravity, soporte Windows `PATH`/`findBinary`, `initialize` (`params.protocolVersion`/`clientInfo`) y protección `consumed` en socket HTTP; validado en vivo con `agy` CLI y `claude` CLI.
+- **Windows x64 verificado en CI** (`06bb6a6` · run `47640885284`) ✓: MSVC x64 + Qt `6.10.3` + Vulkan SDK + FFmpeg LGPL · **4/4 jobs en verde** incluyendo `App completa (Windows)` y artefacto `DeathcoreStudio-Windows-x64` (`168,098,662` bytes).
 
 ### Siguiente paso / abierto
 - Validar ejecución visual del portátil `DeathcoreStudio-Windows-x64.zip` en una máquina Windows física (GPU Vulkan).
