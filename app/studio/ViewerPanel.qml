@@ -142,12 +142,67 @@ Rectangle {
                     ToolTip.text: qsTr("Guías de márgenes de seguridad (título y acción)")
                 }
                 ChoiceChip {
+                    visible: viewer.workspace === 0 || viewer.workspace === 1
+                    Layout.fillWidth: false
+                    text: qsTr("Controles")
+                    current: Studio.showLayerControls
+                    onClicked: Studio.setShowLayerControls(!Studio.showLayerControls)
+                    ToolTip.text: qsTr("Mostrar u ocultar caja, manijas y ejes de transformación en el visor")
+                }
+                ChoiceChip {
+                    visible: viewer.workspace === 0 || viewer.workspace === 1
+                    Layout.fillWidth: false
+                    text: qsTr("Transp.")
+                    current: Studio.showTransparencyGrid
+                    onClicked: Studio.setShowTransparencyGrid(!Studio.showTransparencyGrid)
+                    ToolTip.text: qsTr("Cuadrícula de transparencia alfa (After Effects Toggle Transparency Grid)")
+                }
+                ChoiceChip {
                     visible: viewer.workspace === 2
                     Layout.fillWidth: false
                     text: qsTr("Scopes")
                     current: viewer.scopesOpen
                     onClicked: viewer.scopesOpen = !viewer.scopesOpen
                     ToolTip.text: qsTr("Forma de onda, RGB, vectorscopio e histograma")
+                }
+                AbstractButton {
+                    id: previewResBtn
+                    implicitHeight: 22
+                    implicitWidth: previewResLbl.implicitWidth + 14
+                    hoverEnabled: true
+                    onClicked: previewResMenu.open()
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 400
+                    ToolTip.text: qsTr("Resolución de previsualización (solo visor; la exportación siempre sale completa)")
+                    background: Rectangle {
+                        radius: 4
+                        color: previewResBtn.hovered ? Theme.surface2 : Theme.surface1
+                        border.color: (Studio.composition && Studio.composition.preview > 0) ? Theme.accent : Theme.line
+                    }
+                    contentItem: Text {
+                        id: previewResLbl
+                        anchors.centerIn: parent
+                        readonly property int pIdx: (Studio.composition && Studio.composition.preview !== undefined) ? Studio.composition.preview : 0
+                        readonly property var pTag: ["Auto", "Completa", "1/2", "1/3", "1/4"]
+                        text: pTag[Math.max(0, Math.min(4, pIdx))]
+                        color: pIdx > 0 ? Theme.accentLight : Theme.text2
+                        font { family: Theme.mono; pixelSize: 10; weight: Font.Medium }
+                    }
+                    Menu {
+                        id: previewResMenu
+                        y: previewResBtn.height + 4
+                        Repeater {
+                            model: [qsTr("Auto (≤ 1280)"), qsTr("Completa (Full)"), qsTr("Mitad (Half 1/2)"), qsTr("Tercio (Third 1/3)"), qsTr("Cuarto (Quarter 1/4)")]
+                            MenuItem {
+                                required property int index
+                                required property string modelData
+                                text: modelData
+                                checkable: true
+                                checked: ((Studio.composition && Studio.composition.preview !== undefined) ? Studio.composition.preview : 0) === index
+                                onTriggered: Studio.setComposition({ "preview": index })
+                            }
+                        }
+                    }
                 }
                 Rectangle {
                     implicitHeight: 22
@@ -177,6 +232,32 @@ Rectangle {
                 id: previewWrap
                 anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
                 width: viewer.workspace === 3 ? Math.max(260, parent.width * 0.42) : parent.width
+
+                // Tablero de transparencia AE bajo el lienzo (solo visible si Transp. está activo)
+                Canvas {
+                    id: transparencyChecker
+                    visible: Studio.showTransparencyGrid && preview.frameRect.width > 0
+                    x: preview.x + preview.frameRect.x
+                    y: preview.y + preview.frameRect.y
+                    width: preview.frameRect.width
+                    height: preview.frameRect.height
+                    onVisibleChanged: if (visible) requestPaint()
+                    onWidthChanged: if (visible) requestPaint()
+                    onHeightChanged: if (visible) requestPaint()
+                    onPaint: {
+                        const ctx = getContext("2d")
+                        const cell = 12
+                        ctx.fillStyle = "#191c26"
+                        ctx.fillRect(0, 0, width, height)
+                        ctx.fillStyle = "#252a38"
+                        for (let y = 0; y < height; y += cell) {
+                            const row = Math.floor(y / cell)
+                            for (let x = (row % 2) * cell; x < width; x += cell * 2) {
+                                ctx.fillRect(x, y, Math.min(cell, width - x), Math.min(cell, height - y))
+                            }
+                        }
+                    }
+                }
 
                 PreviewItem {
                     id: preview
@@ -751,7 +832,7 @@ Rectangle {
                                previewWrap.y + preview.y + preview.frameRect.y,
                                preview.frameRect.width, preview.frameRect.height)
                 maskIndex: viewer.activeMask
-                visible: Studio.engineReady
+                visible: Studio.engineReady && Studio.showLayerControls
                 onSelectRequested: (id) => viewer.selectClip(id)
                 onEditTextRequested: (id) => viewer.editTextRequested(id)
                 onEmptyClicked: viewer.selectClip(0)
@@ -765,6 +846,7 @@ Rectangle {
                 frame: Qt.rect(previewWrap.x + preview.x + preview.frameRect.x,
                                previewWrap.y + preview.y + preview.frameRect.y,
                                preview.frameRect.width, preview.frameRect.height)
+                visible: Studio.showLayerControls || TrackerState.mode
                 z: 6
             }
 

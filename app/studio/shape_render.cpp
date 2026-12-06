@@ -52,6 +52,20 @@ QVariantMap ShapeStyle::toMap() const {
         m.insert("strokeGradient", gradientToVariant(strokeGradient));
     // El booleano del grupo (solo si no es el de siempre ✓).
     if (merge != QLatin1String("none")) m.insert("merge", merge);
+    // Estilo avanzado del trazo AE (solo si difiere de fábrica).
+    if (strokeCap != QLatin1String("round")) m.insert("strokeCap", strokeCap);
+    if (strokeJoin != QLatin1String("round")) m.insert("strokeJoin", strokeJoin);
+    if (std::fabs(miterLimit - 4.0) > 1e-4) m.insert("miterLimit", miterLimit);
+    if (dashLength > 0.0) m.insert("dashLength", dashLength);
+    if (dashGap > 0.0) m.insert("dashGap", dashGap);
+    if (dashOffset != 0.0) m.insert("dashOffset", dashOffset);
+    if (taperStartLength > 0.0) m.insert("taperStartLength", taperStartLength);
+    if (taperEndLength > 0.0) m.insert("taperEndLength", taperEndLength);
+    if (taperStartWidth > 0.0) m.insert("taperStartWidth", taperStartWidth);
+    if (taperEndWidth > 0.0) m.insert("taperEndWidth", taperEndWidth);
+    if (waveAmount > 0.0) m.insert("waveAmount", waveAmount);
+    if (std::fabs(waveLength - 60.0) > 1e-4) m.insert("waveLength", waveLength);
+    if (wavePhase != 0.0) m.insert("wavePhase", wavePhase);
     // Las partes del grupo (vacío = la forma de arriba es la única).
     if (!parts.empty()) {
         QVariantList l;
@@ -75,7 +89,27 @@ ShapeStyle ShapeStyle::fromMap(const QVariantMap& m, const ShapeStyle& b) {
     if (m.contains("points")) s.points = std::clamp(m.value("points").toInt(), 3, 24);
     num("inner", s.inner, 0.05, 0.95);
     bo("fill", s.fill); col("fillColor", s.fillColor); bo("stroke", s.stroke); col("strokeColor", s.strokeColor);
-    num("strokeWidth", s.strokeWidth, 0.5, 200); str("draw", s.draw); num("drawIn", s.drawIn, 0.05, 10); num("drawOut", s.drawOut, 0.05, 10);
+    num("strokeWidth", s.strokeWidth, 0.5, 200);
+    if (m.contains("strokeCap")) {
+        const QString c = m.value("strokeCap").toString().toLower();
+        s.strokeCap = (c == QLatin1String("butt") || c == QLatin1String("square")) ? c : QStringLiteral("round");
+    }
+    if (m.contains("strokeJoin")) {
+        const QString j = m.value("strokeJoin").toString().toLower();
+        s.strokeJoin = (j == QLatin1String("miter") || j == QLatin1String("bevel")) ? j : QStringLiteral("round");
+    }
+    num("miterLimit", s.miterLimit, 1, 50);
+    num("dashLength", s.dashLength, 0, 500);
+    num("dashGap", s.dashGap, 0, 500);
+    num("dashOffset", s.dashOffset, -2000, 2000);
+    num("taperStartLength", s.taperStartLength, 0, 100);
+    num("taperEndLength", s.taperEndLength, 0, 100);
+    num("taperStartWidth", s.taperStartWidth, 0, 100);
+    num("taperEndWidth", s.taperEndWidth, 0, 100);
+    num("waveAmount", s.waveAmount, 0, 100);
+    num("waveLength", s.waveLength, 4, 1000);
+    num("wavePhase", s.wavePhase, -3600, 3600);
+    str("draw", s.draw); num("drawIn", s.drawIn, 0.05, 10); num("drawOut", s.drawOut, 0.05, 10);
     num("clipDur", s.clipDur, 0.05, 36000);
     bo("trim", s.trim); num("trimStart", s.trimStart, 0, 1); num("trimEnd", s.trimEnd, 0, 1);
     num("trimOffset", s.trimOffset, -360, 360);
@@ -347,6 +381,23 @@ void collectDraws(const ShapeStyle& s, double t, double cx, double cy, double un
             d.strokeColor[2] = float(c.blueF());
             d.strokeColor[3] = float(c.alphaF());
             d.strokeWidth = float(std::max(1.0, s.strokeWidth * k));
+            d.strokeStyle.cap = s.strokeCap == QLatin1String("butt") ? dcore::StrokeOptions::Cap::Butt
+                              : s.strokeCap == QLatin1String("square") ? dcore::StrokeOptions::Cap::Square
+                              : dcore::StrokeOptions::Cap::Round;
+            d.strokeStyle.join = s.strokeJoin == QLatin1String("miter") ? dcore::StrokeOptions::Join::Miter
+                               : s.strokeJoin == QLatin1String("bevel") ? dcore::StrokeOptions::Join::Bevel
+                               : dcore::StrokeOptions::Join::Round;
+            d.strokeStyle.miterLimit = float(s.miterLimit);
+            d.strokeStyle.dashLength = float(s.dashLength * k);
+            d.strokeStyle.dashGap = float(s.dashGap * k);
+            d.strokeStyle.dashOffset = float(s.dashOffset * k);
+            d.strokeStyle.taperStartLength = float(s.taperStartLength);
+            d.strokeStyle.taperEndLength = float(s.taperEndLength);
+            d.strokeStyle.taperStartWidth = float(s.taperStartWidth);
+            d.strokeStyle.taperEndWidth = float(s.taperEndWidth);
+            d.strokeStyle.waveAmount = float(s.waveAmount);
+            d.strokeStyle.waveLength = float(s.waveLength * k);
+            d.strokeStyle.wavePhase = float(s.wavePhase);
             // El DEGRADADO del trazo, si lleva el suyo (solo con un trazo
             // propio: el degradado va con el estilo del trazo ✓).
             if (s.stroke && s.strokeGradient.kind != dcore::Gradient::Kind::None) {
@@ -478,13 +529,41 @@ bool renderShapeFrame(const ShapeStyle& s, double t, int w, int h, uint8_t* rgba
             p.setCompositionMode(QPainter::CompositionMode_SourceOver);
             if (!d.strokes.empty() && d.strokeColor[3] > 0.f && d.strokeWidth > 0.f) {
                 p.setOpacity(d.strokeColor[3]);
-                p.setBrush(Qt::NoBrush);
-                if (d.strokeGrad.kind != dcore::Gradient::Kind::None && !d.strokeGrad.stops.empty())
-                    p.setPen(QPen(gradientBrush(d.strokeGrad), d.strokeWidth, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-                else
-                    p.setPen(QPen(QColor::fromRgbF(d.strokeColor[0], d.strokeColor[1], d.strokeColor[2]),
-                                  d.strokeWidth, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-                for (const dcore::Path& sp : d.strokes) p.drawPath(painterPath(sp));
+                const bool useTriStroke = d.strokeStyle.taperStartLength > 0.01f ||
+                                          d.strokeStyle.taperEndLength > 0.01f ||
+                                          d.strokeStyle.waveAmount > 0.01f;
+                const QBrush strokeBrush = (d.strokeGrad.kind != dcore::Gradient::Kind::None && !d.strokeGrad.stops.empty())
+                    ? gradientBrush(d.strokeGrad)
+                    : QBrush(QColor::fromRgbF(d.strokeColor[0], d.strokeColor[1], d.strokeColor[2]));
+                if (useTriStroke) {
+                    p.setPen(Qt::NoPen);
+                    p.setBrush(strokeBrush);
+                    for (const dcore::Path& sp : d.strokes) {
+                        for (const dcore::PathTriangle& tri : dcore::strokeTriangles(sp, d.strokeWidth, 0.25f, d.strokeStyle)) {
+                            QPolygonF poly;
+                            poly << QPointF(tri.a.x, tri.a.y) << QPointF(tri.b.x, tri.b.y) << QPointF(tri.c.x, tri.c.y);
+                            p.drawPolygon(poly);
+                        }
+                    }
+                } else {
+                    p.setBrush(Qt::NoBrush);
+                    const Qt::PenCapStyle cap = d.strokeStyle.cap == dcore::StrokeOptions::Cap::Butt ? Qt::FlatCap
+                                              : d.strokeStyle.cap == dcore::StrokeOptions::Cap::Square ? Qt::SquareCap
+                                              : Qt::RoundCap;
+                    const Qt::PenJoinStyle join = d.strokeStyle.join == dcore::StrokeOptions::Join::Bevel ? Qt::BevelJoin
+                                                : d.strokeStyle.join == dcore::StrokeOptions::Join::Miter ? Qt::MiterJoin
+                                                : Qt::RoundJoin;
+                    QPen pen(strokeBrush, d.strokeWidth, Qt::SolidLine, cap, join);
+                    pen.setMiterLimit(d.strokeStyle.miterLimit);
+                    if (d.strokeStyle.dashLength > 0.25f) {
+                        const double dl = std::max(0.5, double(d.strokeStyle.dashLength) / d.strokeWidth);
+                        const double dg = std::max(0.5, (d.strokeStyle.dashGap > 0.25f ? double(d.strokeStyle.dashGap) : double(d.strokeStyle.dashLength)) / d.strokeWidth);
+                        pen.setDashPattern({dl, dg});
+                        pen.setDashOffset(double(d.strokeStyle.dashOffset) / d.strokeWidth);
+                    }
+                    p.setPen(pen);
+                    for (const dcore::Path& sp : d.strokes) p.drawPath(painterPath(sp));
+                }
                 p.setOpacity(1.0);
             }
         }

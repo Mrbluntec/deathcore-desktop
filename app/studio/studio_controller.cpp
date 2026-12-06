@@ -639,6 +639,16 @@ QString StudioController::checkExpression(const QString& code) const { return dc
 void StudioController::editKey(int id, const QString& prop, double from, double to, double value, bool remove) { if (id > 0) emit reqEditKey(quint32(id), prop, qint64(from), qint64(to), value, remove); }
 void StudioController::setKeyInterpAt(int id, const QString& prop, int mode, double at) { if (id > 0) emit reqSetKeyInterp(quint32(id), -1, prop, mode, qint64(at)); }
 void StudioController::setLayerMode(bool on) { emit reqLayerMode(on); }
+void StudioController::setShowLayerControls(bool on) {
+    if (showLayerControls_ == on) return;
+    showLayerControls_ = on;
+    emit viewerControlsChanged();
+}
+void StudioController::setShowTransparencyGrid(bool on) {
+    if (showTransparencyGrid_ == on) return;
+    showTransparencyGrid_ = on;
+    emit viewerControlsChanged();
+}
 void StudioController::splitTracksToLayers() { emit reqSplitTracksToLayers(); }
 void StudioController::moveLayer(int from, int to) { emit reqMoveLayer(from, to); }
 void StudioController::setSolo(const QVariantList& ids) { emit reqSolo(ids); }

@@ -23,6 +23,32 @@ struct PathVertex {
     bool closed = false;         // el camino cierra (el último punto une con el primero)
 };
 
+// Opciones de trazo estilo After Effects (remates, uniones, guiones, taper y onda).
+// Por defecto produce exactamente el trazo redondo continuo clásico.
+struct StrokeOptions {
+    enum class Cap : uint8_t { Round, Butt, Square };
+    enum class Join : uint8_t { Round, Miter, Bevel };
+    Cap cap = Cap::Round;
+    Join join = Join::Round;
+    float miterLimit = 4.f;
+    float dashLength = 0.f;       // px del lienzo; <= 0.25 = continuo
+    float dashGap = 0.f;          // px del lienzo; <= 0.25 usa dashLength
+    float dashOffset = 0.f;       // px del lienzo
+    float taperStartLength = 0.f; // 0..100 %
+    float taperEndLength = 0.f;   // 0..100 %
+    float taperStartWidth = 0.f;  // 0..100 %
+    float taperEndWidth = 0.f;    // 0..100 %
+    float waveAmount = 0.f;       // 0..100 %
+    float waveLength = 60.f;      // px del lienzo
+    float wavePhase = 0.f;        // grados
+
+    bool isDefault() const {
+        return cap == Cap::Round && join == Join::Round && dashLength <= 0.25f &&
+               taperStartLength <= 0.01f && taperEndLength <= 0.01f && waveAmount <= 0.01f;
+    }
+    bool operator==(const StrokeOptions& o) const = default;
+};
+
 // Un camino: una lista de vértices (mínimo 3 para tener área ✓).
 struct Path {
     std::vector<PathVertex> vertices;
@@ -91,6 +117,7 @@ std::vector<PathTriangle> fillTriangles(const Path& p, float tolerance = 0.5f);
 // `stencil` (invertir la cobertura), así que el solape no suma alfa. Los
 // extremos abiertos llevan tapa redonda.
 std::vector<PathTriangle> strokeTriangles(const Path& p, float width, float tolerance = 0.5f);
+std::vector<PathTriangle> strokeTriangles(const Path& p, float width, float tolerance, const StrokeOptions& opt);
 
 // Los vértices que se suben a la GPU: una lista plana de triángulos (tres
 // vértices por triángulo, sin índices). El relleno y el trazo van en listas
@@ -110,6 +137,7 @@ PathMesh buildPathMesh(const Path& p, float strokeWidth, float tolerance = 0.5f)
 // El relleno va antes que el trazo en la lista de vértices ✓ (el trazo se
 // dibuja con el stencil, y necesita su sitio después del relleno ✓).
 PathMesh buildShapeMesh(const Path* fill, const std::vector<Path>& strokes,
-                         float strokeWidth, float tolerance = 0.5f);
+                         float strokeWidth, float tolerance = 0.5f,
+                         const StrokeOptions& strokeOpt = {});
 
 } // namespace dcore

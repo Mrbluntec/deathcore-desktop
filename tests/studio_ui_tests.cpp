@@ -250,12 +250,16 @@ int main(int argc, char* argv[]) {
         std::filesystem::remove(trimCap);
         std::string cmd5 = "QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \"" + appPath + "\" "
                            "--profile TestTrim-" + runId + " "
+                           "--action 'cmd:new_project:{}' "
+                           "--action sleep:400 "
                            "--action 'cmd:add_shape:{\"type\":\"ellipse\",\"style\":{\"stroke\":true,\"fill\":false,\"trim\":true}}' "
                            "--action sleep:700 "
                            "--action 'cmd:add_keyframe:{\"clip\":1,\"property\":\"trim_end\",\"time\":0.0,\"value\":0.15}' "
                            "--action 'cmd:add_keyframe:{\"clip\":1,\"property\":\"trim_end\",\"time\":2.0,\"value\":0.85}' "
                            "--action 'cmd:add_keyframe:{\"clip\":1,\"property\":\"trim_start\",\"time\":0.5,\"value\":0.05}' "
                            "--action 'cmd:add_keyframe:{\"clip\":1,\"property\":\"trim_start\",\"time\":2.0,\"value\":0.45}' "
+                           "--action 'cmd:set_shape_style:{\"clip\":1,\"style\":{\"strokeCap\":\"square\",\"strokeJoin\":\"miter\",\"dashLength\":18,\"dashGap\":10,\"taperStartLength\":30,\"waveAmount\":40}}' "
+                           "--action 'cmd:viewer_controls:{\"preview_resolution\":\"half\",\"show_layer_controls\":false,\"show_transparency_grid\":true}' "
                            "--action seek:1.0 "
                            "--action sleep:400 "
                            "--action save:\"" + trimProj + "\" "
@@ -275,6 +279,8 @@ int main(int argc, char* argv[]) {
         if (tc.find("\"customProps\"") == std::string::npos ||
             tc.find("\"trim_end\"") == std::string::npos ||
             tc.find("\"trim_start\"") == std::string::npos ||
+            tc.find("dashLength") == std::string::npos ||
+            tc.find("waveAmount") == std::string::npos ||
             tc.find("2000000") == std::string::npos) {
             std::cerr << "[ERROR] El proyecto guardado no conservó los keyframes de recorte de trazo.\n";
             return 19;

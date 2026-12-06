@@ -36,6 +36,14 @@ struct ShapeStyle {
     bool stroke = false;
     QColor strokeColor = QColor(255, 255, 255);
     double strokeWidth = 10;                  // px sobre el lado corto de 1080
+    // Estilo AE del trazo (remates, uniones, guiones, Taper y Ondulación).
+    QString strokeCap = QStringLiteral("round");   // round · butt · square
+    QString strokeJoin = QStringLiteral("round");  // round · miter · bevel
+    double miterLimit = 4.0;
+    double dashLength = 0.0, dashGap = 0.0, dashOffset = 0.0;        // px sobre 1080
+    double taperStartLength = 0.0, taperEndLength = 0.0;             // 0..100 %
+    double taperStartWidth = 0.0, taperEndWidth = 0.0;               // 0..100 %
+    double waveAmount = 0.0, waveLength = 60.0, wavePhase = 0.0;     // % · px · °
     QString draw = QStringLiteral("none");    // none · in · inout  (Dibujar trazo)
     double drawIn = 0.8, drawOut = 0.5;       // s
     // Recorte de trazados (como en After Effects): el trazo se recorta entre

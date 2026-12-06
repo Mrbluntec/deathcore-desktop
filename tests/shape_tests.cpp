@@ -206,6 +206,53 @@ int main(int argc, char** argv) {
     renderShapeFrame(t180, 0.0, W, H, px.data());
     checkNear(double(painted(px)) / double(full), 0.6, 0.08, "el desplazamiento no cambia la cantidad dibujada");
 
+    // Trazo AE avanzado: Cap, Join, Miter, Dashes, Taper y Wave en núcleo y forma.
+    {
+        dcore::Path seg;
+        seg.vertices = {{0.f, 0.f, 0, 0, 0, 0, false}, {100.f, 0.f, 0, 0, 0, 0, false}};
+        dcore::StrokeOptions buttOpt; buttOpt.cap = dcore::StrokeOptions::Cap::Butt;
+        dcore::StrokeOptions sqOpt;   sqOpt.cap = dcore::StrokeOptions::Cap::Square;
+        const auto tButt = dcore::strokeTriangles(seg, 10.f, 0.25f, buttOpt);
+        const auto tSq   = dcore::strokeTriangles(seg, 10.f, 0.25f, sqOpt);
+        auto minXOf = [](const std::vector<dcore::PathTriangle>& tris) {
+            float mx = 1e9f;
+            for (const auto& tr : tris) mx = std::min({mx, tr.a.x, tr.b.x, tr.c.x});
+            return mx;
+        };
+        check(minXOf(tSq) < minXOf(tButt) - 4.0f, "la punta cuadrada sobresale medio grosor frente a la plana");
+
+        dcore::StrokeOptions dashOpt; dashOpt.dashLength = 20.f; dashOpt.dashGap = 15.f; dashOpt.dashOffset = 5.f;
+        const auto tDash = dcore::strokeTriangles(seg, 8.f, 0.25f, dashOpt);
+        check(!tDash.empty() && tDash.size() > 2, "los guiones generan varios tramos");
+
+        dcore::StrokeOptions taperOpt;
+        taperOpt.taperStartLength = 40.f; taperOpt.taperEndLength = 30.f;
+        taperOpt.waveAmount = 60.f; taperOpt.waveLength = 25.f; taperOpt.wavePhase = 45.f;
+        const auto tTW = dcore::strokeTriangles(seg, 12.f, 0.25f, taperOpt);
+        check(tTW.size() > 16, "taper y wave subdividen el trazo con grosor variable");
+
+        ShapeStyle adv = s;
+        adv.type = QStringLiteral("line");
+        adv.stroke = true;
+        adv.strokeCap = QStringLiteral("square");
+        adv.strokeJoin = QStringLiteral("miter");
+        adv.miterLimit = 8.0;
+        adv.dashLength = 24.0; adv.dashGap = 14.0; adv.dashOffset = 6.0;
+        adv.taperStartLength = 35.0; adv.taperEndLength = 25.0;
+        adv.taperStartWidth = 10.0; adv.taperEndWidth = 20.0;
+        adv.waveAmount = 50.0; adv.waveLength = 40.0; adv.wavePhase = 30.0;
+        const ShapeStyle rt = ShapeStyle::fromMap(adv.toMap());
+        check(rt.strokeCap == QLatin1String("square") && rt.strokeJoin == QLatin1String("miter"), "roundtrip cap/join");
+        checkNear(rt.dashLength, 24.0, 0.01, "roundtrip dashLength");
+        checkNear(rt.taperStartLength, 35.0, 0.01, "roundtrip taperStartLength");
+        checkNear(rt.waveAmount, 50.0, 0.01, "roundtrip waveAmount");
+        const auto advDraws = shapeDraws(rt, 0.0, W, H);
+        check(!advDraws.empty() && advDraws[0].strokeStyle.dashLength > 0.f && advDraws[0].strokeStyle.waveAmount > 0.f,
+              "shapeDraws propaga el estilo AE completo");
+        std::fill(px.begin(), px.end(), 0);
+        check(renderShapeFrame(rt, 0.0, W, H, px.data()) && painted(px) > 0, "CPU rasteriza trazo Taper+Wave");
+    }
+
     // El recorte no toca el relleno: con relleno, el área sigue siendo la del
     // relleno (el recorte solo afecta al contorno).
     ShapeStyle f = s;

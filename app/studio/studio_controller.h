@@ -101,6 +101,9 @@ class StudioController : public QObject, public HistoryBridge {
     Q_PROPERTY(QStringList gpus READ gpus NOTIFY engineChanged)             // las GPUs utilizables
     Q_PROPERTY(QString preferredGpu READ preferredGpu WRITE setPreferredGpu NOTIFY preferencesChanged)   // "" = automática
     Q_PROPERTY(int frameHeight READ frameHeight NOTIFY canvasChanged)
+    // Controles del Visor AE: resolución rápida, controles de capa y cuadrícula de transparencia.
+    Q_PROPERTY(bool showLayerControls READ showLayerControls WRITE setShowLayerControls NOTIFY viewerControlsChanged)
+    Q_PROPERTY(bool showTransparencyGrid READ showTransparencyGrid WRITE setShowTransparencyGrid NOTIFY viewerControlsChanged)
 
 public:
     StudioController(const QString& assetsDir, int w, int h, const QString& initialVideo,
@@ -147,6 +150,10 @@ public:
     QVariantList compPath() const { return compPath_; }
     int frameWidth() const { return w_; }
     int frameHeight() const { return h_; }
+    bool showLayerControls() const { return showLayerControls_; }
+    bool showTransparencyGrid() const { return showTransparencyGrid_; }
+    Q_INVOKABLE void setShowLayerControls(bool on);
+    Q_INVOKABLE void setShowTransparencyGrid(bool on);
     bool exporting() const { return exporting_; }
     double exportDone() const { return exportDone_; }
     double exportTotal() const { return exportTotal_; }
@@ -497,6 +504,7 @@ signals:
     void proxyChanged();
     void reqSetProxyMode(int mode);
     void compositionChanged();
+    void viewerControlsChanged();
     void projectSaved(bool ok, const QString& path, const QString& message);
     void projectOpened(bool ok, const QString& path, const QString& message);
     void recentProjectsChanged();
@@ -708,6 +716,8 @@ private:
     QVariantMap meta_;
     QVariantMap scopeStats_;
     int clipboardCount_ = 0;
+    bool showLayerControls_ = true;
+    bool showTransparencyGrid_ = false;
 };
 
 } // namespace dcore::studio

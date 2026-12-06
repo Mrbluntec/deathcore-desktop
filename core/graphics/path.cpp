@@ -257,6 +257,10 @@ std::vector<PathTriangle> fillTriangles(const Path& p, float tolerance) {
 }
 
 std::vector<PathTriangle> strokeTriangles(const Path& p, float width, float tolerance) {
+    return strokeTriangles(p, width, tolerance, StrokeOptions{});
+}
+
+std::vector<PathTriangle> strokeTriangles(const Path& p, float width, float tolerance, const StrokeOptions& opt) {
     std::vector<PathTriangle> out;
     std::vector<PathPoint> pts = tessellate(p, tolerance);
     if (pts.size() < 2 || width <= 0) return out;
@@ -270,44 +274,258 @@ std::vector<PathTriangle> strokeTriangles(const Path& p, float width, float tole
     auto quad = [&](const PathPoint& a, const PathPoint& b, const PathPoint& c, const PathPoint& d) {
         add(a, b, c); add(a, c, d);
     };
-    auto fan = [&](const PathPoint& c, double a0, double a1) {
+    auto fan = [&](const PathPoint& c, double a0, double a1, float r) {
+        if (r <= 1e-4f) return;
         constexpr int kSteps = 8;
-        PathPoint prev{c.x + float(std::cos(a0)) * h, c.y + float(std::sin(a0)) * h};
+        PathPoint prev{c.x + float(std::cos(a0)) * r, c.y + float(std::sin(a0)) * r};
         for (int i = 1; i <= kSteps; ++i) {
             const double a = a0 + (a1 - a0) * double(i) / kSteps;
-            PathPoint cur{c.x + float(std::cos(a)) * h, c.y + float(std::sin(a)) * h};
+            PathPoint cur{c.x + float(std::cos(a)) * r, c.y + float(std::sin(a)) * r};
             add(c, prev, cur);
             prev = cur;
         }
     };
 
-    const size_t n = pts.size();
-    const size_t segs = closed ? n : n - 1;
-    for (size_t i = 0; i < segs; ++i) {
-        const PathPoint& a = pts[i];
-        const PathPoint& b = pts[(i + 1) % n];
-        const double dx = double(b.x) - a.x, dy = double(b.y) - a.y;
-        const double len = std::hypot(dx, dy);
-        if (len < 1e-6) continue;
-        const double nx = -dy / len * h, ny = dx / len * h;
-        const PathPoint a0{a.x + float(nx), a.y + float(ny)};
-        const PathPoint a1{a.x - float(nx), a.y - float(ny)};
-        const PathPoint b0{b.x + float(nx), b.y + float(ny)};
-        const PathPoint b1{b.x - float(nx), b.y - float(ny)};
-        quad(a0, b0, b1, a1);
+    if (opt.isDefault()) {
+        const size_t n = pts.size();
+        const size_t segs = closed ? n : n - 1;
+        for (size_t i = 0; i < segs; ++i) {
+            const PathPoint& a = pts[i];
+            const PathPoint& b = pts[(i + 1) % n];
+            const double dx = double(b.x) - a.x, dy = double(b.y) - a.y;
+            const double len = std::hypot(dx, dy);
+            if (len < 1e-6) continue;
+            const double nx = -dy / len * h, ny = dx / len * h;
+            const PathPoint a0{a.x + float(nx), a.y + float(ny)};
+            const PathPoint a1{a.x - float(nx), a.y - float(ny)};
+            const PathPoint b0{b.x + float(nx), b.y + float(ny)};
+            const PathPoint b1{b.x - float(nx), b.y - float(ny)};
+            quad(a0, b0, b1, a1);
+        }
+        // Uniones: un disco pequeño en cada vértice (solape permitido con stencil).
+        for (size_t i = 0; i < n; ++i) {
+            if (!closed && (i == 0 || i + 1 == n)) continue;
+            fan(pts[i], 0, 2 * 3.14159265358979323846, h);
+        }
+        if (!closed) {   // tapas redondas
+            const PathPoint& a = pts.front();
+            const PathPoint& b = pts.back();
+            const double aAng = std::atan2(double(pts[1].y) - a.y, double(pts[1].x) - a.x);
+            const double bAng = std::atan2(double(b.y) - pts[n - 2].y, double(b.x) - pts[n - 2].x);
+            fan(a, aAng + 1.5707963267948966, aAng + 4.71238898038468985769, h);
+            fan(b, bAng - 1.5707963267948966, bAng + 1.5707963267948966, h);
+        }
+        return out;
     }
-    // Uniones: un disco pequeño en cada vértice (solape permitido con stencil).
-    for (size_t i = 0; i < n; ++i) {
-        if (!closed && (i == 0 || i + 1 == n)) continue;
-        fan(pts[i], 0, 2 * 3.14159265358979323846);
+
+    // ── Trazo AE avanzado: Dashes, Cap (Round/Butt/Square), Join (Round/Miter/Bevel), Taper y Wave ──
+    struct PolyPiece {
+        std::vector<PathPoint> pts;
+        bool closed = false;
+    };
+    std::vector<PolyPiece> pieces;
+
+    const bool hasDash = opt.dashLength > 0.25f;
+    if (!hasDash) {
+        pieces.push_back({std::move(pts), closed});
+    } else {
+        // Distancias acumuladas de toda la polilínea (incluyendo cierre si closed).
+        std::vector<PathPoint> ring = std::move(pts);
+        if (closed) ring.push_back(ring.front());
+        std::vector<double> dist(ring.size(), 0.0);
+        for (size_t i = 1; i < ring.size(); ++i)
+            dist[i] = dist[i - 1] + std::hypot(double(ring[i].x) - ring[i - 1].x,
+                                               double(ring[i].y) - ring[i - 1].y);
+        const double total = dist.back();
+        if (total <= 1e-4) return out;
+        const double dLen = std::max(0.5, double(opt.dashLength));
+        const double dGap = std::max(0.5, opt.dashGap > 0.25f ? double(opt.dashGap) : dLen);
+        const double period = dLen + dGap;
+        double phase = std::fmod(double(opt.dashOffset), period);
+        if (phase < 0.0) phase += period;
+
+        auto sampleAt = [&](double s) -> PathPoint {
+            s = std::clamp(s, 0.0, total);
+            auto it = std::upper_bound(dist.begin(), dist.end(), s);
+            const size_t hi = size_t(std::min<ptrdiff_t>(ptrdiff_t(ring.size() - 1), it - dist.begin()));
+            const size_t lo = hi > 0 ? hi - 1 : 0;
+            const double span = dist[hi] - dist[lo];
+            if (span <= 1e-7) return ring[lo];
+            const double u = (s - dist[lo]) / span;
+            return {float(ring[lo].x + (ring[hi].x - ring[lo].x) * u),
+                    float(ring[lo].y + (ring[hi].y - ring[lo].y) * u)};
+        };
+        auto sliceSpan = [&](double a, double b) {
+            if (b - a <= 1e-3) return;
+            PolyPiece pp;
+            pp.closed = false;
+            pp.pts.push_back(sampleAt(a));
+            for (size_t i = 1; i + 1 < ring.size(); ++i)
+                if (dist[i] > a + 1e-4 && dist[i] < b - 1e-4)
+                    pp.pts.push_back(ring[i]);
+            pp.pts.push_back(sampleAt(b));
+            if (pp.pts.size() >= 2) pieces.push_back(std::move(pp));
+        };
+
+        // Empezamos desde la primera frontera de guion anterior a s=0 para cubrir todo [0, total].
+        double cursor = -phase;
+        while (cursor < total - 1e-4) {
+            const double onA = std::max(0.0, cursor);
+            const double onB = std::min(total, cursor + dLen);
+            if (onB > onA + 1e-3) sliceSpan(onA, onB);
+            cursor += period;
+        }
     }
-    if (!closed) {   // tapas redondas
-        const PathPoint& a = pts.front();
-        const PathPoint& b = pts.back();
-        const double aAng = std::atan2(double(pts[1].y) - a.y, double(pts[1].x) - a.x);
-        const double bAng = std::atan2(double(b.y) - pts[n - 2].y, double(b.x) - pts[n - 2].x);
-        fan(a, aAng + 1.5707963267948966, aAng + 4.71238898038468985769);
-        fan(b, bAng - 1.5707963267948966, bAng + 1.5707963267948966);
+
+    const bool hasTaper = opt.taperStartLength > 0.01f || opt.taperEndLength > 0.01f;
+    const bool hasWave = opt.waveAmount > 0.01f;
+    constexpr double kPi = 3.14159265358979323846;
+
+    auto emitCap = [&](const PathPoint& pt, double dirX, double dirY, float r, bool isStart) {
+        if (r <= 1e-4f) return;
+        if (opt.cap == StrokeOptions::Cap::Butt) return;
+        const double ang = std::atan2(dirY, dirX);
+        if (opt.cap == StrokeOptions::Cap::Round) {
+            if (isStart) fan(pt, ang + 0.5 * kPi, ang + 1.5 * kPi, r);
+            else         fan(pt, ang - 0.5 * kPi, ang + 0.5 * kPi, r);
+            return;
+        }
+        // Square cap: extiende `r` hacia afuera según el sentido del extremo.
+        const double sx = isStart ? -dirX * r : dirX * r;
+        const double sy = isStart ? -dirY * r : dirY * r;
+        const double nx = -dirY * r, ny = dirX * r;
+        const PathPoint p0{pt.x + float(nx), pt.y + float(ny)};
+        const PathPoint p1{pt.x - float(nx), pt.y - float(ny)};
+        const PathPoint q0{p0.x + float(sx), p0.y + float(sy)};
+        const PathPoint q1{p1.x + float(sx), p1.y + float(sy)};
+        quad(p0, q0, q1, p1);
+    };
+
+    auto emitJoin = [&](const PathPoint& v, double ax, double ay, double bx, double by, float r) {
+        if (r <= 1e-4f) return;
+        if (opt.join == StrokeOptions::Join::Round) {
+            fan(v, 0, 2.0 * kPi, r);
+            return;
+        }
+        const double cr = ax * by - ay * bx;
+        if (std::abs(cr) < 1e-4) return;
+        // Normal exterior al giro: mismo signo de rotación en ambos segmentos.
+        const double sign = cr > 0.0 ? -1.0 : 1.0;
+        const double nAx = -ay * sign, nAy = ax * sign;
+        const double nBx = -by * sign, nBy = bx * sign;
+        const PathPoint pA{v.x + float(nAx * r), v.y + float(nAy * r)};
+        const PathPoint pB{v.x + float(nBx * r), v.y + float(nBy * r)};
+        if (opt.join == StrokeOptions::Join::Miter) {
+            const double denom = 1.0 + (nAx * nBx + nAy * nBy);
+            if (denom > 1e-4) {
+                const double mx = (nAx + nBx) / denom;
+                const double my = (nAy + nBy) / denom;
+                if (std::hypot(mx, my) <= double(std::max(1.0f, opt.miterLimit))) {
+                    const PathPoint pm{v.x + float(mx * r), v.y + float(my * r)};
+                    add(v, pA, pm);
+                    add(v, pm, pB);
+                    return;
+                }
+            }
+        }
+        add(v, pA, pB);
+    };
+
+    for (PolyPiece& piece : pieces) {
+        if (piece.pts.size() < 2) continue;
+        // Con Taper/Wave subdividimos tramos largos para modular suavemente el grosor incluso en líneas rectas.
+        if (hasTaper || hasWave) {
+            const double maxStep = std::clamp(double(width) * 0.25, 2.0, 6.0);
+            std::vector<PathPoint> dense;
+            dense.reserve(piece.pts.size() * 2);
+            const size_t segs = piece.closed ? piece.pts.size() : piece.pts.size() - 1;
+            dense.push_back(piece.pts.front());
+            for (size_t i = 0; i < segs; ++i) {
+                const PathPoint& a = piece.pts[i];
+                const PathPoint& b = piece.pts[(i + 1) % piece.pts.size()];
+                const double len = std::hypot(double(b.x) - a.x, double(b.y) - a.y);
+                const int sub = std::max(1, int(std::ceil(len / maxStep)));
+                for (int s = 1; s <= sub; ++s) {
+                    if (s == sub && piece.closed && i + 1 == segs) continue;
+                    const float u = float(s) / float(sub);
+                    dense.push_back({a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u});
+                }
+            }
+            piece.pts = std::move(dense);
+        }
+
+        const size_t n = piece.pts.size();
+        const size_t segs = piece.closed ? n : n - 1;
+        std::vector<double> dist(segs + 1, 0.0);
+        for (size_t i = 0; i < segs; ++i) {
+            const PathPoint& a = piece.pts[i];
+            const PathPoint& b = piece.pts[(i + 1) % n];
+            dist[i + 1] = dist[i] + std::hypot(double(b.x) - a.x, double(b.y) - a.y);
+        }
+        const double pieceLen = std::max(1e-4, dist.back());
+        const double tStartLen = std::clamp(double(opt.taperStartLength), 0.0, 100.0) / 100.0;
+        const double tEndLen   = std::clamp(double(opt.taperEndLength), 0.0, 100.0) / 100.0;
+        const double tStartW   = std::clamp(double(opt.taperStartWidth), 0.0, 100.0) / 100.0;
+        const double tEndW     = std::clamp(double(opt.taperEndWidth), 0.0, 100.0) / 100.0;
+        const double wAmp      = std::clamp(double(opt.waveAmount), 0.0, 100.0) / 100.0;
+        const double wLenPx    = std::max(4.0, double(opt.waveLength));
+        const double wPhaseRad = double(opt.wavePhase) * kPi / 180.0;
+
+        auto halfWidthAt = [&](double d) -> float {
+            if (!hasTaper && !hasWave) return h;
+            const double u = std::clamp(d / pieceLen, 0.0, 1.0);
+            double factor = 1.0;
+            if (tStartLen > 0.001 && u < tStartLen) {
+                const double t = u / tStartLen;
+                const double smooth = t * t * (3.0 - 2.0 * t);
+                factor *= tStartW + (1.0 - tStartW) * smooth;
+            }
+            if (tEndLen > 0.001 && u > 1.0 - tEndLen) {
+                const double t = (1.0 - u) / tEndLen;
+                const double smooth = t * t * (3.0 - 2.0 * t);
+                factor *= tEndW + (1.0 - tEndW) * smooth;
+            }
+            if (wAmp > 0.001) {
+                const double wv = std::sin((d / wLenPx) * 2.0 * kPi + wPhaseRad);
+                factor *= std::max(0.05, 1.0 + wAmp * 0.65 * wv);
+            }
+            return std::max(0.15f, h * float(factor));
+        };
+
+        struct SegVec { double dx, dy, len; };
+        std::vector<SegVec> sv(segs);
+        for (size_t i = 0; i < segs; ++i) {
+            const PathPoint& a = piece.pts[i];
+            const PathPoint& b = piece.pts[(i + 1) % n];
+            const double dx = double(b.x) - a.x, dy = double(b.y) - a.y;
+            const double len = std::hypot(dx, dy);
+            sv[i] = len > 1e-6 ? SegVec{dx / len, dy / len, len} : SegVec{0, 0, 0};
+            if (len < 1e-6) continue;
+            const float ha = halfWidthAt(dist[i]);
+            const float hb = halfWidthAt(dist[i + 1]);
+            const double nx = -sv[i].dy, ny = sv[i].dx;
+            const PathPoint a0{a.x + float(nx * ha), a.y + float(ny * ha)};
+            const PathPoint a1{a.x - float(nx * ha), a.y - float(ny * ha)};
+            const PathPoint b0{b.x + float(nx * hb), b.y + float(ny * hb)};
+            const PathPoint b1{b.x - float(nx * hb), b.y - float(ny * hb)};
+            quad(a0, b0, b1, a1);
+        }
+        // Uniones en vértices interiores (y cierre si closed)
+        for (size_t i = 0; i < n; ++i) {
+            if (!piece.closed && (i == 0 || i + 1 == n)) continue;
+            const size_t prevSeg = (i + segs - 1) % segs;
+            const size_t nextSeg = i % segs;
+            if (sv[prevSeg].len < 1e-6 || sv[nextSeg].len < 1e-6) continue;
+            const float hr = halfWidthAt(dist[i]);
+            if (hasTaper || hasWave) fan(piece.pts[i], 0, 2.0 * kPi, hr);
+            else emitJoin(piece.pts[i], sv[prevSeg].dx, sv[prevSeg].dy, sv[nextSeg].dx, sv[nextSeg].dy, hr);
+        }
+        if (!piece.closed) {
+            if (sv.front().len >= 1e-6)
+                emitCap(piece.pts.front(), sv.front().dx, sv.front().dy, halfWidthAt(0.0), true);
+            if (sv.back().len >= 1e-6)
+                emitCap(piece.pts.back(), sv.back().dx, sv.back().dy, halfWidthAt(pieceLen), false);
+        }
     }
     return out;
 }
@@ -328,13 +546,13 @@ PathMesh buildPathMesh(const Path& p, float strokeWidth, float tolerance) {
 }
 
 PathMesh buildShapeMesh(const Path* fill, const std::vector<Path>& strokes,
-                         float strokeWidth, float tolerance) {
+                         float strokeWidth, float tolerance, const StrokeOptions& strokeOpt) {
     PathMesh m;
     if (fill && fill->vertices.size() >= 3)
         appendTriangles(m.fill, fillTriangles(*fill, tolerance));
     if (strokeWidth > 0)
         for (const Path& p : strokes)
-            appendTriangles(m.stroke, strokeTriangles(p, strokeWidth, tolerance));
+            appendTriangles(m.stroke, strokeTriangles(p, strokeWidth, tolerance, strokeOpt));
     return m;
 }
 

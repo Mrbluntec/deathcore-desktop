@@ -359,6 +359,19 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                 {"fill", QJsonObject{{"type", "boolean"}}}, {"fillColor", QJsonObject{{"type", "string"}}},
                 {"stroke", QJsonObject{{"type", "boolean"}}}, {"strokeColor", QJsonObject{{"type", "string"}}},
                 {"strokeWidth", QJsonObject{{"type", "number"}, {"description", "px sobre 1080"}}},
+                {"strokeCap", QJsonObject{{"type", "string"}, {"enum", QJsonArray{"round", "butt", "square"}}, {"description", "remate de las puntas"}}},
+                {"strokeJoin", QJsonObject{{"type", "string"}, {"enum", QJsonArray{"round", "miter", "bevel"}}, {"description", "unión de esquinas"}}},
+                {"miterLimit", QJsonObject{{"type", "number"}, {"description", "límite de inglete (1-50)"}}},
+                {"dashLength", QJsonObject{{"type", "number"}, {"description", "longitud de guion en px (0 = continuo)"}}},
+                {"dashGap", QJsonObject{{"type", "number"}, {"description", "hueco entre guiones en px"}}},
+                {"dashOffset", QJsonObject{{"type", "number"}, {"description", "desplazamiento del guion en px"}}},
+                {"taperStartLength", QJsonObject{{"type", "number"}, {"description", "taper de inicio (0-100 %)"}}},
+                {"taperEndLength", QJsonObject{{"type", "number"}, {"description", "taper de fin (0-100 %)"}}},
+                {"taperStartWidth", QJsonObject{{"type", "number"}, {"description", "ancho en la punta de inicio (0-100 %)"}}},
+                {"taperEndWidth", QJsonObject{{"type", "number"}, {"description", "ancho en la punta final (0-100 %)"}}},
+                {"waveAmount", QJsonObject{{"type", "number"}, {"description", "ondulación AE sobre el trazo (0-100 %)"}}},
+                {"waveLength", QJsonObject{{"type", "number"}, {"description", "longitud de onda en px"}}},
+                {"wavePhase", QJsonObject{{"type", "number"}, {"description", "fase de onda en grados"}}},
                 {"draw", QJsonObject{{"type", "string"}, {"enum", QJsonArray{"none", "in", "inout"}}, {"description", "Dibujar trazo: el contorno se dibuja al entrar (in) y se recoge al salir (inout)"}}},
                 {"drawIn", QJsonObject{{"type", "number"}}}, {"drawOut", QJsonObject{{"type", "number"}}},
                 {"trim", QJsonObject{{"type", "boolean"}, {"description", "recorte de trazados (el tm de Lottie)"}}},
@@ -1324,10 +1337,11 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
            }});
     R.add({"set_composition", "Ajustes de composición", "Proyecto",
            "Como «Ajustes de composición» de After Effects: width y height en píxeles (p. ej. 1920×1080, 1080×1920, 3840×2160), "
-           "fps (0 = el del video), duration en segundos (0 = automática, según el contenido), background \"#RRGGBB\" (\"\" = transparente). "
-           "Solo los campos que pases cambian.",
+           "fps (0 = el del video), duration en segundos (0 = automática, según el contenido), background \"#RRGGBB\" (\"\" = transparente) "
+           "y preview (\"auto\", \"full\", \"half\", \"third\", \"quarter\"). Solo los campos que pases cambian.",
            {P("width", "integer", "px"), P("height", "integer", "px"), P("fps", "number", "0 = automático"),
-            P("duration", "number", "segundos; 0 = automática"), P("background", "string", "#RRGGBB o vacío")}, Mutating | Agent | Palette,
+            P("duration", "number", "segundos; 0 = automática"), P("background", "string", "#RRGGBB o vacío"),
+            P("preview", "string", "resolución de previsualización", false, {"auto", "full", "half", "third", "quarter"})}, Mutating | Agent | Palette,
            [s](const QVariantMap& a) {
                QVariantMap m;
                if (a.contains("width")) m["width"] = a.value("width").toInt();
@@ -1335,9 +1349,37 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                if (a.contains("fps")) m["fps"] = a.value("fps").toDouble();
                if (a.contains("duration")) m["durationUs"] = qlonglong(a.value("duration").toDouble() * kUs);
                if (a.contains("background")) m["background"] = a.value("background").toString();
+               if (a.contains("preview")) {
+                   const QString pr = a.value("preview").toString().toLower();
+                   const int pVal = pr == "full" ? 1 : pr == "half" ? 2 : pr == "third" ? 3 : pr == "quarter" ? 4 : 0;
+                   m["preview"] = pVal;
+               }
                if (m.isEmpty()) return Commands::fail(QStringLiteral("Nada que cambiar."));
                s->setComposition(m);
                return Commands::ok();
+           }});
+    R.add({"viewer_controls", "Controles y vista del visor AE", "Proyecto",
+           "Consulta o cambia la resolución de previsualización del visor (auto/full/half/third/quarter), "
+           "si se dibujan los controles/manijas de capa y el tablero de transparencia alfa.",
+           {P("preview_resolution", "string", "resolución del visor", false, {"auto", "full", "half", "third", "quarter"}),
+            P("show_layer_controls", "boolean", "mostrar caja, manijas y gizmo de la capa"),
+            P("show_transparency_grid", "boolean", "mostrar cuadrícula de transparencia alfa")},
+           Agent,
+           [s](const QVariantMap& a) {
+               if (a.contains("preview_resolution")) {
+                   const QString pr = a.value("preview_resolution").toString().toLower();
+                   const int pVal = pr == "full" ? 1 : pr == "half" ? 2 : pr == "third" ? 3 : pr == "quarter" ? 4 : 0;
+                   s->setComposition({{"preview", pVal}});
+               }
+               if (a.contains("show_layer_controls")) s->setShowLayerControls(a.value("show_layer_controls").toBool());
+               if (a.contains("show_transparency_grid")) s->setShowTransparencyGrid(a.value("show_transparency_grid").toBool());
+               const int pIdx = s->composition().value("preview").toInt();
+               static const char* kResNames[] = {"auto", "full", "half", "third", "quarter"};
+               return Commands::ok({
+                   {"preview_resolution", QString::fromLatin1(kResNames[std::clamp(pIdx, 0, 4)])},
+                   {"show_layer_controls", s->showLayerControls()},
+                   {"show_transparency_grid", s->showTransparencyGrid()}
+               });
            }});
     R.add({"split_tracks_to_layers", "Separar las pistas en capas", "Línea de tiempo",
            "Reparte cada clip de una pista en su propia capa (el modelo de After Effects: capas independientes que se pisan). "

@@ -77,6 +77,7 @@ struct ShapeDraw {
     float fillColor[4] = {0.f, 0.f, 0.f, 0.f};
     float strokeColor[4] = {0.f, 0.f, 0.f, 0.f};
     float strokeWidth = 0.f;    // píxeles del lienzo
+    StrokeOptions strokeStyle;
     // El degradado del relleno o del trazo: si su tipo no es None, SUSTITUYE
     // al color plano (los canales RGB del color plano dejan de pintar; el
     // ALFA sigue mandando: un degradado con alfa cero no se dibuja ✓).

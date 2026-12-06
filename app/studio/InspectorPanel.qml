@@ -99,6 +99,24 @@ Rectangle {
         const out = []
         // Todas las secciones aplicables al clip seleccionado están siempre accesibles
         // en orden lógico de producción (el workspace solo elige la pestaña prioritaria).
+        if (kind === "camera") {
+            out.push({ id: "3d", icon: "cube", label: qsTr("Cámara 3D"), sub: qsTr("Óptica, objetivo, enfoque y DoF"), dot: true, accent: Theme.accentLight })
+            out.push({ id: "clip", icon: "clock", label: qsTr("Clip"), sub: qsTr("Tiempo y acciones"), accent: Theme.accentLight })
+            return out
+        }
+        if (kind === "light") {
+            out.push({ id: "3d", icon: "cube", label: qsTr("Luz 3D"), sub: qsTr("Tipo, intensidad, cono y sombras"), dot: true, accent: Theme.accentLight })
+            out.push({ id: "animation", icon: "anim", label: qsTr("Animación"), sub: qsTr("Keyframes de luz 3D"), badge: n(clipData.keyframes.length), accent: Theme.accentLight })
+            out.push({ id: "clip", icon: "clock", label: qsTr("Clip"), sub: qsTr("Tiempo y acciones"), accent: Theme.accentLight })
+            return out
+        }
+        if (kind === "null") {
+            out.push({ id: "transform", icon: "move", label: qsTr("Transformar"), sub: qsTr("Controlador nulo: posición, escala, giro y ancla"), accent: Theme.accentLight })
+            out.push({ id: "animation", icon: "anim", label: qsTr("Animación"), sub: qsTr("Keyframes y comportamientos"), badge: n(clipData.keyframes.length), accent: Theme.accentLight })
+            out.push({ id: "3d", icon: "cube", label: qsTr("3D"), sub: qsTr("Orientación y posición 3D"), dot: !!clipData.is3D, accent: Theme.accentLight })
+            out.push({ id: "clip", icon: "clock", label: qsTr("Clip"), sub: qsTr("Tiempo y acciones"), accent: Theme.accentLight })
+            return out
+        }
         if (visual)
             out.push({ id: "transform", icon: "move", label: qsTr("Transformar"),
                        sub: qsTr("Posición, escala, giro, opacidad y composición"),
@@ -263,6 +281,13 @@ Rectangle {
                             elide: Text.ElideMiddle
                             color: Theme.text1
                             font { family: Theme.sans; pixelSize: Theme.fontBase; weight: Font.Bold }
+                        }
+                        ChoiceChip {
+                            visible: !!ip.clipData && ip.kind === "comp"
+                            Layout.fillWidth: false
+                            text: qsTr("Abrir")
+                            current: true
+                            onClicked: Studio.openComp(ip.clipData.source)
                         }
                         Rectangle {
                             Layout.preferredHeight: 18

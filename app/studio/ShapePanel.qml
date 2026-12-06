@@ -11,6 +11,7 @@ ColumnLayout {
     property var insp: null
     property int clipId: 0
     property var shape: null
+    property bool showAdvancedStroke: false
     spacing: Theme.s2
 
     function trimPropKey(suffix) {
@@ -467,6 +468,50 @@ ColumnLayout {
     }
     GradientEditor { which: "stroke" }
     Slide { visible: sp.isLine || (!!sp.current && sp.current.stroke) || (!!sp.current && sp.current.draw !== "none"); label: qsTr("Grosor"); key: "strokeWidth"; value: sp.current ? sp.current.strokeWidth : 10; from: 1; to: 60; step: 1; suffix: " px" }
+
+    // Estilo avanzado de trazo AE (Cap, Join, Guiones, Taper y Ondulación)
+    readonly property bool hasVisibleStroke: sp.isLine || (!!sp.current && (sp.current.stroke || sp.current.draw !== "none" || sp.current.trim))
+    RowLayout {
+        Layout.fillWidth: true
+        visible: sp.hasVisibleStroke
+        Lbl { Layout.fillWidth: true; text: qsTr("Punta") }
+        Repeater {
+            model: [["round", qsTr("Redonda")], ["butt", qsTr("Plana")], ["square", qsTr("Cuadrada")]]
+            ChoiceChip { required property var modelData; text: modelData[1]; current: (sp.current ? (sp.current.strokeCap || "round") : "round") === modelData[0]; onClicked: sp.set("strokeCap", modelData[0]) }
+        }
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        visible: sp.hasVisibleStroke
+        Lbl { Layout.fillWidth: true; text: qsTr("Unión") }
+        Repeater {
+            model: [["round", qsTr("Redonda")], ["miter", qsTr("Inglete")], ["bevel", qsTr("Bisel")]]
+            ChoiceChip { required property var modelData; text: modelData[1]; current: (sp.current ? (sp.current.strokeJoin || "round") : "round") === modelData[0]; onClicked: sp.set("strokeJoin", modelData[0]) }
+        }
+    }
+    Slide { visible: sp.hasVisibleStroke && !!sp.current && sp.current.strokeJoin === "miter"; label: qsTr("Inglete"); key: "miterLimit"; value: sp.current && sp.current.miterLimit ? sp.current.miterLimit : 4; from: 1; to: 20; step: 0.5 }
+    ChoiceChip {
+        visible: sp.hasVisibleStroke
+        Layout.fillWidth: true
+        text: sp.showAdvancedStroke ? qsTr("▾ Ocultar guiones, Taper y Wave") : qsTr("▸ Guiones, Taper y Ondulación (AE)")
+        current: sp.showAdvancedStroke || (!!sp.current && (sp.current.dashLength > 0 || sp.current.taperStartLength > 0 || sp.current.taperEndLength > 0 || sp.current.waveAmount > 0))
+        onClicked: sp.showAdvancedStroke = !sp.showAdvancedStroke
+    }
+    ColumnLayout {
+        visible: sp.hasVisibleStroke && (sp.showAdvancedStroke || (!!sp.current && (sp.current.dashLength > 0 || sp.current.taperStartLength > 0 || sp.current.taperEndLength > 0 || sp.current.waveAmount > 0)))
+        Layout.fillWidth: true
+        spacing: Theme.s1
+        Slide { label: qsTr("Guion"); key: "dashLength"; value: sp.current ? (sp.current.dashLength || 0) : 0; from: 0; to: 120; step: 1; suffix: " px" }
+        Slide { visible: !!sp.current && sp.current.dashLength > 0; label: qsTr("Hueco"); key: "dashGap"; value: sp.current ? (sp.current.dashGap || 0) : 0; from: 0; to: 120; step: 1; suffix: " px" }
+        Slide { visible: !!sp.current && sp.current.dashLength > 0; label: qsTr("Fase"); key: "dashOffset"; value: sp.current ? (sp.current.dashOffset || 0) : 0; from: -200; to: 200; step: 1; suffix: " px" }
+        Slide { label: qsTr("Taper inicio"); key: "taperStartLength"; value: sp.current ? (sp.current.taperStartLength || 0) : 0; from: 0; to: 100; step: 1; suffix: " %" }
+        Slide { visible: !!sp.current && sp.current.taperStartLength > 0; label: qsTr("Ancho inicio"); key: "taperStartWidth"; value: sp.current ? (sp.current.taperStartWidth || 0) : 0; from: 0; to: 100; step: 1; suffix: " %" }
+        Slide { label: qsTr("Taper fin"); key: "taperEndLength"; value: sp.current ? (sp.current.taperEndLength || 0) : 0; from: 0; to: 100; step: 1; suffix: " %" }
+        Slide { visible: !!sp.current && sp.current.taperEndLength > 0; label: qsTr("Ancho fin"); key: "taperEndWidth"; value: sp.current ? (sp.current.taperEndWidth || 0) : 0; from: 0; to: 100; step: 1; suffix: " %" }
+        Slide { label: qsTr("Onda"); key: "waveAmount"; value: sp.current ? (sp.current.waveAmount || 0) : 0; from: 0; to: 100; step: 1; suffix: " %" }
+        Slide { visible: !!sp.current && sp.current.waveAmount > 0; label: qsTr("Long. onda"); key: "waveLength"; value: sp.current && sp.current.waveLength ? sp.current.waveLength : 60; from: 10; to: 300; step: 1; suffix: " px" }
+        Slide { visible: !!sp.current && sp.current.waveAmount > 0; label: qsTr("Fase onda"); key: "wavePhase"; value: sp.current ? (sp.current.wavePhase || 0) : 0; from: -360; to: 360; step: 1; suffix: "°" }
+    }
 
     Lbl { text: qsTr("Dibujar trazo") }
     RowLayout {

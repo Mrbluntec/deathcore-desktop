@@ -135,6 +135,19 @@ static uint64_t shapeSignature(const ShapeDraw& d) {
         mix(std::bit_cast<uint32_t>(d.strokeColor[i]));
     }
     mix(std::bit_cast<uint32_t>(d.strokeWidth));
+    mix(int(d.strokeStyle.cap));
+    mix(int(d.strokeStyle.join));
+    mix(std::bit_cast<uint32_t>(d.strokeStyle.miterLimit));
+    mix(std::bit_cast<uint32_t>(d.strokeStyle.dashLength));
+    mix(std::bit_cast<uint32_t>(d.strokeStyle.dashGap));
+    mix(std::bit_cast<uint32_t>(d.strokeStyle.dashOffset));
+    mix(std::bit_cast<uint32_t>(d.strokeStyle.taperStartLength));
+    mix(std::bit_cast<uint32_t>(d.strokeStyle.taperEndLength));
+    mix(std::bit_cast<uint32_t>(d.strokeStyle.taperStartWidth));
+    mix(std::bit_cast<uint32_t>(d.strokeStyle.taperEndWidth));
+    mix(std::bit_cast<uint32_t>(d.strokeStyle.waveAmount));
+    mix(std::bit_cast<uint32_t>(d.strokeStyle.waveLength));
+    mix(std::bit_cast<uint32_t>(d.strokeStyle.wavePhase));
     mixGrad(d.fillGrad);
     mixGrad(d.strokeGrad);
     mix(int(d.mergeOp));
@@ -1444,7 +1457,7 @@ bool FrameRenderer::drawShapes(VkCommandBuffer cmd, const std::vector<ShapeDraw>
             // La teselación va fina (0,2 px ✓): la forma se parece a la que
             // dibuja Qt en la CPU ✓ (el borde es lo único que se distingue ✓).
             pathRenderer_.setMesh(key, sig, buildShapeMesh(
-                d.fill.vertices.empty() ? nullptr : &fill, strokes, d.strokeWidth, 0.2f));
+                d.fill.vertices.empty() ? nullptr : &fill, strokes, d.strokeWidth, 0.2f, d.strokeStyle));
         }
         // Los colores van PREMULTIPLICADOS (como todo el compositor ✓).
         const float fill[4] = {d.fillColor[0] * d.fillColor[3], d.fillColor[1] * d.fillColor[3],
