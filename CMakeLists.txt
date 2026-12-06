@@ -273,7 +273,17 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
         # H.264 con fotogramas B y un fotograma clave por segundo) y comprueba que
         # cada fotograma es el mismo de corrido que saltando.
         find_program(FFMPEG_EXECUTABLE ffmpeg)
+        set(_dcore_has_libx264 FALSE)
         if(FFMPEG_EXECUTABLE)
+            execute_process(
+                COMMAND "${FFMPEG_EXECUTABLE}" -hide_banner -encoders
+                OUTPUT_VARIABLE _dcore_ff_encoders
+                ERROR_QUIET)
+            if(_dcore_ff_encoders MATCHES "libx264")
+                set(_dcore_has_libx264 TRUE)
+            endif()
+        endif()
+        if(_dcore_has_libx264)
             set(DCORE_TEST_CLIP ${CMAKE_CURRENT_BINARY_DIR}/test_clip.mp4)
             add_custom_command(OUTPUT ${DCORE_TEST_CLIP}
                 COMMAND ${FFMPEG_EXECUTABLE} -loglevel error -y -f lavfi -i testsrc2=size=640x360:rate=30
@@ -284,7 +294,7 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
             dcore_warnings(dcore_video_tests)
             add_test(NAME dcore_video_tests COMMAND dcore_video_tests ${DCORE_TEST_CLIP})
         else()
-            message(STATUS "dcore: sin el programa ffmpeg no se generan las pruebas de video")
+            message(STATUS "dcore: sin ffmpeg con libx264 no se generan las pruebas de video")
         endif()
 
         # Dibuja un fotograma real fuera de pantalla con las capas de validación.
