@@ -74,6 +74,8 @@ Rectangle {
         return (Studio.composition && Studio.composition.camera && Studio.composition.camera.props) ? Studio.composition.camera.props[name] : null
     }
     function lightPropData(name) {
+        if (clipData && clipData.kind === "light" && clipData.light && clipData.light.props)
+            return clipData.light.props[name] || null
         return (Studio.composition && Studio.composition.light && Studio.composition.light.props) ? Studio.composition.light.props[name] : null
     }
     readonly property bool isText: !!clipData && clipData.kind === "text"
@@ -113,7 +115,7 @@ Rectangle {
         if (visual)
             out.push({ id: "masks", icon: "mask", label: qsTr("Máscaras"), sub: qsTr("Caminos Bézier y propiedades animables"), badge: n(clipData.masks ? clipData.masks.length : 0), accent: Theme.accentLight })
         if (visual)
-            out.push({ id: "3d", icon: "cube", label: qsTr("3D"), sub: qsTr("Modelo 3D, profundidad, cámara y luz"), dot: !!clipData.is3D || kind === "model3d", accent: Theme.accentLight })
+            out.push({ id: "3d", icon: "cube", label: kind === "light" ? qsTr("Luz 3D") : qsTr("3D"), sub: qsTr("Modelo 3D, profundidad, cámara y luz"), dot: !!clipData.is3D || kind === "model3d" || kind === "light", accent: Theme.accentLight })
         if (kind === "video")
             out.push({ id: "tracking", icon: "target", label: qsTr("Tracking"), sub: qsTr("Seguir un rasgo o estabilizar la cámara"), accent: Theme.accentLight })
         if (kind === "video" || kind === "audio" || kind === "comp")

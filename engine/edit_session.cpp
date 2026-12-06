@@ -727,6 +727,18 @@ Property<float>* resolveLightProp(Light3DData& lt, const std::string& prop, floa
         if (clampVal) *clampVal = std::clamp(*clampVal, 0.f, 2.f);
         return &lt.fillIntensity;
     }
+    if (prop == "cone_feather") {
+        if (clampVal) *clampVal = std::clamp(*clampVal, 0.f, 100.f);
+        return &lt.coneFeather;
+    }
+    if (prop == "color_r") { if (clampVal) *clampVal = std::clamp(*clampVal, 0.f, 1.f); return &lt.colorR; }
+    if (prop == "color_g") { if (clampVal) *clampVal = std::clamp(*clampVal, 0.f, 1.f); return &lt.colorG; }
+    if (prop == "color_b") { if (clampVal) *clampVal = std::clamp(*clampVal, 0.f, 1.f); return &lt.colorB; }
+    if (prop == "poi_x") return &lt.poiX;
+    if (prop == "poi_y") return &lt.poiY;
+    if (prop == "poi_z") return &lt.poiZ;
+    if (prop == "casts_shadows") { if (clampVal) *clampVal = *clampVal >= 0.5f ? 1.f : 0.f; return &lt.castsShadows; }
+    if (prop == "shadow_darkness") { if (clampVal) *clampVal = std::clamp(*clampVal, 0.f, 100.f); return &lt.shadowDarkness; }
     return nullptr;
 }
 } // namespace
@@ -892,6 +904,170 @@ bool EditSession::resetLightProperty(const std::string& prop) {
         Property<float>* p = resolveLightProp(tl.light, prop);
         if (!p || p->keys().empty()) return false;
         p->setKeys({});
+        return true;
+    });
+}
+
+ClipId EditSession::addLightLayer(TimeUs start, TimeUs dur, const Light3DData* withValues) {
+    ClipId created = 0;
+    const TimeUs s = std::max<TimeUs>(0, start);
+    const TimeUs d = std::max<TimeUs>(200'000, dur);
+    store_.editTrackedIf([&](Timeline& tl) -> bool {
+        TrackId tr = TrackId(tl.videoTracks().size());
+        for (size_t i = 1; i < tl.videoTracks().size(); ++i) {
+            if (tl.videoTracks()[i]->type() != TrackType::Secondary) continue;
+            bool busy = false;
+            for (auto& existing : tl.videoTracks()[i]->clips_)
+                if (existing->start < s + d && existing->end() > s) { busy = true; break; }
+            if (!busy) { tr = TrackId(i); break; }
+        }
+        if (tr >= tl.videoTracks().size()) tr = tl.addSecondaryTrack();
+        auto c = std::make_unique<Clip>();
+        c->id = tl.nextClipId();
+        c->start = s;
+        c->duration = d;
+        c->light = std::make_unique<Light3DData>(withValues ? *withValues : Light3DData{});
+        c->light->enabled = true;
+        c->text.bitmapPath = "light3d:";
+        if (Clip* added = tl.addClip(tr, std::move(c))) created = added->id;
+        return created != 0;
+    });
+    return created;
+}
+
+bool EditSession::setLightLayerProperty(ClipId clipId, const std::string& prop, float value, TimeUs at) {
+    if (!std::isfinite(value)) return false;
+    return store_.editTrackedIf([&](Timeline& tl) -> bool {
+        Clip* c = findClipMut(tl, clipId);
+        if (!c || !c->light) return false;
+        if (prop == "enabled") {
+            const bool on = value >= 0.5f;
+            if (c->light->enabled == on) return false;
+            c->light->enabled = on;
+            return true;
+        }
+        float v = value;
+        Property<float>* p = resolveLightProp(*c->light, prop, &v);
+        if (!p) return false;
+        c->light->enabled = true;
+        if (isAnimated(*p)) {
+            const auto* k = keyAt(*p, at);
+            p->setKey(k ? k->t : at, v, k ? k->mode : Interp::Linear);
+        } else {
+            p->setKeys({{0, v, Interp::Linear}});
+        }
+        return true;
+    });
+}
+
+bool EditSession::toggleLightLayerKeyframe(ClipId clipId, const std::string& prop, TimeUs at) {
+    return store_.editTrackedIf([&](Timeline& tl) -> bool {
+        Clip* c = findClipMut(tl, clipId);
+        if (!c || !c->light) return false;
+        Property<float>* p = resolveLightProp(*c->light, prop);
+        if (!p) return false;
+        c->light->enabled = true;
+        const TimeUs t = at == 0 ? 1 : at;
+        const bool removing = isAnimated(*p) && keyAt(*p, at);
+        if (removing) {
+            if (const auto* k = keyAt(*p, at)) p->removeKey(k->t);
+        } else {
+            const float v = p->evaluate(at);
+            if (!isAnimated(*p)) p->setKeys({{t, v, Interp::Linear}});
+            else p->setKey(t, v, Interp::Linear);
+        }
+        return true;
+    });
+}
+
+bool EditSession::resetLightLayerProperty(ClipId clipId, const std::string& prop) {
+    return store_.editTrackedIf([&](Timeline& tl) -> bool {
+        Clip* c = findClipMut(tl, clipId);
+        if (!c || !c->light) return false;
+        Property<float>* p = resolveLightProp(*c->light, prop);
+        if (!p || p->keys().empty()) return false;
+        p->setKeys({});
+        return true;
+    });
+}
+
+// Órbita de Cámara 3D estilo After Effects (Two-Node Camera alrededor del Punto de Interés)
+bool EditSession::orbitCamera(float dYawDeg, float dPitchDeg, TimeUs at) {
+    if (!std::isfinite(dYawDeg) || !std::isfinite(dPitchDeg)) return false;
+    return store_.editTrackedIf([&](Timeline& tl) -> bool {
+        ClipId owner = 0;
+        Camera3DData& cam = *editingCameraMut(tl, at, &owner);
+        if (!owner) tl.camera.enabled = true;
+        cam.enabled = true;
+        const float px = cam.poiX.evaluate(at), py = cam.poiY.evaluate(at), pz = cam.poiZ.evaluate(at);
+        const float cx = cam.posX.evaluate(at), cy = cam.posY.evaluate(at), cz = cam.posZ.evaluate(at);
+        float dx = cx - px, dy = cy - py, dz = cz - pz;
+        float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
+        if (dist < 10.f) { dx = 0.f; dy = 0.f; dz = -1158.f; dist = 1158.f; }
+        constexpr float kRad = 3.14159265358979f / 180.f;
+        float yaw = std::atan2(dx, -dz) + dYawDeg * kRad;
+        float pitch = std::asin(std::clamp(dy / dist, -0.99f, 0.99f)) + dPitchDeg * kRad;
+        pitch = std::clamp(pitch, -1.48f, 1.48f); // ±85° sin gimbal flip
+        const float cp = std::cos(pitch);
+        const float nx = px + dist * cp * std::sin(yaw);
+        const float ny = py + dist * std::sin(pitch);
+        const float nz = pz - dist * cp * std::cos(yaw);
+        auto setP = [&](Property<float>& p, float val) {
+            if (isAnimated(p)) { const auto* k = keyAt(p, at); p.setKey(k ? k->t : at, val, k ? k->mode : Interp::Linear); }
+            else p.setKeys({{0, val, Interp::Linear}});
+        };
+        setP(cam.posX, nx); setP(cam.posY, ny); setP(cam.posZ, nz);
+        return true;
+    });
+}
+
+bool EditSession::panCamera(float dxPx, float dyPx, TimeUs at) {
+    if (!std::isfinite(dxPx) || !std::isfinite(dyPx)) return false;
+    return store_.editTrackedIf([&](Timeline& tl) -> bool {
+        ClipId owner = 0;
+        Camera3DData& cam = *editingCameraMut(tl, at, &owner);
+        if (!owner) tl.camera.enabled = true;
+        cam.enabled = true;
+        const Camera3D c = cam.camera(at);
+        // Base derecha y arriba de la cámara a partir de su cuaternión
+        const Mat4 R = mat4FromQuat(c.rot);
+        const float rx = R.at(0, 0), ry = R.at(0, 1), rz = R.at(0, 2);
+        const float ux = R.at(1, 0), uy = R.at(1, 1), uz = R.at(1, 2);
+        const float mx = -dxPx * rx + dyPx * ux;
+        const float my = -dxPx * ry + dyPx * uy;
+        const float mz = -dxPx * rz + dyPx * uz;
+        auto shiftP = [&](Property<float>& p, float delta) {
+            const float val = p.evaluate(at) + delta;
+            if (isAnimated(p)) { const auto* k = keyAt(p, at); p.setKey(k ? k->t : at, val, k ? k->mode : Interp::Linear); }
+            else p.setKeys({{0, val, Interp::Linear}});
+        };
+        shiftP(cam.posX, mx); shiftP(cam.posY, my); shiftP(cam.posZ, mz);
+        shiftP(cam.poiX, mx); shiftP(cam.poiY, my); shiftP(cam.poiZ, mz);
+        return true;
+    });
+}
+
+bool EditSession::dollyCamera(float dzPx, TimeUs at) {
+    if (!std::isfinite(dzPx)) return false;
+    return store_.editTrackedIf([&](Timeline& tl) -> bool {
+        ClipId owner = 0;
+        Camera3DData& cam = *editingCameraMut(tl, at, &owner);
+        if (!owner) tl.camera.enabled = true;
+        cam.enabled = true;
+        const float px = cam.poiX.evaluate(at), py = cam.poiY.evaluate(at), pz = cam.poiZ.evaluate(at);
+        const float cx = cam.posX.evaluate(at), cy = cam.posY.evaluate(at), cz = cam.posZ.evaluate(at);
+        float dx = cx - px, dy = cy - py, dz = cz - pz;
+        float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
+        if (dist < 10.f) { dx = 0.f; dy = 0.f; dz = -1158.f; dist = 1158.f; }
+        const float newDist = std::clamp(dist + dzPx, 120.f, 8000.f);
+        const float ratio = newDist / dist;
+        auto setP = [&](Property<float>& p, float val) {
+            if (isAnimated(p)) { const auto* k = keyAt(p, at); p.setKey(k ? k->t : at, val, k ? k->mode : Interp::Linear); }
+            else p.setKeys({{0, val, Interp::Linear}});
+        };
+        setP(cam.posX, px + dx * ratio);
+        setP(cam.posY, py + dy * ratio);
+        setP(cam.posZ, pz + dz * ratio);
         return true;
     });
 }

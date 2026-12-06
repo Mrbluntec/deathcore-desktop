@@ -247,6 +247,11 @@ public:
     Q_INVOKABLE void setCameraProperty(const QString& prop, double value);
     Q_INVOKABLE void setLightEnabled(bool enabled);
     Q_INVOKABLE void setLightProperty(const QString& prop, double value);
+    Q_INVOKABLE void addLightLayer(const QVariantMap& opts = {});
+    Q_INVOKABLE void setLightLayerProperty(int clipId, const QString& prop, double value);
+    Q_INVOKABLE void orbitCamera(double dYawDeg, double dPitchDeg);
+    Q_INVOKABLE void panCamera(double dxPx, double dyPx);
+    Q_INVOKABLE void dollyCamera(double dzPx);
     // El transform de la CAPA (la pista entera): la propiedad en todos los
     // clips de la pista del clip dado.
     Q_INVOKABLE void setLayerProperty(int clipId, const QString& prop, double value);
@@ -556,6 +561,11 @@ signals:
     void reqSetCameraProperty(const QString& prop, double value);
     void reqSetLightEnabled(bool enabled);
     void reqSetLightProperty(const QString& prop, double value);
+    void reqAddLightLayer(const QVariantMap& opts);
+    void reqSetLightLayerProperty(quint32 clipId, const QString& prop, double value);
+    void reqOrbitCamera(double dYawDeg, double dPitchDeg);
+    void reqPanCamera(double dxPx, double dyPx);
+    void reqDollyCamera(double dzPx);
     void reqSetLayerProperty(quint32 clipId, const QString& prop, double value);
     void reqSetLayerTransform(quint32 clipId, const QString& prop, double value);
     void reqToggleLayerKeyframe(quint32 clipId, const QString& prop);

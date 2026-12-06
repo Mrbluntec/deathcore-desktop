@@ -362,6 +362,11 @@ public:
     // composición). isCameraLayer() para distinguirlas.
     std::unique_ptr<Camera3DData> cam;
     bool isCameraLayer() const { return cam != nullptr; }
+    // ESCRITORIO · Capas de Luz 3D estilo After Effects (múltiples luces simultáneas en la escena)
+    std::unique_ptr<Light3DData> light;
+    bool isLightLayer() const { return light != nullptr; }
+    // Modelo 3D volumétrico real (model3d:): se renderiza en la escena 3D unificada con Z-buffer y sombras.
+    bool isVolumetric3D() const { return text.bitmapPath.rfind("model3d:", 0) == 0; }
     // ESCRITORIO · «Seguir a» (emparentar): hereda el movimiento de parentId.
     // parentInv = inversa del mundo del padre al enlazar (a b c d tx ty, por
     // columnas), para que no salte. Ver transform_world.h.
@@ -469,6 +474,13 @@ public:
             for (auto* p : {&k.posX, &k.posY, &k.posZ, &k.rotX, &k.rotY, &k.rotZ,
                             &k.poiX, &k.poiY, &k.poiZ, &k.fov, &k.dofFocus,
                             &k.dofAperture, &k.dofBlur, &k.irisRotation}) p->shiftTime(delta);
+        }
+        if (light) {
+            Light3DData& l = *light;
+            for (auto* p : {&l.posX, &l.posY, &l.posZ, &l.poiX, &l.poiY, &l.poiZ,
+                            &l.intensity, &l.ambient, &l.specular, &l.shininess,
+                            &l.lightType, &l.coneAngle, &l.coneFeather, &l.fillIntensity,
+                            &l.colorR, &l.colorG, &l.colorB, &l.castsShadows, &l.shadowDarkness}) p->shiftTime(delta);
         }
         for (auto* p : {&opacity, &volume, &eqLowDb, &eqMidDb, &eqHighDb,
                        &pitchSemitones, &reverbRoomSize, &reverbWetDry, &noiseGateAmount,
@@ -593,6 +605,7 @@ private:
           layer3d(o.layer3d),
           tracker(o.tracker),
           cam(o.cam ? std::make_unique<Camera3DData>(*o.cam) : nullptr),
+          light(o.light ? std::make_unique<Light3DData>(*o.light) : nullptr),
           parentId(o.parentId),
           motionBlur(o.motionBlur),
           behaviors(o.behaviors),

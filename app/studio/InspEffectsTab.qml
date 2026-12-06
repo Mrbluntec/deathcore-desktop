@@ -19,6 +19,11 @@ ColumnLayout {
 
     readonly property var animPresets: [
         { id: "deep_glow",          label: qsTr("Deep Glow 2"),             desc: qsTr("Resplandor físico con caída inversa y umbral suave") },
+        { id: "cc_light_burst",     label: qsTr("Estallido de luz (AE)"),   desc: qsTr("CC Light Burst 2.5 con rayos volumétricos desde el sujeto") },
+        { id: "cc_glass",           label: qsTr("Vidrio líquido (CC Glass)"), desc: qsTr("Refracción 3D especular y relieve de cristal sobre capa") },
+        { id: "cc_toner",           label: qsTr("Tritono (CC Toner)"),      desc: qsTr("Gradación de 3 tonos cinematográficos sombras/medios/luces") },
+        { id: "cc_page_turn",       label: qsTr("Doblez de página 3D"),     desc: qsTr("CC Page Turn en cilindro 3D animable con sombreado") },
+        { id: "cel_toon",           label: qsTr("Cartoon / Cómic"),         desc: qsTr("Cuantización cel-shading y contorno de tinta AE") },
         { id: "lens_flare",         label: qsTr("Destello óptico"),         desc: qsTr("Lens Flare anamórfico con iris cromático y rayos solares") },
         { id: "light_wrap",         label: qsTr("Envoltura de luz"),        desc: qsTr("Integra bordes alfa con luz ambiental (estilo AE/Nuke)") },
         { id: "bevel_alpha",        label: qsTr("Bisel Alfa 3D"),           desc: qsTr("Bisel especular iluminado sobre los bordes de logos y textos") },
@@ -39,9 +44,9 @@ ColumnLayout {
     ]
 
     function catOf(id) {
-        if (/blur|glow|vignette|light_sweep|light_wrap|lens_flare|bevel_alpha|dof/.test(id)) return "light_blur"
-        if (/warp|twirl|bulge|displace|tile|fisheye|linear_wipe|venetian_blinds|bend_it|corner_pin|ripple|mirror|kaleidoscope/.test(id)) return "distort"
-        if (/color|sepia|black_white|wheel|curve|lut|hsl|day_night|teal|cinematic|invert|look_|filter_|duo_tone/.test(id)) return "color"
+        if (/blur|glow|vignette|light_sweep|light_wrap|lens_flare|bevel_alpha|light_burst|dof/.test(id)) return "light_blur"
+        if (/warp|twirl|bulge|displace|tile|fisheye|linear_wipe|venetian_blinds|bend_it|corner_pin|page_turn|glass|ripple|mirror|kaleidoscope/.test(id)) return "distort"
+        if (/color|sepia|black_white|wheel|curve|lut|hsl|day_night|teal|cinematic|invert|toner|toon|look_|filter_|duo_tone/.test(id)) return "color"
         return "other"
     }
 

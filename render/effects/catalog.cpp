@@ -1565,6 +1565,125 @@ private:
     struct Params { float centerX, centerY, amount, spin; };
 };
 
+// ── 5 Shaders adicionales de After Effects 2027 (CycoreFX / Stylize) ──
+
+class CCGlassEffect : public GpuEffectNode {
+public:
+    Property<float> bumpHeight{1.4f}, softness{0.012f}, displacement{0.05f}, lightAngle{-45.f}, specular{1.1f};
+
+    explicit CCGlassEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/cc_glass.frag.spv",
+             sizeof(Params), "cc_glass");
+        addParam("bumpHeight", &bumpHeight);
+        addParam("softness", &softness);
+        addParam("displacement", &displacement);
+        addParam("lightAngle", &lightAngle);
+        addParam("specular", &specular);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->bumpHeight   = bumpHeight.evaluate(t);
+        p->softness     = softness.evaluate(t);
+        p->displacement = displacement.evaluate(t);
+        p->lightAngle   = lightAngle.evaluate(t);
+        p->specular     = specular.evaluate(t);
+    }
+private:
+    struct Params { float bumpHeight, softness, displacement, lightAngle, specular; };
+};
+
+class CCLightBurstEffect : public GpuEffectNode {
+public:
+    Property<float> centerX{0.5f}, centerY{0.5f}, rayLength{0.45f}, intensity{1.2f};
+
+    explicit CCLightBurstEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/cc_light_burst.frag.spv",
+             sizeof(Params), "cc_light_burst");
+        addParam("centerX", &centerX);
+        addParam("centerY", &centerY);
+        addParam("rayLength", &rayLength);
+        addParam("intensity", &intensity);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->centerX   = centerX.evaluate(t);
+        p->centerY   = centerY.evaluate(t);
+        p->rayLength = rayLength.evaluate(t);
+        p->intensity = intensity.evaluate(t);
+    }
+private:
+    struct Params { float centerX, centerY, rayLength, intensity; };
+};
+
+class CCTonerEffect : public GpuEffectNode {
+public:
+    Property<float> blend{0.75f}, warmth{0.15f}, hueShift{0.0f}, contrast{1.15f};
+
+    explicit CCTonerEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/cc_toner.frag.spv",
+             sizeof(Params), "cc_toner");
+        addParam("blend", &blend);
+        addParam("warmth", &warmth);
+        addParam("hueShift", &hueShift);
+        addParam("contrast", &contrast);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->blend    = blend.evaluate(t);
+        p->warmth   = warmth.evaluate(t);
+        p->hueShift = hueShift.evaluate(t);
+        p->contrast = contrast.evaluate(t);
+    }
+private:
+    struct Params { float blend, warmth, hueShift, contrast; };
+};
+
+class CCPageTurnEffect : public GpuEffectNode {
+public:
+    Property<float> foldProgress{0.25f}, angleDeg{32.f}, radius{0.14f}, backOpacity{0.85f};
+
+    explicit CCPageTurnEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/cc_page_turn.frag.spv",
+             sizeof(Params), "cc_page_turn");
+        addParam("foldProgress", &foldProgress);
+        addParam("angleDeg", &angleDeg);
+        addParam("radius", &radius);
+        addParam("backOpacity", &backOpacity);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->foldProgress = foldProgress.evaluate(t);
+        p->angleDeg     = angleDeg.evaluate(t);
+        p->radius       = radius.evaluate(t);
+        p->backOpacity  = backOpacity.evaluate(t);
+    }
+private:
+    struct Params { float foldProgress, angleDeg, radius, backOpacity; };
+};
+
+class CelToonEffect : public GpuEffectNode {
+public:
+    Property<float> levels{5.f}, edgeStrength{1.0f}, edgeThreshold{0.25f}, saturation{1.25f};
+
+    explicit CelToonEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/cel_toon.frag.spv",
+             sizeof(Params), "cel_toon");
+        addParam("levels", &levels);
+        addParam("edgeStrength", &edgeStrength);
+        addParam("edgeThreshold", &edgeThreshold);
+        addParam("saturation", &saturation);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->levels        = levels.evaluate(t);
+        p->edgeStrength  = edgeStrength.evaluate(t);
+        p->edgeThreshold = edgeThreshold.evaluate(t);
+        p->saturation    = saturation.evaluate(t);
+    }
+private:
+    struct Params { float levels, edgeStrength, edgeThreshold, saturation; };
+};
+
 // Fin de stylize/distort — continuar con el resto del catálogo existente.
 
 class AsciiArtEffect : public GpuEffectNode {
@@ -2581,6 +2700,11 @@ void registerCatalog([[maybe_unused]] VulkanContext& ctx) {
     EffectRegistry::reg("bevel_alpha",      [](VulkanContext& c){ return std::make_unique<BevelAlphaEffect>(c); });
     EffectRegistry::reg("lens_flare",       [](VulkanContext& c){ return std::make_unique<LensFlareEffect>(c); });
     EffectRegistry::reg("radial_blur",      [](VulkanContext& c){ return std::make_unique<RadialBlurEffect>(c); });
+    EffectRegistry::reg("cc_glass",         [](VulkanContext& c){ return std::make_unique<CCGlassEffect>(c); });
+    EffectRegistry::reg("cc_light_burst",   [](VulkanContext& c){ return std::make_unique<CCLightBurstEffect>(c); });
+    EffectRegistry::reg("cc_toner",         [](VulkanContext& c){ return std::make_unique<CCTonerEffect>(c); });
+    EffectRegistry::reg("cc_page_turn",     [](VulkanContext& c){ return std::make_unique<CCPageTurnEffect>(c); });
+    EffectRegistry::reg("cel_toon",         [](VulkanContext& c){ return std::make_unique<CelToonEffect>(c); });
     EffectRegistry::reg("ascii_art",      [](VulkanContext& c){ return std::make_unique<AsciiArtEffect>(c); });
     EffectRegistry::reg("heat_haze",      [](VulkanContext& c){ return std::make_unique<HeatHazeEffect>(c); });
     EffectRegistry::reg("filter_film_portra",   [](VulkanContext& c){ return std::make_unique<FilmPortraEffect>(c); });

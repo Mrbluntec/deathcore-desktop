@@ -118,6 +118,11 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
     });
     connect(this, &StudioController::reqSetLightEnabled, W, &PreviewWorker::setLightEnabled);
     connect(this, &StudioController::reqSetLightProperty, W, &PreviewWorker::setLightProperty);
+    connect(this, &StudioController::reqAddLightLayer, W, &PreviewWorker::addLightLayer);
+    connect(this, &StudioController::reqSetLightLayerProperty, W, &PreviewWorker::setLightLayerProperty);
+    connect(this, &StudioController::reqOrbitCamera, W, &PreviewWorker::orbitCamera);
+    connect(this, &StudioController::reqPanCamera, W, &PreviewWorker::panCamera);
+    connect(this, &StudioController::reqDollyCamera, W, &PreviewWorker::dollyCamera);
     connect(this, &StudioController::reqSetLayerProperty, W, &PreviewWorker::setLayerProperty);
     connect(this, &StudioController::reqSetLayerTransform, W, &PreviewWorker::setLayerTransform);
     connect(this, &StudioController::reqToggleLayerKeyframe, W, &PreviewWorker::toggleLayerKeyframe);
@@ -474,6 +479,11 @@ void StudioController::clearTracking(int clipId) { if (clipId > 0) emit reqClear
 void StudioController::downloadVoiceModel(const QString& lang) { emit reqDownloadVoiceModel(lang); }
 void StudioController::setLightEnabled(bool enabled) { emit reqSetLightEnabled(enabled); }
 void StudioController::setLightProperty(const QString& prop, double value) { emit reqSetLightProperty(prop, value); }
+void StudioController::addLightLayer(const QVariantMap& opts) { emit reqAddLightLayer(opts); }
+void StudioController::setLightLayerProperty(int clipId, const QString& prop, double value) { if (clipId > 0) emit reqSetLightLayerProperty(quint32(clipId), prop, value); }
+void StudioController::orbitCamera(double dYawDeg, double dPitchDeg) { emit reqOrbitCamera(dYawDeg, dPitchDeg); }
+void StudioController::panCamera(double dxPx, double dyPx) { emit reqPanCamera(dxPx, dyPx); }
+void StudioController::dollyCamera(double dzPx) { emit reqDollyCamera(dzPx); }
 void StudioController::setLayerProperty(int clipId, const QString& prop, double value) {
     if (clipId > 0) emit reqSetLayerProperty(quint32(clipId), prop, value);
 }

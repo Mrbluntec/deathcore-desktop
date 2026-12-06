@@ -21,6 +21,7 @@ Rectangle {
     property bool easingCardOpen: true
     property int easingMode: 2          // 2 = Easy Ease por defecto
     property int eqSubTab: 0            // 0 EQ multibanda · 1 Espectro · 2 Loudness
+    property bool orbitMode: false
     property string activeMotionTool: "select"
 
     signal selectClip(int id)
@@ -122,6 +123,17 @@ Rectangle {
                 Item { Layout.fillWidth: true }
 
                 ChoiceChip {
+                    visible: viewer.workspace === 0 || viewer.workspace === 1
+                    Layout.fillWidth: false
+                    text: qsTr("Órbita 3D")
+                    current: viewer.orbitMode
+                    onClicked: {
+                        viewer.orbitMode = !viewer.orbitMode
+                        if (viewer.orbitMode) Studio.setCameraEnabled(true)
+                    }
+                    ToolTip.text: qsTr("Órbita de Cámara 3D: arrastra para orbitar · ⇧+arrastra para panear · rueda para acercar/alejar")
+                }
+                ChoiceChip {
                     visible: viewer.workspace === 0 || viewer.workspace === 1 || viewer.workspace === 4
                     Layout.fillWidth: false
                     text: qsTr("Márgenes")
@@ -206,6 +218,122 @@ Rectangle {
                 }
 
                 // Estado vacío guiado del Visor (exacto a Referencia 1)
+                // Control interactivo de Cámara 3D (Órbita / Paneo / Dolly) + Gizmo de ejes XYZ
+                MouseArea {
+                    id: orbitArea
+                    anchors.fill: parent
+                    visible: viewer.orbitMode
+                    z: 28
+                    acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
+                    cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                    property real lastX: 0
+                    property real lastY: 0
+                    onPressed: (mouse) => {
+                        lastX = mouse.x
+                        lastY = mouse.y
+                        Studio.beginGesture()
+                    }
+                    onPositionChanged: (mouse) => {
+                        if (!pressed) return
+                        const dx = mouse.x - lastX
+                        const dy = mouse.y - lastY
+                        lastX = mouse.x
+                        lastY = mouse.y
+                        if (mouse.buttons & Qt.MiddleButton || (mouse.modifiers & Qt.ShiftModifier)) {
+                            Studio.panCamera(dx * 1.4, dy * 1.4)
+                        } else if (mouse.buttons & Qt.RightButton) {
+                            Studio.dollyCamera(dy * 4.0)
+                        } else {
+                            Studio.orbitCamera(dx * 0.4, -dy * 0.4)
+                        }
+                    }
+                    onReleased: Studio.endGesture(true)
+                    onWheel: (wheel) => {
+                        Studio.dollyCamera(-wheel.angleDelta.y * 1.2)
+                        wheel.accepted = true
+                    }
+                }
+                Canvas {
+                    id: gizmo3D
+                    width: 84; height: 84
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    anchors.margins: 12
+                    z: 29
+                    visible: viewer.orbitMode || (!!viewer.selClip && (viewer.selClip.is3D || viewer.selClip.kind === "model3d" || viewer.selClip.kind === "camera" || viewer.selClip.kind === "light"))
+                    property var camRef: Studio.composition ? Studio.composition.camera : null
+                    property real posTracker: Studio.position
+                    onCamRefChanged: requestPaint()
+                    onPosTrackerChanged: if (visible) requestPaint()
+                    onVisibleChanged: if (visible) requestPaint()
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            // Restablecer vista frontal 3D estilo After Effects
+                            Studio.setCameraProperty("pos_x", 0)
+                            Studio.setCameraProperty("pos_y", 0)
+                            Studio.setCameraProperty("pos_z", -1158)
+                            Studio.setCameraProperty("poi_x", 0)
+                            Studio.setCameraProperty("poi_y", 0)
+                            Studio.setCameraProperty("poi_z", 0)
+                        }
+                        ToolTip.visible: containsMouse
+                        ToolTip.text: qsTr("Clic para restablecer vista frontal de cámara 3D")
+                        hoverEnabled: true
+                    }
+                    onPaint: {
+                        const ctx = getContext("2d")
+                        ctx.clearRect(0, 0, width, height)
+                        const cx = width * 0.5, cy = height * 0.5, len = 28
+                        ctx.fillStyle = "rgba(11, 14, 23, 0.72)"
+                        ctx.beginPath()
+                        ctx.arc(cx, cy, 36, 0, Math.PI * 2)
+                        ctx.fill()
+                        ctx.strokeStyle = "rgba(255, 255, 255, 0.14)"
+                        ctx.lineWidth = 1
+                        ctx.stroke()
+                        // Proyección aproximada de los ejes X/Y/Z según posición de cámara
+                        let px = 0, py = 0, pz = -1158
+                        if (camRef && camRef.enabled) {
+                            px = camRef.pos_x || 0; py = camRef.pos_y || 0; pz = (camRef.pos_z !== undefined ? camRef.pos_z : -1158)
+                        }
+                        const yaw = Math.atan2(px, -pz)
+                        const dist = Math.max(1, Math.hypot(px, py, pz))
+                        const pitch = Math.asin(Math.max(-0.98, Math.min(0.98, py / dist)))
+                        const cyw = Math.cos(yaw), syw = Math.sin(yaw)
+                        const cp = Math.cos(pitch), sp = Math.sin(pitch)
+                        function proj(x, y, z) {
+                            const x1 = x * cyw + z * syw
+                            const z1 = -x * syw + z * cyw
+                            const y2 = y * cp - z1 * sp
+                            return [cx + x1 * len, cy - y2 * len]
+                        }
+                        const axes = [
+                            { p: proj(1, 0, 0), col: "#ef4444", lbl: "X" },
+                            { p: proj(0, 1, 0), col: "#10b981", lbl: "Y" },
+                            { p: proj(0, 0, 1), col: "#3b82f6", lbl: "Z" }
+                        ]
+                        ctx.font = "bold 10px sans-serif"
+                        ctx.textAlign = "center"
+                        ctx.textBaseline = "middle"
+                        for (let i = 0; i < axes.length; ++i) {
+                            const a = axes[i]
+                            ctx.strokeStyle = a.col
+                            ctx.lineWidth = 2
+                            ctx.beginPath()
+                            ctx.moveTo(cx, cy)
+                            ctx.lineTo(a.p[0], a.p[1])
+                            ctx.stroke()
+                            ctx.fillStyle = a.col
+                            ctx.beginPath()
+                            ctx.arc(a.p[0], a.p[1], 7, 0, Math.PI * 2)
+                            ctx.fill()
+                            ctx.fillStyle = "#ffffff"
+                            ctx.fillText(a.lbl, a.p[0], a.p[1])
+                        }
+                    }
+                }
                 Item {
                     anchors.fill: parent
                     visible: viewer.isEmptyComp

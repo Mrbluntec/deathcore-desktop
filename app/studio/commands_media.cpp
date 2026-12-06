@@ -406,6 +406,26 @@ void registerMediaCommands(Commands& R, StudioController& S) {
                S.trackCamera3D(id);
                return Commands::ok({{QStringLiteral("clip"), id}, {QStringLiteral("status"), QStringLiteral("tracking_started")}});
            }});
+
+    R.add({"add_light_layer", "Añadir capa de Luz 3D (After Effects)", "3D",
+           "Añade una capa de Luz 3D independiente al timeline (light_type: 0=Puntual, 1=Foco/Spot, 2=Direccional, 3=Ambiente; color_r/g/b; pos_x/y/z; intensity; casts_shadows).",
+           {P("light_type", "integer", "0=Puntual, 1=Foco, 2=Direccional, 3=Ambiente"),
+            P("intensity", "number", "Intensidad (1.5)"),
+            P("casts_shadows", "number", "1 = proyecta sombras, 0 = no")},
+           MutAll,
+           [&S](const QVariantMap& a) {
+               S.addLightLayer(a);
+               return Commands::ok({{QStringLiteral("ok"), true}});
+           }});
+
+    R.add({"orbit_camera", "Orbitar Cámara 3D", "3D",
+           "Orbita la Cámara 3D activa alrededor de su Punto de Interés (dYaw y dPitch en grados).",
+           {P("yaw", "number", "Giro horizontal en grados", true), P("pitch", "number", "Elevación vertical en grados", true)},
+           MutAll,
+           [&S](const QVariantMap& a) {
+               S.orbitCamera(a.value(QStringLiteral("yaw")).toDouble(), a.value(QStringLiteral("pitch")).toDouble());
+               return Commands::ok({{QStringLiteral("ok"), true}});
+           }});
 }
 
 } // namespace dcore::studio

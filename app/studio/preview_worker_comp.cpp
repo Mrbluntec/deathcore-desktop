@@ -90,18 +90,36 @@ QVariantMap PreviewWorker::compositionInfo() const {
             {"shininess", double(l.shininess.evaluate(position_))},
             {"light_type", int(std::lround(l.lightType.evaluate(position_)))},
             {"cone_angle", double(l.coneAngle.evaluate(position_))},
+            {"cone_feather", double(l.coneFeather.evaluate(position_))},
             {"fill_intensity", double(l.fillIntensity.evaluate(position_))},
+            {"color_r", double(l.colorR.evaluate(position_))},
+            {"color_g", double(l.colorG.evaluate(position_))},
+            {"color_b", double(l.colorB.evaluate(position_))},
+            {"poi_x", double(l.poiX.evaluate(position_))},
+            {"poi_y", double(l.poiY.evaluate(position_))},
+            {"poi_z", double(l.poiZ.evaluate(position_))},
+            {"casts_shadows", l.castsShadows.evaluate(position_) >= 0.5f},
+            {"shadow_darkness", double(l.shadowDarkness.evaluate(position_))},
             {"props", QVariantMap{
                 {"pos_x",     describeCompProp(l.posX)},
                 {"pos_y",     describeCompProp(l.posY)},
                 {"pos_z",     describeCompProp(l.posZ)},
+                {"poi_x",     describeCompProp(l.poiX)},
+                {"poi_y",     describeCompProp(l.poiY)},
+                {"poi_z",     describeCompProp(l.poiZ)},
                 {"intensity", describeCompProp(l.intensity)},
                 {"ambient",   describeCompProp(l.ambient)},
                 {"specular",  describeCompProp(l.specular)},
                 {"shininess", describeCompProp(l.shininess)},
                 {"light_type", describeCompProp(l.lightType)},
                 {"cone_angle", describeCompProp(l.coneAngle)},
-                {"fill_intensity", describeCompProp(l.fillIntensity)}
+                {"cone_feather", describeCompProp(l.coneFeather)},
+                {"fill_intensity", describeCompProp(l.fillIntensity)},
+                {"color_r",   describeCompProp(l.colorR)},
+                {"color_g",   describeCompProp(l.colorG)},
+                {"color_b",   describeCompProp(l.colorB)},
+                {"casts_shadows", describeCompProp(l.castsShadows)},
+                {"shadow_darkness", describeCompProp(l.shadowDarkness)}
             }}
         };
     }

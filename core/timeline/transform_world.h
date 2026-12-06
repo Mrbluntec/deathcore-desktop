@@ -168,6 +168,21 @@ inline const Camera3DData* editingCameraData(const Timeline& tl, TimeUs at, Clip
     return &tl.camera;
 }
 
+// Todas las luces 3D activas en el instante `t` (estilo After Effects: todas las
+// capas de luz visibles que cubren `t`, más `tl.light` si está habilitada).
+inline std::vector<const Light3DData*> activeLights3D(const Timeline& tl, TimeUs t) {
+    std::vector<const Light3DData*> out;
+    for (const auto& track : tl.videoTracks()) {
+        if (track->muted) continue;
+        for (const auto& c : track->clips_) {
+            if (c && !c->hidden && c->light && c->light->enabled && c->covers(t))
+                out.push_back(c->light.get());
+        }
+    }
+    if (tl.light.enabled) out.push_back(&tl.light);
+    return out;
+}
+
 // La misma, mutable (las órdenes de edición: set_camera y el inspector ✓).
 // El resolver solo consulta; el const_cast de salida devuelve el puntero
 // mutable del clip que la edición va a cambiar.

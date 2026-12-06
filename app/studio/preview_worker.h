@@ -108,6 +108,12 @@ public slots:
     void addCamera(const QVariantMap& opts);
     void setLightEnabled(bool enabled);
     void setLightProperty(const QString& prop, double value);
+    // Capas de Luz 3D (AE) y control interactivo de Cámara 3D (Órbita/Paneo/Dolly)
+    void addLightLayer(const QVariantMap& opts = {});
+    void setLightLayerProperty(quint32 clipId, const QString& prop, double value);
+    void orbitCamera(double dYawDeg, double dPitchDeg);
+    void panCamera(double dxPx, double dyPx);
+    void dollyCamera(double dzPx);
     // El transform de la CAPA (la pista entera): la propiedad en todos los
     // clips de la pista del clip dado, en un solo paso de deshacer.
     void setLayerProperty(quint32 clipId, const QString& prop, double value);

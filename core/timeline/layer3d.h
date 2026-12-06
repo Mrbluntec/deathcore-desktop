@@ -164,7 +164,15 @@ struct Light3DData {
     // ángulo de cono para Spot (grados) e intensidad de luz de relleno opuesta (0..2).
     Property<float> lightType{0.f};
     Property<float> coneAngle{45.f};
+    Property<float> coneFeather{50.f};     // 0..100 % suavidad del cono (After Effects)
     Property<float> fillIntensity{0.f};
+    // Color RGB de la luz (After Effects Light Color, 0..1)
+    Property<float> colorR{1.f}, colorG{0.98f}, colorB{0.95f};
+    // Punto de interés de la luz (Spot / Parallel en After Effects)
+    Property<float> poiX{0.f}, poiY{0.f}, poiZ{0.f};
+    // Sombras proyectadas (After Effects Casts Shadows + Shadow Darkness 0..100%)
+    Property<float> castsShadows{1.f};
+    Property<float> shadowDarkness{72.f};
 };
 
 // La matriz 4×4 del modelo de una capa 3D: su posición (2D y 3D), su escala
@@ -422,15 +430,19 @@ inline void layer3DLighting(const Mat4& model, const Camera3DData& cam,
 
     float spotAtten = 1.f;
     if (lType == 1) {
-        // Foco (Spot) apuntando desde la luz hacia el centro de la escena (0,0,0)
-        const float aimLen = std::sqrt(lpx * lpx + lpy * lpy + lpz * lpz);
+        // Foco (Spot) apuntando desde la luz hacia su Punto de Interés (poiX, poiY, poiZ)
+        const float dxAim = light.poiX.evaluate(t) - lpx;
+        const float dyAim = light.poiY.evaluate(t) - lpy;
+        const float dzAim = light.poiZ.evaluate(t) - lpz;
+        const float aimLen = std::sqrt(dxAim * dxAim + dyAim * dyAim + dzAim * dzAim);
         if (aimLen > 1e-6f) {
-            const float ax = -lpx / aimLen, ay = -lpy / aimLen, az = -lpz / aimLen;
+            const float ax = dxAim / aimLen, ay = dyAim / aimLen, az = dzAim / aimLen;
             // Vector desde la luz al punto es (-lx, -ly, -lz)
             const float cosAng = std::clamp((-lx) * ax + (-ly) * ay + (-lz) * az, -1.f, 1.f);
             const float halfCone = std::clamp(light.coneAngle.evaluate(t), 5.f, 160.f) * 0.5f * deg2rad;
+            const float feather = std::clamp(light.coneFeather.evaluate(t), 0.f, 100.f) / 100.f;
             const float cosOuter = std::cos(halfCone);
-            const float cosInner = std::cos(halfCone * 0.65f);
+            const float cosInner = std::cos(halfCone * std::max(0.05f, 1.f - feather * 0.85f));
             const float denom = std::max(1e-4f, cosInner - cosOuter);
             const float u = std::clamp((cosAng - cosOuter) / denom, 0.f, 1.f);
             spotAtten = u * u * (3.f - 2.f * u);

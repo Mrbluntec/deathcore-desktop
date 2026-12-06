@@ -88,7 +88,12 @@ QtObject {
             "corner_pin": qsTr("Perspectiva 4 esquinas (Corner Pin)"),
             "bevel_alpha": qsTr("Bisel Alfa 3D (Bevel Alpha)"),
             "lens_flare": qsTr("Destello óptico (Lens Flare)"),
-            "radial_blur": qsTr("Desenfoque radial (Radial Blur)")
+            "radial_blur": qsTr("Desenfoque radial (Radial Blur)"),
+            "cc_glass": qsTr("Vidrio líquido (CC Glass)"),
+            "cc_light_burst": qsTr("Estallido de luz (CC Light Burst)"),
+            "cc_toner": qsTr("Tritono cinematográfico (CC Toner)"),
+            "cc_page_turn": qsTr("Doblez de página 3D (CC Page Turn)"),
+            "cel_toon": qsTr("Dibujo animado / Cómic (Cartoon)")
         }
         if (known[id] !== undefined) return known[id]
         const words = id.replace(/^(fx|filter|look)_/, "").split("_")
@@ -143,7 +148,11 @@ QtObject {
             "thresholdSmooth": qsTr("Suavidad umbral"), "falloff": qsTr("Caída óptica"),
             "aspectRatio": qsTr("Anamórfico"), "chromaticAb": qsTr("Aberración cromática"),
             "tintR": qsTr("Tinte R"), "tintG": qsTr("Tinte G"), "tintB": qsTr("Tinte B"),
-            "unmult": qsTr("Solo resplandor")
+            "unmult": qsTr("Solo resplandor"),
+            "bumpHeight": qsTr("Relieve"), "displacement": qsTr("Refracción"), "lightAngle": qsTr("Ángulo de luz"), "specular": qsTr("Especular"),
+            "rayLength": qsTr("Largo de rayo"), "blend": qsTr("Mezcla"), "hueShift": qsTr("Rotación de tono"),
+            "foldProgress": qsTr("Progreso doblez"), "backOpacity": qsTr("Opacidad reverso"),
+            "levels": qsTr("Bandas de color"), "edgeStrength": qsTr("Tinta de borde"), "edgeThreshold": qsTr("Umbral de borde")
         }
         return known[id] !== undefined ? known[id] : id
     }

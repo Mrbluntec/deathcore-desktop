@@ -666,6 +666,32 @@ Mesh3D makePrimitiveMesh(const std::string& kind) {
         pushQuad({-r, -h, -r, 0, -1, 0, 0, 0}, {r, -h, -r, 0, -1, 0, 1, 0},
                  {r, -h,  r, 0, -1, 0, 1, 1}, {-r, -h,  r, 0, -1, 0, 0, 1});
         computeSmoothNormals(m);
+    } else if (kind == "plane") {
+        // Plano / Suelo 3D horizontal (receptor de sombras proyectadas en escena 3D)
+        m.materials[0].baseColor[0] = 0.20f;
+        m.materials[0].baseColor[1] = 0.22f;
+        m.materials[0].baseColor[2] = 0.30f;
+        m.materials[0].baseColor[3] = 1.0f;
+        m.materials[0].metallic = 0.08f;
+        m.materials[0].roughness = 0.72f;
+        const float s = 1.6f;
+        const int segs = 4;
+        for (int iz = 0; iz < segs; ++iz) {
+            for (int ix = 0; ix < segs; ++ix) {
+                const float x0 = -s + 2.f * s * float(ix) / float(segs);
+                const float x1 = -s + 2.f * s * float(ix + 1) / float(segs);
+                const float z0 = -s + 2.f * s * float(iz) / float(segs);
+                const float z1 = -s + 2.f * s * float(iz + 1) / float(segs);
+                const float u0 = float(ix) / float(segs), u1 = float(ix + 1) / float(segs);
+                const float v0 = float(iz) / float(segs), v1 = float(iz + 1) / float(segs);
+                pushQuad({x0, 0, z1, 0, 1, 0, u0, v1},
+                         {x1, 0, z1, 0, 1, 0, u1, v1},
+                         {x1, 0, z0, 0, 1, 0, u1, v0},
+                         {x0, 0, z0, 0, 1, 0, u0, v0});
+            }
+        }
+        m.submeshes.push_back({0, uint32_t(m.indices.size()), 0});
+        return m; // no normalizar: mantener escala amplia de suelo en y=0
     } else {
         // Cubo por defecto
         const float s = 0.42f;

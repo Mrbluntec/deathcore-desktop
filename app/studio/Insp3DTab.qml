@@ -15,6 +15,13 @@ ColumnLayout {
     readonly property var light: Studio.composition && Studio.composition.light ? Studio.composition.light : null
     // Fase B1: la capa elegida ES la cámara de la composición.
     readonly property bool isCamLayer: !!pane.insp.clipData && pane.insp.clipData.kind === "camera"
+    readonly property bool isLightLayer: !!pane.insp.clipData && pane.insp.clipData.kind === "light"
+    readonly property var activeLight: isLightLayer ? pane.insp.clipData.light : light
+    readonly property int activeLightClipId: isLightLayer ? pane.insp.clipId : 0
+    function setLightVal(prop, val) {
+        if (isLightLayer) Studio.setLightLayerProperty(pane.insp.clipId, prop, val)
+        else Studio.setLightProperty(prop, val)
+    }
     readonly property bool isModel3D: !!pane.insp.clipData && pane.insp.clipData.kind === "model3d" && !!pane.insp.clipData.model3d
     readonly property var m3d: isModel3D ? pane.insp.clipData.model3d : null
     readonly property bool canExtrude: !!pane.insp.clipData && (pane.insp.clipData.kind === "text" || pane.insp.clipData.kind === "shape" || pane.insp.clipData.kind === "image")
@@ -130,11 +137,29 @@ ColumnLayout {
                 Accessible.name: qsTr("Modo alambre 3D")
             }
         }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 4
+            TextButton {
+                Layout.fillWidth: true
+                iconName: "sparkle"
+                text: qsTr("+ Deep Glow 2")
+                ToolTip.text: qsTr("Aplica resplandor físico multi-nivel GPU (Deep Glow 2) sobre este objeto 3D")
+                onClicked: Studio.addEffect(pane.insp.clipId, "deep_glow")
+            }
+            TextButton {
+                Layout.fillWidth: true
+                iconName: "cube"
+                text: qsTr("+ Suelo Sombras")
+                ToolTip.text: qsTr("Añade un plano horizontal receptor de sombras 3D debajo del objeto")
+                onClicked: Studio.addModel3D("primitive:plane")
+            }
+        }
     }
 
     InspSection {
         key: "3d.layer"
-        visible: !pane.isCamLayer
+        visible: !pane.isCamLayer && !pane.isLightLayer
         title: qsTr("Capa 3D")
         accent: !!pane.insp.clipData && !!pane.insp.clipData.is3D
         RowLayout {
@@ -366,8 +391,8 @@ ColumnLayout {
 
     InspSection {
         key: "3d.light"
-        title: qsTr("Luz")
-        accent: !!pane.light && !!pane.light.enabled
+        title: pane.isLightLayer ? qsTr("Capa de Luz 3D (AE)") : qsTr("Luz de Composición")
+        accent: !!pane.activeLight && !!pane.activeLight.enabled
         RowLayout {
             visible: true
             Layout.fillWidth: true
@@ -378,14 +403,14 @@ ColumnLayout {
                 font { family: Theme.sans; pixelSize: Theme.fontSmall }
             }
             AppSwitch {
-                checked: !!(Studio.composition && Studio.composition.light && Studio.composition.light.enabled)
-                onToggled: Studio.setLightEnabled(checked)
+                checked: !!(pane.activeLight && pane.activeLight.enabled)
+                onToggled: pane.isLightLayer ? Studio.setLightLayerProperty(pane.insp.clipId, "enabled", checked ? 1 : 0) : Studio.setLightEnabled(checked)
                 Accessible.name: qsTr("Luz 3D")
             }
         }
         // Tipo de luz 3D (Puntual · Foco/Spot · Direccional · Ambiente)
         RowLayout {
-            visible: !!(Studio.composition && Studio.composition.light && Studio.composition.light.enabled)
+            visible: !!(pane.activeLight && pane.activeLight.enabled)
             Layout.fillWidth: true
             spacing: 4
             Repeater {
@@ -399,57 +424,151 @@ ColumnLayout {
                     required property var modelData
                     Layout.fillWidth: true
                     text: modelData.t
-                    checked: ((Studio.composition && Studio.composition.light && Studio.composition.light.light_type !== undefined)
-                              ? Studio.composition.light.light_type : 0) === modelData.v
-                    onClicked: Studio.setLightProperty("light_type", modelData.v)
+                    checked: ((pane.activeLight && pane.activeLight.light_type !== undefined)
+                              ? pane.activeLight.light_type : 0) === modelData.v
+                    onClicked: pane.setLightVal("light_type", modelData.v)
                 }
             }
         }
         PropertyRow {
-            visible: !!(Studio.composition && Studio.composition.light && Studio.composition.light.enabled && (Studio.composition.light.light_type === 1))
-            label: qsTr("Cono"); clipId: 0; fxIndex: -3; prop: "cone_angle"
+            visible: !!(pane.activeLight && pane.activeLight.enabled && (pane.activeLight.light_type === 1))
+            label: qsTr("Cono"); clipId: pane.activeLightClipId; fxIndex: -3; prop: "cone_angle"
             pdata: pane.insp.lightPropData("cone_angle")
             min: 5; max: 160; factor: 1; unit: " °"
         }
         PropertyRow {
-            visible: !!(Studio.composition && Studio.composition.light && Studio.composition.light.enabled)
-            label: qsTr("Luz X"); clipId: 0; fxIndex: -3; prop: "pos_x"
+            visible: !!(pane.activeLight && pane.activeLight.enabled && (pane.activeLight.light_type === 1))
+            label: qsTr("Difuminado"); clipId: pane.activeLightClipId; fxIndex: -3; prop: "cone_feather"
+            pdata: pane.insp.lightPropData("cone_feather")
+            min: 0; max: 100; factor: 1; unit: " %"
+        }
+        // Color RGB de la luz (After Effects Light Color)
+        RowLayout {
+            visible: !!(pane.activeLight && pane.activeLight.enabled)
+            Layout.fillWidth: true
+            spacing: 4
+            Text {
+                Layout.preferredWidth: 52
+                text: qsTr("Color")
+                color: Theme.text2
+                font { family: Theme.sans; pixelSize: Theme.fontSmall }
+            }
+            Repeater {
+                model: [
+                    { hex: "#fffaf2", r: 1.0, g: 0.98, b: 0.95 },
+                    { hex: "#ffd08a", r: 1.0, g: 0.82, b: 0.54 },
+                    { hex: "#8ac7ff", r: 0.54, g: 0.78, b: 1.0 },
+                    { hex: "#a78bfa", r: 0.65, g: 0.55, b: 0.98 },
+                    { hex: "#34d399", r: 0.20, g: 0.83, b: 0.60 },
+                    { hex: "#f87171", r: 0.97, g: 0.44, b: 0.44 }
+                ]
+                delegate: Rectangle {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 18
+                    radius: 4
+                    color: modelData.hex
+                    border {
+                        width: (pane.activeLight && Math.abs((pane.activeLight.color_r || 0) - modelData.r) < 0.05 && Math.abs((pane.activeLight.color_g || 0) - modelData.g) < 0.05 && Math.abs((pane.activeLight.color_b || 0) - modelData.b) < 0.05) ? 2 : 1
+                        color: (pane.activeLight && Math.abs((pane.activeLight.color_r || 0) - modelData.r) < 0.05 && Math.abs((pane.activeLight.color_g || 0) - modelData.g) < 0.05 && Math.abs((pane.activeLight.color_b || 0) - modelData.b) < 0.05) ? Theme.interactive : Theme.lineStrong
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            pane.setLightVal("color_r", modelData.r)
+                            pane.setLightVal("color_g", modelData.g)
+                            pane.setLightVal("color_b", modelData.b)
+                        }
+                    }
+                }
+            }
+        }
+        RowLayout {
+            visible: !!(pane.activeLight && pane.activeLight.enabled)
+            Layout.fillWidth: true
+            Text {
+                Layout.fillWidth: true
+                text: qsTr("Proyectar sombras 3D")
+                color: Theme.text2
+                font { family: Theme.sans; pixelSize: Theme.fontSmall }
+            }
+            AppSwitch {
+                checked: !!(pane.activeLight && pane.activeLight.casts_shadows !== false)
+                onToggled: pane.setLightVal("casts_shadows", checked ? 1.0 : 0.0)
+                Accessible.name: qsTr("Proyectar sombras 3D")
+            }
+        }
+        PropertyRow {
+            visible: !!(pane.activeLight && pane.activeLight.enabled && pane.activeLight.casts_shadows !== false)
+            label: qsTr("Sombra"); clipId: pane.activeLightClipId; fxIndex: -3; prop: "shadow_darkness"
+            pdata: pane.insp.lightPropData("shadow_darkness")
+            min: 0; max: 100; factor: 1; unit: " %"
+        }
+        TextButton {
+            Layout.fillWidth: true
+            iconName: "plus"
+            text: qsTr("Añadir capa de Luz 3D (Multi-Luz AE)")
+            ToolTip.text: qsTr("Crea una nueva capa de Luz 3D independiente en la línea de tiempo (puedes tener varias luces simultáneas)")
+            onClicked: Studio.addLightLayer({ light_type: 1, pos_x: 380, pos_y: -320, pos_z: -550, intensity: 1.5, casts_shadows: 1 })
+        }
+        PropertyRow {
+            visible: !!(pane.activeLight && pane.activeLight.enabled)
+            label: qsTr("Luz X"); clipId: pane.activeLightClipId; fxIndex: -3; prop: "pos_x"
             pdata: pane.insp.lightPropData("pos_x")
             min: -2000; max: 2000; factor: 1; unit: " px"
         }
         PropertyRow {
-            visible: !!(Studio.composition && Studio.composition.light && Studio.composition.light.enabled)
-            label: qsTr("Luz Y"); clipId: 0; fxIndex: -3; prop: "pos_y"
+            visible: !!(pane.activeLight && pane.activeLight.enabled)
+            label: qsTr("Luz Y"); clipId: pane.activeLightClipId; fxIndex: -3; prop: "pos_y"
             pdata: pane.insp.lightPropData("pos_y")
             min: -2000; max: 2000; factor: 1; unit: " px"
         }
         PropertyRow {
-            visible: !!(Studio.composition && Studio.composition.light && Studio.composition.light.enabled)
-            label: qsTr("Luz Z"); clipId: 0; fxIndex: -3; prop: "pos_z"
+            visible: !!(pane.activeLight && pane.activeLight.enabled)
+            label: qsTr("Luz Z"); clipId: pane.activeLightClipId; fxIndex: -3; prop: "pos_z"
             pdata: pane.insp.lightPropData("pos_z")
             min: -3000; max: 3000; factor: 1; unit: " px"
         }
         PropertyRow {
-            visible: !!(Studio.composition && Studio.composition.light && Studio.composition.light.enabled)
-            label: qsTr("Intensidad"); clipId: 0; fxIndex: -3; prop: "intensity"
+            visible: !!(pane.activeLight && pane.activeLight.enabled && (pane.activeLight.light_type === 1))
+            label: qsTr("Mira X"); clipId: pane.activeLightClipId; fxIndex: -3; prop: "poi_x"
+            pdata: pane.insp.lightPropData("poi_x")
+            min: -2000; max: 2000; factor: 1; unit: " px"
+        }
+        PropertyRow {
+            visible: !!(pane.activeLight && pane.activeLight.enabled && (pane.activeLight.light_type === 1))
+            label: qsTr("Mira Y"); clipId: pane.activeLightClipId; fxIndex: -3; prop: "poi_y"
+            pdata: pane.insp.lightPropData("poi_y")
+            min: -2000; max: 2000; factor: 1; unit: " px"
+        }
+        PropertyRow {
+            visible: !!(pane.activeLight && pane.activeLight.enabled && (pane.activeLight.light_type === 1))
+            label: qsTr("Mira Z"); clipId: pane.activeLightClipId; fxIndex: -3; prop: "poi_z"
+            pdata: pane.insp.lightPropData("poi_z")
+            min: -2000; max: 2000; factor: 1; unit: " px"
+        }
+        PropertyRow {
+            visible: !!(pane.activeLight && pane.activeLight.enabled)
+            label: qsTr("Intensidad"); clipId: pane.activeLightClipId; fxIndex: -3; prop: "intensity"
             pdata: pane.insp.lightPropData("intensity")
             min: 0; max: 3; factor: 100; unit: " %"
         }
         PropertyRow {
-            visible: !!(Studio.composition && Studio.composition.light && Studio.composition.light.enabled)
-            label: qsTr("Ambiente"); clipId: 0; fxIndex: -3; prop: "ambient"
+            visible: !!(pane.activeLight && pane.activeLight.enabled)
+            label: qsTr("Ambiente"); clipId: pane.activeLightClipId; fxIndex: -3; prop: "ambient"
             pdata: pane.insp.lightPropData("ambient")
             min: 0; max: 1; factor: 100; unit: " %"
         }
         PropertyRow {
-            visible: !!(Studio.composition && Studio.composition.light && Studio.composition.light.enabled)
-            label: qsTr("Especular"); clipId: 0; fxIndex: -3; prop: "specular"
+            visible: !!(pane.activeLight && pane.activeLight.enabled)
+            label: qsTr("Especular"); clipId: pane.activeLightClipId; fxIndex: -3; prop: "specular"
             pdata: pane.insp.lightPropData("specular")
             min: 0; max: 2; factor: 100; unit: " %"
         }
         PropertyRow {
-            visible: !!(Studio.composition && Studio.composition.light && Studio.composition.light.enabled)
-            label: qsTr("Relleno 2"); clipId: 0; fxIndex: -3; prop: "fill_intensity"
+            visible: !!(pane.activeLight && pane.activeLight.enabled)
+            label: qsTr("Relleno 2"); clipId: pane.activeLightClipId; fxIndex: -3; prop: "fill_intensity"
             pdata: pane.insp.lightPropData("fill_intensity")
             min: 0; max: 2; factor: 100; unit: " %"
         }

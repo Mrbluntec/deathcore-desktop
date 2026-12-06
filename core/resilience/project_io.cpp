@@ -364,6 +364,20 @@ Value clipToJson(const Clip& c) {
         co.set("irisRotation", propToJson(k.irisRotation));
         o.set("cam", std::move(co));
     }
+    if (c.light) {
+        const Light3DData& l = *c.light;
+        Value lo = Value::makeObj();
+        lo.set("enabled", Value::makeNum(l.enabled ? 1 : 0));
+        lo.set("posX", propToJson(l.posX)); lo.set("posY", propToJson(l.posY)); lo.set("posZ", propToJson(l.posZ));
+        lo.set("poiX", propToJson(l.poiX)); lo.set("poiY", propToJson(l.poiY)); lo.set("poiZ", propToJson(l.poiZ));
+        lo.set("intensity", propToJson(l.intensity)); lo.set("ambient", propToJson(l.ambient));
+        lo.set("specular", propToJson(l.specular)); lo.set("shininess", propToJson(l.shininess));
+        lo.set("lightType", propToJson(l.lightType)); lo.set("coneAngle", propToJson(l.coneAngle));
+        lo.set("coneFeather", propToJson(l.coneFeather)); lo.set("fillIntensity", propToJson(l.fillIntensity));
+        lo.set("colorR", propToJson(l.colorR)); lo.set("colorG", propToJson(l.colorG)); lo.set("colorB", propToJson(l.colorB));
+        lo.set("castsShadows", propToJson(l.castsShadows)); lo.set("shadowDarkness", propToJson(l.shadowDarkness));
+        o.set("lightLayer", std::move(lo));
+    }
 
     Value text = Value::makeObj();
     text.set("text", Value::makeStr(c.text.text));
@@ -533,6 +547,19 @@ std::unique_ptr<Clip> clipFromJson(const Value& o) {
         jsonToProp(cv->find("dofBlur"), k.dofBlur);
         jsonToProp(cv->find("irisRotation"), k.irisRotation);
     }
+    if (auto* lv = o.find("lightLayer")) {
+        c->light = std::make_unique<Light3DData>();
+        Light3DData& l = *c->light;
+        l.enabled = lv->find("enabled") ? (lv->find("enabled")->asNum() != 0) : true;
+        jsonToProp(lv->find("posX"), l.posX); jsonToProp(lv->find("posY"), l.posY); jsonToProp(lv->find("posZ"), l.posZ);
+        jsonToProp(lv->find("poiX"), l.poiX); jsonToProp(lv->find("poiY"), l.poiY); jsonToProp(lv->find("poiZ"), l.poiZ);
+        jsonToProp(lv->find("intensity"), l.intensity); jsonToProp(lv->find("ambient"), l.ambient);
+        jsonToProp(lv->find("specular"), l.specular); jsonToProp(lv->find("shininess"), l.shininess);
+        jsonToProp(lv->find("lightType"), l.lightType); jsonToProp(lv->find("coneAngle"), l.coneAngle);
+        jsonToProp(lv->find("coneFeather"), l.coneFeather); jsonToProp(lv->find("fillIntensity"), l.fillIntensity);
+        jsonToProp(lv->find("colorR"), l.colorR); jsonToProp(lv->find("colorG"), l.colorG); jsonToProp(lv->find("colorB"), l.colorB);
+        jsonToProp(lv->find("castsShadows"), l.castsShadows); jsonToProp(lv->find("shadowDarkness"), l.shadowDarkness);
+    }
     // FIX (auditoría): type absurdo (1e18 → int UB) cae al else final de
     // copy.frag, pero el cast directo desde double enorme ya es UB. Clamp
     // holgado (0..1000) que cubre el catálogo actual y futuro.
@@ -670,7 +697,16 @@ std::string toJson(const Timeline& tl, const SourceMap& sources) {
         lt.set("shininess", propToJson(tl.light.shininess));
         lt.set("lightType", propToJson(tl.light.lightType));
         lt.set("coneAngle", propToJson(tl.light.coneAngle));
+        lt.set("coneFeather", propToJson(tl.light.coneFeather));
         lt.set("fillIntensity", propToJson(tl.light.fillIntensity));
+        lt.set("colorR", propToJson(tl.light.colorR));
+        lt.set("colorG", propToJson(tl.light.colorG));
+        lt.set("colorB", propToJson(tl.light.colorB));
+        lt.set("poiX", propToJson(tl.light.poiX));
+        lt.set("poiY", propToJson(tl.light.poiY));
+        lt.set("poiZ", propToJson(tl.light.poiZ));
+        lt.set("castsShadows", propToJson(tl.light.castsShadows));
+        lt.set("shadowDarkness", propToJson(tl.light.shadowDarkness));
         root.set("light", std::move(lt));
     }
 
@@ -782,7 +818,16 @@ std::unique_ptr<Timeline> fromJson(const json::Value& rootIn, SourceMap* sources
         jsonToProp(lv->find("shininess"), tl->light.shininess);
         jsonToProp(lv->find("lightType"), tl->light.lightType);
         jsonToProp(lv->find("coneAngle"), tl->light.coneAngle);
+        jsonToProp(lv->find("coneFeather"), tl->light.coneFeather);
         jsonToProp(lv->find("fillIntensity"), tl->light.fillIntensity);
+        jsonToProp(lv->find("colorR"), tl->light.colorR);
+        jsonToProp(lv->find("colorG"), tl->light.colorG);
+        jsonToProp(lv->find("colorB"), tl->light.colorB);
+        jsonToProp(lv->find("poiX"), tl->light.poiX);
+        jsonToProp(lv->find("poiY"), tl->light.poiY);
+        jsonToProp(lv->find("poiZ"), tl->light.poiZ);
+        jsonToProp(lv->find("castsShadows"), tl->light.castsShadows);
+        jsonToProp(lv->find("shadowDarkness"), tl->light.shadowDarkness);
     }
 
     if (auto* vt = root.find("videoTracks")) {

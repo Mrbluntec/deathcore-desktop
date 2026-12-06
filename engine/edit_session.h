@@ -113,6 +113,15 @@ public:
     bool setLightProperty(const std::string& prop, float value, TimeUs at = 0);
     bool toggleLightKeyframe(const std::string& prop, TimeUs at);
     bool resetLightProperty(const std::string& prop);
+    // Capas de Luz 3D (After Effects): múltiples luces simultáneas en el timeline
+    ClipId addLightLayer(TimeUs start, TimeUs dur, const Light3DData* withValues = nullptr);
+    bool setLightLayerProperty(ClipId clipId, const std::string& prop, float value, TimeUs at = 0);
+    bool toggleLightLayerKeyframe(ClipId clipId, const std::string& prop, TimeUs at);
+    bool resetLightLayerProperty(ClipId clipId, const std::string& prop);
+    // Control interactivo de Cámara 3D estilo After Effects (Órbita, Paneo XY, Dolly Z)
+    bool orbitCamera(float dYawDeg, float dPitchDeg, TimeUs at = 0);
+    bool panCamera(float dxPx, float dyPx, TimeUs at = 0);
+    bool dollyCamera(float dzPx, TimeUs at = 0);
     // Marca la pista como "cede": su audio baja cuando hay voz (sidechain).
     void setTrackDucked(TrackId track, bool ducked, bool isAudio);
     // La entrada (in = true) o la salida de la CAPA entera: tipo y duración.

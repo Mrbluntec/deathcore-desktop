@@ -176,7 +176,8 @@ ApplicationWindow {
                 Platform.MenuItem { text: qsTr("Añadir Objeto Nulo (3D)"); onTriggered: Studio.addNullLayer(5.0) }
                 Platform.MenuItem { text: qsTr("Añadir Capa de Ajuste"); onTriggered: Studio.addAdjustmentLayer(5.0) }
                 Platform.MenuItem { text: qsTr("Añadir Cámara 3D"); onTriggered: { Studio.addCamera({}); WorkspaceLayout.focusPanel("3d", "right") } }
-                Platform.MenuItem { text: qsTr("Añadir Luz 3D"); onTriggered: { Studio.setLightEnabled(true); WorkspaceLayout.focusPanel("3d", "right") } }
+                Platform.MenuItem { text: qsTr("Añadir Luz 3D (Capa AE)"); onTriggered: { Studio.addLightLayer({ light_type: 1, pos_x: 380, pos_y: -320, pos_z: -550, intensity: 1.5, casts_shadows: 1 }); WorkspaceLayout.focusPanel("3d", "right") } }
+                Platform.MenuItem { text: qsTr("Añadir Plano / Suelo 3D (Sombras)"); onTriggered: Studio.addModel3D("primitive:plane") }
                 Platform.MenuSeparator {}
                 Platform.MenuItem { text: qsTr("Congelar fotograma (2 s)"); enabled: win.selectedClipId > 0; onTriggered: Studio.freezeFrame(win.selectedClipId, 2.0) }
                 Platform.MenuItem { text: qsTr("Invertir clip (reversa)"); enabled: win.selectedClipId > 0; onTriggered: Studio.reverseClip(win.selectedClipId) }

@@ -361,7 +361,7 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
                 p->transitionOutType != 0 && p->transitionOutDurationUs > 0 && t < p->end() + p->transitionAfter())
                 clip = p;
         }
-        if (!clip || clip->hidden) continue; // eye-toggle: capa oculta
+        if (!clip || clip->hidden || clip->isLightLayer()) continue; // eye-toggle o capa de luz 3D
         if (!solo_.empty() && std::find(solo_.begin(), solo_.end(), clip->id) == solo_.end()) continue;   // solo
         // La matriz de la CAPA (la pista): el padre de sus clips.
         const Mat3 trackMat = track->buildTransform(t);
@@ -385,10 +385,12 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
         const Mat3* trackM = track->hasLayerTransform() ? &trackMat : nullptr;
         const float trackOp = track->layerOpacityAt(t);   // claves × transición de entrada/salida
 
-        // El 3D: la profundidad de la capa en el espacio de la cámara (también
-        // cuando es hija de otra capa 3D ✓). Se usa para ORDENAR las capas 3D
-        // entre sí ✓.
-        const bool is3D = isChain3D(tl, *clip);
+        // El 3D: los modelos volumétricos (model3d:) se proyectan en el motor 3D
+        // unificado con cámara, Z-buffer compartido y sombras reales; aquí entran
+        // ya en espacio de pantalla para que sus efectos GPU (Deep Glow, etc.)
+        // operen sin aplastar el volumen como una tarjeta 2D.
+        const bool isVol3D = clip->isVolumetric3D();
+        const bool is3D = !isVol3D && isChain3D(tl, *clip);
         const float depth = is3D
             ? worldLayerDepth(tl, *clip, evalClipT, float(w_) * 0.5f, float(h_) * 0.5f)
             : 0.f;
@@ -469,7 +471,9 @@ VkCommandBuffer FrameRenderer::render(const Timeline& tl, TimeUs t,
             }
         }
         if (!item.src.view) continue; // stall de codec: saltar capa
-        item.req.transform = worldTransform(tl, *item.clip, item.evalT, aspect());   // «Seguir a» y giro en píxeles reales
+        item.req.transform = item.clip->isVolumetric3D()
+            ? Mat3::identity()
+            : worldTransform(tl, *item.clip, item.evalT, aspect());   // «Seguir a» y giro en píxeles reales
 
         // La imagen AHB del decoder se importa con initialLayout=UNDEFINED.
         // Barrera UNDEFINED → SHADER_READ_ONLY: sin ella el sampleo es UB → negro.

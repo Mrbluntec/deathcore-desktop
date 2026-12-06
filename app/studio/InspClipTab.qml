@@ -49,7 +49,7 @@ ColumnLayout {
                 audio: qsTr("Audio"), comp: qsTr("Precomposición"),
                 solid: qsTr("Sólido"), "null": qsTr("Objeto Nulo"),
                 adjustment: qsTr("Capa de Ajuste"), shape: qsTr("Forma"),
-                model3d: qsTr("Modelo 3D"), camera: qsTr("Cámara 3D")
+                model3d: qsTr("Modelo 3D"), camera: qsTr("Cámara 3D"), light: qsTr("Luz 3D")
             })[pane.insp.clipData.kind] || pane.insp.clipData.kind
         }
         ColumnLayout {

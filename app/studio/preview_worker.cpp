@@ -481,11 +481,18 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
         // Fase B1: una capa de cámara (sin fuente; su dato es la cámara).
         const bool isCam = c.isCameraLayer();
         if (isCam) kind = QStringLiteral("camera");
+        const bool isLight = c.isLightLayer();
+        if (isLight) kind = QStringLiteral("light");
         AnimSpec anim;
         if (isText) anim = ts.anim; else AnimSpec::fromClip(c, &anim);
         QString name = src != sources_.end() ? src->second.name : tr("Clip %1").arg(c.id);
         if (isText) name = ts.text.section(QLatin1Char('\n'), 0, 0).left(40);
         if (isCam) name = tr("Cámara");
+        if (isLight) {
+            const int lt = int(std::lround(c.light->lightType.evaluate(position_)));
+            static const char* kLightNames[] = {"Luz Puntual", "Luz Foco (Spot)", "Luz Direccional", "Luz Ambiente"};
+            name = QString::fromUtf8(kLightNames[std::clamp(lt, 0, 3)]);
+        }
         QVariantMap m{
             {"id", c.id}, {"name", name}, {"source", c.sourceId}, {"start", double(c.start)}, {"duration", double(c.duration)},
             {"in", double(c.in)}, {"kind", kind},
@@ -569,6 +576,40 @@ QVariantList PreviewWorker::describeTracks(const Timeline& tl) const {
         if (ShapeStyle::fromClip(c, &ss)) { m["kind"] = QStringLiteral("shape"); m["shape"] = ss.toMap(); m["anim"] = ss.anim.toMap(); m["name"] = sources_.count(c.sourceId) ? sources_.at(c.sourceId).name : tr("Forma"); }
         Model3DStyle m3d;
         if (Model3DStyle::fromClip(c, &m3d)) { m["kind"] = QStringLiteral("model3d"); m["model3d"] = m3d.toMap(); m["name"] = sources_.count(c.sourceId) ? sources_.at(c.sourceId).name : tr("Modelo 3D"); }
+        if (isLight) {
+            const Light3DData& l = *c.light;
+            m["light"] = QVariantMap{
+                {"enabled", l.enabled},
+                {"light_type", int(std::lround(l.lightType.evaluate(position_)))},
+                {"pos_x", double(l.posX.evaluate(position_))},
+                {"pos_y", double(l.posY.evaluate(position_))},
+                {"pos_z", double(l.posZ.evaluate(position_))},
+                {"poi_x", double(l.poiX.evaluate(position_))},
+                {"poi_y", double(l.poiY.evaluate(position_))},
+                {"poi_z", double(l.poiZ.evaluate(position_))},
+                {"intensity", double(l.intensity.evaluate(position_))},
+                {"ambient", double(l.ambient.evaluate(position_))},
+                {"specular", double(l.specular.evaluate(position_))},
+                {"cone_angle", double(l.coneAngle.evaluate(position_))},
+                {"cone_feather", double(l.coneFeather.evaluate(position_))},
+                {"color_r", double(l.colorR.evaluate(position_))},
+                {"color_g", double(l.colorG.evaluate(position_))},
+                {"color_b", double(l.colorB.evaluate(position_))},
+                {"casts_shadows", l.castsShadows.evaluate(position_) >= 0.5f},
+                {"shadow_darkness", double(l.shadowDarkness.evaluate(position_))},
+                {"fill_intensity", double(l.fillIntensity.evaluate(position_))},
+                {"props", QVariantMap{
+                    {"pos_x", describeProp(l.posX)}, {"pos_y", describeProp(l.posY)}, {"pos_z", describeProp(l.posZ)},
+                    {"poi_x", describeProp(l.poiX)}, {"poi_y", describeProp(l.poiY)}, {"poi_z", describeProp(l.poiZ)},
+                    {"intensity", describeProp(l.intensity)}, {"ambient", describeProp(l.ambient)},
+                    {"specular", describeProp(l.specular)}, {"shininess", describeProp(l.shininess)},
+                    {"light_type", describeProp(l.lightType)}, {"cone_angle", describeProp(l.coneAngle)},
+                    {"cone_feather", describeProp(l.coneFeather)}, {"fill_intensity", describeProp(l.fillIntensity)},
+                    {"color_r", describeProp(l.colorR)}, {"color_g", describeProp(l.colorG)}, {"color_b", describeProp(l.colorB)},
+                    {"casts_shadows", describeProp(l.castsShadows)}, {"shadow_darkness", describeProp(l.shadowDarkness)}
+                }}
+            };
+        }
         if (c.text.bitmapPath.rfind("solid:", 0) == 0) {
             const QString hex = QString::fromStdString(c.text.bitmapPath.substr(6));
             m["kind"] = QStringLiteral("solid");
@@ -1170,7 +1211,11 @@ void PreviewWorker::endGesture(bool commit) {
 void PreviewWorker::setProperty(quint32 clipId, int fxIndex, const QString& prop, double value) {
     if (!session_) return;
     if (fxIndex == -2) { setCameraProperty(prop, value); return; }
-    if (fxIndex == -3) { setLightProperty(prop, value); return; }
+    if (fxIndex == -3) {
+        if (clipId > 0) setLightLayerProperty(clipId, prop, value);
+        else setLightProperty(prop, value);
+        return;
+    }
     if (session_->setProperty(clipId, fxIndex, prop.toStdString(), float(value), position_)) {
         logEdit(fxIndex < 0 ? QStringLiteral("%1 · %2 = %3 (en %4)").arg(clipLabel(clipId), propLabel(prop), propValue(prop, value, uint32_t(compW_), uint32_t(compH_)), secs(position_))
                             : QStringLiteral("%1 · efecto n.º %2 · %3 = %4 (en %5)").arg(clipLabel(clipId)).arg(fxIndex + 1).arg(prop)
@@ -1366,6 +1411,60 @@ void PreviewWorker::setLightProperty(const QString& prop, double value) {
     }
 }
 
+void PreviewWorker::addLightLayer(const QVariantMap& opts) {
+    if (!session_) return;
+    Light3DData ld;
+    ld.enabled = true;
+    auto setOpt = [&](const char* k, Property<float>& p) {
+        const QString key = QString::fromLatin1(k);
+        if (opts.contains(key)) p.setKeys({{0, float(opts.value(key).toDouble()), Interp::Linear}});
+    };
+    setOpt("light_type", ld.lightType);
+    setOpt("pos_x", ld.posX); setOpt("pos_y", ld.posY); setOpt("pos_z", ld.posZ);
+    setOpt("poi_x", ld.poiX); setOpt("poi_y", ld.poiY); setOpt("poi_z", ld.poiZ);
+    setOpt("intensity", ld.intensity); setOpt("ambient", ld.ambient);
+    setOpt("specular", ld.specular); setOpt("cone_angle", ld.coneAngle);
+    setOpt("cone_feather", ld.coneFeather); setOpt("fill_intensity", ld.fillIntensity);
+    setOpt("color_r", ld.colorR); setOpt("color_g", ld.colorG); setOpt("color_b", ld.colorB);
+    setOpt("casts_shadows", ld.castsShadows); setOpt("shadow_darkness", ld.shadowDarkness);
+    const TimeUs dur = opts.contains(QStringLiteral("durationUs"))
+        ? std::max<TimeUs>(200'000, opts.value(QStringLiteral("durationUs")).toLongLong())
+        : std::max<TimeUs>(5'000'000, contentDurUs_);
+    const ClipId id = session_->addLightLayer(position_, dur, &ld);
+    if (!id) return;
+    logEdit(QStringLiteral("Capa de Luz 3D añadida en %1 s").arg(double(position_) / 1e6, 0, 'f', 2));
+    publish();
+    emit clipCreated(id);
+}
+
+void PreviewWorker::setLightLayerProperty(quint32 clipId, const QString& prop, double value) {
+    if (!session_ || clipId == 0) return;
+    if (session_->setLightLayerProperty(clipId, prop.toStdString(), float(value), position_)) {
+        publish();
+    }
+}
+
+void PreviewWorker::orbitCamera(double dYawDeg, double dPitchDeg) {
+    if (!session_) return;
+    if (session_->orbitCamera(float(dYawDeg), float(dPitchDeg), position_)) {
+        publish();
+    }
+}
+
+void PreviewWorker::panCamera(double dxPx, double dyPx) {
+    if (!session_) return;
+    if (session_->panCamera(float(dxPx), float(dyPx), position_)) {
+        publish();
+    }
+}
+
+void PreviewWorker::dollyCamera(double dzPx) {
+    if (!session_) return;
+    if (session_->dollyCamera(float(dzPx), position_)) {
+        publish();
+    }
+}
+
 void PreviewWorker::nudgeClip(quint32 clipId, double dx, double dy, double pixels) {
     if (!session_) return;
     // El paso, en la fracción del lienzo que usa la posición: un píxel de la
@@ -1390,7 +1489,10 @@ void PreviewWorker::toggleKeyframe(quint32 clipId, int fxIndex, const QString& p
         return;
     }
     if (fxIndex == -3) {
-        if (session_->toggleLightKeyframe(prop.toStdString(), position_)) {
+        const bool ch = clipId > 0
+            ? session_->toggleLightLayerKeyframe(clipId, prop.toStdString(), position_)
+            : session_->toggleLightKeyframe(prop.toStdString(), position_);
+        if (ch) {
             logEdit(QStringLiteral("Keyframe de luz 3D · %1 en %2").arg(prop, secs(position_)));
             publish();
         }
@@ -1428,7 +1530,10 @@ void PreviewWorker::resetProperty(quint32 clipId, int fxIndex, const QString& pr
         return;
     }
     if (fxIndex == -3) {
-        if (session_->resetLightProperty(prop.toStdString())) {
+        const bool ch = clipId > 0
+            ? session_->resetLightLayerProperty(clipId, prop.toStdString())
+            : session_->resetLightProperty(prop.toStdString());
+        if (ch) {
             logEdit(QStringLiteral("Luz 3D · %1 vuelve al valor de fábrica").arg(prop));
             publish();
         }
