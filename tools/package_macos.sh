@@ -98,6 +98,11 @@ for lib in $APP/Contents/Frameworks/*.dylib(N); do
 done
 
 echo "[6/8] Comprobación y firma ad-hoc"
+# El volumen del repositorio es exFAT: no guarda permisos POSIX, así que todo lo
+# que sale de él llega con 700 y sólo su propietario lo puede leer. Instalado en
+# /Applications, el paquete tiene que poder leerse por todos.
+chmod -R u+rwX,go+rX "$APP"
+
 # Los ids de los frameworks y los RPATH se normalizan ANTES de firmar
 # (install_name_tool invalida la firma): ids y referencias a @rpath, y un
 # RPATH que exista dentro del paquete. Sin esto el .app sólo arranca en una
