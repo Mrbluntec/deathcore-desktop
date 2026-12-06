@@ -40,25 +40,108 @@ static ShapeStyle* editedShape(ShapeStyle& s) {
     return &s;
 }
 
+static void evalTrimNode(const Clip& c, TimeUs evalT, const std::string& pfx, ShapeStyle& node) {
+    if (auto it = c.customProps.find(pfx + "start"); it != c.customProps.end())
+        node.trimStart = std::clamp(double(it->second.evaluate(evalT)), 0.0, 1.0);
+    if (auto it = c.customProps.find(pfx + "end"); it != c.customProps.end())
+        node.trimEnd = std::clamp(double(it->second.evaluate(evalT)), 0.0, 1.0);
+    if (auto it = c.customProps.find(pfx + "offset"); it != c.customProps.end())
+        node.trimOffset = std::clamp(double(it->second.evaluate(evalT)), -360.0, 360.0);
+}
+
+static void applyTrimProps(const Clip& c, TimeUs evalT, ShapeStyle& out) {
+    evalTrimNode(c, evalT, "trim_", out);
+    for (size_t i = 0; i < out.parts.size(); ++i)
+        evalTrimNode(c, evalT, "trim_p" + std::to_string(i) + "_", out.parts[i]);
+}
+
+static void ensureTrimNodeDefaults(Clip& c, const std::string& pfx, const ShapeStyle& node) {
+    c.customProps.try_emplace(pfx + "start", Property<float>{float(node.trimStart)});
+    c.customProps.try_emplace(pfx + "end", Property<float>{float(node.trimEnd)});
+    c.customProps.try_emplace(pfx + "offset", Property<float>{float(node.trimOffset)});
+}
+
+static void ensureAllTrimDefaults(Clip& c, const ShapeStyle& s) {
+    ensureTrimNodeDefaults(c, "trim_", s);
+    for (size_t i = 0; i < s.parts.size(); ++i)
+        ensureTrimNodeDefaults(c, "trim_p" + std::to_string(i) + "_", s.parts[i]);
+}
+
+void PreviewWorker::seedTrimCustomProps(quint32 clipId, const QString& prop) {
+    if (!session_ || !prop.startsWith(QLatin1String("trim_"))) return;
+    auto snap = session_->snapshot();
+    const Clip* c = EditSession::findClip(*snap, clipId);
+    if (!c) return;
+    ShapeStyle s;
+    if (!ShapeStyle::fromClip(*c, &s)) return;
+    const std::string key = prop.toStdString();
+    if (c->customProps.count(key)) return;
+    session_->edit([&](Timeline& tl) {
+        Clip* mc = EditSession::findClipMut(tl, clipId);
+        if (!mc) return false;
+        ensureAllTrimDefaults(*mc, s);
+        return true;
+    });
+}
+
 SourceId PreviewWorker::shapeSource(const ShapeStyle& s, SourceId reuse) {
     const SourceId id = reuse && renderer_->isGenerator(reuse) ? reuse : renderer_->allocateId();
     const ShapeStyle copy = s;
+    auto resolveEffective = [this, id, copy](ClipId clipId, TimeUs local) -> ShapeStyle {
+        ShapeStyle eff = copy;
+        auto findIn = [&](const Timeline& tl, TimeUs& outEval) -> const Clip* {
+            if (clipId) {
+                if (const Clip* c = EditSession::findClip(tl, clipId)) {
+                    outEval = c->start + local;
+                    return c;
+                }
+            }
+            for (const auto& trk : tl.videoTracks()) {
+                for (const auto& cp : trk->clips_) {
+                    if (cp && cp->sourceId == id) {
+                        outEval = cp->start + local;
+                        return cp.get();
+                    }
+                }
+            }
+            return nullptr;
+        };
+        TimeUs evalT = local;
+        if (session_) {
+            auto snap = session_->snapshot();
+            if (const Clip* cp = findIn(*snap, evalT)) {
+                applyTrimProps(*cp, evalT, eff);
+                return eff;
+            }
+        }
+        for (const auto& [compId, comp] : comps_) {
+            if (!comp.session) continue;
+            auto snap = comp.session->snapshot();
+            if (const Clip* cp = findIn(*snap, evalT)) {
+                applyTrimProps(*cp, evalT, eff);
+                return eff;
+            }
+        }
+        return eff;
+    };
     if (renderer_->hasPathRenderer()) {
         // La FORMA se dibuja en la GPU ✓: el motor recibe su geometría (los
         // caminos y el estilo ✓, los mismos del núcleo que usan las máscaras ✓)
         // y la rasteriza con el renderizador de caminos ✓, a la resolución de
         // SU lienzo ✓ (la del visor o la de la exportación ✓).
-        renderer_->setShapeGenerator(id, [copy](TimeUs local, uint32_t W, uint32_t H,
-                                                std::vector<dcore::ShapeDraw>& out) {
-            out = shapeDraws(copy, double(local) / 1e6, int(W), int(H));
+        renderer_->setClipShapeGenerator(id, [resolveEffective](ClipId clipId, TimeUs local, uint32_t W, uint32_t H,
+                                                                std::vector<dcore::ShapeDraw>& out) {
+            const ShapeStyle eff = resolveEffective(clipId, local);
+            out = shapeDraws(eff, double(local) / 1e6, int(W), int(H));
             return true;
         });
     } else {
         // Plan B (esta GPU no tiene rasterizador de caminos): la forma se
         // rasteriza en CPU, como antes ✓.
-        renderer_->setGenerator(id, [copy](TimeUs local, uint32_t W, uint32_t H, std::vector<uint8_t>& out) {
-            return renderShapeFrame(copy, double(local) / 1e6, int(W), int(H), out.data());
-        }, shapeDependsOnTime(s));
+        renderer_->setGenerator(id, [resolveEffective](TimeUs local, uint32_t W, uint32_t H, std::vector<uint8_t>& out) {
+            const ShapeStyle eff = resolveEffective(0, local);
+            return renderShapeFrame(eff, double(local) / 1e6, int(W), int(H), out.data());
+        }, shapeDependsOnTime(s) || s.trim);
     }
     sources_[id] = {shapeName(s.type), "shape", 0, tr("Forma"), QString()};
     return id;
@@ -102,6 +185,7 @@ void PreviewWorker::addShape(const QVariantMap& opts) {
         if (opts.contains(QStringLiteral("pos_x"))) c->px.setKeys({{0, float(opts.value(QStringLiteral("pos_x")).toDouble()), Interp::Linear}});
         if (opts.contains(QStringLiteral("pos_y"))) c->py.setKeys({{0, float(opts.value(QStringLiteral("pos_y")).toDouble()), Interp::Linear}});
         c->text.bitmapPath = s.toClipString();
+        ensureAllTrimDefaults(*c, s);
         applyAnimation(*c, s.anim, ctx_.get());
         if (Clip* added = tl.addClip(track, std::move(c))) id = added->id;
         return id != 0;
@@ -192,6 +276,20 @@ void PreviewWorker::setShapeStyle(quint32 clipId, const QVariantMap& changes) {
         if (!m) return false;
         m->sourceId = src;
         m->text.bitmapPath = s.toClipString();
+        ensureAllTrimDefaults(*m, s);
+        const std::string pfx = (s.partIndex >= 0 && s.partIndex < int(s.parts.size()))
+            ? ("trim_p" + std::to_string(s.partIndex) + "_") : std::string("trim_");
+        const ShapeStyle& edited = (s.partIndex >= 0 && s.partIndex < int(s.parts.size()))
+            ? s.parts[size_t(s.partIndex)] : s;
+        auto syncTrim = [&](const char* changeKey, const std::string& propKey, float val) {
+            if (!changes.contains(QLatin1String(changeKey))) return;
+            auto& p = m->customProps[propKey];
+            if (p.keys().empty()) p = Property<float>{val};
+            else p.setKey(position_, val);
+        };
+        syncTrim("trimStart", pfx + "start", float(edited.trimStart));
+        syncTrim("trimEnd", pfx + "end", float(edited.trimEnd));
+        syncTrim("trimOffset", pfx + "offset", float(edited.trimOffset));
         applyAnimation(*m, s.anim, ctx_.get());
         return true;
     });
@@ -227,6 +325,7 @@ void PreviewWorker::editShapePath(quint32 clipId, const std::function<void(dcore
         if (!m) return false;
         m->sourceId = src;
         m->text.bitmapPath = s.toClipString();
+        ensureAllTrimDefaults(*m, s);
         applyAnimation(*m, s.anim, ctx_.get());
         return true;
     });
@@ -316,6 +415,7 @@ bool PreviewWorker::refreshShape(Clip& c, bool force) {
         if (const SourceId src = shapeSource(s, 0)) c.sourceId = src;
         c.text.bitmapPath = s.toClipString();
     }
+    ensureAllTrimDefaults(c, s);
     applyAnimation(c, s.anim, ctx_.get());
     return true;
 }

@@ -242,6 +242,47 @@ int main(int argc, char* argv[]) {
         std::filesystem::remove("/tmp/dcore_ui_test_historial.png");
     }
 
+    // ── Recorte de trazo animable (Trim Path con keyframes) ─────────────
+    {
+        const std::string trimProj = "/tmp/dcore_ui_test_trim.dcproj";
+        const std::string trimCap = "/tmp/dcore_ui_test_trim.png";
+        std::filesystem::remove(trimProj);
+        std::filesystem::remove(trimCap);
+        std::string cmd5 = "QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \"" + appPath + "\" "
+                           "--profile TestTrim-" + runId + " "
+                           "--action 'cmd:add_shape:{\"type\":\"ellipse\",\"style\":{\"stroke\":true,\"fill\":false,\"trim\":true}}' "
+                           "--action sleep:700 "
+                           "--action 'cmd:add_keyframe:{\"clip\":1,\"property\":\"trim_end\",\"time\":0.0,\"value\":0.15}' "
+                           "--action 'cmd:add_keyframe:{\"clip\":1,\"property\":\"trim_end\",\"time\":2.0,\"value\":0.85}' "
+                           "--action 'cmd:add_keyframe:{\"clip\":1,\"property\":\"trim_start\",\"time\":0.5,\"value\":0.05}' "
+                           "--action 'cmd:add_keyframe:{\"clip\":1,\"property\":\"trim_start\",\"time\":2.0,\"value\":0.45}' "
+                           "--action seek:1.0 "
+                           "--action sleep:400 "
+                           "--action save:\"" + trimProj + "\" "
+                           "--capture \"" + trimCap + "\" "
+                           "--capture-after 9000 > /dev/null 2>&1";
+        const int ret5 = std::system(cmd5.c_str());
+        if (ret5 != 0) {
+            std::cerr << "[ERROR] La app con trim animable terminó con código: " << ret5 << "\n";
+            return 17;
+        }
+        std::ifstream tf(trimProj);
+        if (!tf) {
+            std::cerr << "[ERROR] No se guardó el proyecto de recorte animable.\n";
+            return 18;
+        }
+        const std::string tc((std::istreambuf_iterator<char>(tf)), std::istreambuf_iterator<char>());
+        if (tc.find("\"customProps\"") == std::string::npos ||
+            tc.find("\"trim_end\"") == std::string::npos ||
+            tc.find("\"trim_start\"") == std::string::npos ||
+            tc.find("2000000") == std::string::npos) {
+            std::cerr << "[ERROR] El proyecto guardado no conservó los keyframes de recorte de trazo.\n";
+            return 19;
+        }
+        std::filesystem::remove(trimProj);
+        std::filesystem::remove(trimCap);
+    }
+
     std::filesystem::remove(projOut);
     std::filesystem::remove(captureOut);
     std::filesystem::remove(subsIn);

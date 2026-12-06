@@ -72,6 +72,7 @@ void PreviewWorker::setBehaviors(quint32 clipId, const QVariantList& list) {
 // mode = curva de la clave (Interp 0..7).
 void PreviewWorker::setKeyAt(quint32 clipId, int fxIndex, const QString& prop, qint64 atUs, double value, int mode) {
     if (!session_ || !std::isfinite(value)) return;
+    if (fxIndex < 0 && clipId > 0) seedTrimCustomProps(clipId, prop);
     const Interp im = Interp(std::clamp(mode, 0, 7));
     const bool ok = session_->edit([&](Timeline& tl) {
         Clip* c = EditSession::findClipMut(tl, clipId);

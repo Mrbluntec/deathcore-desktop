@@ -27,10 +27,11 @@ CommandParam clipP() { return P("clip", "integer", QStringLiteral("id del clip (
 CommandParam clipsP() { return P("clips", "array", QStringLiteral("ids de clips"), true); }
 
 const QStringList kAnimProps = {
-    QStringLiteral("x"),       QStringLiteral("y"),        QStringLiteral("scale"),
-    QStringLiteral("scale_x"), QStringLiteral("scale_y"),  QStringLiteral("rotation"),
-    QStringLiteral("opacity"), QStringLiteral("pos_z"),    QStringLiteral("rot_x"),
-    QStringLiteral("rot_y"),   QStringLiteral("rot_z"),    QStringLiteral("anchor_z"),
+    QStringLiteral("x"),          QStringLiteral("y"),           QStringLiteral("scale"),
+    QStringLiteral("scale_x"),    QStringLiteral("scale_y"),     QStringLiteral("rotation"),
+    QStringLiteral("opacity"),    QStringLiteral("pos_z"),       QStringLiteral("rot_x"),
+    QStringLiteral("rot_y"),      QStringLiteral("rot_z"),       QStringLiteral("anchor_z"),
+    QStringLiteral("trim_start"), QStringLiteral("trim_end"),    QStringLiteral("trim_offset"),
 };
 
 QString mapPropName(const QString& p) {

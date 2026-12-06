@@ -394,6 +394,17 @@ Value clipToJson(const Clip& c) {
     text.set("color", std::move(color));
     o.set("text", std::move(text));
 
+    if (!c.customProps.empty()) {
+        Value cp = Value::makeObj();
+        for (const auto& [k, p] : c.customProps) {
+            Value entry = Value::makeObj();
+            entry.set("d", Value::makeNum(double(p.defaultValue())));
+            entry.set("k", propToJson(p));
+            cp.set(k, std::move(entry));
+        }
+        o.set("customProps", std::move(cp));
+    }
+
     return o;
 }
 
@@ -584,6 +595,20 @@ std::unique_ptr<Clip> clipFromJson(const Value& o) {
         if (auto* col = tv->find("color"); col && col->type == Value::Type::Arr) {
             for (size_t i = 0; i < col->arr.size() && i < 4; ++i)
                 c->text.color[i] = (float)col->arr[i].asNum();
+        }
+    }
+    if (auto* cpv = o.find("customProps"); cpv && cpv->type == Value::Type::Obj) {
+        for (const auto& [k, pv] : cpv->obj) {
+            if (pv.type == Value::Type::Obj) {
+                const float def = pv.find("d") ? float(pv.find("d")->asNum()) : 0.0f;
+                Property<float> p{def};
+                jsonToProp(pv.find("k"), p);
+                c->customProps[k] = std::move(p);
+            } else if (pv.type == Value::Type::Arr) {
+                Property<float> p;
+                jsonToProp(&pv, p);
+                c->customProps[k] = std::move(p);
+            }
         }
     }
     return c;

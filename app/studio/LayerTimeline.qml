@@ -98,12 +98,18 @@ Rectangle {
         { p: "scale_x", key: "S", t: qsTr("Escala") }, { p: "rotation", key: "R", t: qsTr("Giro") },
         { p: "opacity", key: "T", t: qsTr("Opacidad") }
     ]
+    readonly property var trimProps: [
+        { p: "trim_start", key: "M", t: qsTr("Rec. inicio") },
+        { p: "trim_end", key: "M", t: qsTr("Rec. fin") },
+        { p: "trim_offset", key: "M", t: qsTr("Rec. giro") }
+    ]
     function propsFor(clip, trackData) {
         const e = expanded[clip.id]
         if (!e) return []
         const isUnified = trackData && !trackData.isAudio && (trackData.index === 0 || (trackData.clips || []).length > 1)
         const map = { pos_x: "tpx", pos_y: "tpy", scale_x: "tsx", scale_y: "tsy", rotation: "trot", anchor_x: "tax", anchor_y: "tay", opacity: "topacity" }
-        return allProps.filter(x => {
+        const list = (clip && clip.kind === "shape") ? allProps.concat(trimProps) : allProps
+        return list.filter(x => {
             if (e === "all" || x.key === e) return true
             if (e === "anim") {
                 const pd = isUnified && map[x.p] ? trackData[map[x.p]] : (clip.props ? clip.props[x.p] : null)
@@ -123,12 +129,14 @@ Rectangle {
         if (p === "pos_x" || p === "anchor_x") return (v * Studio.frameWidth / 2).toFixed(0)
         if (p === "pos_y" || p === "anchor_y") return (v * Studio.frameHeight / 2).toFixed(0)
         if (p === "rotation") return (v * 180 / Math.PI).toFixed(1) + "°"
+        if (p === "trim_offset" || (p.indexOf("trim_") === 0 && p.endsWith("_offset"))) return v.toFixed(0) + "°"
         return (v * 100).toFixed(0) + "%"
     }
     function stepFor(p) {          // cuánto cambia el valor por píxel arrastrado
         if (p === "pos_x" || p === "anchor_x") return 2 / Studio.frameWidth
         if (p === "pos_y" || p === "anchor_y") return 2 / Studio.frameHeight
         if (p === "rotation") return Math.PI / 180
+        if (p === "trim_offset" || (p.indexOf("trim_") === 0 && p.endsWith("_offset"))) return 1
         return 0.005
     }
     function xOf(us) { return us / 1e6 * pps }

@@ -571,6 +571,38 @@ static void test_camera_layer_project() {
     CHECK(std::fabs(ml->cam->posX.evaluate(4 * S) + 300.f) < 1e-4f);
 }
 
+static void test_custom_props_roundtrip_and_move() {
+    Timeline tl;
+    const TrackId v = tl.addVideoTrack(TrackType::Main);
+    auto c = video(1 * S, 4 * S);
+    c->id = 42;
+    c->customProps["trim_start"] = Property<float>{0.0f};
+    c->customProps["trim_start"].setKey(1 * S, 0.1f, Interp::Linear);
+    c->customProps["trim_start"].setKey(3 * S, 0.8f, Interp::EaseInOut);
+    c->customProps["trim_end"] = Property<float>{1.0f};
+    c->customProps["trim_offset"] = Property<float>{0.0f};
+    c->customProps["trim_offset"].setKey(1 * S, -45.0f, Interp::Linear);
+    c->customProps["trim_offset"].setKey(3 * S, 90.0f, Interp::Linear);
+    const_cast<Track*>(tl.videoTracks()[v].get())->clips_.push_back(std::move(c));
+
+    std::unique_ptr<Timeline> back;
+    try { back = fromJson(toJson(tl), nullptr); } catch (...) {}
+    CHECK(back != nullptr);
+    if (!back) return;
+    Clip* r = back->videoTracks()[0]->clips_[0].get();
+    CHECK_EQ(r->customProps.size(), size_t(3));
+    CHECK_EQ(r->customProps["trim_start"].keys().size(), size_t(2));
+    CHECK(std::fabs(r->customProps["trim_start"].evaluate(2 * S) - 0.45f) < 1e-4f);
+    CHECK(std::fabs(r->customProps["trim_end"].defaultValue() - 1.0f) < 1e-6f);
+    CHECK(std::fabs(r->customProps["trim_end"].evaluate(2 * S) - 1.0f) < 1e-6f);
+    CHECK(std::fabs(r->customProps["trim_offset"].evaluate(2 * S) - 22.5f) < 1e-4f);
+
+    r->moveTo(3 * S);
+    CHECK_EQ(r->start, 3 * S);
+    CHECK(std::fabs(r->customProps["trim_start"].evaluate(3 * S) - 0.1f) < 1e-4f);
+    CHECK(std::fabs(r->customProps["trim_start"].evaluate(5 * S) - 0.8f) < 1e-4f);
+}
+
 static void test_behaviors() {
     auto c = video(2 * S, 4 * S);
     c->id = 7;
@@ -737,6 +769,7 @@ int main() {
     const std::vector<std::pair<const char*, std::function<void()>>> tests = {
         {"comportamientos", test_behaviors},
         {"propiedades animables: la tabla compartida", test_anim_props_contract},
+        {"propiedades dinámicas (trim_*): guardar y mover", test_custom_props_roundtrip_and_move},
         {"cadencia racional (NTSC exacta)", test_frame_rate},
         {"entrada y salida de la capa (y su opacidad guardada)", test_layer_transitions},
         {"insertar y cortar", test_insert_and_split},

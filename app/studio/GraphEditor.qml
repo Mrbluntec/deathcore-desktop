@@ -30,8 +30,9 @@ ColumnLayout {
         case "pos_z": case "rot_x": case "rot_y": case "rot_z":
         case "m3d_rot_x": case "m3d_rot_y": case "m3d_rot_z": case "m3d_spin":
         case "m3d_light_az": case "m3d_light_el": case "m3d_scale": case "m3d_light_int":
+        case "trim_offset":
             return v
-        default: return v * 100
+        default: return prop.indexOf("trim_") === 0 && prop.endsWith("_offset") ? v : v * 100
         }
     }
     function fromUi(u) {
@@ -42,11 +43,12 @@ ColumnLayout {
         case "pos_z": case "rot_x": case "rot_y": case "rot_z":
         case "m3d_rot_x": case "m3d_rot_y": case "m3d_rot_z": case "m3d_spin":
         case "m3d_light_az": case "m3d_light_el": case "m3d_scale": case "m3d_light_int":
+        case "trim_offset":
             return u
-        default: return u / 100
+        default: return prop.indexOf("trim_") === 0 && prop.endsWith("_offset") ? u : u / 100
         }
     }
-    readonly property string unit: (prop === "rotation" || prop.indexOf("rot_") >= 0 || prop.indexOf("light_az") >= 0 || prop.indexOf("light_el") >= 0) ? "°"
+    readonly property string unit: (prop === "rotation" || prop.indexOf("rot_") >= 0 || prop.indexOf("light_az") >= 0 || prop.indexOf("light_el") >= 0 || prop === "trim_offset" || (prop.indexOf("trim_") === 0 && prop.endsWith("_offset"))) ? "°"
                                  : (prop === "pos_x" || prop === "pos_y" || prop === "pos_z" ? " px"
                                  : (prop === "m3d_scale" ? "×" : " %"))
     function valueAt(t) { return toUi(Project.evaluate(pdata, t)) }
@@ -98,6 +100,11 @@ ColumnLayout {
                     base.push({ p: "m3d_rot_x", t: qsTr("3D X") })
                     base.push({ p: "m3d_rot_y", t: qsTr("3D Y") })
                     base.push({ p: "m3d_scale", t: qsTr("3D Esc.") })
+                }
+                if (ge.clip && ge.clip.kind === "shape") {
+                    base.push({ p: "trim_start", t: qsTr("Rec. inicio") })
+                    base.push({ p: "trim_end", t: qsTr("Rec. fin") })
+                    base.push({ p: "trim_offset", t: qsTr("Rec. giro") })
                 }
                 if (ge.clipHasAudio) base.push({ p: "volume", t: qsTr("Vol.") })
                 return base

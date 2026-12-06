@@ -40,6 +40,7 @@ ColumnLayout {
         title: qsTr("Forma")
         ShapePanel {
             Layout.fillWidth: true
+            insp: pane.insp
             clipId: pane.insp.clipId
             shape: pane.insp.clipData && pane.insp.clipData.shape ? pane.insp.clipData.shape : null
         }

@@ -610,9 +610,9 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
            [s](const QVariantMap& a) { s->setBehaviors(a.value("clip").toInt(), {}); return Commands::ok(); }});
     R.add({"add_keyframe", "Poner keyframe", "Animación",
            "Pone una clave en un instante exacto. property: x, y (−1..1), scale, scale_x, scale_y (factor), rotation (grados), opacity (0..1), "
-           "pos_z, anchor_z (píxeles), rot_x, rot_y, rot_z (grados). "
+           "pos_z, anchor_z (píxeles), rot_x, rot_y, rot_z (grados), trim_start (0..1), trim_end (0..1), trim_offset (grados). "
            "Para animar, pon al menos dos claves. curve: 0-7 (ver catálogo; 2 = suave, 4 = frenar al llegar).",
-           {clipP(), P("property", "string", "propiedad", true, {"x", "y", "scale", "scale_x", "scale_y", "rotation", "opacity", "pos_z", "rot_x", "rot_y", "rot_z", "anchor_z"}),
+           {clipP(), P("property", "string", "propiedad", true, {"x", "y", "scale", "scale_x", "scale_y", "rotation", "opacity", "pos_z", "rot_x", "rot_y", "rot_z", "anchor_z", "trim_start", "trim_end", "trim_offset"}),
             P("time", "number", "segundos en la línea de tiempo", true), P("value", "number", "valor", true), P("curve", "integer", "curva 0-7")},
            Mutating | Agent | NeedsClip,
            [s, clipOk, noClip](const QVariantMap& a) {

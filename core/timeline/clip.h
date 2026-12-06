@@ -488,6 +488,7 @@ public:
                        &px, &py, &sx, &sy, &rot, &ax, &ay,
                        &layer3d.posZ, &layer3d.rotX, &layer3d.rotY, &layer3d.rotZ, &layer3d.anchorZ,
                        &text.fontSize}) p->shiftTime(delta);
+        for (auto& [name, p] : customProps) p.shiftTime(delta);
         for (auto& fx : fxChain) {
             for (auto& [name, p] : fx->params()) p->shiftTime(delta);
             if (fx->regionId != 0) {

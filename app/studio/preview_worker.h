@@ -393,6 +393,7 @@ private:
     std::unique_ptr<EditSession> makeSession();
     static QVariantList describeBehaviors(const Clip& c);
     SourceId shapeSource(const ShapeStyle& s, SourceId reuse);
+    void seedTrimCustomProps(quint32 clipId, const QString& prop);
     SourceId shaderSource(const QString& preset, SourceId reuse = 0);
     SourceId model3DSource(const struct Model3DStyle& s, SourceId reuse = 0);
     SourceId solidSource(const QString& colorHex, SourceId reuse = 0);

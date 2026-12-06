@@ -8,9 +8,23 @@ import DeathcoreStudio
 // paso de deshacer; la forma se repinta en vivo mientras se arrastra.
 ColumnLayout {
     id: sp
+    property var insp: null
     property int clipId: 0
     property var shape: null
     spacing: Theme.s2
+
+    function trimPropKey(suffix) {
+        return sp.partIndex >= 0 ? ("trim_p" + sp.partIndex + "_" + suffix) : ("trim_" + suffix)
+    }
+    function trimPropData(suffix, fallback) {
+        const key = sp.trimPropKey(suffix)
+        let p = sp.insp ? sp.insp.propData(key) : null
+        if (!p && sp.clipId > 0) {
+            const f = Project.find(sp.clipId)
+            p = (f && f.clip && f.clip.props) ? f.clip.props[key] : null
+        }
+        return p ? p : { def: fallback, keys: [] }
+    }
 
     readonly property var swatches: ["#ff34e5a0", "#ffffffff", "#ff0a0b0f", "#ff8b5cf6", "#ffffb547", "#ffff5a6e", "#ff5ab4ff", "#ffda291c"]
     function set(k, v) { const m = {}; m[k] = v; Studio.setShapeStyle(sp.clipId, m) }
@@ -483,20 +497,29 @@ ColumnLayout {
             Accessible.name: qsTr("Recorte de trazados")
         }
     }
-    Slide {
+    PropertyRow {
         visible: !!sp.current && sp.current.trim
-        label: qsTr("Inicio"); key: "trimStart"
-        value: sp.current ? sp.current.trimStart : 0; from: 0; to: 1; step: 0.01; suffix: " %"
+        label: qsTr("Inicio")
+        clipId: sp.clipId
+        prop: sp.trimPropKey("start")
+        pdata: sp.trimPropData("start", sp.current ? sp.current.trimStart : 0)
+        min: 0; max: 1; factor: 100; stepSize: 1; decimals: 0; unit: " %"
     }
-    Slide {
+    PropertyRow {
         visible: !!sp.current && sp.current.trim
-        label: qsTr("Fin"); key: "trimEnd"
-        value: sp.current ? sp.current.trimEnd : 1; from: 0; to: 1; step: 0.01; suffix: " %"
+        label: qsTr("Fin")
+        clipId: sp.clipId
+        prop: sp.trimPropKey("end")
+        pdata: sp.trimPropData("end", sp.current ? sp.current.trimEnd : 1)
+        min: 0; max: 1; factor: 100; stepSize: 1; decimals: 0; unit: " %"
     }
-    Slide {
+    PropertyRow {
         visible: !!sp.current && sp.current.trim
-        label: qsTr("Giro"); key: "trimOffset"
-        value: sp.current ? sp.current.trimOffset : 0; from: -180; to: 180; step: 1; suffix: "°"
+        label: qsTr("Giro")
+        clipId: sp.clipId
+        prop: sp.trimPropKey("offset")
+        pdata: sp.trimPropData("offset", sp.current ? sp.current.trimOffset : 0)
+        min: -180; max: 180; factor: 1; stepSize: 1; decimals: 0; unit: "°"
     }
     Text {
         visible: !!sp.current && sp.current.trim

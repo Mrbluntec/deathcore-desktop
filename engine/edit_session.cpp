@@ -1145,9 +1145,17 @@ std::vector<Property<float>*> EditSession::resolveAnimProps(Clip& c, int fxIndex
         if (spec->second) return {spec->first(c), spec->second(c)};
         return {spec->first(c)};
     }
-    // Propiedades dinámicas animables (modelos 3D m3d_*, máscaras mask_*).
+    // Propiedades dinámicas animables (modelos 3D m3d_*, máscaras mask_*, recorte de trazados trim_*).
     if (prop.rfind("m3d_", 0) == 0 || prop.rfind("mask_", 0) == 0)
         return {&c.customProps[prop]};
+    if (prop.rfind("trim_", 0) == 0) {
+        auto it = c.customProps.find(prop);
+        if (it == c.customProps.end()) {
+            const bool isEnd = prop.size() >= 4 && prop.compare(prop.size() - 4, 4, "_end") == 0;
+            it = c.customProps.emplace(prop, Property<float>{isEnd ? 1.0f : 0.0f}).first;
+        }
+        return {&it->second};
+    }
     return {};
 }
 
@@ -1298,6 +1306,11 @@ bool EditSession::resetProperty(ClipId id, int fxIndex, const std::string& prop)
         if (!c) return false;
         auto props = resolveAnimProps(*c, fxIndex, prop);
         if (props.empty()) return false;
+        if (fxIndex < 0 && prop.rfind("trim_", 0) == 0) {
+            const bool isEnd = prop.size() >= 4 && prop.compare(prop.size() - 4, 4, "_end") == 0;
+            *props.front() = Property<float>{isEnd ? 1.0f : 0.0f};
+            return true;
+        }
         for (auto* p : props) p->setKeys({});
         return true;
     });

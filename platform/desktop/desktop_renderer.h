@@ -108,7 +108,10 @@ public:
     // lienzo del dibujante que pregunta (px) ✓.
     using ShapeGenerator = std::function<bool(TimeUs local, uint32_t w, uint32_t h,
                                               std::vector<ShapeDraw>& out)>;
+    using ClipShapeGenerator = std::function<bool(ClipId clipId, TimeUs local, uint32_t w, uint32_t h,
+                                                  std::vector<ShapeDraw>& out)>;
     void setShapeGenerator(SourceId id, ShapeGenerator g);   // g vacío = quitar
+    void setClipShapeGenerator(SourceId id, ClipShapeGenerator g);   // con clipId para animar por clip
     bool isShapeGenerator(SourceId id) const;
 
     // Fuentes 3D unificadas (mallas glTF/OBJ/primitivas evaluadas como Scene3DFrame en GPU).
@@ -193,7 +196,10 @@ private:
         struct Entry { std::shared_ptr<const Generator> fn; uint64_t version; bool timeVarying; };
         std::unordered_map<SourceId, Entry> map;
         // Las fuentes de FORMA (la geometría, no una imagen ✓).
-        struct ShapeEntry { std::shared_ptr<const ShapeGenerator> fn; };
+        struct ShapeEntry {
+            std::shared_ptr<const ShapeGenerator> fn;
+            std::shared_ptr<const ClipShapeGenerator> clipFn;
+        };
         std::unordered_map<SourceId, ShapeEntry> shapes;
         // Las fuentes 3D GPU (escena 3D unificada).
         struct Scene3DEntry { std::shared_ptr<const Scene3DGenerator> fn; };

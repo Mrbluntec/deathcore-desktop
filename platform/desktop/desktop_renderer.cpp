@@ -122,16 +122,21 @@ bool DesktopRenderer::initCommon(VulkanContext& ctx, const std::string& assetsDi
         // dibuja el propio renderizador en la GPU ✓ (con el rasterizador de
         // caminos ✓, el mismo que las máscaras ✓). No hay imagen que subir ✓.
         std::shared_ptr<const ShapeGenerator> shapeGen;
+        std::shared_ptr<const ClipShapeGenerator> clipShapeGen;
         {
             std::lock_guard lk(generators_->mtx);
-            if (auto g = generators_->shapes.find(req.src); g != generators_->shapes.end())
+            if (auto g = generators_->shapes.find(req.src); g != generators_->shapes.end()) {
                 shapeGen = g->second.fn;
+                clipShapeGen = g->second.clipFn;
+            }
         }
-        if (shapeGen) {
+        if (clipShapeGen || shapeGen) {
             const uint32_t W = renderer_.width(), H = renderer_.height();
             const TimeUs local = std::max<TimeUs>(0, req.sourcePts - req.minPts);
             auto shapes = std::make_shared<std::vector<ShapeDraw>>();
-            if (!(*shapeGen)(local, W, H, *shapes)) return {};
+            const bool ok = clipShapeGen ? (*clipShapeGen)(req.clipId, local, W, H, *shapes)
+                                         : (*shapeGen)(local, W, H, *shapes);
+            if (!ok) return {};
             SourceFrame f;
             f.shapes = shapes;
             f.sampler = renderer_.compositor().regularSampler();
@@ -361,7 +366,12 @@ bool DesktopRenderer::isGenerator(SourceId id) const {
 void DesktopRenderer::setShapeGenerator(SourceId id, ShapeGenerator g) {
     std::lock_guard lk(generators_->mtx);
     if (!g) { generators_->shapes.erase(id); return; }
-    generators_->shapes[id] = {std::make_shared<const ShapeGenerator>(std::move(g))};
+    generators_->shapes[id] = {std::make_shared<const ShapeGenerator>(std::move(g)), {}};
+}
+void DesktopRenderer::setClipShapeGenerator(SourceId id, ClipShapeGenerator g) {
+    std::lock_guard lk(generators_->mtx);
+    if (!g) { generators_->shapes.erase(id); return; }
+    generators_->shapes[id] = {{}, std::make_shared<const ClipShapeGenerator>(std::move(g))};
 }
 bool DesktopRenderer::isShapeGenerator(SourceId id) const {
     std::lock_guard lk(generators_->mtx);

@@ -67,7 +67,13 @@ static QString transitionName(int type) {
 static QString propLabel(const QString& prop) {
     static const QHash<QString, QString> names{
         {"pos_x", "Posición X"}, {"pos_y", "Posición Y"}, {"scale", "Escala"}, {"scale_x", "Escala X"},
-        {"scale_y", "Escala Y"}, {"rotation", "Rotación"}, {"opacity", "Opacidad"}};
+        {"scale_y", "Escala Y"}, {"rotation", "Rotación"}, {"opacity", "Opacidad"},
+        {"trim_start", "Recorte inicio"}, {"trim_end", "Recorte fin"}, {"trim_offset", "Recorte giro"}};
+    if (!names.contains(prop) && prop.startsWith(QLatin1String("trim_"))) {
+        if (prop.endsWith(QLatin1String("_start"))) return QStringLiteral("Recorte inicio");
+        if (prop.endsWith(QLatin1String("_end"))) return QStringLiteral("Recorte fin");
+        if (prop.endsWith(QLatin1String("_offset"))) return QStringLiteral("Recorte giro");
+    }
     return names.value(prop, prop);
 }
 static QString propValue(const QString& prop, double v, uint32_t w, uint32_t h) {
@@ -75,6 +81,10 @@ static QString propValue(const QString& prop, double v, uint32_t w, uint32_t h) 
     if (prop == "pos_y") return QString::number(v * h / 2, 'f', 0) + QStringLiteral(" px");
     if (prop.startsWith("scale") || prop == "opacity") return QString::number(v * 100, 'f', 1) + QStringLiteral(" %");
     if (prop == "rotation") return QString::number(v * 180 / M_PI, 'f', 1) + QStringLiteral(" °");
+    if (prop.startsWith(QLatin1String("trim_")) && prop.endsWith(QLatin1String("_offset")))
+        return QString::number(v, 'f', 0) + QStringLiteral(" °");
+    if (prop.startsWith(QLatin1String("trim_")))
+        return QString::number(v * 100, 'f', 1) + QStringLiteral(" %");
     return QString::number(v, 'g', 4);
 }
 
@@ -852,6 +862,7 @@ void PreviewWorker::setProperty(quint32 clipId, int fxIndex, const QString& prop
         else setLightProperty(prop, value);
         return;
     }
+    if (fxIndex < 0 && clipId > 0) seedTrimCustomProps(clipId, prop);
     if (session_->setProperty(clipId, fxIndex, prop.toStdString(), float(value), position_)) {
         logEdit(fxIndex < 0 ? QStringLiteral("%1 · %2 = %3 (en %4)").arg(clipLabel(clipId), propLabel(prop), propValue(prop, value, uint32_t(compW_), uint32_t(compH_)), secs(position_))
                             : QStringLiteral("%1 · efecto n.º %2 · %3 = %4 (en %5)").arg(clipLabel(clipId)).arg(fxIndex + 1).arg(prop)
@@ -1134,6 +1145,7 @@ void PreviewWorker::toggleKeyframe(quint32 clipId, int fxIndex, const QString& p
         }
         return;
     }
+    if (fxIndex < 0 && clipId > 0) seedTrimCustomProps(clipId, prop);
     if (session_->toggleKeyframe(clipId, fxIndex, prop.toStdString(), position_)) {
         logEdit(QStringLiteral("Keyframe de %1 alternado en %2%3 en %4").arg(propLabel(prop), clipLabel(clipId))
                     .arg(fxIndex < 0 ? QString() : QStringLiteral(" (efecto n.º %1)").arg(fxIndex + 1)).arg(secs(position_)));
@@ -1145,6 +1157,7 @@ void PreviewWorker::toggleKeyframe(quint32 clipId, int fxIndex, const QString& p
 // como UN solo paso de deshacer y una sola línea en el log.
 void PreviewWorker::toggleKeyframes(quint32 clipId, const QStringList& props, bool adding) {
     if (!session_ || props.isEmpty()) return;
+    for (const QString& p : props) seedTrimCustomProps(clipId, p);
     session_->beginGesture();
     QStringList done;
     for (const QString& p : props)
