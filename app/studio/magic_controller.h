@@ -157,6 +157,7 @@ private:
     QByteArray stdoutBuf_;
     QByteArray stderrBuf_;
     QString lastStreamText_;
+    int streamStepIndex_ = -1;
     bool runMutated_ = false;
 
     bool liveActive_ = false;

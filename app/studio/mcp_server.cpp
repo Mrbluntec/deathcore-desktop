@@ -270,8 +270,10 @@ void McpServer::onHttpConnection() {
         QTcpSocket* sock = http_->nextPendingConnection();
         if (!sock) continue;
         auto buf = std::make_shared<QByteArray>();
+        auto consumed = std::make_shared<bool>(false);
         connect(sock, &QTcpSocket::disconnected, sock, &QObject::deleteLater);
-        connect(sock, &QTcpSocket::readyRead, this, [this, sock, buf] {
+        connect(sock, &QTcpSocket::readyRead, this, [this, sock, buf, consumed] {
+            if (*consumed) return;
             buf->append(sock->readAll());
             if (buf->size() > 32 * 1024 * 1024) {
                 writeHttpResponse(sock, "413 Payload Too Large", {});
@@ -340,6 +342,7 @@ void McpServer::onHttpConnection() {
                 return;
             }
 
+            *consumed = true;
             PendingHttp item;
             item.socket = sock;
             item.body = buf->mid(bodyStart, contentLen);
@@ -562,8 +565,13 @@ QJsonObject McpServer::handle(const QJsonObject& req, const QString& agentName, 
     if (method == QLatin1String("initialize")) {
         // Se devuelve la versión más nueva que el cliente declare conocer.
         QString chosen = QLatin1String(kProtocolVersions[0]);
-        const QJsonArray want = req.value("clientInfo").toObject().value("protocolVersions").toArray();
-        if (!want.isEmpty()) {
+        const QString reqVer = params.value(QStringLiteral("protocolVersion")).toString();
+        const QJsonArray want = params.value(QStringLiteral("clientInfo")).toObject()
+                                    .value(QStringLiteral("protocolVersions")).toArray();
+        if (!reqVer.isEmpty()) {
+            for (const char* v : kProtocolVersions)
+                if (reqVer == QLatin1String(v)) { chosen = QLatin1String(v); break; }
+        } else if (!want.isEmpty()) {
             for (const char* v : kProtocolVersions)
                 if (want.contains(QLatin1String(v))) { chosen = QLatin1String(v); break; }
         }

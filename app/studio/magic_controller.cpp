@@ -84,9 +84,21 @@ QString antigravityConfigPath() {
 QProcessEnvironment enrichedEnv() {
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
     const QString home = QDir::homePath();
+#ifdef Q_OS_WIN
+    const QString appData = QProcessEnvironment::systemEnvironment().value(QStringLiteral("APPDATA"));
+    const QString localAppData = QProcessEnvironment::systemEnvironment().value(QStringLiteral("LOCALAPPDATA"));
+    QStringList extraParts{
+        home + QStringLiteral("\\.local\\bin"),
+        home + QStringLiteral("\\AppData\\Roaming\\npm"),
+    };
+    if (!appData.isEmpty()) extraParts << (appData + QStringLiteral("\\npm"));
+    if (!localAppData.isEmpty()) extraParts << (localAppData + QStringLiteral("\\Programs\\Antigravity"));
+    const QString extra = extraParts.join(QDir::listSeparator());
+#else
     const QString extra = home + QStringLiteral("/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin");
+#endif
     const QString cur = env.value(QStringLiteral("PATH"));
-    env.insert(QStringLiteral("PATH"), cur.isEmpty() ? extra : (extra + QLatin1Char(':') + cur));
+    env.insert(QStringLiteral("PATH"), cur.isEmpty() ? extra : (extra + QDir::listSeparator() + cur));
     // Evita que un proxy del sistema intercepte 127.0.0.1 / localhost al hablar con el servidor MCP en vivo.
     auto addNoProxy = [&](const QString& key) {
         const QString prev = env.value(key);
@@ -290,6 +302,26 @@ QString MagicController::agentColorFor(const QString& name) {
 
 QString MagicController::findBinary(const QStringList& names) const {
     const QString home = QDir::homePath();
+#ifdef Q_OS_WIN
+    const QString appData = QProcessEnvironment::systemEnvironment().value(QStringLiteral("APPDATA"));
+    QStringList searchDirs{
+        home + QStringLiteral("/.local/bin"),
+        home + QStringLiteral("/AppData/Roaming/npm"),
+    };
+    if (!appData.isEmpty()) searchDirs << (appData + QStringLiteral("/npm"));
+    const QStringList exts{QString(), QStringLiteral(".exe"), QStringLiteral(".cmd"), QStringLiteral(".bat")};
+    for (const QString& name : names) {
+        for (const QString& dir : searchDirs) {
+            for (const QString& ext : exts) {
+                const QString cand = dir + QLatin1Char('/') + name + ext;
+                const QFileInfo fi(cand);
+                if (fi.exists() && fi.isFile()) return QDir::toNativeSeparators(cand);
+            }
+        }
+        const QString found = QStandardPaths::findExecutable(name);
+        if (!found.isEmpty()) return found;
+    }
+#else
     const QStringList searchDirs{
         home + QStringLiteral("/.local/bin"),
         QStringLiteral("/opt/homebrew/bin"),
@@ -305,6 +337,7 @@ QString MagicController::findBinary(const QStringList& names) const {
         const QString found = QStandardPaths::findExecutable(name);
         if (!found.isEmpty()) return found;
     }
+#endif
     return {};
 }
 
@@ -796,6 +829,8 @@ void MagicController::startMagic(const QString& tab, const QString& promptText) 
     const QVariantMap svcModel = serviceModels_.value(tab).toMap();
     const QString chosenModel = svcModel.value(QStringLiteral("selected")).toString();
     const QString chosenEffort = svcModel.value(QStringLiteral("effort")).toString();
+    const QString briefText = buildBrief(trimmed);
+    bool passBriefViaStdin = true;
 
     if (tab == QLatin1String("claude")) {
         bin = findBinary({QStringLiteral("claude")});
@@ -849,13 +884,20 @@ void MagicController::startMagic(const QString& tab, const QString& promptText) 
             emit clientsChanged();
             return;
         }
-        // Asegura que Antigravity tenga el servidor «deathcore» registrado en su mcp_config.json.
-        if (!clients_.value(QStringLiteral("antigravity")).toMap().value(QStringLiteral("connected")).toBool()) {
+        // Asegura que Antigravity apunte exactamente al servidor HTTP en vivo actual.
+        const QJsonObject gcfg = readJsonFile(geminiSettingsPath());
+        const QString curUrl = gcfg.value(QStringLiteral("mcpServers")).toObject()
+                                   .value(QStringLiteral("deathcore")).toObject()
+                                   .value(QStringLiteral("httpUrl")).toString();
+        if (!clients_.value(QStringLiteral("antigravity")).toMap().value(QStringLiteral("connected")).toBool() ||
+            curUrl != endpoint) {
             connectAntigravity();
             refreshClients();
         }
+        // En agy, -p/--print espera el prompt como valor (--print=...), NO por stdin.
+        passBriefViaStdin = false;
         args = {
-            QStringLiteral("-p"),
+            QStringLiteral("--print=") + briefText,
             QStringLiteral("--output-format"), QStringLiteral("stream-json"),
             QStringLiteral("--dangerously-skip-permissions"),
             QStringLiteral("--disable-slash-commands"),
@@ -881,6 +923,7 @@ void MagicController::startMagic(const QString& tab, const QString& promptText) 
     stdoutBuf_.clear();
     stderrBuf_.clear();
     lastStreamText_.clear();
+    streamStepIndex_ = -1;
     runMutated_ = false;
     running_ = true;
     runningAgent_ = agentLabel;
@@ -915,8 +958,7 @@ void MagicController::startMagic(const QString& tab, const QString& promptText) 
         return;
     }
 
-    const QByteArray brief = buildBrief(trimmed).toUtf8();
-    p->write(brief);
+    if (passBriefViaStdin) p->write(briefText.toUtf8());
     p->closeWriteChannel();
 }
 
@@ -993,8 +1035,9 @@ void MagicController::parseStreamLine(const QByteArray& line) {
     if (!doc.isObject()) return;
     const QJsonObject obj = doc.object();
     const QString type = obj.value(QStringLiteral("type")).toString();
+    const QString event = obj.value(QStringLiteral("event")).toString();
 
-    // Claude / Antigravity stream-json
+    // Claude stream-json
     if (type == QLatin1String("result")) {
         const QString res = obj.value(QStringLiteral("result")).toString().trimmed();
         if (!res.isEmpty()) lastStreamText_ = res;
@@ -1008,6 +1051,25 @@ void MagicController::parseStreamLine(const QByteArray& line) {
                 if (!t.isEmpty()) lastStreamText_ = t;
             }
         }
+    }
+    // Antigravity (agy) --output-format stream-json
+    if (event == QLatin1String("step_update")) {
+        const QJsonObject su = obj.value(QStringLiteral("step_update")).toObject();
+        if (su.value(QStringLiteral("step_type")).toString() == QLatin1String("agent_response")) {
+            const QString delta = su.value(QStringLiteral("text_delta")).toString();
+            const int stepIdx = su.value(QStringLiteral("step_index")).toInt(-1);
+            if (!delta.isEmpty()) {
+                if (stepIdx != streamStepIndex_) {
+                    streamStepIndex_ = stepIdx;
+                    lastStreamText_.clear();
+                }
+                lastStreamText_.append(delta);
+            }
+        }
+    } else if (event == QLatin1String("result")) {
+        const QJsonObject resObj = obj.value(QStringLiteral("result")).toObject();
+        const QString res = resObj.value(QStringLiteral("response")).toString().trimmed();
+        if (!res.isEmpty()) lastStreamText_ = res;
     }
     // Codex --json
     if (type == QLatin1String("item.completed")) {
