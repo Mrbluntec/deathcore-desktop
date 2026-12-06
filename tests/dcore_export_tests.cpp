@@ -280,7 +280,14 @@ int main(int argc, char** argv) {
     }
 
     // ── 4. con GPU: el trabajo lee el original y el visor puede cambiar ──
-#if defined(__SANITIZE_THREAD__) || (defined(__has_feature) && __has_feature(thread_sanitizer))
+#if defined(__SANITIZE_THREAD__)
+#  define DCORE_TSAN_ACTIVE 1
+#elif defined(__has_feature)
+#  if __has_feature(thread_sanitizer)
+#    define DCORE_TSAN_ACTIVE 1
+#  endif
+#endif
+#ifdef DCORE_TSAN_ACTIVE
     // Con ThreadSanitizer el controlador gráfico no funciona (el driver de
     // Vulkan y el instrumentado no conviven ✓): la parte de la GPU se omite
     // y la de la COLA —la queinterestesa aquí— sigue corriendo ✓.
