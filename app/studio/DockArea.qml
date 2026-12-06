@@ -21,17 +21,17 @@ Rectangle {
     signal tabMovedToOtherSide(string id)
     signal tabShifted(string id, int delta)
 
-    color: Theme.surface0
+    color: Theme.glassBg
+    radius: Theme.radiusPanel
+    border.width: 1
+    border.color: Theme.glassBorder
     clip: true
 
-    // Borde separador hacia el centro
+    // Reflejo especular superior de cristal
     Rectangle {
-        anchors.top: parent.top
-        anchors.bottom: parent.bottom
-        anchors.right: dock.side === "left" ? parent.right : undefined
-        anchors.left: dock.side === "right" ? parent.left : undefined
-        width: 1
-        color: Theme.line
+        anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 14; rightMargin: 14; topMargin: 1 }
+        height: 1
+        color: Theme.glassSpecular
         z: 10
     }
 
@@ -39,11 +39,11 @@ Rectangle {
         anchors.fill: parent
         spacing: 0
 
-        // ── Barra de pestañas estilo After Effects ───────────────────────
+        // ── Barra de pestañas estilo After Effects (Glassmorphism) ────────
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 36
-            color: Theme.ink
+            Layout.preferredHeight: 38
+            color: Theme.glassBgSoft
             z: 5
 
             Rectangle {

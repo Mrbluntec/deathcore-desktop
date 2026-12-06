@@ -249,9 +249,54 @@ ApplicationWindow {
         })
     }
 
+    // ── Fondo ambiental Glassmorphism (auras suaves de profundidad óptica) ──
+    Canvas {
+        id: ambientBackdrop
+        anchors.fill: parent
+        z: -10
+        onWidthChanged: requestPaint()
+        onHeightChanged: requestPaint()
+        onPaint: {
+            const ctx = getContext("2d")
+            ctx.clearRect(0, 0, width, height)
+            // Base obsidiana profunda con gradiente diagonal sutil
+            const base = ctx.createLinearGradient(0, 0, width, height)
+            base.addColorStop(0.0, "#070a14")
+            base.addColorStop(0.5, "#05070e")
+            base.addColorStop(1.0, "#080c18")
+            ctx.fillStyle = base
+            ctx.fillRect(0, 0, width, height)
+
+            // Aura 1: Violeta estudio (arriba izquierda)
+            const g1 = ctx.createRadialGradient(width * 0.14, height * 0.16, 20, width * 0.14, height * 0.16, width * 0.42)
+            g1.addColorStop(0.0, "rgba(139, 92, 246, 0.22)")
+            g1.addColorStop(0.5, "rgba(99, 102, 241, 0.08)")
+            g1.addColorStop(1.0, "rgba(0, 0, 0, 0.0)")
+            ctx.fillStyle = g1
+            ctx.fillRect(0, 0, width, height)
+
+            // Aura 2: Cian/Índigo (arriba derecha)
+            const g2 = ctx.createRadialGradient(width * 0.86, height * 0.14, 20, width * 0.86, height * 0.14, width * 0.38)
+            g2.addColorStop(0.0, "rgba(56, 189, 248, 0.16)")
+            g2.addColorStop(0.5, "rgba(99, 102, 241, 0.06)")
+            g2.addColorStop(1.0, "rgba(0, 0, 0, 0.0)")
+            ctx.fillStyle = g2
+            ctx.fillRect(0, 0, width, height)
+
+            // Aura 3: Esmeralda sutil (abajo centro-derecha detrás del timeline)
+            const g3 = ctx.createRadialGradient(width * 0.65, height * 0.90, 20, width * 0.65, height * 0.90, width * 0.40)
+            g3.addColorStop(0.0, "rgba(6, 214, 160, 0.14)")
+            g3.addColorStop(0.5, "rgba(16, 185, 129, 0.04)")
+            g3.addColorStop(1.0, "rgba(0, 0, 0, 0.0)")
+            ctx.fillStyle = g3
+            ctx.fillRect(0, 0, width, height)
+        }
+    }
+
     ColumnLayout {
         anchors.fill: parent
-        spacing: 0
+        anchors.margins: 8
+        spacing: 8
 
         TopBar {
             id: topBar
@@ -279,15 +324,21 @@ ApplicationWindow {
             }
         }
 
-        // ── Escenario redimensionable con Docks estilo After Effects / Premiere ──
+        // ── Escenario redimensionable con Docks flotantes Glassmorphism ──
         SplitView {
             id: mainVSplit
             Layout.fillWidth: true
             Layout.fillHeight: true
             orientation: Qt.Vertical
-            handle: Rectangle {
-                implicitHeight: 5
-                color: SplitHandle.pressed ? Theme.accent : (SplitHandle.hovered ? Theme.accentTint : Theme.line)
+            handle: Item {
+                implicitHeight: 8
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: SplitHandle.hovered || SplitHandle.pressed ? 56 : 32
+                    height: 3; radius: 1.5
+                    color: SplitHandle.pressed ? Theme.accentLight : (SplitHandle.hovered ? Theme.glassBorderStrong : Theme.line)
+                    Behavior on width { NumberAnimation { duration: Theme.quick; easing.type: Easing.OutCubic } }
+                }
             }
 
             SplitView {
@@ -296,9 +347,16 @@ ApplicationWindow {
                 SplitView.fillHeight: true
                 SplitView.minimumHeight: 280
                 orientation: Qt.Horizontal
-                handle: Rectangle {
-                    implicitWidth: 5
-                    color: SplitHandle.pressed ? Theme.accent : (SplitHandle.hovered ? Theme.accentTint : Theme.line)
+                handle: Item {
+                    implicitWidth: 8
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 3
+                        height: SplitHandle.hovered || SplitHandle.pressed ? 56 : 32
+                        radius: 1.5
+                        color: SplitHandle.pressed ? Theme.accentLight : (SplitHandle.hovered ? Theme.glassBorderStrong : Theme.line)
+                        Behavior on height { NumberAnimation { duration: Theme.quick; easing.type: Easing.OutCubic } }
+                    }
                 }
 
                 // ── DOCK IZQUIERDO (Biblioteca, Monitor de Origen, Curvas, Scopes…) ──

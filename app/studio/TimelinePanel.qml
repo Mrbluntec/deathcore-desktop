@@ -14,6 +14,19 @@ import DeathcoreStudio
 Rectangle {
     id: tl
     objectName: "timelinePanel"
+    color: Theme.glassBg
+    radius: Theme.radiusPanel
+    border.width: 1
+    border.color: Theme.glassBorder
+    clip: true
+
+    // Reflejo especular superior de cristal
+    Rectangle {
+        anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 14; rightMargin: 14; topMargin: 1 }
+        height: 1
+        color: Theme.glassSpecular
+        z: 20
+    }
     property int workspace: 0
     property string viewMode: "timeline"      // "timeline" | "graph" | "index" | "markers" | "subs"
     onWorkspaceChanged: viewMode = "timeline"
@@ -362,9 +375,6 @@ Rectangle {
         if (best !== t) snapTime = best
         return best
     }
-
-    color: Theme.surface0
-    Rectangle { anchors { left: parent.left; right: parent.right; top: parent.top } height: 1; color: Theme.line }
 
     ColumnLayout {
         anchors.fill: parent

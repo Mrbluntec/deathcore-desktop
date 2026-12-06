@@ -8,8 +8,10 @@ import DeathcoreStudio
 Rectangle {
     id: bar
     signal logRequested()
-    color: Theme.surface0
-    Rectangle { anchors { left: parent.left; right: parent.right; top: parent.top } height: 1; color: Theme.line }
+    color: Theme.glassBgStrong
+    radius: Theme.radiusButton
+    border.width: 1
+    border.color: Theme.glassBorder
 
     readonly property string aspectStr: {
         const w = Studio.frameWidth, h = Studio.frameHeight

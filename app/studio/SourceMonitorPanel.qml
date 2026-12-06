@@ -10,7 +10,7 @@ import DeathcoreStudio
 // tiempo, con reproducción en vivo, scrubber, puntos In/Out e inserción rápida.
 Rectangle {
     id: srcMon
-    color: Theme.surface0
+    color: "transparent"
 
     readonly property var mediaList: Studio.media || []
     property var currentMedia: WorkspaceLayout.sourceMedia

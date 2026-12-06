@@ -4,20 +4,31 @@ import QtQuick
 // Tokens de diseño de Deathcore Studio (lienzo "Sistema"). Ningún componente
 // usa valores sueltos: color, tipo, espacio, radio y tiempo salen de aquí.
 QtObject {
-    // superficies (obsidian navy de estudio con bordes más legibles)
-    readonly property color ink: "#06090f"
-    readonly property color surface0: "#0b0e17"
-    readonly property color surface1: "#111622"
-    readonly property color surface2: "#182030"
-    readonly property color surface3: "#212c40"
-    readonly property color line: Qt.rgba(160 / 255, 190 / 255, 245 / 255, 0.11)
-    readonly property color lineStrong: Qt.rgba(175 / 255, 205 / 255, 255 / 255, 0.22)
+    // superficies (Obsidian Liquid Glass: cristal ahumado con profundidad ambiental)
+    readonly property color ink: "#05070e"
+    readonly property color surface0: Qt.rgba(14 / 255, 19 / 255, 32 / 255, 0.76)
+    readonly property color surface1: Qt.rgba(22 / 255, 30 / 255, 48 / 255, 0.68)
+    readonly property color surface2: Qt.rgba(34 / 255, 46 / 255, 72 / 255, 0.74)
+    readonly property color surface3: Qt.rgba(48 / 255, 64 / 255, 98 / 255, 0.80)
+    readonly property color line: Qt.rgba(210 / 255, 226 / 255, 255 / 255, 0.11)
+    readonly property color lineStrong: Qt.rgba(224 / 255, 236 / 255, 255 / 255, 0.22)
 
-    // texto (alto contraste sobre surface0 para lectura sin fatiga)
-    readonly property color text1: "#f5f7fb"
-    readonly property color text2: "#c8cddc"
-    readonly property color text3: "#98a0b5"
-    readonly property color text4: "#666d82"     // solo estados inactivos
+    // tokens Glassmorphism dedicados
+    readonly property color glassBg: Qt.rgba(15 / 255, 21 / 255, 36 / 255, 0.72)
+    readonly property color glassBgStrong: Qt.rgba(18 / 255, 25 / 255, 42 / 255, 0.84)
+    readonly property color glassBgSoft: Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0.045)
+    readonly property color glassHover: Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0.095)
+    readonly property color glassBorder: Qt.rgba(215 / 255, 230 / 255, 255 / 255, 0.15)
+    readonly property color glassBorderStrong: Qt.rgba(230 / 255, 240 / 255, 255 / 255, 0.28)
+    readonly property color glassSpecular: Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0.18)
+    readonly property color glassAccentBg: Qt.rgba(139 / 255, 92 / 255, 246 / 255, 0.26)
+    readonly property color glassInteractiveBg: Qt.rgba(6 / 255, 214 / 255, 160 / 255, 0.18)
+
+    // texto (alto contraste sobre cristal oscuro)
+    readonly property color text1: "#f6f8fc"
+    readonly property color text2: "#cdd3e2"
+    readonly property color text3: "#9aa3b8"
+    readonly property color text4: "#666e85"     // solo estados inactivos
 
     // papeles (violeta para controles activos · esmeralda solo para Play / Export / Timecode / Audio)
     readonly property color interactive: "#06d6a0"
@@ -166,10 +177,11 @@ QtObject {
     readonly property int s3: 14
     readonly property int s4: 18
     readonly property int s5: 24
-    readonly property int radiusClip: 5
-    readonly property int radiusControl: 6
-    readonly property int radiusButton: 8
-    readonly property int radiusCard: 12
+    readonly property int radiusClip: 6
+    readonly property int radiusControl: 8
+    readonly property int radiusButton: 10
+    readonly property int radiusCard: 14
+    readonly property int radiusPanel: 14
 
     // movimiento (ms). La edición directa nunca se anima.
     readonly property int quick: 120

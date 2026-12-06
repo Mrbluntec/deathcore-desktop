@@ -13,10 +13,18 @@ Rectangle {
     signal homeRequested()
     property int workspace: 0
 
-    color: Theme.surface0
+    color: Theme.glassBgStrong
+    radius: Theme.radiusPanel
+    border.width: 1
+    border.color: Theme.glassBorder
     implicitHeight: Theme.topBarHeight
 
-    Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: Theme.line }
+    // Reflejo especular superior de cristal
+    Rectangle {
+        anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 14; rightMargin: 14; topMargin: 1 }
+        height: 1
+        color: Theme.glassSpecular
+    }
 
     RowLayout {
         anchors { fill: parent; leftMargin: Theme.s4; rightMargin: Theme.s3 }
@@ -80,9 +88,10 @@ Rectangle {
             id: wsPill
             height: 38
             width: tabs.implicitWidth + 10
-            radius: Theme.radiusButton
-            color: Theme.surface1
-            border.color: Theme.line
+            radius: 11
+            color: Theme.glassBgSoft
+            border.width: 1
+            border.color: Theme.glassBorder
             Row {
                 id: tabs
                 anchors.centerIn: parent

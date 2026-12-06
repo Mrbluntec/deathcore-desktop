@@ -55,11 +55,15 @@ AbstractButton {
             }
         }
     }
+    scale: chip.down ? 0.97 : 1.0
+    Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+
     background: Rectangle {
         radius: Theme.radiusControl
-        color: chip.current ? Theme.accentTint : (chip.hovered ? Theme.surface2 : Theme.surface1)
+        color: chip.current ? Theme.glassAccentBg : (chip.hovered ? Theme.glassHover : Theme.glassBgSoft)
         border.width: chip.visualFocus ? 2 : 1
-        border.color: chip.current || chip.visualFocus ? Theme.accent : (chip.hovered ? Theme.lineStrong : Theme.line)
+        border.color: chip.current || chip.visualFocus ? Theme.accentLight : (chip.hovered ? Theme.glassBorderStrong : Theme.glassBorder)
         Behavior on color { ColorAnimation { duration: Theme.quick } }
+        Behavior on border.color { ColorAnimation { duration: Theme.quick } }
     }
 }

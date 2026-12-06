@@ -173,7 +173,7 @@ Rectangle {
     property real thumbPos: -1
     Timer { id: thumbTimer; interval: 350; onTriggered: { lib.thumbPos = Studio.position; Studio.requestFxThumbs(lib.selectedClipId) } }
 
-    color: Theme.surface0
+    color: "transparent"
     Rectangle { anchors { right: parent.right; top: parent.top; bottom: parent.bottom } width: 1; color: Theme.line }
 
     // ── componentes reutilizables internos ─────────────────────────────────
@@ -420,7 +420,7 @@ Rectangle {
         id: libRail
         anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
         width: 64
-        color: Theme.ink
+        color: Theme.glassBgSoft
         Rectangle { anchors { right: parent.right; top: parent.top; bottom: parent.bottom } width: 1; color: Theme.line }
 
         Column {

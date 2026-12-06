@@ -42,23 +42,35 @@ Rectangle {
         onWheel: (w) => { w.accepted = true }
     }
 
-    // Resplandor sutil ambiental en la esquina superior izquierda
+    // Resplandores ambientales Glassmorphism (violeta + esmeralda)
     Rectangle {
-        width: 520; height: 520; radius: 260
-        x: -140; y: -160
+        width: 580; height: 580; radius: 290
+        x: -120; y: -140
         color: Theme.accent
-        opacity: 0.06
+        opacity: 0.14
+    }
+    Rectangle {
+        width: 500; height: 500; radius: 250
+        x: parent.width - 360; y: parent.height - 340
+        color: Theme.interactive
+        opacity: 0.10
     }
 
     Rectangle {
         id: card
         anchors.centerIn: parent
-        width: Math.min(960, parent.width - 64)
-        height: Math.min(620, parent.height - 64)
-        radius: 16
-        color: Theme.surface0
-        border.color: Theme.lineStrong
+        width: Math.min(980, parent.width - 64)
+        height: Math.min(640, parent.height - 64)
+        radius: 20
+        color: Theme.glassBgStrong
+        border.color: Theme.glassBorderStrong
         border.width: 1
+        // Reflejo especular superior de cristal
+        Rectangle {
+            anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 24; rightMargin: 24; topMargin: 1 }
+            height: 1
+            color: Theme.glassSpecular
+        }
 
         ColumnLayout {
             anchors.fill: parent

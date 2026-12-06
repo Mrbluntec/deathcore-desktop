@@ -164,11 +164,10 @@ Rectangle {
         Qt.callLater(() => { if (subsLoader.item) subsLoader.item.focusEditor() })
     }
 
-    color: Theme.surface0
-    Rectangle { anchors { left: parent.left; top: parent.top; bottom: parent.bottom } width: 1; color: Theme.line }
+    color: "transparent"
 
     RowLayout {
-        anchors { fill: parent; leftMargin: 1 }
+        anchors.fill: parent
         spacing: 0
 
         // ── columna de contenido ───────────────────────────────────
