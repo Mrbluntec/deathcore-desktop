@@ -1,4 +1,16 @@
-# Deathcore Studio · Escritorio
+<p align="center">
+  <img src="docs/icon.png" alt="Deathcore Studio" width="112" height="112" />
+</p>
+
+<h1 align="center">Deathcore Studio · Escritorio</h1>
+
+<p align="center">
+  Editor de video y motion graphics nativo en C++20, Vulkan y Qt Quick 6 para <strong>macOS (Apple Silicon)</strong> y <strong>Windows x64</strong> · Licencia <strong>GNU AGPL-3.0</strong>.
+</p>
+
+<p align="center">
+  <img src="docs/screenshot.png" alt="Captura de Deathcore Studio" width="100%" />
+</p>
 
 Versión de escritorio de Deathcore Studio para **macOS (Apple Silicon, M1 a M5)** y
 **Windows**. Parte de una copia del núcleo C++ de `DeathcoreAndroid/native`, tomada el
