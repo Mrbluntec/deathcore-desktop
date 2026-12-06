@@ -5,7 +5,10 @@
 # implementación nativa (Windows); exige QApplication.
 # CorePrivate: el lector de archivos comprimidos de Qt (una API privada del
 # módulo ✓) lo usa la transcripción para descomprimir el modelo de voz ✓.
-find_package(Qt6 REQUIRED COMPONENTS Multimedia Network Widgets CorePrivate)
+find_package(Qt6 REQUIRED COMPONENTS Multimedia Network Widgets)
+if(Qt6_VERSION VERSION_GREATER_EQUAL "6.10.0")
+    find_package(Qt6 REQUIRED COMPONENTS CorePrivate)
+endif()
 qt_standard_project_setup(REQUIRES 6.5)
 
 qt_add_executable(dcore_studio MACOSX_BUNDLE WIN32
