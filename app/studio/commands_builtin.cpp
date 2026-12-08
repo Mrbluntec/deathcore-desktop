@@ -668,6 +668,33 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                return Commands::ok();
            }});
 
+    // ── Motion Tools ────────────────────────────────────────────────
+    const auto motion = [s](const QString& op) {
+        return [s, op](const QVariantMap& a) { s->motionTool(op, a); return Commands::ok(); };
+    };
+    R.add({"motion_sequence", "Secuenciar capas", "Animación",
+           "Reparte las capas en el tiempo: down = de arriba abajo, up = de abajo arriba, random = al azar, "
+           "chain = cada una empieza donde acaba la anterior.",
+           {clipsP(), P("action", "string", "orden", true, {"down", "up", "random", "chain"}),
+            P("offset", "integer", "fotogramas entre grupos (5)"), P("step", "integer", "capas por grupo (1)")},
+           Mutating | Agent, motion("sequence")});
+    R.add({"motion_keys", "Operar sobre los keyframes", "Animación",
+           "Sobre TODAS las claves de las capas: curva (linear, hold, ease, ease_in, ease_out, back, elastic, bounce), "
+           "snap = al fotograma más cercano, clone / clone_reverse = copiar la animación a partir de 'at' (o del cabezal).",
+           {clipsP(), P("action", "string", "operación", true,
+                        {"linear", "hold", "ease", "ease_in", "ease_out", "back", "elastic", "bounce", "snap", "clone", "clone_reverse"}),
+            P("at", "number", "segundos")},
+           Mutating | Agent, motion("keys")});
+    R.add({"motion_anchor", "Anclaje sin mover la capa", "Animación",
+           "Mueve el pivote y compensa la posición. x,y en unidades del lienzo: -1 izquierda/arriba, 0 centro, 1 derecha/abajo.",
+           {clipsP(), P("x", "number", "-1..1", true), P("y", "number", "-1..1", true)},
+           Mutating | Agent, motion("anchor")});
+    R.add({"motion_depth", "Profundidad y 3D", "Animación",
+           "distribute = repartir en Z por orden de capas; toggle_3d = alternar capa 3D; reset_rotation = poner a cero la rotación.",
+           {clipsP(), P("action", "string", "operación", true, {"distribute", "toggle_3d", "reset_rotation"}),
+            P("step", "number", "paso en Z (200)")},
+           Mutating | Agent, motion("depth")});
+
     // ── línea de tiempo ─────────────────────────────────────────────
     R.add({"add_media", "Añadir medio de la biblioteca", "Línea de tiempo",
            "Pone en la línea de tiempo un medio ya importado (source de media_library). Video: al final de la pista principal; imagen o precomposición: capa en el cabezal; audio: pista de música y voz. "

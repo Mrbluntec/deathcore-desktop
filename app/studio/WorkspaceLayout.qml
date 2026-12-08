@@ -19,6 +19,7 @@ QtObject {
         { id: "3d",        label: qsTr("3D y Cámara"),    cat: qsTr("Propiedades"),         icon: "cube",     desc: qsTr("Modelos 3D (.obj/.glb), capa 3D, cámara y luz") },
         { id: "masks",     label: qsTr("Máscaras"),       cat: qsTr("Propiedades"),         icon: "mask",     desc: qsTr("Máscaras vectoriales Bézier y propiedades animables") },
         { id: "subs",      label: qsTr("Subtítulos"),     cat: qsTr("Propiedades"),         icon: "captions", desc: qsTr("Edición de títulos, estilos y SRT") },
+        { id: "motion",    label: qsTr("Motion Tools"),   cat: qsTr("Animación y Análisis"),icon: "anim",     desc: qsTr("Curvas, keyframes, secuencia, anclaje y 3D sobre la selección") },
         { id: "graph",     label: qsTr("Curvas"),         cat: qsTr("Animación y Análisis"),icon: "anim",     desc: qsTr("Editor de gráficas de animación con herramienta Pluma") },
         { id: "scopes",    label: qsTr("Scopes"),         cat: qsTr("Animación y Análisis"),icon: "target",   desc: qsTr("Forma de onda, RGB, vectorscopio e histograma") }
     ]

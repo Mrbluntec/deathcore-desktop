@@ -56,6 +56,7 @@ graph TD
 | `tools/connect_mcp.sh` | registrar el editor como servidor MCP en Claude Code / Claude Desktop | jarvis-code | ✓ (3-dic · **registrado** el 5-dic en ambos) |
 | `app/studio/magic_controller.*` + `mcp_server.*` | Asistente Magic (Claude, Codex, Antigravity `agy` `--print=`/`stream-json`, local) y servidor MCP HTTP (`:47930`) + `--bridge` | jarvis-code | ✓ (`06bb6a6` · `26/26` + vivo) |
 | `tools/package_windows.ps1` + `.github/workflows/ci.yml` | Portátil Windows x64 (`App completa`: MSVC, Qt `6.10.3`, Vulkan SDK, FFmpeg LGPL, `89` `.spv`, `LICENSE` AGPL-3.0) | jarvis-code | ✓ (`47640885284`) |
+| `core/timeline/motion_tools.h` + `app/studio/MotionToolsPanel.qml` | Motion Tools (fase 1): curvas, clonar/ajustar claves, secuencia, anclaje sin mover la capa, reparto en Z. Panel acoplable `motion` y órdenes `motion_{sequence,keys,anchor,depth}` (MCP vía `execute_command`) | jarvis-code | ✓ (`dcore_motion_tools_tests` · 40/40) |
 
 ## Design Tokens activos (`app/studio/Theme.qml`)
 
@@ -109,7 +110,11 @@ graph TD
 
 - **Release 0.2.0 publicada** (6-dic) ✓: `.dmg` + portátil Windows x64 en GitHub (CI `47698762213`, 4/4) · `/Applications` en 0.2.0.
 
+- **Motion Tools, fase 1** (8-dic) ✓: 4 órdenes nuevas (registro: 178) · probado por MCP stdio y captura · 40/40, capas ok. `/Applications` sigue en 0.2.0 (sin estas funciones).
+
 ### Siguiente paso / abierto
+- Motion Tools fase 2+: ease con influencia entrada/salida (bezier, cambia formato) · loop · copiar/pegar ease · alinear, nulls y rig de cámara · utilidades de comp y formas · física 3D.
+- Aviso previo `Binding loop … "tabs"` en `InspectorPanel.qml` (ya salía en 0.2.0).
 - Decidir `core/timeline/caption_edit.h`: nadie lo incluye (¿conectar al reestilizar subtítulos o borrar?) · `clampNoOverlap`/`captionsOverlapping` duplicados entre `engine.cpp` (Android, no compila aquí) y `edit_session.cpp`.
 - Validar ejecución visual del portátil `DeathcoreStudio-Windows-x64.zip` en una máquina Windows física (GPU Vulkan).
 - Desglose de `app/studio/preview_worker.cpp` (~2.4k líneas) · `.dmg` en Mac limpio sin Homebrew ✗ · `233` ficheros sin formato normalizado · FX *animate* / *content-aware fill* ✗.

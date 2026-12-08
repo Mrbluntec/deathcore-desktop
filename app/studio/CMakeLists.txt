@@ -118,6 +118,7 @@ qt_add_qml_module(dcore_studio
         InspTrackTab.qml
         Insp3DTab.qml
         InspClipTab.qml
+        MotionToolsPanel.qml
         TrackInspector.qml
         ProjectHub.qml
         MagicPopover.qml
@@ -143,6 +144,7 @@ qt_add_qml_module(dcore_studio
         icons/zoom-out.svg
         icons/move.svg icons/color.svg icons/anim.svg icons/mask.svg icons/cube.svg
         icons/clock.svg icons/captions.svg icons/shape.svg icons/track.svg icons/chevron-right.svg
+        icons/mt-linear.svg icons/mt-hold.svg icons/mt-ease.svg icons/mt-ease_in.svg icons/mt-ease_out.svg icons/mt-back.svg icons/mt-elastic.svg icons/mt-bounce.svg icons/mt-clone.svg icons/mt-clone_reverse.svg icons/mt-snap.svg icons/mt-down.svg icons/mt-up.svg icons/mt-random.svg icons/mt-chain.svg icons/mt-toggle_3d.svg icons/mt-distribute.svg icons/mt-reset_rotation.svg
         icons/camera.svg
         icons/app_icon.png
 )

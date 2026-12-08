@@ -10770,4 +10770,119 @@
         <translation>The model for %1 is ready.</translation>
     </message>
 </context>
+<context>
+    <name>MotionToolsPanel</name>
+    <message>
+        <source>Seleccione una o varias capas en la línea de tiempo.</source>
+        <translation>Select one or more layers in the timeline.</translation>
+    </message>
+    <message>
+        <source>Curva</source>
+        <translation>Curve</translation>
+    </message>
+    <message>
+        <source>Lineal</source>
+        <translation>Linear</translation>
+    </message>
+    <message>
+        <source>Mantener</source>
+        <translation>Hold</translation>
+    </message>
+    <message>
+        <source>Suave</source>
+        <translation>Smooth</translation>
+    </message>
+    <message>
+        <source>Acelerar</source>
+        <translation>Ease in</translation>
+    </message>
+    <message>
+        <source>Frenar</source>
+        <translation>Ease out</translation>
+    </message>
+    <message>
+        <source>Pasarse</source>
+        <translation>Overshoot</translation>
+    </message>
+    <message>
+        <source>Elástico</source>
+        <translation>Elastic</translation>
+    </message>
+    <message>
+        <source>Rebote</source>
+        <translation>Bounce</translation>
+    </message>
+    <message>
+        <source>Keyframes</source>
+        <translation>Keyframes</translation>
+    </message>
+    <message>
+        <source>Clonar</source>
+        <translation>Clone</translation>
+    </message>
+    <message>
+        <source>Invertido</source>
+        <translation>Reversed</translation>
+    </message>
+    <message>
+        <source>Al cuadro</source>
+        <translation>Snap</translation>
+    </message>
+    <message>
+        <source>Secuencia</source>
+        <translation>Sequence</translation>
+    </message>
+    <message>
+        <source>Abajo</source>
+        <translation>Down</translation>
+    </message>
+    <message>
+        <source>Arriba</source>
+        <translation>Up</translation>
+    </message>
+    <message>
+        <source>Azar</source>
+        <translation>Random</translation>
+    </message>
+    <message>
+        <source>Encadenar</source>
+        <translation>Chain</translation>
+    </message>
+    <message>
+        <source>Desfase (cuadros)</source>
+        <translation>Offset (frames)</translation>
+    </message>
+    <message>
+        <source>Capas por grupo</source>
+        <translation>Layers per group</translation>
+    </message>
+    <message>
+        <source>Anclaje · 3D</source>
+        <translation>Anchor · 3D</translation>
+    </message>
+    <message>
+        <source>Anclaje</source>
+        <translation>Anchor</translation>
+    </message>
+    <message>
+        <source>3D</source>
+        <translation>3D</translation>
+    </message>
+    <message>
+        <source>Repartir Z</source>
+        <translation>Spread Z</translation>
+    </message>
+    <message>
+        <source>Giro 0</source>
+        <translation>Reset rot.</translation>
+    </message>
+    <message>
+        <source>Menos</source>
+        <translation>Less</translation>
+    </message>
+    <message>
+        <source>Más</source>
+        <translation>More</translation>
+    </message>
+</context>
 </TS>

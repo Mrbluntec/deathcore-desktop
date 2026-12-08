@@ -345,6 +345,10 @@ int main(int argc, char* argv[]) {
             else if (op == "ducking") studio.setDucking(a.value(1) != "0", a.size() > 2 ? num(2) : studio.duckingAmount());
             else if (op == "import_subtitles") studio.importSubtitles(QFileInfo(a.mid(1).join(':')).absoluteFilePath());
             else if (op == "export_subtitles") studio.exportSubtitles(QFileInfo(a.mid(1).join(':')).absoluteFilePath());
+            else if (op == "panel") {        // panel:id  (abre un panel acoplable a la derecha)
+                if (auto* w = engine.singletonInstance<QObject*>("DeathcoreStudio", "WorkspaceLayout"))
+                    QMetaObject::invokeMethod(w, "focusPanel", Q_ARG(QVariant, a.value(1)), Q_ARG(QVariant, "right"));
+            }
             else if (op == "insptab") {      // insptab:transform|text|color|effects|animation|masks|3d|audio|clip|subs|track
                 if (!engine.rootObjects().isEmpty())
                     if (auto* i = engine.rootObjects().first()->findChild<QObject*>("inspector"))

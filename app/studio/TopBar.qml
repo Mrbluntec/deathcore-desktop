@@ -186,6 +186,7 @@ Rectangle {
                 MenuItem { text: qsTr("Scopes de Video"); onTriggered: WorkspaceLayout.focusPanel("scopes", "left") }
                 MenuSeparator {}
                 MenuItem { text: qsTr("Inspector"); onTriggered: WorkspaceLayout.focusPanel("inspector", "right") }
+                MenuItem { text: qsTr("Motion Tools"); onTriggered: WorkspaceLayout.focusPanel("motion", "right") }
                 MenuItem { text: qsTr("Efectos"); onTriggered: WorkspaceLayout.focusPanel("effects", "right") }
                 MenuItem { text: qsTr("Color y Etalonaje"); onTriggered: WorkspaceLayout.focusPanel("color", "right") }
                 MenuItem { text: qsTr("Audio y Mezclador"); onTriggered: WorkspaceLayout.focusPanel("audio", "right") }

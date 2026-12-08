@@ -4,6 +4,8 @@
 // todo lo pedido antes ya está hecho y publicado.
 // Cada orden que edita es UN paso de deshacer.
 #include "preview_worker.h"
+#include "../../core/timeline/motion_tools.h"
+#include <QRandomGenerator>
 #include "app_log.h"
 #include "../../platform/desktop/gpu_transfer.h"
 #include "../../core/timeline/behavior.h"
@@ -116,6 +118,71 @@ void PreviewWorker::stagger(const QVariantList& clipIds, qint64 stepUs) {
     for (size_t i = 1; i < ids.size(); ++i) session_->moveClip(ids[i], std::max<TimeUs>(0, base + TimeUs(i) * stepUs));
     if (own) session_->endGesture(true);
     logEdit(QStringLiteral("Escalonados %1 clips cada %2").arg(ids.size()).arg(sec2(stepUs)));
+    publish();
+}
+
+// Paneles Motion Tools: secuencia, claves, anclaje y profundidad. La lógica
+// está en core/timeline/motion_tools.h; aquí solo se aplica en un paso.
+void PreviewWorker::motionTool(const QString& op, const QVariantMap& args) {
+    if (!session_) return;
+    std::vector<ClipId> ids;
+    for (const QVariant& v : args.value("clips").toList()) ids.push_back(v.toUInt());
+    if (ids.empty()) return;
+    const QString action = args.value("action").toString();
+    int touched = 0;
+
+    if (op == QLatin1String("sequence")) {
+        auto snap = session_->snapshot();
+        const FrameRate rate = frameRateFromFps(fps_);
+        const auto order = action == QLatin1String("up") ? motion::Order::Up
+                         : action == QLatin1String("random") ? motion::Order::Random : motion::Order::Down;
+        const auto plan = action == QLatin1String("chain")
+            ? motion::chainPlan(*snap, ids)
+            : motion::sequencePlan(*snap, ids, order, frameTimeUs(args.value("offset", 5).toInt(), rate),
+                                   args.value("step", 1).toInt(), QRandomGenerator::global()->generate());
+        const bool own = !inGesture_ && session_->beginGesture();
+        for (const auto& p : plan) session_->moveClip(p.id, p.start);
+        if (own) session_->endGesture(true);
+        touched = int(plan.size());
+    } else {
+        const TimeUs at = args.contains("at") ? TimeUs(args.value("at").toDouble() * 1e6) : TimeUs(position_);
+        const float aspect = compW_ > 0 ? float(compH_) / float(compW_) : 1.f;
+        static const QStringList modes{"linear", "hold", "ease", "ease_in", "ease_out", "back", "elastic", "bounce"};
+        session_->edit([&](Timeline& tl) {
+            if (op == QLatin1String("depth") && action == QLatin1String("distribute")) {
+                const bool ok = motion::distributeZ(tl, ids, float(args.value("step", 200).toDouble()));
+                if (ok) touched = int(ids.size());
+                return ok;
+            }
+            for (ClipId id : ids) {
+                Clip* c = EditSession::findClipMut(tl, id);
+                if (!c) continue;
+                bool ok = false;
+                if (op == QLatin1String("keys")) {
+                    if (action == QLatin1String("snap")) ok = motion::snapKeys(*c, frameRateFromFps(fps_));
+                    else if (action == QLatin1String("clone")) ok = motion::cloneKeys(*c, at, false);
+                    else if (action == QLatin1String("clone_reverse")) ok = motion::cloneKeys(*c, at, true);
+                    else if (const int m = modes.indexOf(action); m >= 0) ok = motion::setInterp(*c, Interp(m));
+                } else if (op == QLatin1String("anchor")) {
+                    // Se compensa en la mitad del clip, la pose de reposo: en
+                    // el cabezal podría estar a media entrada y la capa
+                    // quedaría desplazada al terminar la animación.
+                    ok = motion::setAnchorKeepingPlace(*c, float(args.value("x").toDouble()),
+                                                       float(args.value("y").toDouble()),
+                                                       c->start + c->duration / 2, aspect);
+                } else if (action == QLatin1String("toggle_3d")) {
+                    c->layer3d.is3D = !c->layer3d.is3D;
+                    ok = true;
+                } else if (action == QLatin1String("reset_rotation")) {
+                    motion::resetRotation(*c);
+                    ok = true;
+                }
+                touched += ok;
+            }
+            return touched > 0;
+        });
+    }
+    logEdit(QStringLiteral("Motion Tools %1 %2: %3 capa(s)").arg(op, action).arg(touched));
     publish();
 }
 

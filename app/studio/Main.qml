@@ -221,6 +221,7 @@ ApplicationWindow {
                 Platform.MenuItem { text: qsTr("Biblioteca"); onTriggered: WorkspaceLayout.focusPanel("library", "left") }
                 Platform.MenuItem { text: qsTr("Monitor de Origen (Premiere)"); onTriggered: WorkspaceLayout.focusPanel("source", "left") }
                 Platform.MenuItem { text: qsTr("Inspector"); onTriggered: WorkspaceLayout.focusPanel("inspector", "right") }
+                Platform.MenuItem { text: qsTr("Motion Tools"); onTriggered: WorkspaceLayout.focusPanel("motion", "right") }
                 Platform.MenuItem { text: qsTr("Efectos"); onTriggered: WorkspaceLayout.focusPanel("effects", "right") }
                 Platform.MenuItem { text: qsTr("Color y Etalonaje"); onTriggered: WorkspaceLayout.focusPanel("color", "right") }
                 Platform.MenuItem { text: qsTr("Audio y Mezclador"); onTriggered: WorkspaceLayout.focusPanel("audio", "right") }
@@ -771,11 +772,13 @@ ApplicationWindow {
         case "masks":   return compDockMasks
         case "subs":    return compDockSubs
         case "graph":   return compDockGraph
+        case "motion":  return compDockMotion
         case "scopes":  return compDockScopes
         }
         return null
     }
     Component { id: compSourceMonitor; SourceMonitorPanel {} }
+    Component { id: compDockMotion; MotionToolsPanel {} }
     Component {
         id: compDockEffects
         Flickable {

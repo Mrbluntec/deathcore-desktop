@@ -152,6 +152,7 @@ StudioController::StudioController(const QString& assetsDir, int w, int h, const
     connect(this, &StudioController::reqAddTitle, W, &PreviewWorker::addTitle);
     connect(this, &StudioController::reqSetKeyAt, W, &PreviewWorker::setKeyAt);
     connect(this, &StudioController::reqStagger, W, &PreviewWorker::stagger);
+    connect(this, &StudioController::reqMotionTool, W, &PreviewWorker::motionTool);
     connect(this, &StudioController::reqFence, W, &PreviewWorker::fence);
     connect(this, &StudioController::reqAddShape, W, &PreviewWorker::addShape);
     connect(this, &StudioController::reqAddShaderElement, W, &PreviewWorker::addShaderElement);
@@ -585,6 +586,7 @@ void StudioController::setKeyAt(int id, int fx, const QString& prop, double at, 
     if (id > 0) emit reqSetKeyAt(quint32(id), fx, prop, qint64(at), value, mode);
 }
 void StudioController::stagger(const QVariantList& ids, double stepUs) { if (ids.size() > 1) emit reqStagger(ids, qint64(stepUs)); }
+void StudioController::motionTool(const QString& op, const QVariantMap& args) { emit reqMotionTool(op, args); }
 void StudioController::addShape(const QVariantMap& opts) { emit reqAddShape(opts); }
 void StudioController::addShaderElement(const QString& preset, const QVariantMap& opts) { emit reqAddShaderElement(preset, opts); }
 void StudioController::addModel3D(const QString& source, const QVariantMap& opts) { emit reqAddModel3D(source, opts); }

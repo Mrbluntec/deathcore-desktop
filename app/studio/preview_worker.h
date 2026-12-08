@@ -185,6 +185,7 @@ public slots:
     void setBehaviors(quint32 clipId, const QVariantList& list);
     void setKeyAt(quint32 clipId, int fxIndex, const QString& prop, qint64 atUs, double value, int mode);
     void stagger(const QVariantList& clipIds, qint64 stepUs);
+    void motionTool(const QString& op, const QVariantMap& args);   // paneles Motion Tools
     void fence(int seq);
     void grabFrame(int seq);
     // etalonaje (preview_worker_color.cpp)

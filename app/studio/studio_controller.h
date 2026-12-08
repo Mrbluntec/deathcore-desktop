@@ -317,6 +317,7 @@ public:
     Q_INVOKABLE void addCamera(const QVariantMap& opts);
     Q_INVOKABLE void setKeyAt(int clipId, int fxIndex, const QString& prop, double atUs, double value, int mode);
     Q_INVOKABLE void stagger(const QVariantList& clipIds, double stepUs);
+    Q_INVOKABLE void motionTool(const QString& op, const QVariantMap& args);
     // Valla: devuelve un número; fenceReached(n) llega cuando el motor terminó
     // todo lo pedido antes (y la interfaz ya recibió el proyecto publicado).
     Q_INVOKABLE int requestFence();
@@ -608,6 +609,7 @@ signals:
     void reqAddCamera(const QVariantMap& opts);
     void reqSetKeyAt(quint32 clipId, int fxIndex, const QString& prop, qint64 atUs, double value, int mode);
     void reqStagger(const QVariantList& clipIds, qint64 stepUs);
+    void reqMotionTool(const QString& op, const QVariantMap& args);
     void reqFence(int seq);
     void reqGrabFrame(int seq);
     void reqGrabFrames(int seq, const QVariantList& timesUs);

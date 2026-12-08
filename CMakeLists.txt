@@ -457,6 +457,12 @@ if(DCORE_BUILD_TESTS)
     dcore_warnings(dcore_particle_tests)
     add_test(NAME dcore_particle_tests COMMAND dcore_particle_tests)
 
+    # Motion Tools: secuencia, claves, anclaje y profundidad, sin GPU.
+    add_executable(dcore_motion_tools_tests tests/motion_tools_tests.cpp platform/null/effect_gpu_null.cpp)
+    target_link_libraries(dcore_motion_tools_tests PRIVATE dcore_core)
+    dcore_warnings(dcore_motion_tools_tests)
+    add_test(NAME dcore_motion_tools_tests COMMAND dcore_motion_tools_tests)
+
     # Deep Glow 2: pirámide Kawase, umbral suave y pesos físicos, sin GPU.
     add_executable(dcore_deepglow2_tests tests/deepglow2_tests.cpp)
     target_link_libraries(dcore_deepglow2_tests PRIVATE dcore_core)
