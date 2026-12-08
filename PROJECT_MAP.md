@@ -110,7 +110,7 @@ graph TD
 
 - **Release 0.2.0 publicada** (6-dic) ✓: `.dmg` + portátil Windows x64 en GitHub (CI `47698762213`, 4/4) · `/Applications` en 0.2.0.
 
-- **Motion Tools, fase 1** (8-dic) ✓: 4 órdenes nuevas (registro: 178) · probado por MCP stdio y captura · 40/40, capas ok. `/Applications` sigue en 0.2.0 (sin estas funciones).
+- **Motion Tools, fase 1** (8-dic) ✓: 4 órdenes nuevas (registro: 178) · probado por MCP stdio y captura · 40/40, capas ok. Instalada en `/Applications` (compilación `eea1e06`; la 0.2.0 queda en `~/DeathcoreDist/respaldo-0.2.0`).
 
 ### Siguiente paso / abierto
 - Motion Tools fase 2+: ease con influencia entrada/salida (bezier, cambia formato) · loop · copiar/pegar ease · alinear, nulls y rig de cámara · utilidades de comp y formas · física 3D.
