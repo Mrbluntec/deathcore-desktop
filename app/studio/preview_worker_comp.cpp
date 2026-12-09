@@ -20,7 +20,7 @@ namespace {
 int even(double v) { return std::max(16, int(std::lround(v / 2.0)) * 2); }
 QVariantMap describeCompProp(const Property<float>& p) {
     QVariantList keys;
-    for (const auto& k : p.keys()) keys << QVariant(QVariantList{double(k.t), double(k.value), int(k.mode)});
+    for (const auto& k : p.keys()) keys << QVariant(QVariantList{double(k.t), double(k.value), int(k.mode), double(k.outInf), double(k.inInf)});
     return QVariantMap{{"def", double(p.defaultValue())}, {"keys", keys}};
 }
 }

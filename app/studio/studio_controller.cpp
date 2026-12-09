@@ -692,7 +692,9 @@ void StudioController::saveProjectAs(const QUrl& url) {
 // Las curvas del motor, expuestas a QML. La interfaz las usa para las
 // miniaturas y las gráficas: al ser la MISMA función que la del motor, no
 // pueden divergir (antes estaban copiadas en QML).
-double StudioController::easeCurve(int mode, double f) const {
+double StudioController::easeCurve(int mode, double f, double outInf, double inInf) const {
+    if (static_cast<dcore::Interp>(mode) == dcore::Interp::Bezier)
+        return dcore::bezierEase(float(f), float(outInf), float(inInf));
     return dcore::easeCurve(static_cast<dcore::Interp>(mode), float(f));
 }
 

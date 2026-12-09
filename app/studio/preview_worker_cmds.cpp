@@ -187,6 +187,12 @@ void PreviewWorker::motionTool(const QString& op, const QVariantMap& args) {
             return touched > 0;
         });
     }
+    if (touched == 0) {
+        AppLog::post(AppLog::Warning, QStringLiteral("Motion Tools"),
+                     QStringLiteral("%1 %2: nada que cambiar en la selección (sin claves, o la animación ya llega al final de la capa).")
+                         .arg(op, action));
+        return;
+    }
     logEdit(QStringLiteral("Motion Tools %1 %2: %3 capa(s)").arg(op, action).arg(touched));
     publish();
 }

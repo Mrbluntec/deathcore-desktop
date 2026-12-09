@@ -207,6 +207,7 @@ int main() {
         c->px.setKey(1'000'000, 0.5f, Interp::EaseInOut);
         c->opacity.setKey(0, 0.f);
         c->opacity.setKey(1'000'000, 1.f);
+        c->opacity.setKeys({{0, 0.f, Interp::Bezier, 0.8f, 0.2f}, {1'000'000, 1.f}});
         at.addClip(tr, std::move(c), false, false);
 
         lottie::ExportOptions eo;
@@ -226,6 +227,12 @@ int main() {
                 check(found->px.keys().size() == 2, "la posición vuelve con sus 2 keyframes (" +
                       std::to_string(found->px.keys().size()) + ")");
                 check(found->opacity.keys().size() == 2, "la opacidad vuelve con sus 2 keyframes");
+                if (found->px.keys().size() == 2 && found->opacity.keys().size() == 2) {
+                    check(found->px.keys()[0].mode == Interp::Linear, "la curva lineal vuelve lineal");
+                    const auto& k = found->opacity.keys()[0];
+                    check(k.mode == Interp::Bezier && std::abs(k.outInf - 0.8f) < 1e-3f && std::abs(k.inInf - 0.2f) < 1e-3f,
+                          "el ease con influencia vuelve con sus influencias");
+                }
                 // El tiempo de la segunda clave debe caer dentro del clip.
                 if (found->px.keys().size() == 2) {
                     const TimeUs t2 = found->px.keys()[1].t;

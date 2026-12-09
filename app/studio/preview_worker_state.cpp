@@ -15,7 +15,7 @@ namespace {
 
 QVariantMap describeProp(const Property<float>& p) {
     QVariantList keys;
-    for (auto& k : p.keys()) keys << QVariant(QVariantList{double(k.t), double(k.value), int(k.mode)});
+    for (auto& k : p.keys()) keys << QVariant(QVariantList{double(k.t), double(k.value), int(k.mode), double(k.outInf), double(k.inInf)});
     return QVariantMap{{"def", double(p.defaultValue())}, {"keys", keys}};
 }
 

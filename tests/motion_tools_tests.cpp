@@ -96,6 +96,10 @@ int main() {
     CHECK(near(looped(motion::Loop::Offset).evaluate(2'500'000), 2.5f));
     CHECK(near(looped(motion::Loop::Continue).evaluate(3'000'000), 3.f));
 
+    // Copiar el clip (copiar/pegar, duplicar) conserva la influencia.
+    CHECK(motion::setBezier(*bottom, 0.6f, 0.4f));
+    CHECK(bottom->deepCopy()->px.keys()[0].outInf == 0.6f);
+
     // La influencia sobrevive a guardar y abrir el proyecto.
     CHECK(motion::setBezier(*bottom, 0.8f, 0.2f));
     const auto back = fromJson(toJson(tl));

@@ -52,13 +52,15 @@ QtObject {
         while (i < k.length && k[i][0] <= t) ++i
         const a = k[i - 1], b = k[i]
         if (a[2] === 1 || b[0] === a[0]) return a[1]
-        const f = ease(a[2], (t - a[0]) / (b[0] - a[0]))
+        const f = ease(a[2], (t - a[0]) / (b[0] - a[0]), a[3], a[4])
         return a[1] + (b[1] - a[1]) * f
     }
     // La curva la PIDE al motor (Studio.easeCurve), no la recalcula aquí:
     // antes estaba copiada en QML y, si el motor cambiaba una curva, la
     // vista previa seguía mostrando la antigua sin avisar.
-    function ease(m, f) { return Studio.easeCurve(m, f) }
+    function ease(m, f, outInf, inInf) {
+        return outInf === undefined ? Studio.easeCurve(m, f) : Studio.easeCurve(m, f, outInf, inInf)
+    }
     // Curva de las claves en t (la de la primera propiedad que tenga una ahí), o -1.
     function curveAt(clip, t) {
         if (!clip) return -1

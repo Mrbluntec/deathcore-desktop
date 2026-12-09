@@ -44,13 +44,15 @@ int lottieBlendMode(BlendMode m, bool* known) {
 // (Back, Elastic, Bounce) se aproximan con la curva suave y se avisa.
 struct Tangent { double ix, iy, ox, oy; };
 
+// "o" es la tangente de salida (cerca de 0) e "i" la de entrada (cerca de 1).
+// Con x en 1/3 y 2/3 el bezier reproduce EXACTAS nuestras curvas cúbicas.
 Tangent tangentFor(Interp mode) {
+    constexpr double a = 1.0 / 3.0, b = 2.0 / 3.0;
     switch (mode) {
-        case Interp::Linear:     return {1.0 / 3.0, 0.0, 2.0 / 3.0, 0.0};
-        case Interp::EaseInOut: return {0.42, 0.0, 0.58, 1.0};
-        case Interp::EaseIn:    return {0.42, 0.0, 1.0, 1.0};
-        case Interp::EaseOut:   return {0.0, 0.0, 0.58, 1.0};
-        default:                return {0.42, 0.0, 0.58, 1.0};
+        case Interp::Linear:  return {b, b, a, a};
+        case Interp::EaseIn:  return {b, 0.0, a, 0.0};
+        case Interp::EaseOut: return {b, 1.0, a, 1.0};
+        default:              return {b, 1.0, a, 0.0};   // suave (smoothstep)
     }
 }
 

@@ -80,8 +80,8 @@ size_t DecodePipeline::defaultBudget() {
 }
 
 size_t DecodePipeline::defaultCeiling() {
-    const uint64_t quarter = std::min<uint64_t>(physicalMemory() / 4, uint64_t(8) * 1024 * kMB);
-    return std::max(defaultBudget(), size_t(quarter));
+    const uint64_t third = std::min<uint64_t>(physicalMemory() / 3, uint64_t(12) * 1024 * kMB);
+    return std::max(defaultBudget(), size_t(third));
 }
 
 void DecodePipeline::setElastic(size_t ceiling) {

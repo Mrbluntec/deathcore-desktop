@@ -45,28 +45,37 @@ bool decodeBase64(const std::string& in, std::vector<uint8_t>& out) {
 }
 
 // ── Curvas: de Lottie (bezier) a nuestros modos ───────────────────────────
-// Una tangente de Lottie es un punto (x, y) normalizado del segmento. Si el
-// bezier es el lineal por defecto, el modo es lineal; si la clave es "hold",
-// el modo es mantener; el resto se acerca a "suave".
-Interp interpFromLottie(const Value* keyframe, bool isHold) {
-    if (isHold) return Interp::Hold;
-    if (!keyframe) return Interp::Linear;
-    const Value* i = keyframe->find("i");
-    const Value* o = keyframe->find("o");
-    if (!i || !o || i->arr.empty() || o->arr.empty()) return Interp::Linear;
-    const double ix = i->arr[0].asNum(1.0 / 3.0);
-    const double ox = o->arr[0].asNum(2.0 / 3.0);
-    const double iy = i->arr[0].asNum(0.0);
-    const double oy = o->arr[0].asNum(0.0);
-    // Bezier por defecto (lineal): i = (1/3, 0), o = (2/3, 0).
-    const bool linear = std::abs(ix - 1.0 / 3.0) < 1e-3 && std::abs(iy) < 1e-3 &&
-                       std::abs(ox - 2.0 / 3.0) < 1e-3 && std::abs(oy) < 1e-3;
-    if (linear) return Interp::Linear;
-    // Tangentes "hacia dentro y hacia fuera" → entrada suave.
-    if (iy < 0.05 && oy > 0.95) return Interp::EaseInOut;
-    if (iy < 0.05) return Interp::EaseIn;
-    if (oy > 0.95) return Interp::EaseOut;
-    return Interp::EaseInOut;
+// Una tangente de Lottie es {x, y} (número o lista) normalizado del segmento:
+// "o" sale de la clave y "i" entra en la siguiente.
+struct Ease { Interp mode = Interp::Linear; float outInf = kDefaultInfluence, inInf = kDefaultInfluence; };
+
+Ease easeFromLottie(const Value* keyframe, bool isHold) {
+    if (isHold) return {Interp::Hold};
+    const Value* i = keyframe ? keyframe->find("i") : nullptr;
+    const Value* o = keyframe ? keyframe->find("o") : nullptr;
+    if (!i || !o) return {};
+    auto axis = [](const Value* tangent, const char* name, double fallback) {
+        const Value* v = tangent->find(name);
+        if (!v) return fallback;
+        if (v->type != Value::Type::Arr) return v->asNum(fallback);
+        return v->arr.empty() ? fallback : v->arr[0].asNum(fallback);
+    };
+    const double ox = axis(o, "x", 1.0 / 3.0), oy = axis(o, "y", ox);
+    const double ix = axis(i, "x", 2.0 / 3.0), iy = axis(i, "y", ix);
+    auto is = [](double a, double b) { return std::abs(a - b) < 1e-3; };
+    if (is(ox, oy) && is(ix, iy)) return {};
+    if (is(ox, 1.0 / 3.0) && is(ix, 2.0 / 3.0)) {
+        if (is(oy, 0) && is(iy, 1)) return {Interp::EaseInOut};
+        if (is(oy, 0) && is(iy, 0)) return {Interp::EaseIn};
+        if (is(oy, 1) && is(iy, 1)) return {Interp::EaseOut};
+    }
+    // Velocidad cero en las dos claves: es nuestro ease con influencia.
+    if (is(oy, 0) && is(iy, 1))
+        return {Interp::Bezier, float(std::clamp(ox, 0.0, 1.0)), float(std::clamp(1.0 - ix, 0.0, 1.0))};
+    // El resto no tiene equivalente: la curva más parecida.
+    if (oy < 0.05 && iy < 0.95) return {Interp::EaseIn};
+    if (iy > 0.95 && oy > 0.05) return {Interp::EaseOut};
+    return {Interp::EaseInOut};
 }
 
 // Una propiedad de Lottie ("k") → las claves de nuestra Property.
@@ -109,9 +118,16 @@ void lottieToProperty(const Value* k, Property<float>& prop, double layerStartSe
         const Value* sv = kf.find("s");
         if (!sv) continue;
         const bool hold = kf.find("h") && kf.find("h")->asNum() != 0;
-        const Interp mode = interpFromLottie(&kf, hold);
+        const Ease ease = easeFromLottie(&kf, hold);
         const double local = (t - layerStFrames) / (fps > 0 ? fps : 30.0);
-        prop.setKey(TimeUs(std::llround((layerStartSec + local) * 1e6)), valueOf(*sv), mode);
+        const TimeUs at = TimeUs(std::llround((layerStartSec + local) * 1e6));
+        prop.setKey(at, valueOf(*sv), ease.mode);
+        if (ease.mode == Interp::Bezier) {
+            auto all = prop.keys();
+            for (auto& k : all)
+                if (k.t == at) { k.outInf = ease.outInf; k.inInf = ease.inInf; }
+            prop.setKeys(std::move(all));
+        }
     }
 }
 
@@ -208,10 +224,11 @@ struct Affine {
 void composeParent(Clip& clip, const Affine& parent, double parentOpacity,
                    double w, double h, bool positionBaked) {
     if (!positionBaked && !parent.isIdentity() && w > 0 && h > 0) {
-        auto modeAt = [](const Property<float>& prop, TimeUs t) {
+        auto keyAt = [](const Property<float>& prop, TimeUs t, float value) {
+            Property<float>::Key out{t, value};
             for (const auto& k : prop.keys())
-                if (k.t == t) return k.mode;
-            return Interp::Linear;
+                if (k.t == t) { out = k; out.value = value; }
+            return out;
         };
         std::vector<TimeUs> times;
         for (const auto& k : clip.px.keys()) times.push_back(k.t);
@@ -227,8 +244,8 @@ void composeParent(Clip& clip, const Affine& parent, double parentOpacity,
             double x = (double(clip.px.evaluate(t)) + 1.0) * w / 2.0;
             double y = (double(clip.py.evaluate(t)) + 1.0) * h / 2.0;
             parent.apply(x, y);
-            nx.push_back({t, float(x * 2.0 / w - 1.0), modeAt(clip.px, t)});
-            ny.push_back({t, float(y * 2.0 / h - 1.0), modeAt(clip.py, t)});
+            nx.push_back(keyAt(clip.px, t, float(x * 2.0 / w - 1.0)));
+            ny.push_back(keyAt(clip.py, t, float(y * 2.0 / h - 1.0)));
         }
         clip.px.setKeys(std::move(nx));
         clip.py.setKeys(std::move(ny));

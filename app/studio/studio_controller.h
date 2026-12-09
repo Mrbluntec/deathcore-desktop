@@ -331,7 +331,7 @@ public:
 
     // ── Las mismas curvas que usa el motor, para que la interfaz no pueda
     // discrepar de lo que se dibuja (antes estaban copiadas en QML).
-    Q_INVOKABLE double easeCurve(int mode, double f) const;   // = dcore::easeCurve
+    Q_INVOKABLE double easeCurve(int mode, double f, double outInf = 1.0 / 3.0, double inInf = 1.0 / 3.0) const;   // = dcore::easeCurve
     Q_INVOKABLE double evalCurve(const QVariantList& points, double x) const;  // Catmull-Rom
     Q_INVOKABLE void loadLut(int clipId, int fxIndex, const QUrl& file);
     Q_INVOKABLE void ensureColorGrade(int clipId = 0);          // ruedas+curvas+LUT en el clip (0 = del cabezal)
