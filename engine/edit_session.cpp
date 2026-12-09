@@ -597,7 +597,7 @@ bool EditSession::setLayerKeyAt(TrackId track, bool isAudio, const std::string& 
         else return false;
         for (auto* p : ps) {
             if (!p) continue;
-            const Interp m = Interp(std::clamp(mode, 0, 7));
+            const Interp m = Interp(std::clamp(mode, 0, 8));
             p->setKey(at, value, m);
         }
         return true;

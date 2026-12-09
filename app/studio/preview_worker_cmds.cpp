@@ -75,7 +75,7 @@ void PreviewWorker::setBehaviors(quint32 clipId, const QVariantList& list) {
 void PreviewWorker::setKeyAt(quint32 clipId, int fxIndex, const QString& prop, qint64 atUs, double value, int mode) {
     if (!session_ || !std::isfinite(value)) return;
     if (fxIndex < 0 && clipId > 0) seedTrimCustomProps(clipId, prop);
-    const Interp im = Interp(std::clamp(mode, 0, 7));
+    const Interp im = Interp(std::clamp(mode, 0, 8));
     const bool ok = session_->edit([&](Timeline& tl) {
         Clip* c = EditSession::findClipMut(tl, clipId);
         if (!c) return false;
@@ -147,6 +147,7 @@ void PreviewWorker::motionTool(const QString& op, const QVariantMap& args) {
     } else {
         const TimeUs at = args.contains("at") ? TimeUs(args.value("at").toDouble() * 1e6) : TimeUs(position_);
         const float aspect = compW_ > 0 ? float(compH_) / float(compW_) : 1.f;
+        static const QStringList loops{"cycle", "pingpong", "offset", "continue"};
         static const QStringList modes{"linear", "hold", "ease", "ease_in", "ease_out", "back", "elastic", "bounce"};
         session_->edit([&](Timeline& tl) {
             if (op == QLatin1String("depth") && action == QLatin1String("distribute")) {
@@ -162,6 +163,10 @@ void PreviewWorker::motionTool(const QString& op, const QVariantMap& args) {
                     if (action == QLatin1String("snap")) ok = motion::snapKeys(*c, frameRateFromFps(fps_));
                     else if (action == QLatin1String("clone")) ok = motion::cloneKeys(*c, at, false);
                     else if (action == QLatin1String("clone_reverse")) ok = motion::cloneKeys(*c, at, true);
+                    else if (action == QLatin1String("bezier"))
+                        ok = motion::setBezier(*c, float(args.value("out", 33).toDouble() / 100.0),
+                                               float(args.value("in", 33).toDouble() / 100.0));
+                    else if (const int l = loops.indexOf(action); l >= 0) ok = motion::loopKeys(*c, motion::Loop(l));
                     else if (const int m = modes.indexOf(action); m >= 0) ok = motion::setInterp(*c, Interp(m));
                 } else if (op == QLatin1String("anchor")) {
                     // Se compensa en la mitad del clip, la pose de reposo: en

@@ -54,6 +54,11 @@ Tangent tangentFor(Interp mode) {
     }
 }
 
+// "o" sale de la primera clave y "i" entra en la segunda: se exporta exacto.
+Tangent bezierTangent(const Property<float>::Key& k) {
+    return {1.0 - k.inInf, 1.0, k.outInf, 0.0};
+}
+
 bool interpIsHold(Interp mode) { return mode == Interp::Hold; }
 
 bool interpIsLossy(Interp mode) {
@@ -342,7 +347,8 @@ Value propertyToLottie2D(const Property<float>& a, const Property<float>& b, dou
             if (interpIsHold(mode)) {
                 kf.set("h", Value::makeNum(1));
             } else {
-                const Tangent tg = tangentFor(mode);
+                const Property<float>::Key* key = !ka.empty() ? &ka[0] : (!kb.empty() ? &kb[0] : nullptr);
+                const Tangent tg = mode == Interp::Bezier ? bezierTangent(*key) : tangentFor(mode);
                 if (interpIsLossy(mode))
                     warnings.push_back(std::string("La curva de easing de «") + what +
                                        "» no existe en Lottie: se ha aproximado por la suave.");
@@ -388,7 +394,7 @@ Value propertyToLottie(const Property<float>& p, double fps, double layerStartSe
             if (interpIsHold(keys[i].mode)) {
                 kf.set("h", Value::makeNum(1));
             } else {
-                const Tangent t = tangentFor(keys[i].mode);
+                const Tangent t = keys[i].mode == Interp::Bezier ? bezierTangent(keys[i]) : tangentFor(keys[i].mode);
                 if (interpIsLossy(keys[i].mode))
                     warnings.push_back(std::string("La curva de easing de «") + what +
                                        "» no existe en Lottie: se ha aproximado por la suave.");

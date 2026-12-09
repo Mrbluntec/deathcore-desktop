@@ -31,6 +31,10 @@ Value propToJson(const Property<float>& p) {
         o.set("t", Value::makeNum((double)k.t));
         o.set("v", Value::makeNum((double)k.value));
         o.set("m", Value::makeNum((double)(uint8_t)k.mode));
+        if (k.mode == Interp::Bezier) {
+            o.set("oi", Value::makeNum((double)k.outInf));
+            o.set("ii", Value::makeNum((double)k.inInf));
+        }
         arr.push(std::move(o));
     }
     return arr;
@@ -49,7 +53,9 @@ void jsonToProp(const Value* arr, Property<float>& p) {
         // Bajo (auditoría): mismo cast sin clamp que preset_loader.cpp —
         // un valor fuera de [0,2] (proyecto .dcproj corrupto/editado a
         // mano) produce un Interp con valor inválido (UB).
-        k.mode = (Interp)(uint8_t)std::clamp(m ? m->asNum() : 0.0, 0.0, 7.0);   // ESCRITORIO: 8 curvas
+        k.mode = (Interp)(uint8_t)std::clamp(m ? m->asNum() : 0.0, 0.0, 8.0);   // ESCRITORIO: 9 curvas
+        if (auto* oi = kv.find("oi")) k.outInf = (float)std::clamp(oi->asNum(), 0.0, 1.0);
+        if (auto* ii = kv.find("ii")) k.inInf = (float)std::clamp(ii->asNum(), 0.0, 1.0);
         keys.push_back(k);
     }
     p.setKeys(std::move(keys));

@@ -17,6 +17,8 @@ Flickable {
 
     property int offset: 5
     property int step: 1
+    property int easeIn: 70
+    property int easeOut: 70
     readonly property bool ready: Commands.currentClip > 0 || Commands.selection.length > 0
 
     // Sin "clips", el registro usa la selección de la línea de tiempo.
@@ -86,13 +88,15 @@ Flickable {
         id: st
         property string label
         property int value
+        property int by: 1
+        property int to: 999
         signal picked(int v)
         Layout.fillWidth: true
         spacing: 2
         Text { Layout.fillWidth: true; elide: Text.ElideRight; text: st.label; color: Theme.text2; font { family: Theme.sans; pixelSize: Theme.fontSmall } }
-        IconButton { name: "chevron-down"; tip: qsTr("Menos") + " · " + st.label; size: 26; onClicked: st.picked(Math.max(1, st.value - 1)) }
+        IconButton { name: "chevron-down"; tip: qsTr("Menos") + " · " + st.label; size: 26; onClicked: st.picked(Math.max(1, st.value - st.by)) }
         Text { Layout.preferredWidth: 24; horizontalAlignment: Text.AlignHCenter; text: st.value; color: Theme.text1; font { family: Theme.mono; pixelSize: Theme.fontSmall } }
-        IconButton { name: "chevron-up"; tip: qsTr("Más") + " · " + st.label; size: 26; onClicked: st.picked(st.value + 1) }
+        IconButton { name: "chevron-up"; tip: qsTr("Más") + " · " + st.label; size: 26; onClicked: st.picked(Math.min(st.to, st.value + st.by)) }
     }
 
     ColumnLayout {
@@ -119,6 +123,23 @@ Flickable {
                 { id: "ease", label: qsTr("Suave") }, { id: "ease_in", label: qsTr("Acelerar") },
                 { id: "ease_out", label: qsTr("Frenar") }, { id: "back", label: qsTr("Pasarse") },
                 { id: "elastic", label: qsTr("Elástico") }, { id: "bounce", label: qsTr("Rebote") }
+            ]
+        }
+
+        Stepper { label: qsTr("Influencia de entrada %"); value: pane.easeIn; by: 5; to: 100; onPicked: (v) => pane.easeIn = v }
+        Stepper { label: qsTr("Influencia de salida %"); value: pane.easeOut; by: 5; to: 100; onPicked: (v) => pane.easeOut = v }
+        Row4 {
+            command: "motion_keys"
+            extra: ({ "in": pane.easeIn, "out": pane.easeOut })
+            items: [ { id: "bezier", label: qsTr("Aplicar ease") } ]
+        }
+
+        Heading { text: qsTr("Loop") }
+        Row4 {
+            command: "motion_keys"
+            items: [
+                { id: "cycle", label: qsTr("Ciclo") }, { id: "pingpong", label: qsTr("Ida y vuelta") },
+                { id: "offset", label: qsTr("Acumular") }, { id: "continue", label: qsTr("Continuar") }
             ]
         }
 

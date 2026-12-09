@@ -113,7 +113,9 @@ graph TD
 - **Motion Tools, fase 1** (8-dic) ✓: 4 órdenes nuevas (registro: 178) · probado por MCP stdio y captura · 40/40, capas ok. Instalada en `/Applications` (compilación `eea1e06`; copias anteriores enviadas a la Papelera).
 
 ### Siguiente paso / abierto
-- Motion Tools fase 2+: ease con influencia entrada/salida (bezier, cambia formato) · loop · copiar/pegar ease · alinear, nulls y rig de cámara · utilidades de comp y formas · física 3D.
+- **Motion Tools fase 2** ✓: ease bezier con influencia (`Interp::Bezier`, claves `oi`/`ii` en `.dcproj`, exacto en Lottie) y loop horneado (ciclo, ida y vuelta, acumular, continuar). El editor de curvas aún dibuja la bezier con la influencia por defecto.
+- Motion Tools fase 3+: copiar/pegar ease · parámetros de Elastic/Bounce · alinear, nulls y rig de cámara · comps y formas · física 3D.
+- Sospecha sin arreglar: tangente «Lineal» de `core/interchange/lottie.cpp` (`tangentFor`) no parece lineal.
 - Aviso previo `Binding loop … "tabs"` en `InspectorPanel.qml` (ya salía en 0.2.0).
 - Decidir `core/timeline/caption_edit.h`: nadie lo incluye (¿conectar al reestilizar subtítulos o borrar?) · `clampNoOverlap`/`captionsOverlapping` duplicados entre `engine.cpp` (Android, no compila aquí) y `edit_session.cpp`.
 - Validar ejecución visual del portátil `DeathcoreStudio-Windows-x64.zip` en una máquina Windows física (GPU Vulkan).

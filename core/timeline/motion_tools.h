@@ -108,6 +108,85 @@ inline bool setInterp(Clip& c, Interp mode) {
     return changed;
 }
 
+// La curva de un tramo recorrido al revés.
+template <typename Key>
+inline Key reversedSegment(const Key& from) {
+    Key k = from;
+    if (k.mode == Interp::EaseIn) k.mode = Interp::EaseOut;
+    else if (k.mode == Interp::EaseOut) k.mode = Interp::EaseIn;
+    std::swap(k.outInf, k.inInf);
+    return k;
+}
+
+// Ease con influencia (0..1) de salida y de entrada en todos los tramos.
+inline bool setBezier(Clip& c, float outInf, float inInf) {
+    outInf = std::clamp(outInf, 0.001f, 1.f);
+    inInf = std::clamp(inInf, 0.001f, 1.f);
+    bool changed = false;
+    for (Property<float>* p : animatedProps(c)) {
+        auto keys = p->keys();
+        for (auto& k : keys) {
+            changed |= k.mode != Interp::Bezier || k.outInf != outInf || k.inInf != inInf;
+            k.mode = Interp::Bezier;
+            k.outInf = outInf;
+            k.inInf = inInf;
+        }
+        p->setKeys(std::move(keys));
+    }
+    return changed;
+}
+
+enum class Loop { Cycle, PingPong, Offset, Continue };
+
+// Repite la animación de cada propiedad hasta el final del clip. Escribe
+// claves reales (no es una expresión viva): se pueden editar y exportan igual.
+inline bool loopKeys(Clip& c, Loop mode) {
+    constexpr int kMaxRepeats = 1000;
+    bool changed = false;
+    for (Property<float>* p : animatedProps(c)) {
+        const auto source = p->keys();
+        if (source.size() < 2 || source.back().t >= c.end()) continue;
+        const TimeUs span = source.back().t - source.front().t;
+        auto keys = source;
+        if (mode == Loop::Continue) {
+            const auto& a = source[source.size() - 2];
+            const auto& b = source.back();
+            const float slope = (b.value - a.value) / float(b.t - a.t);
+            keys.back().mode = Interp::Linear;
+            keys.push_back({c.end(), b.value + slope * float(c.end() - b.t)});
+        }
+        for (int n = 1; mode != Loop::Continue && n <= kMaxRepeats && keys.back().t < c.end(); ++n) {
+            const TimeUs base = source.front().t + TimeUs(n) * span;
+            const bool backwards = mode == Loop::PingPong && n % 2 == 1;
+            // La unión: la clave que ya está lleva la curva del tramo nuevo.
+            if (mode != Loop::Cycle) {
+                auto join = backwards ? reversedSegment(source[source.size() - 2]) : source.front();
+                join.t = keys.back().t;
+                join.value = keys.back().value;
+                keys.back() = join;
+            }
+            for (size_t i = mode == Loop::Cycle ? 0 : 1; i < source.size(); ++i) {
+                auto k = source[i];
+                if (backwards) {
+                    const size_t j = source.size() - 1 - i;
+                    k = reversedSegment(source[j > 0 ? j - 1 : 0]);
+                    k.value = source[j].value;
+                    k.t = base + (source.back().t - source[j].t);
+                } else {
+                    k.t = base + (source[i].t - source.front().t);
+                    if (mode == Loop::Offset) k.value += float(n) * (source.back().value - source.front().value);
+                    // Ciclo: el salto al primer valor dura un microsegundo.
+                    if (mode == Loop::Cycle && i == 0) k.t += 1;
+                }
+                keys.push_back(k);
+            }
+        }
+        p->setKeys(std::move(keys));
+        changed = true;
+    }
+    return changed;
+}
+
 // Lleva cada clave al fotograma más cercano.
 inline bool snapKeys(Clip& c, FrameRate rate) {
     if (!rate.valid()) return false;
@@ -138,17 +217,14 @@ inline bool cloneKeys(Clip& c, TimeUs at, bool reverse) {
     for (Property<float>* p : props) {
         const auto source = p->keys();   // copia: setKey modifica la original
         for (size_t i = 0; i < source.size(); ++i) {
-            const auto& k = source[i];
-            if (!reverse) {
-                p->setKey(at + (k.t - first), k.value, k.mode);
-                continue;
-            }
-            // La curva vive en la clave izquierda del tramo: al invertir, el
-            // tramo (i-1 → i) sale de la clave i, y entrar/salir se cambian.
-            Interp m = i > 0 ? source[i - 1].mode : k.mode;
-            if (m == Interp::EaseIn) m = Interp::EaseOut;
-            else if (m == Interp::EaseOut) m = Interp::EaseIn;
-            p->setKey(at + (last - k.t), k.value, m);
+            // Invertida: el tramo (i-1 → i) pasa a salir de la clave i.
+            auto k = reverse ? reversedSegment(source[i > 0 ? i - 1 : 0]) : source[i];
+            k.value = source[i].value;
+            k.t = at + (reverse ? last - source[i].t : source[i].t - first);
+            auto keys = p->keys();
+            std::erase_if(keys, [&](const auto& old) { return old.t == k.t; });
+            keys.push_back(k);
+            p->setKeys(std::move(keys));
         }
     }
     return true;

@@ -10,11 +10,30 @@ namespace dcore {
 // los "presets" de movimiento: entrar frenando (EaseOut), salir acelerando
 // (EaseIn), pasarse y volver (Back), muelle (Elastic) y rebote (Bounce).
 // Los valores 0-2 no cambian: los proyectos de Android se leen igual.
-enum class Interp : uint8_t { Linear, Hold, EaseInOut, EaseIn, EaseOut, Back, Elastic, Bounce };
+enum class Interp : uint8_t { Linear, Hold, EaseInOut, EaseIn, EaseOut, Back, Elastic, Bounce, Bezier };
+
+// El ease de After Effects: velocidad cero en las dos claves y una INFLUENCIA
+// (0..1) a la salida de la primera y a la entrada de la segunda.
+inline constexpr float kDefaultInfluence = 1.f / 3.f;
+
+inline float bezierEase(float f, float outInf, float inInf) {
+    if (f <= 0.f) return 0.f;
+    if (f >= 1.f) return 1.f;
+    const float x1 = std::clamp(outInf, 0.f, 1.f), x2 = 1.f - std::clamp(inInf, 0.f, 1.f);
+    float lo = 0.f, hi = 1.f;
+    for (int i = 0; i < 24; ++i) {   // x(s) es monótona: bisección
+        const float s = 0.5f * (lo + hi), u = 1.f - s;
+        const float x = 3.f * u * u * s * x1 + 3.f * u * s * s * x2 + s * s * s;
+        if (x < f) lo = s; else hi = s;
+    }
+    const float s = 0.5f * (lo + hi);
+    return s * s * (3.f - 2.f * s);
+}
 
 // Curva de facilidad 0..1 → 0..1 (puede salirse un poco del rango: Back, Elastic).
 inline float easeCurve(Interp m, float f) {
     switch (m) {
+    case Interp::Bezier:    return bezierEase(f, kDefaultInfluence, kDefaultInfluence);
     case Interp::EaseInOut: return f * f * (3.f - 2.f * f);   // smoothstep (Android)
     case Interp::EaseIn:    return f * f * f;
     case Interp::EaseOut:   { const float g = 1.f - f; return 1.f - g * g * g; }
@@ -40,7 +59,12 @@ inline float easeCurve(Interp m, float f) {
 template<typename T>
 class Property {
 public:
-    struct Key { TimeUs t; T value; Interp mode = Interp::Linear; };
+    // outInf/inInf solo cuentan con mode == Bezier y describen el tramo que
+    // EMPIEZA en esta clave (salida de esta, entrada en la siguiente).
+    struct Key {
+        TimeUs t; T value; Interp mode = Interp::Linear;
+        float outInf = kDefaultInfluence, inInf = kDefaultInfluence;
+    };
 
     explicit Property(T def = T{}) : def_(def) {}
 
@@ -64,7 +88,7 @@ public:
         // error visible.
         if (b.t == a.t) return a.value;
         float f = float(t - a.t) / float(b.t - a.t);
-        f = easeCurve(a.mode, f);
+        f = a.mode == Interp::Bezier ? bezierEase(f, a.outInf, a.inInf) : easeCurve(a.mode, f);
         return lerp(a.value, b.value, f);
     }
 
@@ -72,7 +96,11 @@ public:
         Key k{t, value, mode};
         auto it = std::lower_bound(keys_.begin(), keys_.end(), k,
             [](const Key& a, const Key& b){ return a.t < b.t; });
-        if (it != keys_.end() && it->t == t) *it = k; // reemplazo por mismo t
+        if (it != keys_.end() && it->t == t) {   // reemplazo por mismo t
+            k.outInf = it->outInf;                // la influencia sobrevive
+            k.inInf = it->inInf;
+            *it = k;
+        }
         else keys_.insert(it, k);
     }
 

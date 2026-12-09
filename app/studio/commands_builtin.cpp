@@ -680,9 +680,11 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
            Mutating | Agent, motion("sequence")});
     R.add({"motion_keys", "Operar sobre los keyframes", "Animación",
            "Sobre TODAS las claves de las capas: curva (linear, hold, ease, ease_in, ease_out, back, elastic, bounce), "
-           "snap = al fotograma más cercano, clone / clone_reverse = copiar la animación a partir de 'at' (o del cabezal).",
+           "snap = al fotograma más cercano, clone / clone_reverse = copiar la animación a partir de 'at' (o del cabezal), "
+           "bezier = ease con influencia 'in' y 'out' en %, cycle / pingpong / offset / continue = repetir la animación hasta el final de la capa.",
            {clipsP(), P("action", "string", "operación", true,
-                        {"linear", "hold", "ease", "ease_in", "ease_out", "back", "elastic", "bounce", "snap", "clone", "clone_reverse"}),
+                        {"linear", "hold", "ease", "ease_in", "ease_out", "back", "elastic", "bounce", "snap", "clone", "clone_reverse", "bezier", "cycle", "pingpong", "offset", "continue"}),
+            P("in", "number", "influencia de entrada, 1-100"), P("out", "number", "influencia de salida, 1-100"),
             P("at", "number", "segundos")},
            Mutating | Agent, motion("keys")});
     R.add({"motion_anchor", "Anclaje sin mover la capa", "Animación",

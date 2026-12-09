@@ -10773,6 +10773,38 @@
 <context>
     <name>MotionToolsPanel</name>
     <message>
+        <source>Influencia de entrada %</source>
+        <translation>Incoming influence %</translation>
+    </message>
+    <message>
+        <source>Influencia de salida %</source>
+        <translation>Outgoing influence %</translation>
+    </message>
+    <message>
+        <source>Aplicar ease</source>
+        <translation>Apply ease</translation>
+    </message>
+    <message>
+        <source>Loop</source>
+        <translation>Loop</translation>
+    </message>
+    <message>
+        <source>Ciclo</source>
+        <translation>Cycle</translation>
+    </message>
+    <message>
+        <source>Ida y vuelta</source>
+        <translation>Ping-pong</translation>
+    </message>
+    <message>
+        <source>Acumular</source>
+        <translation>Offset</translation>
+    </message>
+    <message>
+        <source>Continuar</source>
+        <translation>Continue</translation>
+    </message>
+    <message>
         <source>Seleccione una o varias capas en la línea de tiempo.</source>
         <translation>Select one or more layers in the timeline.</translation>
     </message>

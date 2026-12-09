@@ -425,7 +425,7 @@ void PreviewWorker::setClipAnimation(quint32 clipId, const QVariantMap& changes)
 // at < 0, a todas las claves del clip.
 void PreviewWorker::setKeyInterp(quint32 clipId, int fxIndex, const QString& prop, int mode, qint64 at) {
     if (!session_) return;
-    mode = std::clamp(mode, 0, 7);
+    mode = std::clamp(mode, 0, 8);
     int changed = 0;
     session_->edit([&](Timeline& tl) {
         Clip* c = EditSession::findClipMut(tl, clipId);
@@ -448,7 +448,7 @@ void PreviewWorker::setKeyInterp(quint32 clipId, int fxIndex, const QString& pro
         }
         return changed > 0;
     });
-    static const char* names[] = {"lineal", "mantener", "suavizado", "acelerar", "frenar", "pasarse", "muelle", "rebote"};
+    static const char* names[] = {"lineal", "mantener", "suavizado", "acelerar", "frenar", "pasarse", "muelle", "rebote", "bézier"};
     if (changed) { logEdit(QStringLiteral("Curva «%1» en %2 claves de %3").arg(names[mode]).arg(changed).arg(clipLabel(clipId))); publish(); }
 }
 

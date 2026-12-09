@@ -1,4 +1,5 @@
 // Herramientas de movimiento: secuencia, claves, anclaje y profundidad.
+#include "../core/resilience/project_io.h"
 #include "../core/timeline/motion_tools.h"
 
 #include <cmath>
@@ -64,6 +65,46 @@ int main() {
     // La de delante se queda, las de debajo se alejan.
     CHECK(motion::distributeZ(tl, ids, 200.f));
     CHECK(bottom->layer3d.is3D && bottom->layer3d.posZ.evaluate(0) == 400.f);
+
+    // Ease con influencia: simétrico pasa por la mitad; más salida, más lento al empezar.
+    CHECK(std::fabs(bezierEase(0.5f, 0.7f, 0.7f) - 0.5f) < 1e-4f);
+    CHECK(bezierEase(0.25f, 0.9f, 0.1f) < bezierEase(0.25f, 0.1f, 0.9f));
+    Clip e;
+    e.duration = 5'000'000;
+    e.px.setKey(0, 0.f);
+    e.px.setKey(1'000'000, 1.f);
+    CHECK(motion::setBezier(e, 0.9f, 0.1f));
+    CHECK(e.px.evaluate(250'000) < 0.25f);
+    e.px.setKey(0, 0.f, Interp::Bezier);
+    CHECK(e.px.keys()[0].outInf == 0.9f);
+
+    // Loops sobre una rampa 0 → 1 de un segundo en un clip de cinco.
+    auto looped = [](motion::Loop mode) {
+        Clip l;
+        l.duration = 5'000'000;
+        l.px.setKey(0, 0.f);
+        l.px.setKey(1'000'000, 1.f);
+        CHECK(motion::loopKeys(l, mode));
+        CHECK(!motion::loopKeys(l, mode));
+        return l.px;
+    };
+    auto near = [](float a, float b) { return std::fabs(a - b) < 1e-3f; };
+    CHECK(near(looped(motion::Loop::Cycle).evaluate(1'500'000), 0.5f));
+    CHECK(near(looped(motion::Loop::Cycle).evaluate(4'250'000), 0.25f));
+    CHECK(near(looped(motion::Loop::PingPong).evaluate(1'250'000), 0.75f));
+    CHECK(near(looped(motion::Loop::PingPong).evaluate(2'250'000), 0.25f));
+    CHECK(near(looped(motion::Loop::Offset).evaluate(2'500'000), 2.5f));
+    CHECK(near(looped(motion::Loop::Continue).evaluate(3'000'000), 3.f));
+
+    // La influencia sobrevive a guardar y abrir el proyecto.
+    CHECK(motion::setBezier(*bottom, 0.8f, 0.2f));
+    const auto back = fromJson(toJson(tl));
+    CHECK(back != nullptr);
+    if (back) {
+        const Clip* b = back->videoTracks()[0]->find(1);
+        CHECK(b && !b->px.keys().empty() && b->px.keys()[0].mode == Interp::Bezier);
+        CHECK(b && std::fabs(b->px.keys()[0].outInf - 0.8f) < 1e-5f && std::fabs(b->px.keys()[0].inInf - 0.2f) < 1e-5f);
+    }
 
     std::printf("motion_tools: %d fallos\n", failures);
     return failures ? 1 : 0;
