@@ -145,12 +145,17 @@ bool Model3DStyle::fromClip(const dcore::Clip& c, Model3DStyle* out) {
 }
 
 std::shared_ptr<const PreparedModel3D> loadPreparedModel3D(const QString& source, QString* error) {
-    auto prep = std::make_shared<PreparedModel3D>();
+    std::shared_ptr<PreparedModel3D> prep;
     if (source.startsWith(QLatin1String("text3d:")) ||
         source.startsWith(QLatin1String("shape3d:")) ||
         source.startsWith(QLatin1String("image3d:"))) {
-        return loadExtrudedModel3D(source, error);
+        // Texto, forma o logo extruidos: la malla sale de loadExtrudedModel3D, pero el
+        // recurso de GPU (límites, firma de caché) se arma abajo igual que para el resto.
+        // Devolver `prep` sin pasar por ahí lo dejaba sin `asset` y Vulkan no lo dibujaba.
+        prep = loadExtrudedModel3D(source, error);
+        if (!prep) return nullptr;
     } else if (source.startsWith(QLatin1String("primitive:"))) {
+        prep = std::make_shared<PreparedModel3D>();
         QString kind = source.mid(10).trimmed().toLower();
         if (kind == QLatin1String("cubo")) kind = QStringLiteral("cube");
         else if (kind == QLatin1String("esfera")) kind = QStringLiteral("sphere");
@@ -162,6 +167,7 @@ std::shared_ptr<const PreparedModel3D> loadPreparedModel3D(const QString& source
         prep->mesh = dcore::makePrimitiveMesh(kind.toStdString());
         prep->displayName = primitiveLabel(kind);
     } else {
+        prep = std::make_shared<PreparedModel3D>();
         std::string err;
         if (!dcore::loadMesh3D(source.toStdString(), &prep->mesh, &err)) {
             if (error) *error = QString::fromStdString(err);

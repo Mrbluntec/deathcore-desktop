@@ -118,6 +118,8 @@ graph TD
 
 - **Esquinas redondas + Lupa (Z)** (10-dic) ✓: efecto `round_corners` (radio/suavizado animables, golden 120) · lupa: `PreviewItem` con zoom/encuadre (`zoomAt`/`panBy`/`resetView`), `TimelineCanvas::zoomTool`, atajo `tool.zoom` (77). Sin probar con clics reales.
 
+- **Texto/forma/logo a 3D visible + MCP al día** (10-dic) ✓: `loadPreparedModel3D` devolvía la malla extruida sin el recurso de GPU (regresión del refactor B1–B3) y Vulkan no la dibujaba; ahora todos pasan por la misma finalización (verificado con captura por MCP) · MCP: **181 órdenes** (incl. `color_match`) en la app instalada en `/Applications`; Claude Code (HTTP) y Claude Desktop (puente) ya apuntan a esa ruta. 41/41, 120 golden.
+
 ### Siguiente paso / abierto
 - **Motion Tools fase 2** ✓: ease bezier con influencia (`Interp::Bezier`, claves `oi`/`ii` en `.dcproj`, exacto en Lottie) y loop horneado (ciclo, ida y vuelta, acumular, continuar).
 - Motion Tools fase 3+: copiar/pegar ease · parámetros de Elastic/Bounce · alinear, nulls y rig de cámara · comps y formas · física 3D.
