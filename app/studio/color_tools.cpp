@@ -115,6 +115,13 @@ Scopes computeScopes(const QImage& in) {
     }
     // cifras
     auto pct = [&](double q) { uint64_t acc = 0; const uint64_t target = uint64_t(q * double(n)); for (int i = 0; i < 256; ++i) { acc += histY[size_t(i)]; if (acc >= target) return i / 255.0; } return 1.0; };
+    // percentil q (0..1) del canal k (0 = R, 1 = G, 2 = B): la huella que usa Color Match
+    auto chPct = [&](int k, double q) {
+        const uint64_t target = uint64_t(q * double(n));
+        uint64_t acc = 0;
+        for (int i = 0; i < 256; ++i) { acc += hist[size_t(k) * 256 + size_t(i)]; if (acc >= target) return std::round(i / 255.0 * 1000) / 1000; }
+        return 1.0;
+    };
     const double cb = sumCb / n, cr = sumCr / n;
     QString cast = QObject::tr("neutra");
     const double castAmt = std::sqrt(cb * cb + cr * cr);
@@ -129,6 +136,13 @@ Scopes computeScopes(const QImage& in) {
         {"clipped_whites_pct", std::round(double(hi) / n * 1000) / 10}, {"mean_saturation", std::round(sumSat / n * 1000) / 1000},
         {"color_cast", cast}, {"cast_strength", std::round(castAmt * 1000) / 1000},
         {"cast_cb", std::round(cb * 1000) / 1000}, {"cast_cr", std::round(cr * 1000) / 1000}};
+    // niveles por canal (sombras p5, medios p50, luces p95): r_p05, r_p50, r_p95, g_…, b_…
+    static const char* const kCh[3] = {"r", "g", "b"};
+    for (int k = 0; k < 3; ++k) {
+        s.stats.insert(QStringLiteral("%1_p05").arg(QLatin1String(kCh[k])), chPct(k, 0.05));
+        s.stats.insert(QStringLiteral("%1_p50").arg(QLatin1String(kCh[k])), chPct(k, 0.50));
+        s.stats.insert(QStringLiteral("%1_p95").arg(QLatin1String(kCh[k])), chPct(k, 0.95));
+    }
     return s;
 }
 

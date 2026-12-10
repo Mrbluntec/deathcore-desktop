@@ -114,6 +114,8 @@ graph TD
 
 - **Versión 1.0.0** instalada en `/Applications` ✓: curvas con su influencia real · aviso en Log si Motion Tools no cambia nada · Lottie exporta/importa las curvas bien (antes tangentes invertidas y todo entraba lineal) · caché de decodificación hasta 12 GB (RAM/3). 40/40, 118 golden, capas ok. Sin release en GitHub.
 
+- **Color Match** (10-dic) ✓: orden `color_match` (MCP) + bloque en el panel de color; núcleo puro `core/media/color_match.*` (inversa del shader `color_wheels`, percentiles p5/p50/p95 por canal) · `dcore_color_match_tests` 21/21 · 41/41 suites, 118 golden. Instalada en `/Applications`. Sin probar con clips reales.
+
 ### Siguiente paso / abierto
 - **Motion Tools fase 2** ✓: ease bezier con influencia (`Interp::Bezier`, claves `oi`/`ii` en `.dcproj`, exacto en Lottie) y loop horneado (ciclo, ida y vuelta, acumular, continuar).
 - Motion Tools fase 3+: copiar/pegar ease · parámetros de Elastic/Bounce · alinear, nulls y rig de cámara · comps y formas · física 3D.

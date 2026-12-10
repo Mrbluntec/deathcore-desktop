@@ -77,6 +77,7 @@ add_library(dcore_core STATIC
     core/tracking/planar_tracker.cpp       # el tracker planar y la estabilizacion (Fase 4)
     core/media/media_analysis.cpp           # lo que se MIDE del material (sin GPU ni plataforma)
     core/media/auto_edit.cpp                # la auto-edición determinista (sin modelo)
+    core/media/color_match.cpp              # igualar el color de un plano al de otro (inversa del shader de ruedas)
     core/presets/preset_loader.cpp
     core/timeline/effect_node.cpp     # datos de los efectos (sin Vulkan: el núcleo no lo conoce)
     engine/edit_session.cpp          # mitad de edición del Engine (escritorio)
@@ -517,6 +518,11 @@ if(DCORE_BUILD_TESTS)
     target_link_libraries(dcore_auto_edit_tests PRIVATE dcore_core)
     dcore_warnings(dcore_auto_edit_tests)
     add_test(NAME dcore_auto_edit_tests COMMAND dcore_auto_edit_tests)
+
+    add_executable(dcore_color_match_tests tests/color_match_tests.cpp)
+    target_link_libraries(dcore_color_match_tests PRIVATE dcore_core)
+    dcore_warnings(dcore_color_match_tests)
+    add_test(NAME dcore_color_match_tests COMMAND dcore_color_match_tests)
 
     # FCPXML: el formato con el que Resolve y Premiere abren una línea de tiempo.
     add_executable(dcore_fcpxml_tests tests/fcpxml_tests.cpp)

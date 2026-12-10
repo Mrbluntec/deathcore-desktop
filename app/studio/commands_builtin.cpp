@@ -4,6 +4,8 @@
 #include "commands.h"
 #include "app_log.h"
 #include "studio_controller.h"
+#include "perception.h"
+#include "../../core/media/color_match.h"
 #include "../../core/timeline/behavior.h"
 #include <QDateTime>
 #include <QGuiApplication>
@@ -1019,6 +1021,103 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                if (a.contains("saturation")) s->setProperty(id, fx, QStringLiteral("saturation"), std::clamp(a.value("saturation").toDouble(), 0.0, 2.0));
                s->endGesture(true);
                return Commands::ok({{"effect_index", fx}});
+           }});
+    // Color Match: mide dos planos y escribe las ruedas que igualan el primero al segundo.
+    // La matemática (núcleo puro, con prueba) vive en core/media/color_match.*.
+    R.add({"color_match", "Igualar color (Color Match)", "Color",
+           "Iguala el color del clip al de otro clip (reference). Mide el fotograma de cada uno en su centro "
+           "(sombras, medios y luces de cada canal + saturación) y escribe las ruedas de color (lift, gamma, gain y saturación) "
+           "que llevan el primero hacia el segundo; luego puedes afinarlas con set_color_wheels. strength 0-1 (1 = igualar del todo, 0,5 = a medias). "
+           "time / reference_time (s) miden otro instante. Cada instante debe verse sin otras capas encima: se mide el visor. "
+           "Sustituye las ruedas que el clip ya tuviera. Devuelve lo medido y lo aplicado; un solo paso de deshacer.",
+           {clipP(), P("reference", "integer", "id del clip cuyo color se copia", true), P("strength", "number", "0-1 (1)"),
+            P("time", "number", "segundos: instante a medir en el clip (omitir = su centro)"),
+            P("reference_time", "number", "segundos: instante a medir en la referencia (omitir = su centro)"),
+            P("timeout", "number", "segundos de espera máxima (30)")},
+           Mutating | Agent | NeedsClip,
+           [s, ensureFx](const QVariantMap& a) {
+               using media::ColorMatch;
+               using media::ColorStats;
+               const int id = a.value("clip").toInt(), refId = a.value("reference").toInt();
+               if (id == refId) return Commands::fail(QStringLiteral("La referencia tiene que ser otro clip."));
+               const QVariantMap tc = s->findClip(id).value("clip").toMap();
+               const QVariantMap rc = s->findClip(refId).value("clip").toMap();
+               if (tc.isEmpty()) return Commands::fail(QStringLiteral("No existe el clip %1.").arg(id));
+               if (rc.isEmpty()) return Commands::fail(QStringLiteral("No existe el clip de referencia %1.").arg(refId));
+               auto centre = [](const QVariantMap& c) { return (c.value("start").toDouble() + c.value("duration").toDouble() / 2.0) / 1e6; };
+               const double tTarget = a.contains("time") ? a.value("time").toDouble() : centre(tc);
+               const double tRef = a.contains("reference_time") ? a.value("reference_time").toDouble() : centre(rc);
+               const double strength = std::clamp(a.value("strength", 1.0).toDouble(), 0.0, 1.0);
+               const int ms = std::clamp(a.value("timeout", 30).toInt(), 5, 120) * 1000;
+               auto r3 = [](double v) { return std::round(v * 1000.0) / 1000.0; };
+               auto toStats = [](const QVariantMap& m) {
+                   ColorStats cs;
+                   if (!m.contains(QStringLiteral("r_p50"))) return cs;     // fotograma vacío: nada que medir
+                   static const char* const kCh[3] = {"r", "g", "b"};
+                   for (int c = 0; c < 3; ++c) {
+                       const QString k = QString::fromLatin1(kCh[c]);
+                       cs.ch[c] = {m.value(k + QStringLiteral("_p05")).toDouble(), m.value(k + QStringLiteral("_p50")).toDouble(),
+                                   m.value(k + QStringLiteral("_p95")).toDouble()};
+                   }
+                   cs.saturation = m.value(QStringLiteral("mean_saturation")).toDouble();
+                   cs.valid = true;
+                   return cs;
+               };
+
+               const int fx = ensureFx(id, QStringLiteral("color_wheels"));
+               s->beginGesture();                                 // todo en un paso de deshacer
+               // El clip se mide SIN sus ruedas: si no, la corrección se sumaría a la anterior.
+               const char* const kProps[] = {"lift_r", "lift_g", "lift_b", "lift_y", "gamma_r", "gamma_g", "gamma_b", "gamma_y",
+                                             "gain_r", "gain_g", "gain_b", "gain_y"};
+               for (const char* p : kProps) s->setProperty(id, fx, QString::fromLatin1(p), 0.0);
+               s->setProperty(id, fx, QStringLiteral("saturation"), 1.0);
+
+               const QVariantList both = measureScopes(*s, {tRef, tTarget}, ms);
+               if (both.size() < 2) {
+                   s->endGesture(false);
+                   return Commands::fail(QStringLiteral("No llegaron las mediciones a tiempo (%1 s).").arg(ms / 1000));
+               }
+               const ColorStats refStats = toStats(both[0].toMap()), tgtStats = toStats(both[1].toMap());
+               if (!refStats.valid || !tgtStats.valid) {
+                   s->endGesture(false);
+                   return Commands::fail(QStringLiteral("El fotograma de %1 está vacío (¿no hay imagen en ese instante?).")
+                                             .arg(refStats.valid ? QStringLiteral("el clip") : QStringLiteral("la referencia")));
+               }
+               const ColorMatch m = media::matchColor(tgtStats, refStats, strength);
+               const struct { const char* name; const media::WheelValues* w; } wheels[] = {{"lift", &m.lift}, {"gamma", &m.gamma}, {"gain", &m.gain}};
+               QVariantMap applied;
+               for (const auto& wh : wheels) {
+                   const QString n = QString::fromLatin1(wh.name);
+                   s->setProperty(id, fx, n + QStringLiteral("_r"), wh.w->r);
+                   s->setProperty(id, fx, n + QStringLiteral("_g"), wh.w->g);
+                   s->setProperty(id, fx, n + QStringLiteral("_b"), wh.w->b);
+                   s->setProperty(id, fx, n + QStringLiteral("_y"), wh.w->y);
+                   applied[n] = QVariantMap{{"r", r3(wh.w->r)}, {"g", r3(wh.w->g)}, {"b", r3(wh.w->b)}, {"y", r3(wh.w->y)}};
+               }
+               // Segunda pasada: la saturación se mide con las ruedas ya puestas.
+               double sat = 1.0;
+               QString satNote;
+               const QVariantList again = measureScopes(*s, {tTarget}, ms);
+               const ColorStats after = again.isEmpty() ? ColorStats{} : toStats(again.first().toMap());
+               if (after.valid) sat = media::saturationAfterWheels(tgtStats.saturation, after.saturation, refStats.saturation, strength);
+               else satNote = QStringLiteral("La saturación no se pudo medir tras corregir: queda neutra.");
+               s->setProperty(id, fx, QStringLiteral("saturation"), sat);
+               s->endGesture(true);
+               applied[QStringLiteral("saturation")] = r3(sat);
+
+               QVariantMap out{{"effect_index", fx}, {"strength", r3(strength)}, {"applied", applied},
+                               {"clip_levels", QVariantMap{{"r", QVariantList{r3(tgtStats.ch[0].low), r3(tgtStats.ch[0].mid), r3(tgtStats.ch[0].high)}},
+                                                           {"g", QVariantList{r3(tgtStats.ch[1].low), r3(tgtStats.ch[1].mid), r3(tgtStats.ch[1].high)}},
+                                                           {"b", QVariantList{r3(tgtStats.ch[2].low), r3(tgtStats.ch[2].mid), r3(tgtStats.ch[2].high)}}}},
+                               {"reference_levels", QVariantMap{{"r", QVariantList{r3(refStats.ch[0].low), r3(refStats.ch[0].mid), r3(refStats.ch[0].high)}},
+                                                                {"g", QVariantList{r3(refStats.ch[1].low), r3(refStats.ch[1].mid), r3(refStats.ch[1].high)}},
+                                                                {"b", QVariantList{r3(refStats.ch[2].low), r3(refStats.ch[2].mid), r3(refStats.ch[2].high)}}}},
+                               {"levels_order", QStringLiteral("[sombras p5, medios p50, luces p95] por canal, 0-1")}};
+               QStringList notes;
+               if (m.flatChannel) notes << QStringLiteral("Algún canal del clip es casi plano (p. ej. negro puro): ese canal no se corrigió.");
+               if (!satNote.isEmpty()) notes << satNote;
+               if (!notes.isEmpty()) out[QStringLiteral("note")] = notes.join(QLatin1Char(' '));
+               return Commands::ok(out);
            }});
     R.add({"set_curve", "Curva de color", "Color",
            "Curva de tono (añade el efecto «curves» si falta). channel: master, red, green o blue. points: [[x,y],…] de 0 a 1, de 2 a 8 puntos "

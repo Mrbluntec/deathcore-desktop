@@ -148,6 +148,83 @@ ColumnLayout {
         TextButton { text: qsTr("Cargar…"); onClicked: lutDialog.open() }
     }
 
+    // ── Color Match ────────────────────────────────────────────────────
+    // Mide este clip y el de referencia y escribe las ruedas que igualan el
+    // primero al segundo (orden `color_match`; un solo paso de deshacer).
+    Text {
+        visible: !!panel.clip
+        Layout.fillWidth: true
+        text: qsTr("Color Match")
+        color: Theme.text2
+        font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.DemiBold }
+    }
+    ColumnLayout {
+        id: matchBox
+        visible: !!panel.clip
+        Layout.fillWidth: true
+        spacing: 6
+        property string message: ""
+        property bool failed: false
+        // los clips de imagen (no audio) distintos de este
+        readonly property var candidates: {
+            Studio.tracks
+            const out = []
+            for (const t of Studio.tracks) {
+                if (t.isAudio) continue
+                for (const c of t.clips)
+                    if (c.id !== panel.clipId) out.push({ id: c.id, label: c.name + "  ·  " + t.label })
+            }
+            return out
+        }
+        ComboBox {
+            id: refBox
+            Layout.fillWidth: true
+            model: matchBox.candidates
+            textRole: "label"
+            enabled: count > 0
+            currentIndex: -1
+            displayText: currentIndex >= 0 ? currentText : qsTr("Clip de referencia…")
+            Accessible.name: qsTr("Clip de referencia para igualar el color")
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 6
+            Text { text: qsTr("Intensidad"); color: Theme.text2; font { family: Theme.sans; pixelSize: Theme.fontSmall } }
+            Slider {
+                id: matchStrength
+                Layout.fillWidth: true
+                from: 0; to: 1; stepSize: 0.05; value: 1
+                Accessible.name: qsTr("Intensidad de Color Match")
+            }
+            Text {
+                Layout.preferredWidth: 36
+                horizontalAlignment: Text.AlignRight
+                text: Math.round(matchStrength.value * 100) + "%"
+                color: Theme.text1
+                font { family: Theme.mono; pixelSize: Theme.fontSmall }
+            }
+        }
+        TextButton {
+            text: qsTr("Igualar color")
+            enabled: refBox.currentIndex >= 0 && panel.clipId > 0
+            onClicked: {
+                const ref = matchBox.candidates[refBox.currentIndex]
+                const r = Commands.run("color_match", { "clip": panel.clipId, "reference": ref.id, "strength": matchStrength.value })
+                matchBox.failed = !!r && r.ok === false
+                matchBox.message = matchBox.failed ? (r.error || qsTr("No se pudo igualar el color."))
+                                                   : qsTr("Color igualado. Afínelo con las ruedas de arriba.")
+            }
+        }
+        Text {
+            visible: matchBox.message !== ""
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            text: matchBox.message
+            color: matchBox.failed ? Theme.danger : Theme.text3
+            font { family: Theme.sans; pixelSize: Theme.fontMeta }
+        }
+    }
+
     Text {
         // la pila aún no está (el usuario deshizo o la GPU rechazó un efecto)
         visible: !!panel.clip && (!panel.wheels || !panel.curves || !panel.lut)
