@@ -70,7 +70,7 @@ QtObject {
             "kaleidoscope": qsTr("Caleidoscopio"), "color_invert": qsTr("Invertir"), "wave_warp": qsTr("Ondas"),
             "edge_detect": qsTr("Bordes"), "filter_day_night": qsTr("Día a noche"), "cinematic": qsTr("Cinemático"),
             "neon_outline": qsTr("Contorno neón"), "look_teal_orange": qsTr("Teal y naranja"), "fx_fisheye": qsTr("Ojo de pez"),
-            "vignette": qsTr("Viñeta"), "glow": qsTr("Resplandor"),
+            "vignette": qsTr("Viñeta"), "glow": qsTr("Resplandor"), "round_corners": qsTr("Esquinas redondas"),
             "color_wheels": qsTr("Ruedas de color"), "curves": qsTr("Curvas"), "lut": qsTr("LUT"), "hsl": qsTr("HSL por color"), "color_grade": qsTr("Corrección de color"),
             "time_warp": qsTr("Timewarp"), "echo": qsTr("Eco temporal"), "time_difference": qsTr("Diferencia temporal"),
             "channel_grain": qsTr("Grano por canal"), "film_grain": qsTr("Grano de película"),

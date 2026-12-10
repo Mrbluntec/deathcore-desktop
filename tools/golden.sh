@@ -65,7 +65,7 @@ EFFECTS=(base scene_3d scene_3d_dof scene_3d_cruce scene_3d_cam scene_3d_cam_dof
          turbulent_displace time_warp echo time_difference particles
          motion_tile brush_strokes
          light_sweep directional_blur drop_shadow linear_wipe venetian_blinds bend_it
-         deep_glow)
+         deep_glow round_corners)
 TIMES=(0.500 1.500)
 
 # Los efectos que dependen del reloj o de la aleatoriedad se comparan con

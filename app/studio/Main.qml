@@ -8,6 +8,9 @@ import DeathcoreStudio
 
 ApplicationWindow {
     id: win
+    // La lupa (tecla Z): una sola herramienta para el visor y la línea de tiempo.
+    // Dónde se hace clic decide qué se acerca.
+    property bool zoomTool: false
     width: Studio.testMode ? 1440 : 1708
     height: Studio.testMode ? 900 : 1208
     minimumWidth: 1280
@@ -406,6 +409,7 @@ ApplicationWindow {
                 // ── VISOR CENTRAL (Programa) ─────────────────────────────────────────
                 ViewerPanel {
                     id: viewer
+                    zoomTool: win.zoomTool
                     objectName: "viewerPanel"
                     SplitView.fillWidth: true
                     SplitView.fillHeight: true
@@ -452,6 +456,8 @@ ApplicationWindow {
 
             TimelinePanel {
                 id: timeline
+                zoomTool: win.zoomTool
+                onZoomToolToggled: win.zoomTool = !win.zoomTool
                 SplitView.fillWidth: true
                 SplitView.preferredHeight: WorkspaceLayout.timelineHeight
                 SplitView.minimumHeight: 160
@@ -650,8 +656,9 @@ ApplicationWindow {
         }
     }
     Shortcut { sequences: ShortcutRegistry.sequences("edit.deleteRipple"); enabled: !win.showHome && !win.isTextEditing() && win.selectedClipId > 0; onActivated: Studio.removeClip(win.selectedClipId, true) }
-    Shortcut { sequences: ShortcutRegistry.sequences("tool.select"); onActivated: timeline.tool = "select" }
-    Shortcut { sequences: ShortcutRegistry.sequences("tool.cut"); onActivated: timeline.tool = "cut" }
+    Shortcut { sequences: ShortcutRegistry.sequences("tool.select"); onActivated: { win.zoomTool = false; timeline.tool = "select" } }
+    Shortcut { sequences: ShortcutRegistry.sequences("tool.cut"); onActivated: { win.zoomTool = false; timeline.tool = "cut" } }
+    Shortcut { sequences: ShortcutRegistry.sequences("tool.zoom"); enabled: !win.showHome && !win.isTextEditing(); onActivated: win.zoomTool = !win.zoomTool }
     Shortcut { sequences: ShortcutRegistry.sequences("edit.snapping"); enabled: !Studio.layerMode; onActivated: timeline.snapping = !timeline.snapping }
     Shortcut { sequences: ShortcutRegistry.sequences("view.zoomIn"); onActivated: timeline.zoomBy(1.5) }
     Shortcut { sequences: ShortcutRegistry.sequences("view.zoomOut"); onActivated: timeline.zoomBy(1 / 1.5) }

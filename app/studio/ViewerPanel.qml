@@ -9,6 +9,7 @@ import DeathcoreStudio
 // en Audio), transporte y barra de herramientas contextual por espacio.
 Rectangle {
     id: viewer
+    property bool zoomTool: false            // la lupa (tecla Z) está activa
     color: Theme.glassBg
     radius: Theme.radiusPanel
     border.width: 0
@@ -262,6 +263,7 @@ Rectangle {
                 PreviewItem {
                     id: preview
                     anchors { fill: parent; margins: Theme.s4 }
+                    clip: true                       // con zoom, el fotograma no se sale del lienzo
                     Accessible.role: Accessible.Graphic
                     Accessible.name: qsTr("Vista previa del fotograma %1").arg(Studio.timecode(Studio.position))
                 }
@@ -796,6 +798,56 @@ Rectangle {
                         }
                     }
                 }
+            }
+
+            // ── Lupa (tecla Z) ──────────────────────────────────────────────
+            // Clic acerca, ⌥clic aleja, arrastrar mueve el encuadre, doble clic
+            // ajusta y la rueda acerca o aleja bajo el cursor. El zoom vive en
+            // PreviewItem: manijas, guías y tablero salen de su frameRect.
+            MouseArea {
+                id: zoomArea
+                visible: viewer.zoomTool
+                z: 40
+                x: previewWrap.x + preview.x
+                y: previewWrap.y + preview.y
+                width: preview.width
+                height: preview.height
+                cursorShape: pressed && moved ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                property point last: Qt.point(0, 0)
+                property bool moved: false
+                onPressed: (m) => { last = Qt.point(m.x, m.y); moved = false }
+                onPositionChanged: (m) => {
+                    if (!pressed) return
+                    if (!moved && Math.abs(m.x - last.x) + Math.abs(m.y - last.y) < 4) return
+                    moved = true
+                    preview.panBy(Qt.point(m.x - last.x, m.y - last.y))
+                    last = Qt.point(m.x, m.y)
+                }
+                onReleased: (m) => { if (!moved) preview.zoomAt((m.modifiers & Qt.AltModifier) ? 0.5 : 2.0, Qt.point(m.x, m.y)) }
+                onDoubleClicked: preview.resetView()
+                onWheel: (w) => { preview.zoomAt(w.angleDelta.y > 0 ? 1.25 : 0.8, Qt.point(w.x, w.y)); w.accepted = true }
+                Accessible.role: Accessible.Button
+                Accessible.name: qsTr("Lupa del visor")
+            }
+            Rectangle {
+                visible: viewer.zoomTool || preview.viewZoom > 1.001
+                z: 41
+                anchors { left: parent.left; top: parent.top; margins: Theme.s3 }
+                width: zoomBadge.implicitWidth + 20
+                height: 24
+                radius: 6
+                color: Theme.surface2
+                border { width: 1; color: viewer.zoomTool ? Theme.interactive : Theme.lineStrong }
+                Text {
+                    id: zoomBadge
+                    anchors.centerIn: parent
+                    text: viewer.zoomTool
+                          ? qsTr("Lupa · %1 %  ·  clic +  ·  ⌥clic −  ·  doble clic ajusta").arg(Math.round(preview.viewZoom * 100))
+                          : qsTr("Zoom %1 %  ·  clic para ajustar").arg(Math.round(preview.viewZoom * 100))
+                    color: Theme.text1
+                    font { family: Theme.mono; pixelSize: Theme.fontSmall }
+                }
+                MouseArea { anchors.fill: parent; enabled: !viewer.zoomTool; onClicked: preview.resetView() }
             }
 
             ScopesPanel {

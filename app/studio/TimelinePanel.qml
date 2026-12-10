@@ -30,6 +30,8 @@ Rectangle {
         if (ids.length > 0) { Studio.precompose(ids, ""); selection = [] }
     }
     property string tool: "select"           // "select" | "cut"
+    property bool zoomTool: false            // la lupa (tecla Z): clic acerca, ⌥clic aleja
+    signal zoomToolToggled()
     property bool snapping: true
     readonly property alias layerView: layerTl
     property real zoom: 1.0                  // 1 = todo el proyecto cabe en la vista
@@ -517,6 +519,7 @@ Rectangle {
                 spacing: Theme.s2
                 IconButton { name: "select"; tip: qsTr("Seleccionar y mover (V)"); checked: tl.tool === "select"; onClicked: tl.tool = "select" }
                 IconButton { visible: tl.workspace === 0 || tl.workspace === 3; name: "cut"; tip: qsTr("Cortar con clic (C)"); checked: tl.tool === "cut"; onClicked: tl.tool = "cut" }
+                IconButton { name: "zoom-in"; tip: qsTr("Lupa: clic acerca, ⌥clic aleja (Z)"); checked: tl.zoomTool; onClicked: tl.zoomToolToggled() }
                 Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 20; color: Theme.lineStrong; Layout.leftMargin: 6; Layout.rightMargin: 6 }
                 IconButton { visible: tl.workspace !== 1; name: "split"; tip: qsTr("Dividir en el cabezal (⌘K)"); onClicked: Studio.split(tl.selectedClipId) }
                 IconButton { visible: tl.workspace !== 2; name: "trash"; tip: qsTr("Eliminar · cerrar hueco (⌫)"); enabled: tl.selectedClipId > 0; onClicked: Studio.removeClip(tl.selectedClipId, true) }
@@ -794,6 +797,7 @@ Rectangle {
                     selectedClipId: tl.selectedClipId
                     selection: tl.selection
                     tool: tl.tool
+                    zoomTool: tl.zoomTool
                     snapping: tl.snapping
                     pps: tl.pps
                     scrollX: tl.scrollX

@@ -44,6 +44,7 @@ QtObject {
         { id: "edit.deleteRipple",scope: "general", description: qsTr("Eliminar y cerrar el hueco"),      defaultSequences: ["Shift+Backspace", "Shift+Delete"] },
         { id: "tool.select",      scope: "general", description: qsTr("Herramienta de selección"),         defaultSequences: ["V"] },
         { id: "tool.cut",         scope: "general", description: qsTr("Herramienta de corte"),            defaultSequences: ["C"] },
+        { id: "tool.zoom",        scope: "general", description: qsTr("Lupa: zoom en el visor o la línea de tiempo"), defaultSequences: ["Z"] },
         { id: "edit.snapping",    scope: "linea",   description: qsTr("Imán (ajuste)"),                   defaultSequences: ["N"] },
         { id: "view.zoomIn",      scope: "general", description: qsTr("Acercar la línea de tiempo"),      defaultSequences: ["Ctrl+=", "Ctrl++"] },
         { id: "view.zoomOut",     scope: "general", description: qsTr("Alejar la línea de tiempo"),       defaultSequences: ["Ctrl+-"] },

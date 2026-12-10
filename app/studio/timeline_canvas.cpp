@@ -127,6 +127,14 @@ void TimelineCanvas::setTool(const QString& t) {
     update();
 }
 
+void TimelineCanvas::setZoomTool(bool on) {
+    if (zoomTool_ == on) return;
+    zoomTool_ = on;
+    if (on) setCursor(Qt::PointingHandCursor); else unsetCursor();
+    emit viewChanged();
+    update();
+}
+
 void TimelineCanvas::setSnapping(bool on) {
     if (snapping_ == on) return;
     snapping_ = on;
@@ -478,6 +486,13 @@ void TimelineCanvas::mousePressEvent(QMouseEvent* e) {
     }
 
     if (e->button() != Qt::LeftButton) return;
+
+    // La lupa: el clic acerca (⌥clic aleja) alrededor del punto; no selecciona ni mueve nada.
+    if (zoomTool_) {
+        emit zoomRequested((e->modifiers() & Qt::AltModifier) ? 0.5 : 2.0, pos.x());
+        e->accept();
+        return;
+    }
 
     // Clic en marcador de la regla
     if (h.kind == HitKind::Marker && h.markerIndex >= 0) {

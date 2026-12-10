@@ -121,6 +121,25 @@ private:
     struct Params { float intensity, smoothness, roundness; };
 };
 
+class RoundCornersEffect : public GpuEffectNode {
+public:
+    Property<float> radius{0.12f}, feather{0.004f};
+
+    explicit RoundCornersEffect(VulkanContext& ctx) {
+        init(ctx, "shaders/fullscreen.vert.spv", "shaders/round_corners.frag.spv",
+             sizeof(Params), "round_corners");
+        addParam("radius", &radius);
+        addParam("feather", &feather);
+    }
+    void fillParams(TimeUs t, void* out) override {
+        auto* p = static_cast<Params*>(out);
+        p->radius = radius.evaluate(t);
+        p->feather = feather.evaluate(t);
+    }
+private:
+    struct Params { float radius, feather; };
+};
+
 class ChromaKeyEffect : public GpuEffectNode {
 public:
     Property<float> keyR{0.f}, keyG{1.f}, keyB{0.f};
@@ -2646,6 +2665,7 @@ void registerCatalog([[maybe_unused]] VulkanContext& ctx) {
     registerParticles();
     EffectRegistry::reg("color_grade",   [](VulkanContext& c){ return std::make_unique<ColorGradeEffect>(c); });
     EffectRegistry::reg("vignette",      [](VulkanContext& c){ return std::make_unique<VignetteEffect>(c); });
+    EffectRegistry::reg("round_corners", [](VulkanContext& c){ return std::make_unique<RoundCornersEffect>(c); });
     EffectRegistry::reg("chroma_key",    [](VulkanContext& c){ return std::make_unique<ChromaKeyEffect>(c); });
     EffectRegistry::reg("gaussian_blur", [](VulkanContext& c){ return std::make_unique<BlurEffect>(c); });
     EffectRegistry::reg("black_white",   [](VulkanContext& c){ return std::make_unique<BlackWhiteEffect>(c); });

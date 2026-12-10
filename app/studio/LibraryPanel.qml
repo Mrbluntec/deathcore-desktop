@@ -789,7 +789,8 @@ Rectangle {
                         { title: qsTr("Teal y naranja (Cinemático)"), desc: qsTr("Contraste frío/cálido para comerciales"), run: () => Studio.addEffect(lib.selectedClipId, "look_teal_orange") },
                         { title: qsTr("Look Cinemático"), desc: qsTr("Curva fílmica con suaves sombras elevadas"), run: () => Studio.addEffect(lib.selectedClipId, "cinematic") },
                         { title: qsTr("Grano de película"), desc: qsTr("Textura orgánica de 35 mm"), run: () => Studio.addEffect(lib.selectedClipId, "film_grain") },
-                        { title: qsTr("Viñeta suave"), desc: qsTr("Oscurece las esquinas para centrar la mirada"), run: () => Studio.addEffect(lib.selectedClipId, "vignette") }
+                        { title: qsTr("Viñeta suave"), desc: qsTr("Oscurece las esquinas para centrar la mirada"), run: () => Studio.addEffect(lib.selectedClipId, "vignette") },
+                        { title: qsTr("Esquinas redondas"), desc: qsTr("Curva las esquinas de la capa; el radio es animable"), run: () => Studio.addEffect(lib.selectedClipId, "round_corners") }
                     ]
                     if (lib.elementGroup === "shapes") return [
                         { title: qsTr("✒ Dibujar con Pluma (Pen Tool)"), desc: qsTr("Crea cualquier figura Bézier personalizada en el visor"), run: () => lib.penToolRequested() },
@@ -833,7 +834,8 @@ Rectangle {
                         { title: qsTr("Rayos de Luz (Alfa)"), desc: qsTr("Haces volumétricos radiales ideales en modo Pantalla/Añadir"), run: () => Studio.addShaderElement("light_rays") },
                         { title: qsTr("Espectro de Audio (Alfa)"), desc: qsTr("Barras de frecuencias animadas con brillo neón (estilo AE)"), run: () => Studio.addShaderElement("audio_spectrum") },
                         { title: qsTr("Forma de Onda Audio (Alfa)"), desc: qsTr("Osciloscopio luminoso continuo con transparencia (estilo AE)"), run: () => Studio.addShaderElement("audio_waveform") },
-                        { title: qsTr("Halftone / Scanlines"), desc: qsTr("Trama de puntos animada + líneas CRT retro"), run: () => Studio.addShaderElement("halftone_scan") }
+                        { title: qsTr("Halftone / Scanlines"), desc: qsTr("Trama de puntos animada + líneas CRT retro"), run: () => Studio.addShaderElement("halftone_scan") },
+                        { title: qsTr("Esquinas redondas (clip elegido)"), desc: qsTr("Curva las esquinas del cuadro de shader seleccionado"), run: () => Studio.addEffect(lib.selectedClipId, "round_corners") }
                     ]
                     return [
                         { title: qsTr("Suavizar keyframes (Easy Ease · F9)"), desc: qsTr("Curva cúbica natural en las claves del clip"), run: () => { if (lib.selectedClipId > 0) Studio.setKeyInterp(lib.selectedClipId, -1, "*", 2, true) } },

@@ -116,6 +116,8 @@ graph TD
 
 - **Color Match** (10-dic) ✓: orden `color_match` (MCP) + bloque en el panel de color; núcleo puro `core/media/color_match.*` (inversa del shader `color_wheels`, percentiles p5/p50/p95 por canal) · `dcore_color_match_tests` 21/21 · 41/41 suites, 118 golden. Instalada en `/Applications`. Sin probar con clips reales.
 
+- **Esquinas redondas + Lupa (Z)** (10-dic) ✓: efecto `round_corners` (radio/suavizado animables, golden 120) · lupa: `PreviewItem` con zoom/encuadre (`zoomAt`/`panBy`/`resetView`), `TimelineCanvas::zoomTool`, atajo `tool.zoom` (77). Sin probar con clics reales.
+
 ### Siguiente paso / abierto
 - **Motion Tools fase 2** ✓: ease bezier con influencia (`Interp::Bezier`, claves `oi`/`ii` en `.dcproj`, exacto en Lottie) y loop horneado (ciclo, ida y vuelta, acumular, continuar).
 - Motion Tools fase 3+: copiar/pegar ease · parámetros de Elastic/Bounce · alinear, nulls y rig de cámara · comps y formas · física 3D.

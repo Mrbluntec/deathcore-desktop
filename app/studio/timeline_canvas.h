@@ -22,6 +22,7 @@ class TimelineCanvas : public QQuickPaintedItem {
     Q_PROPERTY(int selectedClipId READ selectedClipId WRITE setSelectedClipId NOTIFY selectionChanged)
     Q_PROPERTY(QVariantList selection READ selection WRITE setSelection NOTIFY selectionChanged)
     Q_PROPERTY(QString tool READ tool WRITE setTool NOTIFY viewChanged)
+    Q_PROPERTY(bool zoomTool READ zoomTool WRITE setZoomTool NOTIFY viewChanged)   // la lupa (tecla Z)
     Q_PROPERTY(bool snapping READ snapping WRITE setSnapping NOTIFY viewChanged)
     Q_PROPERTY(double pps READ pps WRITE setPps NOTIFY viewChanged)
     Q_PROPERTY(double scrollX READ scrollX WRITE setScrollX NOTIFY scrollChanged)
@@ -54,6 +55,8 @@ public:
     void setSelection(const QVariantList& sel);
     QString tool() const { return tool_; }
     void setTool(const QString& t);
+    bool zoomTool() const { return zoomTool_; }
+    void setZoomTool(bool on);
     bool snapping() const { return snapping_; }
     void setSnapping(bool on);
     double pps() const { return pps_; }
@@ -172,6 +175,7 @@ private:
     int selectedClipId_ = 0;
     QVariantList selection_;
     QString tool_ = QStringLiteral("select");
+    bool zoomTool_ = false;
     bool snapping_ = true;
     double pps_ = 60.0;
     double scrollX_ = 0.0;
