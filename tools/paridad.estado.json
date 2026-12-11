@@ -15,6 +15,10 @@
       "pruebas": "ctest 40/40 con DCORE_REQUIRE_GPU=1 · golden 120/120 (hashes-windows-amd.txt) · exportador 104 comprobaciones · MCP 58 · i18n 6 · paquete y app capturada con PATH limpio",
       "artefactos": "dist/windows/DeathcoreStudio-Setup-1.1.0-beta.1-x64.exe (75 MB) + DeathcoreStudio-Windows-x64-beta.zip + carpeta portátil (253 MB, 89 .spv)",
       "en_su_sistema": "instalador y portátil probados (instalar, arrancar, desinstalar)",
+      "gpus_probadas": [
+        "Radeon RX 580: golden 120/120 (referencia propia, hashes-windows-amd.txt)",
+        "GeForce GTX 1660 Ti (6 GB): app instalada y exportación OK con el build del 10-dic · SIN referencia golden (se omite) y sin confirmar NVENC"
+      ],
       "accion_pendiente": ""
     },
 

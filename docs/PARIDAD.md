@@ -114,7 +114,22 @@ Es importante no confundir «CI en verde» con «probado»:
 ## 6. Pendiente
 
 - Verificar en el Mac el HEAD actual (`zsh tools/preparar_macos.sh`).
-- Probar el portátil y el exportador en **NVIDIA e Intel** (sólo hay evidencia
-  de AMD RX 580).
+- **NVIDIA GTX 1660 Ti**: la app y la exportación funcionan (probado el 11-dic con
+  el build del 10-dic), pero su **referencia golden no existe**, así que en esa
+  GPU `dcore_golden` se OMITE y la regresión de píxeles no tiene red. Para
+  cerrarla, en esa máquina (con el entorno de `tools/setup_windows_deps.ps1`):
+
+  ```powershell
+  cmake --build build-win -j 8
+  $env:DCORE_REQUIRE_GPU="1"; ctest --test-dir build-win --output-on-failure  # 39/40 + golden OMITIDA
+  bash tools/golden.sh --update      # crea tests/golden/hashes-windows-nvidia.txt
+  ```
+
+  y commitear el fichero. Sin `--update`, el script se niega a comparar contra la
+  referencia de AMD: omitir es correcto, aprobar sin dibujar no.
+- Confirmar en el Log de la máquina NVIDIA **qué codificador** usó el export
+  (`h264_nvenc`, `h264_qsv`, `h264_amf`, `h264_mf`): el Administrador de tareas
+  mostraba «Video Encode» a 0 %, lo que apunta a que NVENC no se activó.
+- Probar en **Intel**.
 - Traducir al inglés las cadenas nuevas (`tools/check_translations.py --info` las
   cuenta): la interfaz en inglés muestra el texto de origen en las que faltan.
