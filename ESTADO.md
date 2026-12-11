@@ -12,7 +12,7 @@ Qué **está** y qué **falta**, comprobado **en el código** y no en la memoria
 
 ```
 DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure   → 38/38 suites
-bash tools/golden.sh                                              → 118 casos idénticos
+bash tools/golden.sh                                              → 120 casos idénticos
 python3 tools/check_layers.py                                    → capas: ok
 ./build/dcore_render_still --list-effects                        → 107 efectos
 ```

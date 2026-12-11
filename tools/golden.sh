@@ -21,6 +21,7 @@
 # Uso:
 #   bash tools/golden.sh              → compara (sale 1 si hay regresión)
 #   bash tools/golden.sh --update     → regenera la referencia
+#   (en Windows, la de la GPU: tests/golden/hashes-windows-<fabricante>.txt)
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -28,8 +29,20 @@ BUILD="${BUILD:-$ROOT/build}"
 # Los hashes dependen de la GPU y del driver: la referencia de macOS (Apple
 # Silicon) no vale en otra máquina. GOLDEN_REF=<fichero> usa una propia, p. ej.
 # GOLDEN_REF=tests/golden/hashes-windows-amd.txt (relativa al repositorio).
-REF="${GOLDEN_REF:-$ROOT/tests/golden/hashes.txt}"
-[[ "$REF" != /* && ! "$REF" =~ ^[A-Za-z]: ]] && REF="$ROOT/$REF"
+# Sin GOLDEN_REF: macOS/Linux usan tests/golden/hashes.txt y Windows la de su
+# GPU, tests/golden/hashes-windows-<fabricante>.txt (se elige tras sondear la
+# GPU, más abajo). Windows NUNCA cae en hashes.txt: la compararía con la de
+# Apple y fallaría (y con --update la pisaría).
+case "$(uname -s 2>/dev/null)" in
+    MINGW*|MSYS*|CYGWIN*) IS_WINDOWS=1 ;;
+    *) IS_WINDOWS=0 ;;
+esac
+REF="${GOLDEN_REF:-}"
+if [[ -n "$REF" ]]; then
+    [[ "$REF" != /* && ! "$REF" =~ ^[A-Za-z]: ]] && REF="$ROOT/$REF"
+elif [[ $IS_WINDOWS -eq 0 ]]; then
+    REF="$ROOT/tests/golden/hashes.txt"
+fi
 RENDER="$BUILD/dcore_render_still"
 
 UPDATE=0
@@ -123,12 +136,38 @@ run_case() {
 
 # Sin GPU no hay nada que comparar: se sale con 77 (OMITIDA en CTest), no
 # con un error de dibujo ni, peor, con un verde sin haber dibujado nada.
-DYLD_FALLBACK_LIBRARY_PATH="${DYLD_FALLBACK_LIBRARY_PATH:-/opt/homebrew/lib}" \
-    "$RENDER" --hash --time 0.500 >/dev/null 2>&1
+probe_log="$(DYLD_FALLBACK_LIBRARY_PATH="${DYLD_FALLBACK_LIBRARY_PATH:-/opt/homebrew/lib}" \
+    "$RENDER" --hash --time 0.500 2>&1 >/dev/null)"
 probe=$?
 if [[ $probe -eq 77 ]]; then
     echo "golden: sin Vulkan en esta máquina: OMITIDA (no aprobada)."
     exit 77
+fi
+
+# Windows sin GOLDEN_REF: la referencia de la GPU que se acaba de sondear
+# (el renderizador la anuncia en «Vulkan listo: <nombre> (API …)»).
+if [[ -z "$REF" ]]; then
+    gpu="$(printf '%s\n' "$probe_log" | sed -n 's/.*Vulkan listo: \(.*\) (API.*/\1/p' | head -n 1)"
+    lower="$(printf '%s' "$gpu" | tr '[:upper:]' '[:lower:]')"
+    case "$lower" in
+        *radeon*|*amd*)                      vendor=amd ;;
+        *nvidia*|*geforce*|*quadro*|*rtx*)   vendor=nvidia ;;
+        *intel*)                             vendor=intel ;;
+        *) vendor="" ;;
+    esac
+    if [[ -z "$vendor" ]]; then
+        echo "golden: no se reconoce la GPU («${gpu:-sin nombre}»): no hay referencia para ella."
+        echo "golden: OMITIDA (no aprobada). Usa GOLDEN_REF=<fichero> o DCORE_GOLDEN_REF en CMake."
+        exit 77
+    fi
+    REF="$ROOT/tests/golden/hashes-windows-$vendor.txt"
+    if [[ ! -f "$REF" && $UPDATE -eq 0 ]]; then
+        echo "golden: no hay referencia para esta GPU ($gpu): falta tests/golden/hashes-windows-$vendor.txt."
+        echo "golden: OMITIDA (no aprobada). Para crearla (sabiendo que el código está bien):"
+        echo "    BUILD=<dir> bash tools/golden.sh --update"
+        exit 77
+    fi
+    echo "golden: referencia de Windows para $gpu: $(basename "$REF")"
 fi
 
 tmp="$(mktemp)"

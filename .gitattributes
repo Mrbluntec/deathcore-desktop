@@ -1,0 +1,4 @@
+# Los scripts de shell deben llegar con LF aunque core.autocrlf esté activo
+# (Windows): con CRLF el bash de Git falla (tools/golden.sh, que ya corre en ctest).
+*.sh text eol=lf
+*.py text eol=lf

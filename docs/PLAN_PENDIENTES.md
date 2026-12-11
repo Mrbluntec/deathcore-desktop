@@ -8,7 +8,7 @@
 
 1. `cmake -S . -B build && cmake --build build -j 8`
 2. `DCORE_REQUIRE_GPU=1 ctest --test-dir build --output-on-failure` (27/27)
-3. `bash tools/golden.sh` (88 casos; no regenerar sin justificación)
+3. `bash tools/golden.sh` (120 casos; no regenerar sin justificación)
 4. `python3 tools/check_layers.py` (núcleo sin GPU ni plataforma)
 5. Un commit local por frente; sin push salvo orden explícita.
 

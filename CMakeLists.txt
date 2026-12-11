@@ -325,12 +325,41 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
         # hash EXACTO de los píxeles. Si un shader o el compositor cambian un
         # solo píxel, el build falla. Referencia en tests/golden/hashes.txt;
         # se regenera a propósito con: bash tools/golden.sh --update
+        # Los hashes dependen de la GPU y del driver: DCORE_GOLDEN_REF elige una
+        # referencia concreta. Vacía: macOS/Linux usan tests/golden/hashes.txt y
+        # Windows la de su GPU (tests/golden/hashes-windows-<fabricante>.txt,
+        # la elige golden.sh); si no la hay, el caso se OMITE (77) y lo dice.
+        set(DCORE_GOLDEN_REF "" CACHE STRING
+            "Referencia golden (relativa al repositorio). Vacía: la de la plataforma y la GPU.")
+        set(DCORE_GOLDEN_ENV BUILD=${CMAKE_CURRENT_BINARY_DIR})
+        if(DCORE_GOLDEN_REF)
+            list(APPEND DCORE_GOLDEN_ENV GOLDEN_REF=${DCORE_GOLDEN_REF})
+        endif()
         if(NOT WIN32)
             add_test(NAME dcore_golden
-                     COMMAND ${CMAKE_COMMAND} -E env BUILD=${CMAKE_CURRENT_BINARY_DIR}
+                     COMMAND ${CMAKE_COMMAND} -E env ${DCORE_GOLDEN_ENV}
                              ${CMAKE_SOURCE_DIR}/tools/golden.sh)
-            set_tests_properties(dcore_golden PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+        else()
+            # El bash de Git for Windows (nunca el de System32: ese es WSL y no
+            # ve los binarios de este build). Se busca junto al git que haya.
+            find_package(Git QUIET)
+            set(DCORE_GIT_BASH_HINTS "C:/Program Files/Git/bin")
+            if(GIT_EXECUTABLE)
+                get_filename_component(DCORE_GIT_ROOT "${GIT_EXECUTABLE}" DIRECTORY)
+                get_filename_component(DCORE_GIT_ROOT "${DCORE_GIT_ROOT}" DIRECTORY)
+                list(PREPEND DCORE_GIT_BASH_HINTS "${DCORE_GIT_ROOT}/bin")
+            endif()
+            find_program(DCORE_GIT_BASH NAMES bash PATHS ${DCORE_GIT_BASH_HINTS} NO_DEFAULT_PATH)
+            if(DCORE_GIT_BASH)
+                add_test(NAME dcore_golden
+                         COMMAND ${CMAKE_COMMAND} -E env ${DCORE_GOLDEN_ENV}
+                                 "${DCORE_GIT_BASH}" "${CMAKE_SOURCE_DIR}/tools/golden.sh")
+            else()
+                add_test(NAME dcore_golden
+                         COMMAND cmd /c "echo golden: no se encontro el bash de Git for Windows: OMITIDA (no aprobada). Instala Git for Windows o define DCORE_GIT_BASH. & exit /b 77")
+            endif()
         endif()
+        set_tests_properties(dcore_golden PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
         # Sin GPU (p. ej. un runner de CI): OMITIDAS, nunca aprobadas (ver tests/gpu_skip.h).
         set_tests_properties(dcore_render_smoke PROPERTIES SKIP_RETURN_CODE 77)
 
@@ -362,22 +391,27 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
             set_tests_properties(dcore_shortcut_tests PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
                                  SKIP_RETURN_CODE 77 TIMEOUT 120)
 
-            if(NOT WIN32)
-                # Servidor MCP: el protocolo se prueba de verdad, mandando
-                # peticiones JSON-RPC por la entrada estándar de la aplicación.
-                add_test(NAME dcore_mcp_tests
-                         COMMAND ${CMAKE_COMMAND} -E env
-                                 ${CMAKE_SOURCE_DIR}/tools/mcp_test.sh "${DCORE_STUDIO_BIN}")
-                set_tests_properties(dcore_mcp_tests PROPERTIES TIMEOUT 120)
+            # Servidor MCP: el protocolo se prueba de verdad, mandando
+            # peticiones JSON-RPC a la aplicación por sus tres puertas (stdio,
+            # HTTP en vivo y el puente). En C++ con QProcess: corre igual en
+            # macOS, Linux y Windows (antes era un script de bash).
+            find_package(Qt6 REQUIRED COMPONENTS Network)   # el cliente HTTP de la prueba
+            add_executable(dcore_mcp_tests tests/mcp_tests.cpp)
+            target_link_libraries(dcore_mcp_tests PRIVATE dcore_render Qt6::Core Qt6::Network)
+            dcore_warnings(dcore_mcp_tests)
+            add_test(NAME dcore_mcp_tests COMMAND dcore_mcp_tests "${DCORE_STUDIO_BIN}")
+            set_tests_properties(dcore_mcp_tests PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+                                 SKIP_RETURN_CODE 77 TIMEOUT 300)
 
-                # Traducciones: se comprueba que el catálogo llega al binario y
-                # que el traductor se instala (si no, la app arranca en español
-                # sin avisar y nadie lo nota hasta que alguien traduce).
-                add_test(NAME dcore_i18n_tests
-                         COMMAND ${CMAKE_COMMAND} -E env
-                                 ${CMAKE_SOURCE_DIR}/tools/i18n_test.sh "${DCORE_STUDIO_BIN}")
-                set_tests_properties(dcore_i18n_tests PROPERTIES TIMEOUT 120)
-            endif()
+            # Traducciones: se comprueba que el catálogo llega al binario y
+            # que el traductor se instala (si no, la app arranca en español
+            # sin avisar y nadie lo nota hasta que alguien traduce).
+            add_executable(dcore_i18n_tests tests/i18n_tests.cpp)
+            target_link_libraries(dcore_i18n_tests PRIVATE dcore_render Qt6::Core)
+            dcore_warnings(dcore_i18n_tests)
+            add_test(NAME dcore_i18n_tests COMMAND dcore_i18n_tests "${DCORE_STUDIO_BIN}")
+            set_tests_properties(dcore_i18n_tests PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+                                 SKIP_RETURN_CODE 77 TIMEOUT 300)
         endif()
     endif()
 elseif(DCORE_BUILD_RENDER)

@@ -13,6 +13,7 @@
 #   bash tools/connect_mcp.sh <ruta_al_app>   → con la ruta explícita
 #   bash tools/connect_mcp.sh --desktop       → además, en Claude Desktop
 #   bash tools/connect_mcp.sh --remove        → quita el registro
+#   En Windows, el equivalente es tools/connect_mcp.ps1 (powershell -File).
 #
 # La ruta del repo tiene un espacio ("/Volumes/Miguel SSD"), así que TODAS
 # las rutas se citan: el shell parte las que no.
