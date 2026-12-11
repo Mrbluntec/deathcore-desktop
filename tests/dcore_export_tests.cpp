@@ -427,6 +427,111 @@ void probarEnsayoVigilado(const std::string& carpeta) {
               "sin ganchos la exportación vuelve a ser la de siempre (" + n.codificador + " " + n.error + ")");
     }
     check(esperarHilosVigilados(10000), "no queda ningún hilo vigilado vivo");
+
+    // d) la codificación vigilada, A MITAD de la exportación (no en el
+    //    vaciado). Mismo truco: el hardware se rechaza en el ensayo para que
+    //    el codificador sea siempre el mismo software.
+    const decltype(HardwareEncoderTestHooks::trial) rechazarHardware = [](const std::string&) -> EncoderTrialReport {
+        return {"descartado por la prueba", 0, false};
+    };
+    {
+        // d1) el camino vigilado sin bloqueos exporta igual que el directo.
+        auto vistos = std::make_shared<std::atomic<int64_t>>(0);
+        HardwareEncoderTestHooks hooks;
+        hooks.trial = rechazarHardware;
+        hooks.beforeEncode = [vistos](const std::string&, int64_t f) {
+            if (f == vistos->load()) vistos->fetch_add(1);   // en orden: 0, 1, 2…
+        };
+        setHardwareEncoderTestHooks(hooks);
+        hooks = {};
+        const ResultadoH264 r = exportarH264Medido(carpeta + "/vigilado_sano.mp4", 320, 180);
+        check(r.empezo && r.termino && existe(carpeta + "/vigilado_sano.mp4"),
+              "la codificación vigilada sin cuelgues termina (" + r.codificador + " " + r.error + ")");
+        check(vistos->load() == 12, "el hilo vigilado recibe los 12 fotogramas en orden (" +
+                                        std::to_string(vistos->load()) + ")");
+        clearHardwareEncoderTestHooks();
+        check(esperarHilosVigilados(5000), "el hilo vigilado sano termina con la exportación");
+        check(vistos.use_count() == 1, "el hilo vigilado sano no retiene el gancho");
+    }
+    {
+        // d2) el controlador se cuelga en el fotograma 5: finish() falla en
+        //     poco tiempo, con error explícito y sin archivo.
+        auto puerta = std::make_shared<Puerta>();
+        HardwareEncoderTestHooks hooks;
+        hooks.trial = rechazarHardware;
+        hooks.beforeEncode = [puerta](const std::string&, int64_t f) { if (f == 5) puerta->cruzar(); };
+        hooks.encodeStall = std::chrono::milliseconds(300);
+        setHardwareEncoderTestHooks(hooks);
+        hooks = {};
+        limpiarAvisos();
+        const EncoderGuardStats antes = encoderGuardStats();
+        const std::string ruta = carpeta + "/codificacion_colgada.mp4";
+        const ResultadoH264 r = exportarH264Medido(ruta, 320, 180);
+        check(r.empezo, "begin() con la codificación vigilada (" + r.error + ")");
+        check(!r.termino, "un codificador colgado a mitad hace fallar la exportación");
+        check(r.error.find("dejó de responder a mitad de la exportación (fotograma 5") != std::string::npos,
+              "el error lo explica (" + r.error + ")");
+        check(r.msFinish < 5000, "finish() no se bloquea (" + std::to_string(r.msFinish) + " ms)");
+        check(!existe(ruta) && !existe(ruta + ".parcial"), "no queda archivo a medias");
+        check(puerta->cuantosDentro() == 1, "la codificación sigue dentro de su hilo");
+        const EncoderGuardStats s = encoderGuardStats();
+        check(s.encodesStuck == antes.encodesStuck + 1, "se cuenta una codificación que no volvió");
+        check(s.flushesStuck == antes.flushesStuck, "no se confunde con un vaciado colgado");
+        check(s.threadsAlive == 1, "queda un hilo de codificación soltado vivo");
+        check(avisosCon("no entregó nada en 300 ms en el fotograma 5") == 1,
+              "aviso: la codificación colgada queda registrada");
+
+        // El Exporter ya no existe: al abrir la puerta el hilo soltado entrega
+        // el fotograma a SU contexto, ve que nadie espera y libera todo.
+        clearHardwareEncoderTestHooks();
+        puerta->abrir();
+        check(esperarHilosVigilados(10000), "el hilo de codificación soltado termina al abrir la puerta");
+        check(puerta.use_count() == 1, "el hilo de codificación no retiene el estado compartido");
+    }
+    {
+        // d3) cancelar con el codificador colgado: vuelve enseguida, sin
+        //     esperar al plazo, y no cuenta como cuelgue.
+        auto puerta = std::make_shared<Puerta>();
+        HardwareEncoderTestHooks hooks;
+        hooks.trial = rechazarHardware;
+        hooks.beforeEncode = [puerta](const std::string&, int64_t f) { if (f == 2) puerta->cruzar(); };
+        hooks.encodeStall = std::chrono::milliseconds(60000);
+        setHardwareEncoderTestHooks(hooks);
+        hooks = {};
+        const EncoderGuardStats antes = encoderGuardStats();
+        const std::string ruta = carpeta + "/codificacion_cancelada.mp4";
+        {
+            Exporter e;
+            ExportSettings s;
+            s.path = ruta;
+            s.width = 320; s.height = 180; s.fps = 24; s.audio = false;
+            s.startUs = 0; s.endUs = 500'000;
+            std::string error;
+            check(e.begin(s, std::make_shared<Timeline>(), [](SourceId) { return std::string(); }, &error),
+                  "begin() para cancelar (" + error + ")");
+            for (int i = 0; i < 4; ++i) {   // por debajo de los búferes: acquire() no espera
+                std::vector<uint8_t>* buf = e.acquire();
+                if (!buf) break;
+                std::fill(buf->begin(), buf->end(), uint8_t(200));
+                e.submit(buf);
+            }
+            for (int t = 0; t < 5000 && puerta->cuantosDentro() == 0; t += 5)
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            check(puerta->cuantosDentro() == 1, "la codificación se colgó en el fotograma 2");
+            const auto t0 = std::chrono::steady_clock::now();
+            e.cancel();
+            const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                std::chrono::steady_clock::now() - t0).count();
+            check(ms < 2000, "cancel() vuelve enseguida con el codificador colgado (" + std::to_string(ms) + " ms)");
+        }
+        check(!existe(ruta) && !existe(ruta + ".parcial"), "la cancelación no deja archivo");
+        check(encoderGuardStats().encodesStuck == antes.encodesStuck, "cancelar no cuenta como cuelgue");
+        clearHardwareEncoderTestHooks();
+        puerta->abrir();
+        check(esperarHilosVigilados(10000), "el hilo de la exportación cancelada termina al abrir la puerta");
+        check(puerta.use_count() == 1, "el hilo cancelado no retiene el estado compartido");
+    }
+    check(esperarHilosVigilados(10000), "no queda ningún hilo vigilado vivo tras la codificación vigilada");
     dcoreLogHook() = nullptr;
 }
 

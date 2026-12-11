@@ -115,6 +115,7 @@ std::mutex g_trialMtx;                      // guarda la caché, los contadores 
 std::map<std::string, bool> g_trialCache;   // clave → ¿pasó el ensayo?
 int g_trialsStuck = 0;                      // ensayos que no volvieron (hilos dentro del controlador)
 int g_flushesStuck = 0;                     // vaciados que no volvieron
+int g_encodesStuck = 0;                     // codificaciones a mitad de la exportación que no volvieron
 HardwareEncoderTestHooks g_hooks;           // vacío en producción
 // Hilos vigilados (ensayo o vaciado) vivos. Cada hilo lo baja como ÚLTIMA
 // acción, cuando ya soltó todo lo compartido: llegar a 0 significa que no
@@ -258,56 +259,162 @@ bool trialEncoder(AVCodecContext* ctx, AVDictionary* opts, const std::string& na
     return ok;
 }
 
-// ── vaciado vigilado del codificador de video ──────────────────────────────
-// Estado que comparten el hilo de video y el del vaciado. El último que lo
-// suelta libera el contexto y los paquetes que nadie llegó a escribir: si el
-// vaciado se abandona, el hilo soltado lo libera al volver (si vuelve).
-struct EncoderFlush {
-    std::mutex m;
-    std::condition_variable cv;
-    AVCodecContext* ctx = nullptr;          // dueño desde que se entrega
-    std::deque<AVPacket*> packets;          // vaciados y aún no escritos
-    bool done = false;
-    std::string error;
+// ── codificación vigilada del video (NVENC/QSV/AMF) ───────────────────────
+// El controlador puede quedarse dentro de avcodec_send_frame /
+// avcodec_receive_packet A MITAD de la exportación, no solo al vaciar. Con un
+// codificador por hardware de Windows, el contexto y el fotograma pasan a un
+// estado compartido y send/receive corren en un hilo propio; el hilo de video
+// convierte el color, entrega el fotograma, espera a que el codificador lo
+// acepte y escribe los paquetes. Lo que cuenta es el tiempo SIN PROGRESO
+// mientras hay trabajo pendiente (ni un paquete ni un fotograma aceptado), no
+// la duración total: una exportación larga pero viva nunca se corta.
+constexpr std::chrono::milliseconds kEncodeStall{15000};
+constexpr std::chrono::milliseconds kGuardPoll{50};      // cada cuánto mira el hilo de video
+constexpr size_t kGuardPackets = 32;                     // reserva: sin asignaciones en el bucle
 
-    EncoderFlush() = default;
-    EncoderFlush(const EncoderFlush&) = delete;
-    EncoderFlush& operator=(const EncoderFlush&) = delete;
-    ~EncoderFlush() {
-        for (AVPacket* p : packets) av_packet_free(&p);
+using EncodeHook = std::function<void(const std::string&, int64_t)>;
+
+std::chrono::milliseconds encodeStall(const HardwareEncoderTestHooks& h) {
+    return h.encodeStall.count() > 0 ? h.encodeStall : kEncodeStall;
+}
+
+// Estado que comparten el hilo de video y el del codificador. El último que
+// lo suelta libera el contexto, el fotograma y los paquetes: si el hilo del
+// codificador se abandona, lo libera él al volver (si vuelve), y nunca toca
+// nada del Exporter.
+struct GuardedEncoder {
+    enum class Job { None, Frame, Flush };
+    std::mutex m;
+    std::condition_variable work;   // hilo de video → codificador
+    std::condition_variable done;   // codificador → hilo de video
+    AVCodecContext* ctx = nullptr;  // dueño desde que se entrega
+    AVFrame* frame = nullptr;       // lo escribe el hilo de video SOLO con el codificador parado
+    Job job = Job::None;
+    bool busy = false;              // el codificador está dentro de FFmpeg (o del gancho)
+    bool quit = false;              // el hilo de video ya no espera: salir tras el trabajo en curso
+    bool flushed = false;
+    bool broken = false;            // error del codificador (en `error`)
+    int64_t framesIn = 0, framesDone = 0;
+    uint64_t progress = 0;          // paquetes + trabajos terminados
+    std::string error;
+    std::vector<AVPacket*> ready;   // codificados y aún no escritos
+    std::vector<AVPacket*> spare;   // vacíos, para reutilizar
+
+    GuardedEncoder() {
+        ready.reserve(kGuardPackets);
+        spare.reserve(kGuardPackets * 2);
+    }
+    GuardedEncoder(const GuardedEncoder&) = delete;
+    GuardedEncoder& operator=(const GuardedEncoder&) = delete;
+    ~GuardedEncoder() {
+        for (AVPacket* p : ready) av_packet_free(&p);
+        for (AVPacket* p : spare) av_packet_free(&p);
+        av_frame_free(&frame);
         avcodec_free_context(&ctx);
     }
 };
 
-void runFlush(std::shared_ptr<EncoderFlush> stArg, FlushHook hookArg, std::string name) {
+// Recoge todos los paquetes disponibles. `pkt` es el paquete de trabajo del
+// hilo: al publicarse se cambia por uno de la reserva (sin asignar si hay).
+std::string receivePackets(GuardedEncoder& st, AVPacket*& pkt) {
+    for (;;) {
+        const int r = avcodec_receive_packet(st.ctx, pkt);
+        if (r == AVERROR(EAGAIN) || r == AVERROR_EOF) return {};
+        if (r < 0) return "el codificador de video falló: " + avErr(r);
+        AVPacket* next = nullptr;
+        {
+            std::lock_guard lk(st.m);
+            st.ready.push_back(pkt);
+            ++st.progress;
+            if (!st.spare.empty()) { next = st.spare.back(); st.spare.pop_back(); }
+        }
+        if (!next) next = av_packet_alloc();
+        pkt = next;
+        if (!pkt) return "sin memoria para los paquetes de video";
+    }
+}
+
+// Cuerpo del hilo del codificador. Los parámetros se mueven a locales de un
+// bloque para que todo lo compartido (el estado, los ganchos y lo que
+// capturen) esté soltado ANTES de bajar g_guardThreads.
+void runGuardedEncoder(std::shared_ptr<GuardedEncoder> stArg, EncodeHook encodeArg, FlushHook flushArg,
+                       std::string name) {
     {
-        const std::shared_ptr<EncoderFlush> st = std::move(stArg);
-        const FlushHook hook = std::move(hookArg);
-        if (hook) hook(name);
-        std::string error;
-        avcodec_send_frame(st->ctx, nullptr);
+        const std::shared_ptr<GuardedEncoder> st = std::move(stArg);
+        const EncodeHook encodeHook = std::move(encodeArg);
+        const FlushHook flushHook = std::move(flushArg);
         AVPacket* pkt = av_packet_alloc();
-        if (!pkt) error = "sin memoria para vaciar el codificador";
-        while (pkt) {
-            const int r = avcodec_receive_packet(st->ctx, pkt);
-            if (r == AVERROR(EAGAIN) || r == AVERROR_EOF) break;
-            if (r < 0) { error = "el codificador de video falló: " + avErr(r); break; }
-            AVPacket* q = av_packet_alloc();
-            if (!q) { error = "sin memoria para vaciar el codificador"; break; }
-            av_packet_move_ref(q, pkt);
-            { std::lock_guard lk(st->m); st->packets.push_back(q); }
-            st->cv.notify_all();
+        for (;;) {
+            GuardedEncoder::Job job = GuardedEncoder::Job::None;
+            int64_t index = 0;
+            {
+                std::unique_lock lk(st->m);
+                st->work.wait(lk, [&] { return st->quit || st->job != GuardedEncoder::Job::None; });
+                if (st->quit) break;
+                job = st->job;
+                st->job = GuardedEncoder::Job::None;
+                st->busy = true;
+                index = st->framesIn - 1;
+            }
+            std::string error;
+            if (!pkt) {
+                error = "sin memoria para los paquetes de video";
+            } else if (job == GuardedEncoder::Job::Frame) {
+                if (encodeHook) encodeHook(name, index);
+                const int r = avcodec_send_frame(st->ctx, st->frame);
+                error = r < 0 ? "el codificador rechazó un fotograma: " + avErr(r) : receivePackets(*st, pkt);
+            } else {
+                if (flushHook) flushHook(name);
+                avcodec_send_frame(st->ctx, nullptr);
+                error = receivePackets(*st, pkt);
+            }
+            bool stop = false;
+            {
+                std::lock_guard lk(st->m);
+                st->busy = false;
+                ++st->progress;
+                if (job == GuardedEncoder::Job::Frame) ++st->framesDone;
+                else st->flushed = true;
+                if (!error.empty()) { st->error = std::move(error); st->broken = true; }
+                stop = st->broken || st->flushed || st->quit;
+            }
+            st->done.notify_all();
+            if (stop) break;
         }
         av_packet_free(&pkt);
-        {
-            std::lock_guard lk(st->m);
-            st->done = true;
-            st->error = std::move(error);
-        }
-        st->cv.notify_all();
     }
     g_guardThreads.fetch_sub(1, std::memory_order_acq_rel);
 }
+
+// Dueño del hilo del codificador en el lado del hilo de video. Al soltarlo:
+// si el codificador está parado, sale y se espera (join, inmediato); si está
+// dentro de FFmpeg, se le pide que salga al volver y se suelta (detach).
+class GuardedEncoderThread {
+public:
+    GuardedEncoderThread(std::shared_ptr<GuardedEncoder> st, std::thread t) : st_(std::move(st)), t_(std::move(t)) {}
+    GuardedEncoderThread(const GuardedEncoderThread&) = delete;
+    GuardedEncoderThread& operator=(const GuardedEncoderThread&) = delete;
+    ~GuardedEncoderThread() { release(); }
+
+    // true = se esperó al hilo; false = se soltó (seguía dentro de FFmpeg).
+    bool release() {
+        if (!t_.joinable()) return true;
+        bool busy = false;
+        {
+            std::lock_guard lk(st_->m);
+            st_->quit = true;
+            busy = st_->busy;
+        }
+        st_->work.notify_all();
+        if (busy) { t_.detach(); return false; }
+        t_.join();
+        return true;
+    }
+
+private:
+    std::shared_ptr<GuardedEncoder> st_;
+    std::thread t_;
+};
 } // namespace
 
 bool isWindowsHardwareEncoder(const std::string& name) {
@@ -345,7 +452,7 @@ void clearHardwareEncoderTestHooks() { setHardwareEncoderTestHooks({}); }
 
 EncoderGuardStats encoderGuardStats() {
     std::lock_guard lk(g_trialMtx);
-    return {g_trialsStuck, g_flushesStuck, g_guardThreads.load(std::memory_order_acquire)};
+    return {g_trialsStuck, g_flushesStuck, g_guardThreads.load(std::memory_order_acquire), g_encodesStuck};
 }
 
 int64_t exportBitrate(const ExportSettings& s) {
@@ -1017,7 +1124,111 @@ void Exporter::submit(std::vector<uint8_t>* frame) {
 }
 
 // ── hilo de video: color + codificador + mux ───────────────────────────
+std::vector<uint8_t>* Exporter::nextReady(bool& ended) {
+    std::unique_lock lk(qMtx_);
+    qCv_.wait(lk, [this] { return !ready_.empty() || inputDone_ || cancel_ || failed_; });
+    ended = false;
+    if (cancel_ || failed_) return nullptr;
+    if (ready_.empty()) { ended = true; return nullptr; }   // inputDone_ y nada pendiente
+    std::vector<uint8_t>* buf = ready_.front();
+    ready_.pop_front();
+    return buf;
+}
+
+bool Exporter::convertFrame(std::vector<uint8_t>* buf, AVFrame* frame) {
+    const auto fmt = static_cast<AVPixelFormat>(frame->format);
+    // Si el destino tiene canal alfa, el lienzo premultiplicado se
+    // deshace antes de convertir (si no, el alfa va doblemente aplicado).
+    const int bytesPerPixel = s_.wide ? 8 : 4;
+    if (d_->hasAlpha) {
+        if (s_.wide)
+            dcore::core::unpremultiplyRGBA16(reinterpret_cast<uint16_t*>(buf->data()), buf->size() / 8);
+        else
+            dcore::core::unpremultiplyRGBA(buf->data(), buf->size() / 4);
+    }
+    const uint8_t* src[4] = {buf->data(), nullptr, nullptr, nullptr};
+    const int srcStride[4] = {int(s_.width) * bytesPerPixel, 0, 0, 0};
+    // Composición sobre el fondo si el fotograma tiene transparencia.
+    // Con canal alfa NO se compone: el fondo se quedaría pegado al
+    // video y la transparencia se perdería.
+    const size_t pixels = size_t(s_.width) * s_.height;
+    if (!d_->hasAlpha && !s_.wide && s_.background != 0 && !frameIsOpaque(buf->data(), pixels)) {
+        if (d_->comp.size() != pixels * 4) d_->comp.resize(pixels * 4);
+        compositeOverBackground(buf->data(), d_->comp.data(), pixels, s_.background);
+        src[0] = d_->comp.data();
+    }
+    if (s_.wide) {
+        // A mano: swscale se rompe con un origen de 16 bits.
+        if (av_frame_make_writable(frame) < 0) { fail("no se pudo preparar el fotograma"); return false; }
+        const uint16_t* rgba16 = reinterpret_cast<const uint16_t*>(src[0]);
+        const int yStride = frame->linesize[0] / 2;
+        const int uStride = frame->linesize[1] / 2;
+        const int vStride = frame->linesize[2] / 2;
+        const int aStride = frame->linesize[3] / 2;
+        // El codificador puede pedir 10 o 12 bits (ProRes 4444 usa 12):
+        // la escala del plano tiene que ser la suya, no 1023 fijo.
+        const int bits = (fmt == AV_PIX_FMT_YUVA444P12LE || fmt == AV_PIX_FMT_YUV444P12LE) ? 12 : 10;
+        const double depthScale = double(int64_t(1) << (bits - 10));
+        const double maxCode = double((int64_t(1) << bits) - 1);
+        const double yOff = 64.0 * depthScale, yRange = 876.0 * depthScale;
+        const double cOff = 512.0 * depthScale, cRange = 448.0 * depthScale;
+        // BT.2020 para HDR; BT.709 para el resto.
+        const double kr = s_.hdr ? 0.2627 : 0.2126;
+        const double kb = s_.hdr ? 0.0593 : 0.0722;
+        for (uint32_t y = 0; y < s_.height; ++y) {
+            uint16_t* yp = reinterpret_cast<uint16_t*>(frame->data[0]) + size_t(y) * yStride;
+            uint16_t* up = reinterpret_cast<uint16_t*>(frame->data[1]) + size_t(y) * uStride;
+            uint16_t* vp = reinterpret_cast<uint16_t*>(frame->data[2]) + size_t(y) * vStride;
+            uint16_t* ap = reinterpret_cast<uint16_t*>(frame->data[3]) + size_t(y) * aStride;
+            const uint16_t* row = rgba16 + size_t(y) * s_.width * 4;
+            for (uint32_t x = 0; x < s_.width; ++x) {
+                const double r = row[x * 4 + 0] / 65535.0;
+                const double g = row[x * 4 + 1] / 65535.0;
+                const double b = row[x * 4 + 2] / 65535.0;
+                const double luma = kr * r + (1 - kr - kb) * g + kb * b;
+                const double u = (b - luma) / (2 * (1 - kb));
+                const double v = (r - luma) / (2 * (1 - kr));
+                yp[x] = uint16_t(std::clamp(yOff + yRange * luma, 0.0, maxCode) + 0.5);
+                up[x] = uint16_t(std::clamp(cOff + cRange * u, 0.0, maxCode) + 0.5);
+                vp[x] = uint16_t(std::clamp(cOff + cRange * v, 0.0, maxCode) + 0.5);
+                ap[x] = uint16_t((unsigned(row[x * 4 + 3]) * ((1u << bits) - 1) + 32767) / 65535);
+            }
+        }
+    } else if (av_frame_make_writable(frame) < 0 ||
+        sws_scale(d_->sws, src, srcStride, 0, int(s_.height), frame->data, frame->linesize) != int(s_.height)) {
+        fail("falló la conversión de color");
+        return false;
+    }
+    // El plano alfa se escribe a mano: swscale no escala bien el alfa
+    // de los formatos YUVA de más de 8 bits (en el modo ancho ya está
+    // escrito con la conversion manual).
+    if (d_->hasAlphaPlane && !s_.wide) {
+        const uint8_t* rgba = src[0];
+        uint16_t* aPlane = reinterpret_cast<uint16_t*>(frame->data[3]);
+        const int aStride = frame->linesize[3] / 2;
+        const unsigned max = unsigned(d_->alphaMax);
+        for (uint32_t y = 0; y < s_.height; ++y) {
+            const uint8_t* row = rgba + size_t(y) * s_.width * 4;
+            uint16_t* aRow = aPlane + size_t(y) * aStride;
+            for (uint32_t x = 0; x < s_.width; ++x)
+                aRow[x] = uint16_t((unsigned(row[x * 4 + 3]) * max + 127) / 255);
+        }
+    }
+    { std::lock_guard lk(qMtx_); free_.push_back(buf); }   // el búfer vuelve al dibujo cuanto antes
+    qCv_.notify_all();
+    return true;
+}
+
 void Exporter::videoLoop() {
+    bool guarded = false;
+    {
+        std::lock_guard lk(g_trialMtx);
+        guarded = isWindowsHardwareEncoder(videoEncName_) || static_cast<bool>(g_hooks.beforeEncode) ||
+                  static_cast<bool>(g_hooks.beforeFlush);
+    }
+    if (guarded) { videoLoopGuarded(); return; }
+
+    // Camino directo (VideoToolbox, software): sin hilos ni colas añadidos.
     int64_t index = 0;
     auto drain = [&](bool flush) {
         if (flush) avcodec_send_frame(d_->venc, nullptr);
@@ -1033,102 +1244,10 @@ void Exporter::videoLoop() {
         }
     };
     for (;;) {
-        std::vector<uint8_t>* buf = nullptr;
-        {
-            std::unique_lock lk(qMtx_);
-            qCv_.wait(lk, [this] { return !ready_.empty() || inputDone_ || cancel_ || failed_; });
-            if (cancel_ || failed_) return;
-            if (ready_.empty() && inputDone_) break;
-            buf = ready_.front();
-            ready_.pop_front();
-        }
-        // Si el destino tiene canal alfa, el lienzo premultiplicado se
-        // deshace antes de convertir (si no, el alfa va doblemente aplicado).
-        const int bytesPerPixel = s_.wide ? 8 : 4;
-        if (d_->hasAlpha) {
-            if (s_.wide)
-                dcore::core::unpremultiplyRGBA16(reinterpret_cast<uint16_t*>(buf->data()), buf->size() / 8);
-            else
-                dcore::core::unpremultiplyRGBA(buf->data(), buf->size() / 4);
-        }
-        const uint8_t* src[4] = {buf->data(), nullptr, nullptr, nullptr};
-        const int srcStride[4] = {int(s_.width) * bytesPerPixel, 0, 0, 0};
-        // Composición sobre el fondo si el fotograma tiene transparencia.
-        // Con canal alfa NO se compone: el fondo se quedaría pegado al
-        // video y la transparencia se perdería.
-        const size_t pixels = size_t(s_.width) * s_.height;
-        if (!d_->hasAlpha && !s_.wide && s_.background != 0 && !frameIsOpaque(buf->data(), pixels)) {
-            if (d_->comp.size() != pixels * 4) d_->comp.resize(pixels * 4);
-            compositeOverBackground(buf->data(), d_->comp.data(), pixels, s_.background);
-            src[0] = d_->comp.data();
-        }
-        if (s_.wide) {
-            // A mano: swscale se rompe con un origen de 16 bits.
-            if (av_frame_make_writable(d_->vframe) < 0) { fail("no se pudo preparar el fotograma"); return; }
-            const uint16_t* rgba16 = reinterpret_cast<const uint16_t*>(src[0]);
-            const int yStride = d_->vframe->linesize[0] / 2;
-            const int uStride = d_->vframe->linesize[1] / 2;
-            const int vStride = d_->vframe->linesize[2] / 2;
-            const int aStride = d_->vframe->linesize[3] / 2;
-            // El codificador puede pedir 10 o 12 bits (ProRes 4444 usa 12):
-            // la escala del plano tiene que ser la suya, no 1023 fijo.
-            const int bits = (d_->venc->pix_fmt == AV_PIX_FMT_YUVA444P12LE ||
-                              d_->venc->pix_fmt == AV_PIX_FMT_YUV444P12LE) ? 12 : 10;
-            const double depthScale = double(int64_t(1) << (bits - 10));
-            const double maxCode = double((int64_t(1) << bits) - 1);
-            const double yOff = 64.0 * depthScale, yRange = 876.0 * depthScale;
-            const double cOff = 512.0 * depthScale, cRange = 448.0 * depthScale;
-            // BT.2020 para HDR; BT.709 para el resto.
-            const double kr = s_.hdr ? 0.2627 : 0.2126;
-            const double kb = s_.hdr ? 0.0593 : 0.0722;
-            for (uint32_t y = 0; y < s_.height; ++y) {
-                uint16_t* yp = reinterpret_cast<uint16_t*>(d_->vframe->data[0]) + size_t(y) * yStride;
-                uint16_t* up = reinterpret_cast<uint16_t*>(d_->vframe->data[1]) + size_t(y) * uStride;
-                uint16_t* vp = reinterpret_cast<uint16_t*>(d_->vframe->data[2]) + size_t(y) * vStride;
-                uint16_t* ap = reinterpret_cast<uint16_t*>(d_->vframe->data[3]) + size_t(y) * aStride;
-                const uint16_t* row = rgba16 + size_t(y) * s_.width * 4;
-                for (uint32_t x = 0; x < s_.width; ++x) {
-                    const double r = row[x * 4 + 0] / 65535.0;
-                    const double g = row[x * 4 + 1] / 65535.0;
-                    const double b = row[x * 4 + 2] / 65535.0;
-                    const double luma = kr * r + (1 - kr - kb) * g + kb * b;
-                    const double u = (b - luma) / (2 * (1 - kb));
-                    const double v = (r - luma) / (2 * (1 - kr));
-                    yp[x] = uint16_t(std::clamp(yOff + yRange * luma, 0.0, maxCode) + 0.5);
-                    up[x] = uint16_t(std::clamp(cOff + cRange * u, 0.0, maxCode) + 0.5);
-                    vp[x] = uint16_t(std::clamp(cOff + cRange * v, 0.0, maxCode) + 0.5);
-                    ap[x] = uint16_t((unsigned(row[x * 4 + 3]) * ((1u << bits) - 1) + 32767) / 65535);
-                }
-            }
-        } else if (av_frame_make_writable(d_->vframe) < 0 ||
-            sws_scale(d_->sws, src, srcStride, 0, int(s_.height), d_->vframe->data, d_->vframe->linesize) != int(s_.height)) {
-            fail("falló la conversión de color");
-            return;
-        }
-        // El plano alfa se escribe a mano: swscale no escala bien el alfa
-        // de los formatos YUVA de más de 8 bits (en el modo ancho ya está
-        // escrito con la conversion manual).
-        if (d_->hasAlphaPlane && !s_.wide) {
-            const uint8_t* rgba = src[0];
-            uint16_t* aPlane = reinterpret_cast<uint16_t*>(d_->vframe->data[3]);
-            const int aStride = d_->vframe->linesize[3] / 2;
-            const unsigned max = unsigned(d_->alphaMax);
-            for (uint32_t y = 0; y < s_.height; ++y) {
-                const uint8_t* row = rgba + size_t(y) * s_.width * 4;
-                uint16_t* aRow = aPlane + size_t(y) * aStride;
-                if (s_.wide) {
-                    // El alfa venía en 16 bits: se lleva a los del plano.
-                    const uint16_t* row16 = reinterpret_cast<const uint16_t*>(row);
-                    for (uint32_t x = 0; x < s_.width; ++x)
-                        aRow[x] = uint16_t((unsigned(row16[x * 4 + 3]) * max + 32767) / 65535);
-                } else {
-                    for (uint32_t x = 0; x < s_.width; ++x)
-                        aRow[x] = uint16_t((unsigned(row[x * 4 + 3]) * max + 127) / 255);
-                }
-            }
-        }
-        { std::lock_guard lk(qMtx_); free_.push_back(buf); }   // el búfer vuelve al dibujo cuanto antes
-        qCv_.notify_all();
+        bool ended = false;
+        std::vector<uint8_t>* buf = nextReady(ended);
+        if (!buf) { if (ended) break; return; }
+        if (!convertFrame(buf, d_->vframe)) return;
         d_->vframe->pts = index++;
         const int r = avcodec_send_frame(d_->venc, d_->vframe);
         if (r < 0) { fail("el codificador rechazó un fotograma: " + avErr(r)); return; }
@@ -1137,95 +1256,150 @@ void Exporter::videoLoop() {
         encoded_.store(index);
         progressCv_.notify_all();
     }
-    bool guarded = false;
-    {
-        std::lock_guard lk(g_trialMtx);
-        guarded = isWindowsHardwareEncoder(videoEncName_) || static_cast<bool>(g_hooks.beforeFlush);
-    }
-    if (guarded) {
-        if (!flushVideoGuarded()) return;
-    } else {
-        drain(true);
-    }
+    drain(true);
     encoded_.store(total_);
     progressCv_.notify_all();
 }
 
-bool Exporter::flushVideoGuarded() {
-    FlushHook hook;
-    std::chrono::milliseconds stall;
+void Exporter::videoLoopGuarded() {
+    EncodeHook encodeHook;
+    FlushHook flushHook;
+    std::chrono::milliseconds frameStall, endStall;
     {
         std::lock_guard lk(g_trialMtx);
-        hook = g_hooks.beforeFlush;
-        stall = flushStall(g_hooks);
+        encodeHook = g_hooks.beforeEncode;
+        flushHook = g_hooks.beforeFlush;
+        frameStall = encodeStall(g_hooks);
+        endStall = flushStall(g_hooks);
     }
-    // El contexto pasa al estado compartido: desde aquí solo lo toca el hilo
-    // del vaciado, y lo libera el último que suelte el estado.
+    // El contexto y el fotograma pasan al estado compartido: desde aquí el
+    // contexto solo lo toca el hilo del codificador, y el fotograma lo
+    // escribe el hilo de video solo mientras el codificador está parado.
     const AVRational encTb = d_->venc->time_base;
-    auto st = std::make_shared<EncoderFlush>();
+    auto st = std::make_shared<GuardedEncoder>();
     st->ctx = d_->venc;
+    st->frame = d_->vframe;
     d_->venc = nullptr;
+    d_->vframe = nullptr;
     g_guardThreads.fetch_add(1, std::memory_order_acq_rel);
-    std::thread worker;
+    std::thread t;
     try {
-        worker = std::thread(runFlush, st, std::move(hook), videoEncName_);
+        t = std::thread(runGuardedEncoder, st, std::move(encodeHook), std::move(flushHook), videoEncName_);
     } catch (const std::system_error& e) {
         g_guardThreads.fetch_sub(1, std::memory_order_acq_rel);
-        fail(std::string("no se pudo lanzar el vaciado del codificador: ") + e.what());
-        return false;
+        fail(std::string("no se pudo lanzar el hilo del codificador: ") + e.what());
+        return;
     }
-    auto lastProgress = std::chrono::steady_clock::now();
-    for (;;) {
-        std::deque<AVPacket*> batch;
-        bool finished = false;
-        std::string error;
-        {
-            std::unique_lock lk(st->m);
-            st->cv.wait_for(lk, std::chrono::milliseconds(50), [&] { return !st->packets.empty() || st->done; });
-            batch.swap(st->packets);
-            finished = st->done;
-            if (finished) error = st->error;
-        }
-        const auto now = std::chrono::steady_clock::now();
-        if (!batch.empty()) lastProgress = now;
-        bool wrote = true;
-        while (!batch.empty()) {
-            AVPacket* p = batch.front();
-            batch.pop_front();
-            if (wrote) {
-                av_packet_rescale_ts(p, encTb, d_->vst->time_base);
-                p->stream_index = d_->vst->index;
-                std::lock_guard mk(muxMtx_);
-                const int w = av_interleaved_write_frame(d_->oc, p);
-                if (w < 0) { fail("no se pudo escribir el video: " + avErr(w)); wrote = false; }
+    GuardedEncoderThread worker(st, std::move(t));   // lo suelta en cualquier salida
+
+    std::vector<AVPacket*> batch;
+    batch.reserve(kGuardPackets);
+    // Espera a que el codificador termine el trabajo entregado, escribiendo
+    // los paquetes según llegan. false = la exportación no sigue (error,
+    // cancelación o sin progreso en el plazo; failed_ ya lo explica).
+    auto await = [&](bool flushing, int64_t frameIndex) -> bool {
+        const std::chrono::milliseconds stall = flushing ? endStall : frameStall;
+        uint64_t seen = 0;
+        { std::lock_guard lk(st->m); seen = st->progress; }
+        auto lastProgress = std::chrono::steady_clock::now();
+        for (;;) {
+            bool finished = false;
+            std::string error;
+            uint64_t progress = 0;
+            {
+                std::unique_lock lk(st->m);
+                const auto over = [&] {
+                    return st->broken || (flushing ? st->flushed : st->framesDone == st->framesIn);
+                };
+                st->done.wait_for(lk, kGuardPoll, over);
+                finished = over();
+                if (st->broken) error = st->error;
+                progress = st->progress;
+                batch.swap(st->ready);   // los dos vectores conservan su reserva
             }
-            av_packet_free(&p);
-        }
-        if (finished) {
-            worker.join();
-            if (!error.empty()) fail(error);
-            return wrote && error.empty();
-        }
-        if (!wrote || cancel_.load()) {
-            // El vaciado sigue en su hilo y ya no hace falta: se suelta (libera
-            // el contexto él mismo al terminar).
-            worker.detach();
-            return false;
-        }
-        if (now - lastProgress >= stall) {
-            worker.detach();
+            if (!batch.empty()) {
+                bool wrote = !failed_.load();
+                for (AVPacket* p : batch) {
+                    if (wrote) {
+                        av_packet_rescale_ts(p, encTb, d_->vst->time_base);
+                        p->stream_index = d_->vst->index;
+                        std::lock_guard mk(muxMtx_);
+                        const int w = av_interleaved_write_frame(d_->oc, p);
+                        if (w < 0) { fail("no se pudo escribir el video: " + avErr(w)); wrote = false; }
+                    }
+                    av_packet_unref(p);
+                }
+                {
+                    std::lock_guard lk(st->m);
+                    st->spare.insert(st->spare.end(), batch.begin(), batch.end());
+                }
+                batch.clear();
+                if (!wrote) return false;
+            }
+            if (!error.empty()) { fail(error); return false; }
+            if (finished) return true;
+            if (cancel_.load() || failed_.load()) return false;
+            const auto now = std::chrono::steady_clock::now();
+            if (progress != seen) {
+                seen = progress;
+                lastProgress = now;
+                continue;
+            }
+            if (now - lastProgress < stall) continue;
+            // Sin progreso en el plazo: el hilo está dentro del controlador y
+            // no hay forma de sacarlo. Se suelta (es dueño de todo lo que usa)
+            // y se avisa: no es un fallo silencioso.
+            worker.release();
+            const long long ms = static_cast<long long>(stall.count());
             int stuck = 0;
             {
                 std::lock_guard lk(g_trialMtx);
-                stuck = ++g_flushesStuck;
+                stuck = flushing ? ++g_flushesStuck : ++g_encodesStuck;
             }
-            LOGW("exportar: el vaciado de %s no avanzó en %lld ms; se suelta su hilo (%d en este proceso)",
-                 videoEncName_.c_str(), static_cast<long long>(stall.count()), stuck);
-            fail("el codificador " + videoEncName_ + " no terminó de vaciar en " +
-                 std::to_string(stall.count()) + " ms (el controlador no responde)");
+            if (flushing) {
+                LOGW("exportar: el vaciado de %s no avanzó en %lld ms; se suelta su hilo (%d en este proceso)",
+                     videoEncName_.c_str(), ms, stuck);
+                fail("el codificador " + videoEncName_ + " no terminó de vaciar en " + std::to_string(ms) +
+                     " ms (el controlador no responde)");
+            } else {
+                LOGW("exportar: %s no entregó nada en %lld ms en el fotograma %lld; se suelta su hilo "
+                     "(%d en este proceso)",
+                     videoEncName_.c_str(), ms, static_cast<long long>(frameIndex), stuck);
+                fail("el codificador " + videoEncName_ + " dejó de responder a mitad de la exportación (fotograma " +
+                     std::to_string(frameIndex) + ", " + std::to_string(ms) + " ms sin progreso)");
+            }
             return false;
         }
+    };
+
+    int64_t index = 0;
+    for (;;) {
+        bool ended = false;
+        std::vector<uint8_t>* buf = nextReady(ended);
+        if (!buf) { if (ended) break; return; }
+        // El codificador está parado (el fotograma anterior ya se aceptó):
+        // el hilo de video puede escribir en st->frame sin cerrojo.
+        if (!convertFrame(buf, st->frame)) return;
+        st->frame->pts = index;
+        {
+            std::lock_guard lk(st->m);
+            st->job = GuardedEncoder::Job::Frame;
+            ++st->framesIn;
+        }
+        st->work.notify_one();
+        if (!await(false, index)) return;
+        encoded_.store(++index);
+        progressCv_.notify_all();
     }
+    {
+        std::lock_guard lk(st->m);
+        st->job = GuardedEncoder::Job::Flush;
+    }
+    st->work.notify_one();
+    if (!await(true, index)) return;
+    worker.release();   // el hilo ya salió tras el vaciado: join inmediato
+    encoded_.store(total_);
+    progressCv_.notify_all();
 }
 
 // ── sonoridad: pase de medición (sin codificar) ────────────────────────

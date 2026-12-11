@@ -127,8 +127,8 @@ graph TD
 
 ### Siguiente paso / abierto
 - Probar el portátil y el exportador en NVIDIA e Intel (solo se ha probado en AMD RX 580).
-- Sin cubrir: cuelgue de `avcodec_receive_packet` a mitad de la exportación (no en el vaciado); exigiría rehacer la propiedad del estado del hilo de vídeo.
-- `tools/check_format.sh` y `check_layers.py` sin pasar en Windows (faltan clang-format y python real).
+- Exportador: el bucle de vídeo con codificador HW de Windows corre ahora en un hilo vigilado (`GuardedEncoder`, 15 s sin progreso → error, sin `.parcial`; cancelación respetada); cubre también el vaciado. Limitación: un hilo realmente atascado en el driver nunca vuelve (se cuenta en `encoderGuardStats`).
+- Formato: `clang-format` 23.1.5 (`py -m pip install --user clang-format`) y `check_layers.py --compile-commands build-win\compile_commands.json` (`py`, no `python`) funcionan en Windows; `capas: ok`. **244 de 258** ficheros se desvían de `.clang-format` (preexistente; el CI no lo exige): normalizar en un commit aparte.
 - **Motion Tools fase 2** ✓: ease bezier con influencia (`Interp::Bezier`, claves `oi`/`ii` en `.dcproj`, exacto en Lottie) y loop horneado (ciclo, ida y vuelta, acumular, continuar).
 - Motion Tools fase 3+: copiar/pegar ease · parámetros de Elastic/Bounce · alinear, nulls y rig de cámara · comps y formas · física 3D.
 - Aviso previo `Binding loop … "tabs"` en `InspectorPanel.qml` (ya salía en 0.2.0).
