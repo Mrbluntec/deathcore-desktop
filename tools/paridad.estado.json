@@ -40,7 +40,7 @@
     ],
     "metadatos": [
       "PROJECT_MAP.md", "ESTADO.md", "README.md", "CLAUDE.md", "PLAN.md",
-      "docs/", "licenses/", "tools/paridad.estado.json"
+      "docs/", "licenses/", "tools/paridad.estado.json", "tools/paridad.py"
     ],
     "solo_windows": [
       "tools/package_windows.ps1",
