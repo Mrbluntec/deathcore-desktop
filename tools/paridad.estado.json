@@ -36,6 +36,7 @@
     ],
     "solo_windows": [
       "tools/package_windows.ps1",
+      "tools/asan_windows.ps1",
       "tools/build_installer_windows.ps1",
       "tools/setup_windows_deps.ps1",
       "tools/connect_mcp.ps1",

@@ -32,6 +32,14 @@ if(DCORE_SANITIZE AND NOT MSVC)
     add_compile_options(${DCORE_SANITIZE_FLAGS} -fno-omit-frame-pointer -g)
     add_link_options(${DCORE_SANITIZE_FLAGS})
     message(STATUS "dcore: sanitizers ${DCORE_SANITIZE_FLAGS}")
+elseif(DCORE_SANITIZE STREQUAL "address" AND MSVC)
+    # ASan de MSVC (componente «C++ AddressSanitizer» de Visual Studio): sin /RTC1
+    # (usar RelWithDebInfo o Release) y sin enlazado incremental. UBSan y TSan no
+    # existen en MSVC. En ejecución hace falta clang_rt.asan_dynamic-x86_64.dll
+    # (VC\Tools\MSVC\<v>\bin\Hostx64\x64) en el PATH.
+    add_compile_options(/fsanitize=address /Zi)
+    add_link_options(/INCREMENTAL:NO /DEBUG)
+    message(STATUS "dcore: ASan de MSVC activado")
 endif()
 if(DCORE_BUILD_TESTS)
     enable_testing()

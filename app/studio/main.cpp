@@ -316,9 +316,14 @@ int main(int argc, char* argv[]) {
                 if (!engine.rootObjects().isEmpty())
                     if (auto* d = engine.rootObjects().first()->findChild<QObject*>("shortcutsDialog")) QMetaObject::invokeMethod(d, "open");
             }
-            else if (op == "magicpopover") {     // abre el panel Magic (para capturas y pruebas de interfaz)
+            else if (op == "magicpopover") {     // magicpopover[:claude|codex|antigravity|local]  abre el panel Magic (capturas y pruebas)
+                if (!a.value(1).isEmpty()) dcore::studio::MagicController::instance()->setActiveTab(a.value(1));
                 if (!engine.rootObjects().isEmpty())
                     if (auto* d = engine.rootObjects().first()->findChild<QObject*>("magicPopover")) QMetaObject::invokeMethod(d, "open");
+            }
+            else if (op == "magicconnect") {     // magicconnect:<claudeDesktop|claudeCode|codex|antigravity>[:off]  (pruebas)
+                if (a.value(2) == "off") dcore::studio::MagicController::instance()->disconnectClient(a.value(1));
+                else dcore::studio::MagicController::instance()->connectClient(a.value(1));
             }
             else if (op == "exportdialog") {
                 if (!engine.rootObjects().isEmpty())
