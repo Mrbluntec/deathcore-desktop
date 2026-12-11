@@ -101,6 +101,36 @@ if ($vulkan) {
     Say "AVISO: no se encontró vulkan-1.dll en VULKAN_SDK (se usará el del sistema Windows en el equipo destino)."
 }
 
+# Runtime de C++ (MSVC) junto al .exe (despliegue «app-local»): un Windows
+# limpio sin «Visual C++ Redistributable» no arrancaría sin estas DLL.
+$crtDirs = @()
+if ($env:VCToolsRedistDir) { $crtDirs += Join-Path $env:VCToolsRedistDir "x64\Microsoft.VC143.CRT" }
+foreach ($root in @("${env:ProgramFiles(x86)}\Microsoft Visual Studio", "$env:ProgramFiles\Microsoft Visual Studio")) {
+    $crtDirs += Get-ChildItem "$root\*\*\VC\Redist\MSVC\*\x64\Microsoft.VC14*.CRT" -Directory -ErrorAction SilentlyContinue |
+                Sort-Object { [version]$_.Parent.Parent.Name } -Descending | Select-Object -ExpandProperty FullName
+}
+$crt = $crtDirs | Where-Object { $_ -and (Test-Path (Join-Path $_ "vcruntime140.dll")) } | Select-Object -First 1
+if ($crt) {
+    Get-ChildItem $crt -Filter *.dll | ForEach-Object { Copy-Item $_.FullName (Join-Path $OutDir $_.Name) -Force }
+    Say "runtime de C++ (app-local): $crt"
+} else {
+    Say "AVISO: no se encontró el runtime de MSVC (Microsoft.VC143.CRT); el equipo destino necesitará el Redistributable."
+}
+
+# Restos de compilación que se cuelan al copiar el directorio del ejecutable
+# (objetos, metadatos de CMake/Qt, bibliotecas de importación): no hacen falta
+# para ejecutar y pesan unos 200 MB.
+foreach ($junk in @("CMakeFiles", "meta_types", ".qt", ".rcc", "qmltypes", "dcore_studio_autogen",
+                    "dcore_studio_qmltyperegistrations.cpp", "Deathcore Studio.exp", "Deathcore Studio.lib",
+                    "cmake_install.cmake", "CTestTestfile.cmake")) {
+    $p = Join-Path $OutDir $junk
+    if (Test-Path $p) { Remove-Item -Recurse -Force $p }
+}
+# El instalador del runtime de C++ que deja windeployqt sobra: las DLL ya van junto al .exe.
+if ($crt) {
+    Remove-Item (Join-Path $OutDir "vc_redist.x64.exe") -Force -ErrorAction SilentlyContinue
+}
+
 # Validación estructural mínima del paquete autónomo.
 foreach ($req in @("Deathcore Studio.exe", "Qt6Core.dll", "Qt6Quick.dll", "LICENSE", "licenses\THIRD_PARTY_NOTICES.md", "assets\shaders\mesh3d.vert.spv")) {
     if (-not (Test-Path (Join-Path $OutDir $req))) {

@@ -174,6 +174,12 @@ if(APPLE)
     set_target_properties(dcore_studio PROPERTIES MACOSX_BUNDLE_ICON_FILE "DeathcoreStudio.icns")
 endif()
 
+# Windows: el icono del .exe va como recurso (si no, el Explorador muestra el genérico).
+if(WIN32)
+    enable_language(RC)
+    target_sources(dcore_studio PRIVATE icons/deathcore.rc)
+endif()
+
 # FFmpeg LGPL: sus bibliotecas viajan dentro del paquete (la LGPL exige que se
 # puedan sustituir: van como .dylib aparte, no enlazadas estáticamente).
 if(APPLE AND DCORE_FFMPEG_LGPL)

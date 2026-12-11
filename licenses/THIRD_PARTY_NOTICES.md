@@ -39,6 +39,13 @@ libx264/libx265). Solo se enlaza con bibliotecas del sistema.
 - Los textos de licencia de Qt y de sus módulos vienen dentro de cada
   framework, en `Contents/Frameworks/Qt*.framework/Versions/A/Resources/`.
 
+## Microsoft Visual C++ Runtime (solo Windows)
+
+- El paquete de Windows incluye junto al ejecutable las DLL del runtime de C++
+  de Microsoft (`vcruntime140*.dll`, `msvcp140*.dll`, `concrt140.dll`,
+  `vccorlib140.dll`), redistribuibles según los términos de «Distributable
+  Code» de Visual Studio (`redist.txt`). No se modifican.
+
 ## MoltenVK
 
 - Licencia: Apache License 2.0. El texto está en el propio repositorio de
