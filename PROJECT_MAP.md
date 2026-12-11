@@ -120,10 +120,14 @@ graph TD
 
 - **Texto/forma/logo a 3D visible + MCP al día** (10-dic) ✓: `loadPreparedModel3D` devolvía la malla extruida sin el recurso de GPU (regresión del refactor B1–B3) y Vulkan no la dibujaba; ahora todos pasan por la misma finalización (verificado con captura por MCP) · MCP: **181 órdenes** (incl. `color_match`) en la app instalada en `/Applications`; Claude Code (HTTP) y Claude Desktop (puente) ya apuntan a esa ruta. 41/41, 120 golden.
 
+- **Windows verificado en local** (10-dic, Windows 11 · MSVC 19.44 · Qt 6.10.3 · Vulkan SDK 1.4.363 · FFmpeg LGPL propio en `C:\ffmpeg-win` vía `-DDCORE_FFMPEG_DIR` · Radeon RX 580) ✓: `ctest` **37/37** con `DCORE_REQUIRE_GPU=1` · app y portátil (`tools/package_windows.ps1`, 458 MB, 89 `.spv`) arrancan con entorno limpio y capturan la ventana. Arreglos: ciclos de tipos QML en Qt 6.10 (`insp` → `Item`) · bucle de bindings de `tabs` en el inspector · `PathRenderer`: `resolveMode` del MSAA (AMD no resolvía) y layout depth+stencil · `blend_tests`: vaciar la caché de efectos antes de cerrar el device · pruebas de interfaz portables (`tests/studio_process.h`, `QProcess`) · exportador: sin codificador HW bajo 256×144, prueba previa con 4 s de límite y fallback (`h264_mf`/`libopenh264`), `rename` que reemplaza en Windows. Golden NO comparable (hashes de Apple Silicon; 118/120 difieren). Preparar el entorno: `tools/setup_windows_deps.ps1` (admin). Sin commit en GitHub ni push.
+
 ### Siguiente paso / abierto
+- Golden propio de Windows/AMD (`BUILD=build-win bash tools/golden.sh --update` solo en una referencia separada; los hashes de Mac no valen aquí).
+- Exportador: la rama de tiempo agotado de la prueba HW no se ha podido forzar; un cuelgue real dentro del driver solo se evitaría con un proceso aparte.
 - **Motion Tools fase 2** ✓: ease bezier con influencia (`Interp::Bezier`, claves `oi`/`ii` en `.dcproj`, exacto en Lottie) y loop horneado (ciclo, ida y vuelta, acumular, continuar).
 - Motion Tools fase 3+: copiar/pegar ease · parámetros de Elastic/Bounce · alinear, nulls y rig de cámara · comps y formas · física 3D.
 - Aviso previo `Binding loop … "tabs"` en `InspectorPanel.qml` (ya salía en 0.2.0).
 - Decidir `core/timeline/caption_edit.h`: nadie lo incluye (¿conectar al reestilizar subtítulos o borrar?) · `clampNoOverlap`/`captionsOverlapping` duplicados entre `engine.cpp` (Android, no compila aquí) y `edit_session.cpp`.
-- Validar ejecución visual del portátil `DeathcoreStudio-Windows-x64.zip` en una máquina Windows física (GPU Vulkan).
+- Portátil Windows validado en una máquina física (RX 580, 10-dic) ✓; falta probarlo en NVIDIA/Intel.
 - Desglose de `app/studio/preview_worker.cpp` (~2.4k líneas) · `.dmg` en Mac limpio sin Homebrew ✗ · `233` ficheros sin formato normalizado · FX *animate* / *content-aware fill* ✗.

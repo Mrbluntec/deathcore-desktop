@@ -88,8 +88,18 @@ Rectangle {
     property string tab: InspectorState.lastTab
     readonly property string kind: clipData ? clipData.kind : ""
     readonly property bool visual: !!clipData && kind !== "audio"
+    // Las pestañas salen SOLO de las fuentes (clipData, trackIndex, workspace),
+    // nunca de las derivadas kind/visual/trackMode: el orden en que QML
+    // reevalúa bindings hermanos no está garantizado, y con Qt 6.10 `tabs` se
+    // recalculaba con el `kind` nuevo y el `visual` VIEJO (una imagen recién
+    // elegida daba «color,clip»). El Loader creaba un instante la pestaña de
+    // Color, que aprovisiona la pila de etalonaje: un paso de deshacer sin
+    // nombre que tapaba el de la orden (y un aviso de binding loop).
     readonly property var tabs: {
         const n = (v) => v > 0 ? String(v) : ""
+        const kind = clipData ? clipData.kind : ""
+        const visual = !!clipData && kind !== "audio"
+        const trackMode = !clipData && ip.trackIndex >= 0
         if (trackMode) {
             const trk = [{ id: "track", icon: "track", label: qsTr("Pista"), sub: qsTr("Estado, capa y clips de la pista") }]
             if (ip.workspace === 4)

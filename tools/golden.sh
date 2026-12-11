@@ -37,7 +37,10 @@ UPDATE=0
 # ANTES de dibujar: o el directorio es de este repositorio, o no se usa.
 if [[ -f "$BUILD/CMakeCache.txt" ]]; then
     cached="$(grep -m1 '^CMAKE_HOME_DIRECTORY:INTERNAL=' "$BUILD/CMakeCache.txt" | cut -d= -f2)"
-    if [[ -n "$cached" && "$cached" != "$ROOT" ]]; then
+    # En Git Bash (Windows) CMake guarda «F:/ruta» y `pwd` da «/f/ruta»:
+    # `pwd -W` da la forma de Windows; en macOS/Linux no existe y se ignora.
+    rootNative="$(cd "$ROOT" && pwd -W 2>/dev/null || echo "$ROOT")"
+    if [[ -n "$cached" && "$cached" != "$ROOT" && "$cached" != "$rootNative" ]]; then
         echo "El directorio de build «$BUILD» está configurado para «$cached»," >&2
         echo "no para este repositorio («$ROOT»): su binario es de otro código." >&2
         echo "Usa uno de este árbol:  BUILD=<dir> bash tools/golden.sh" >&2

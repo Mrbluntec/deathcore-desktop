@@ -294,8 +294,20 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
             target_link_libraries(dcore_video_tests PRIVATE dcore_render)
             dcore_warnings(dcore_video_tests)
             add_test(NAME dcore_video_tests COMMAND dcore_video_tests ${DCORE_TEST_CLIP})
+            set(DCORE_UI_TEST_CLIP ${DCORE_TEST_CLIP})
         else()
             message(STATUS "dcore: sin ffmpeg con libx264 no se generan las pruebas de video")
+            # La prueba de interfaz solo necesita un vídeo que se pueda IMPORTAR
+            # (no las particularidades de H.264 que miden las pruebas de vídeo).
+            # Un FFmpeg LGPL (el de Windows) no trae libx264, pero sí el
+            # codificador nativo MPEG-4 parte 2 (también con fotogramas B).
+            if(FFMPEG_EXECUTABLE)
+                set(DCORE_UI_TEST_CLIP ${CMAKE_CURRENT_BINARY_DIR}/test_clip.mp4)
+                add_custom_command(OUTPUT ${DCORE_UI_TEST_CLIP}
+                    COMMAND ${FFMPEG_EXECUTABLE} -loglevel error -y -f lavfi -i testsrc2=size=640x360:rate=30
+                            -t 4 -pix_fmt yuv420p -c:v mpeg4 -q:v 4 -g 30 -bf 2 ${DCORE_UI_TEST_CLIP}
+                    COMMENT "Generando el clip de prueba de la interfaz (MPEG-4)" VERBATIM)
+            endif()
         endif()
 
         # Dibuja un fotograma real fuera de pantalla con las capas de validación.
@@ -323,17 +335,20 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
         set_tests_properties(dcore_render_smoke PROPERTIES SKIP_RETURN_CODE 77)
 
         if(TARGET dcore_studio)
-            add_executable(dcore_studio_ui_tests tests/studio_ui_tests.cpp)
+            # El clip va como fuente: así se genera antes de la prueba.
+            add_executable(dcore_studio_ui_tests tests/studio_ui_tests.cpp ${DCORE_UI_TEST_CLIP})
             # El motor de dibujo: la prueba necesita saber si hay GPU (para
             # OMITIRSE sin ella ✓, igual que las demás pruebas de dibujo).
-            target_link_libraries(dcore_studio_ui_tests PRIVATE dcore_render)
+            # Qt6::Core: la app se lanza con QProcess (sin shell: portable a
+            # Windows) y las rutas de datos salen de QStandardPaths.
+            target_link_libraries(dcore_studio_ui_tests PRIVATE dcore_render Qt6::Core)
             dcore_warnings(dcore_studio_ui_tests)
             if(APPLE)
                 set(DCORE_STUDIO_BIN "$<TARGET_FILE_DIR:dcore_studio>/../MacOS/Deathcore Studio")
             else()
                 set(DCORE_STUDIO_BIN "$<TARGET_FILE:dcore_studio>")
             endif()
-            add_test(NAME dcore_studio_ui_tests COMMAND dcore_studio_ui_tests "${DCORE_STUDIO_BIN}" "${DCORE_TEST_CLIP}")
+            add_test(NAME dcore_studio_ui_tests COMMAND dcore_studio_ui_tests "${DCORE_STUDIO_BIN}" "${DCORE_UI_TEST_CLIP}")
             # Sin GPU: OMITIDA, nunca aprobada (como las de dibujo ✓).
             set_tests_properties(dcore_studio_ui_tests PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
                                  SKIP_RETURN_CODE 77)

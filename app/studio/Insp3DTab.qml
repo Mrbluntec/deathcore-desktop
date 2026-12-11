@@ -9,7 +9,7 @@ import DeathcoreStudio
 // afectan a todas las capas 3D).
 ColumnLayout {
     id: pane
-    property InspectorPanel insp
+    property Item insp
     spacing: 0
     readonly property var cam: Studio.composition && Studio.composition.camera ? Studio.composition.camera : null
     readonly property var light: Studio.composition && Studio.composition.light ? Studio.composition.light : null

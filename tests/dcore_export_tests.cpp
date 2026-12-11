@@ -339,6 +339,65 @@ int main(int argc, char** argv) {
         probarFormato("wav",   carpeta + "/audio_24bit.wav", true, false);
     }
 
+    // ── 6. selección del codificador H.264 (hardware de Windows) ─────────
+    {
+        // La política de tamaño: el hardware de Windows tiene suelo; el resto, no.
+        check(isWindowsHardwareEncoder("h264_amf") && isWindowsHardwareEncoder("hevc_nvenc") &&
+                  isWindowsHardwareEncoder("h264_qsv"),
+              "AMF, NVENC y QSV cuentan como hardware de Windows");
+        check(!isWindowsHardwareEncoder("h264_mf") && !isWindowsHardwareEncoder("h264_videotoolbox") &&
+                  !isWindowsHardwareEncoder("libopenh264"),
+              "Media Foundation, VideoToolbox y OpenH264 no tienen suelo");
+        check(!hardwareEncoderFits("h264_amf", 64, 64), "AMF no se usa a 64x64");
+        check(hardwareEncoderFits("h264_amf", 1920, 1080), "AMF sí a 1920x1080");
+        check(hardwareEncoderFits("h264_videotoolbox", 64, 64), "VideoToolbox no cambia (sin suelo)");
+
+        // Exporta H.264 de verdad y devuelve el nombre del codificador ("" = falló).
+        auto exportarH264 = [&](const std::string& ruta, uint32_t w, uint32_t h) {
+            Exporter e;
+            ExportSettings s;
+            s.path = ruta;
+            s.width = w; s.height = h; s.fps = 24; s.audio = false;
+            s.startUs = 0; s.endUs = 500'000;   // 12 fotogramas
+            auto tl = std::make_shared<Timeline>();
+            std::string error;
+            if (!e.begin(s, tl, [](SourceId) { return std::string(); }, &error)) {
+                std::printf("[FALLO] begin() H.264 %ux%u: %s\n", w, h, error.c_str());
+                return std::string();
+            }
+            for (int64_t i = 0; i < e.totalFrames(); ++i) {
+                std::vector<uint8_t>* buf = e.acquire();
+                if (!buf) break;
+                for (size_t p = 0; p + 3 < buf->size(); p += 4) {
+                    (*buf)[p + 0] = uint8_t(i * 20); (*buf)[p + 1] = 90; (*buf)[p + 2] = 200; (*buf)[p + 3] = 255;
+                }
+                e.submit(buf);
+            }
+            const std::string nombre = e.videoEncoderName();
+            if (!e.finish(&error)) {
+                std::printf("[FALLO] finish() H.264 %ux%u (%s): %s\n", w, h, nombre.c_str(), error.c_str());
+                return std::string();
+            }
+            return nombre;
+        };
+        const std::string chico = exportarH264(carpeta + "/chico.mp4", 64, 64);
+        check(!chico.empty() && existe(carpeta + "/chico.mp4"), "H.264 a 64x64 termina y deja su archivo");
+        check(chico.empty() || hardwareEncoderFits(chico, 64, 64),
+              "a 64x64 no se elige un codificador por hardware bajo su mínimo (" + chico + ")");
+        const std::string normal = exportarH264(carpeta + "/normal.mp4", 640, 360);
+        check(!normal.empty() && existe(carpeta + "/normal.mp4"), "H.264 a 640x360 termina (" + normal + ")");
+        // Reexportar sobre el mismo nombre: el temporal reemplaza al archivo
+        // anterior (en Windows, std::rename fallaba si el destino existía).
+        const auto antes = std::filesystem::last_write_time(carpeta + "/normal.mp4", ec);
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        const std::string otra = exportarH264(carpeta + "/normal.mp4", 640, 360);
+        check(!otra.empty(), "reexportar sobre un archivo existente termina bien");
+        check(std::filesystem::last_write_time(carpeta + "/normal.mp4", ec) != antes,
+              "el archivo reexportado reemplazó al anterior");
+        check(!existe(carpeta + "/normal.mp4.parcial"), "no queda el temporal .parcial");
+        std::printf("  codificador H.264: 64x64 → %s · 640x360 → %s\n", chico.c_str(), normal.c_str());
+    }
+
     std::filesystem::remove_all(carpeta, ec);
     std::printf("dcore_export_tests: %d comprobaciones, %d fallos\n", g_checks, g_fail);
     return g_fail ? 1 : 0;

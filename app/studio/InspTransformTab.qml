@@ -8,7 +8,7 @@ import DeathcoreStudio
 // lo de debajo. Los grupos se pliegan (InspSection) y lo recuerdan.
 ColumnLayout {
     id: pane
-    property InspectorPanel insp
+    property Item insp
     property bool scaleLinked: true
     readonly property int currentClipId: pane.insp ? pane.insp.clipId : 0
     onCurrentClipIdChanged: Qt.callLater(() => {

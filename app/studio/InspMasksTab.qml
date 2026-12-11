@@ -8,7 +8,7 @@ import DeathcoreStudio
 // tarjeta elegida es la que se edita en el visor.
 ColumnLayout {
     id: pane
-    property InspectorPanel insp
+    property Item insp
     spacing: Theme.s2
 
     RowLayout {

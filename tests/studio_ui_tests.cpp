@@ -1,16 +1,34 @@
 // Deathcore Studio · Pruebas de integración de la interfaz (Etapa 6).
 // Ejecuta acciones sin ratón (--action) sobre el motor Qt Quick y comprueba
 // que las operaciones de edición, historial y guardado funcionan en el entorno real.
+//
+// La app se lanza SIN shell (studio_process.h): los argumentos van en una
+// lista, así que ni las rutas con espacios ("/Volumes/Miguel SSD") ni el JSON
+// de las órdenes necesitan comillas, y la prueba corre igual en macOS, Linux
+// y Windows. Los ficheros temporales van al directorio temporal del sistema.
 #include "gpu_skip.h"
+#include "studio_process.h"
 #include "../render/vk/vulkan_context.h"
+#include <QCoreApplication>
 #include <chrono>
-#include <cstdlib>
-#include <iostream>
-#include <string>
-#include <fstream>
 #include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <string>
+#include <vector>
+
+namespace {
+
+std::string readFile(const std::string& path) {
+    std::ifstream f(path, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+}
+
+} // namespace
 
 int main(int argc, char* argv[]) {
+    QCoreApplication qapp(argc, argv);
     if (argc < 2) {
         std::cerr << "Uso: dcore_studio_ui_tests <ruta_al_bundle_o_binario_dcore_studio>\n";
         return 1;
@@ -19,6 +37,9 @@ int main(int argc, char* argv[]) {
     // ✓) no puede hacer nada, así que se OMITE (nunca se da por buena ✓).
     dcore::VulkanContext gpu;
     if (!gpu.init(true)) return dcore::test::skipWithoutGpu("dcore_studio_ui_tests");
+    gpu.shutdown();
+    using dcore::test::runStudio;
+    using dcore::test::tempPath;
     const std::string appPath = argv[1];
     // Cada ejecución usa perfiles ÚNICOS ✓: un perfil arrastra el candado
     // de la sesión anterior (el autoguardado ✓) y, al arrancar, la app
@@ -28,15 +49,21 @@ int main(int argc, char* argv[]) {
     // repita ✓, y da igual cuántas veces se haya ejecutado antes ✓).
     const std::string runId = std::to_string(
         std::chrono::steady_clock::now().time_since_epoch().count());
-    // El clip de prueba va junto al binario. La ruta puede traer espacios
-    // (el repo vive en "/Volumes/Miguel SSD"), y todo lo que se pase al
-    // shell tiene que ir entre comillas por eso.
-    std::string clipPath = argc > 2 ? argv[2]
-                                    : (std::filesystem::path(argv[0]).parent_path() / "test_clip.mp4").string();
-    const std::string projOut = "/tmp/dcore_ui_test_project.dcproj";
-    const std::string captureOut = "/tmp/dcore_ui_test_capture.png";
-    const std::string subsIn = "/tmp/dcore_ui_test_subs.srt";
-    const std::string subsOut = "/tmp/dcore_ui_test_subs_out.srt";
+    // El clip de prueba: el que pasa CMake o, si no pasa ninguno, el que va
+    // junto al binario. Sin clip no se prueba nada (importar "" no falla: la
+    // app sigue con su proyecto vacío y la prueba se rompía mucho después,
+    // con un mensaje que no decía por qué).
+    const std::string clipPath = argc > 2 && argv[2][0] != '\0'
+        ? std::string(argv[2])
+        : (std::filesystem::path(argv[0]).parent_path() / "test_clip.mp4").string();
+    if (!std::filesystem::exists(clipPath)) {
+        std::cerr << "[ERROR] No está el clip de prueba (" << clipPath << "): hace falta ffmpeg al configurar.\n";
+        return 1;
+    }
+    const std::string projOut = tempPath("dcore_ui_test_project.dcproj");
+    const std::string captureOut = tempPath("dcore_ui_test_capture.png");
+    const std::string subsIn = tempPath("dcore_ui_test_subs.srt");
+    const std::string subsOut = tempPath("dcore_ui_test_subs_out.srt");
 
     std::filesystem::remove(projOut);
     std::filesystem::remove(captureOut);
@@ -50,24 +77,22 @@ int main(int argc, char* argv[]) {
 
     // Secuencia de prueba: importar, saltar, cortar, aplicar efecto, deshacer,
     // rehacer, ducking, importar subtítulos, guardar y exportarlos.
-    std::string cmd = "QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \"" + appPath + "\" "
-                      "--profile TestUI-" + runId + " "
-                      "--action import:\"" + clipPath + "\" "
-                      "--action seek:1.0 "
-                      "--action split:1 "
-                      "--action effect:2:sepia "
-                      "--action undo "
-                      "--action redo "
-                      "--action ducking:1:0.4 "
-                      "--action import_subtitles:\"" + subsIn + "\" "
-                      "--action save:\"" + projOut + "\" "
-                      "--action export_subtitles:\"" + subsOut + "\" "
-                      "--capture \"" + captureOut + "\" "
-                      "--capture-after 6000 > /dev/null 2>&1";
-
-    int ret = std::system(cmd.c_str());
-    if (ret != 0) {
-        std::cerr << "[ERROR] Falló la ejecución de Deathcore Studio con código: " << ret << "\n";
+    const auto run1 = runStudio(appPath, {
+        "--profile", "TestUI-" + runId,
+        "--action", "import:" + clipPath,
+        "--action", "seek:1.0",
+        "--action", "split:1",
+        "--action", "effect:2:sepia",
+        "--action", "undo",
+        "--action", "redo",
+        "--action", "ducking:1:0.4",
+        "--action", "import_subtitles:" + subsIn,
+        "--action", "save:" + projOut,
+        "--action", "export_subtitles:" + subsOut,
+        "--capture", captureOut,
+        "--capture-after", "6000"});
+    if (!run1.ok()) {
+        std::cerr << "[ERROR] Falló la ejecución de Deathcore Studio: " << run1.describe() << "\n";
         return 1;
     }
 
@@ -82,8 +107,7 @@ int main(int argc, char* argv[]) {
     }
 
     // Comprobar contenido básico del proyecto guardado
-    std::ifstream f(projOut);
-    std::string content((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    const std::string content = readFile(projOut);
     if (content.find("videoTracks") == std::string::npos || content.find("test_clip.mp4") == std::string::npos) {
         std::cerr << "[ERROR] El contenido del proyecto guardado no contiene los clips esperados.\n";
         return 4;
@@ -101,12 +125,11 @@ int main(int argc, char* argv[]) {
     }
     // Y la exportación SRT tiene que escribir los dos bloques con sus tiempos.
     {
-        std::ifstream sf(subsOut, std::ios::binary);
-        if (!sf) {
+        if (!std::filesystem::exists(subsOut)) {
             std::cerr << "[ERROR] No se generó el archivo SRT exportado.\n";
             return 7;
         }
-        const std::string srt((std::istreambuf_iterator<char>(sf)), std::istreambuf_iterator<char>());
+        const std::string srt = readFile(subsOut);
         if (srt.find("00:00:00,500 --> 00:00:01,500") == std::string::npos ||
             srt.find("00:00:02,000 --> 00:00:03,000") == std::string::npos ||
             srt.find("Segunda línea") == std::string::npos) {
@@ -122,19 +145,19 @@ int main(int argc, char* argv[]) {
     // romper la app ✓ (que el recuadro llegue al motor lo comprueba la
     // prueba del núcleo, que ya lo hacía con la orden de IA ✓).
     {
-        const std::string trkProj = "/tmp/dcore_ui_test_tracker.dcproj";
+        const std::string trkProj = tempPath("dcore_ui_test_tracker.dcproj");
+        const std::string trkCap = tempPath("dcore_ui_test_tracker.png");
         std::filesystem::remove(trkProj);
-        std::string cmd2 = "QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \"" + appPath + "\" "
-                           "--profile TestTracker-" + runId + " "
-                           "--action import:" + clipPath + " "
-                           "--action insptab:track "
-                           "--action tracker:on "
-                           "--action save:" + trkProj + " "
-                           "--capture /tmp/dcore_ui_test_tracker.png "
-                           "--capture-after 6000 > /dev/null 2>&1";
-        const int ret2 = std::system(cmd2.c_str());
-        if (ret2 != 0) {
-            std::cerr << "[ERROR] La app con la herramienta de seguimiento terminó con código: " << ret2 << "\n";
+        const auto run2 = runStudio(appPath, {
+            "--profile", "TestTracker-" + runId,
+            "--action", "import:" + clipPath,
+            "--action", "insptab:track",
+            "--action", "tracker:on",
+            "--action", "save:" + trkProj,
+            "--capture", trkCap,
+            "--capture-after", "6000"});
+        if (!run2.ok()) {
+            std::cerr << "[ERROR] La app con la herramienta de seguimiento terminó: " << run2.describe() << "\n";
             return 9;
         }
         if (!std::filesystem::exists(trkProj)) {
@@ -145,8 +168,7 @@ int main(int argc, char* argv[]) {
         // del formato son trackCx/trackCy/trackW/trackH ✓ (no "track": el
         // nombre del bloque del JSON es otro ✓).
         {
-            std::ifstream tf(trkProj);
-            const std::string tc((std::istreambuf_iterator<char>(tf)), std::istreambuf_iterator<char>());
+            const std::string tc = readFile(trkProj);
             if (tc.find("trackCx") == std::string::npos || tc.find("trackCy") == std::string::npos ||
                 tc.find("trackW") == std::string::npos || tc.find("trackH") == std::string::npos) {
                 std::cerr << "[ERROR] El proyecto no guardó la región del seguimiento.\n";
@@ -154,40 +176,36 @@ int main(int argc, char* argv[]) {
             }
         }
         std::filesystem::remove(trkProj);
-        std::filesystem::remove("/tmp/dcore_ui_test_tracker.png");
+        std::filesystem::remove(trkCap);
     }
 
     // ── La rotoscopia: la orden cambia el MODELO de verdad ────────────────
     // La orden «rotoscope_mask» (el registro único ✓) enciende el
     // interruptor de una máscara ✓. Aquí se comprueba que el modelo cambia
     // DE VERDAD: el proyecto guardado lleva la máscara con el interruptor
-    // encendido ✓ (no un ok() vacío ✗).
+    // encendido ✓ (no un ok() vacío ✗). El JSON viaja tal cual: sin shell no
+    // hay comillas que se coma nadie.
     {
-        const std::string rotoProj = "/tmp/dcore_ui_test_roto.dcproj";
+        const std::string rotoProj = tempPath("dcore_ui_test_roto.dcproj");
+        const std::string rotoCap = tempPath("dcore_ui_test_roto.png");
         std::filesystem::remove(rotoProj);
-        // La ruta va entre comillas ✓: el repo vive en "/Volumes/Miguel SSD" ✓.
-        // El JSON va ESCAPADO para el shell ✓: si no, el shell se come las
-        // comillas ✗ y la orden recibe los argumentos vacíos ✗ (con el clip
-        // a 0, la rotoscopia no hace nada ✗ y la prueba no probaría nada ✓).
-        std::string cmd3 = "QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \"" + appPath + "\" "
-                           "--profile TestRoto-" + runId + " "
-                           "--action import:\"" + clipPath + "\" "
-                           "--action 'cmd:add_mask:{\"clip\":1}' "
-                           "--action 'cmd:rotoscope_mask:{\"clip\":1,\"index\":0,\"follow\":true}' "
-                           "--action save:\"" + rotoProj + "\" "
-                           "--capture /tmp/dcore_ui_test_roto.png "
-                           "--capture-after 6000 > /dev/null 2>&1";
-        const int ret3 = std::system(cmd3.c_str());
-        if (ret3 != 0) {
-            std::cerr << "[ERROR] La app con la rotoscopia terminó con código: " << ret3 << "\n";
+        const auto run3 = runStudio(appPath, {
+            "--profile", "TestRoto-" + runId,
+            "--action", "import:" + clipPath,
+            "--action", R"(cmd:add_mask:{"clip":1})",
+            "--action", R"(cmd:rotoscope_mask:{"clip":1,"index":0,"follow":true})",
+            "--action", "save:" + rotoProj,
+            "--capture", rotoCap,
+            "--capture-after", "6000"});
+        if (!run3.ok()) {
+            std::cerr << "[ERROR] La app con la rotoscopia terminó: " << run3.describe() << "\n";
             return 12;
         }
         if (!std::filesystem::exists(rotoProj)) {
             std::cerr << "[ERROR] La rotoscopia rompió la app (no se guardó el proyecto).\n";
             return 13;
         }
-        std::ifstream rf(rotoProj);
-        const std::string rc((std::istreambuf_iterator<char>(rf)), std::istreambuf_iterator<char>());
+        const std::string rc = readFile(rotoProj);
         // El interruptor tiene que estar ENCENDIDO en el proyecto guardado ✓
         // (el proyecto se guarda con sangrías ✓: "clave": valor ✓).
         if (rc.find("\"followsTrack\": 1") == std::string::npos) {
@@ -195,87 +213,73 @@ int main(int argc, char* argv[]) {
             return 14;
         }
         std::filesystem::remove(rotoProj);
-        std::filesystem::remove("/tmp/dcore_ui_test_roto.png");
+        std::filesystem::remove(rotoCap);
     }
 
     // ── El historial CON NOMBRE: del motor hasta la orden ────────────────
     // Una orden que edita deja un paso en el historial con SU nombre; la
     // orden «history_labels» devuelve ese nombre (lo que el motor publicó de
     // vuelta al registro). Aquí se comprueba el camino entero —orden → puente
-    // → motor → registro → orden—, no solo el motor.
+    // → motor → registro → orden—, no solo el motor. El log es el del perfil
+    // de ESTA ejecución (el nombre lleva el runId).
     {
-        // El log de la app: en macOS, ~/Library/Logs/<app>/studio.log (el
-        // nombre lleva el perfil); en el resto, el directorio de datos local.
-        auto readAppLog = [](const std::string& appName) -> std::string {
-            const char* h = getenv("HOME");
-            const std::string home = h ? h : "";
-            const std::string paths[2] = {home + "/Library/Logs/" + appName + "/studio.log",
-                                          home + "/.local/share/" + appName + "/logs/studio.log"};
-            for (const std::string& p : paths) {
-                std::ifstream f(p);
-                if (f) return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-            }
-            return {};
-        };
-        // El JSON va entre comillas simples: si no, el shell se come las
-        // comillas del JSON y el argumento llega sin ellas.
-        std::string cmd4 = "QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \"" + appPath + "\" "
-                           "--profile TestHistorial-" + runId + " "
-                           "--action import:\"" + clipPath + "\" "
-                           "--action sleep:900 "
-                           "--action 'cmd:duplicate_clip:{\"clip\":1}' "
-                           "--action sleep:900 "
-                           "--action 'cmd:history_labels:{}' "
-                           "--capture /tmp/dcore_ui_test_historial.png "
-                           "--capture-after 9000 > /dev/null 2>&1";
-        const int ret4 = std::system(cmd4.c_str());
-        if (ret4 != 0) {
-            std::cerr << "[ERROR] La app con el historial con nombre terminó con código: " << ret4 << "\n";
+        const std::string profile = "TestHistorial-" + runId;
+        const std::string histCap = tempPath("dcore_ui_test_historial.png");
+        const auto run4 = runStudio(appPath, {
+            "--profile", profile,
+            "--action", "import:" + clipPath,
+            "--action", "sleep:900",
+            "--action", R"(cmd:duplicate_clip:{"clip":1})",
+            "--action", "sleep:900",
+            "--action", "cmd:history_labels:{}",
+            "--capture", histCap,
+            "--capture-after", "9000"});
+        if (!run4.ok()) {
+            std::cerr << "[ERROR] La app con el historial con nombre terminó: " << run4.describe() << "\n";
             return 15;
         }
-        const std::string hlog = readAppLog("Deathcore Studio (TestHistorial)");
+        const std::string logPath = dcore::test::studioLogPath(profile);
+        const std::string hlog = readFile(logPath);
         if (hlog.find("\"undo_label\":\"Duplicar clip\"") == std::string::npos) {
             std::cerr << "[ERROR] La orden history_labels no devolvió el nombre del paso del historial.\n"
-                      << "--- log ---\n" << hlog << "\n--------\n";
+                      << "--- log (" << logPath << ") ---\n" << hlog << "\n--------\n";
             return 16;
         }
-        std::filesystem::remove("/tmp/dcore_ui_test_historial.png");
+        std::filesystem::remove(histCap);
     }
 
     // ── Recorte de trazo animable (Trim Path con keyframes) ─────────────
     {
-        const std::string trimProj = "/tmp/dcore_ui_test_trim.dcproj";
-        const std::string trimCap = "/tmp/dcore_ui_test_trim.png";
+        const std::string trimProj = tempPath("dcore_ui_test_trim.dcproj");
+        const std::string trimCap = tempPath("dcore_ui_test_trim.png");
         std::filesystem::remove(trimProj);
         std::filesystem::remove(trimCap);
-        std::string cmd5 = "QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \"" + appPath + "\" "
-                           "--profile TestTrim-" + runId + " "
-                           "--action 'cmd:new_project:{}' "
-                           "--action sleep:400 "
-                           "--action 'cmd:add_shape:{\"type\":\"ellipse\",\"style\":{\"stroke\":true,\"fill\":false,\"trim\":true}}' "
-                           "--action sleep:700 "
-                           "--action 'cmd:add_keyframe:{\"clip\":1,\"property\":\"trim_end\",\"time\":0.0,\"value\":0.15}' "
-                           "--action 'cmd:add_keyframe:{\"clip\":1,\"property\":\"trim_end\",\"time\":2.0,\"value\":0.85}' "
-                           "--action 'cmd:add_keyframe:{\"clip\":1,\"property\":\"trim_start\",\"time\":0.5,\"value\":0.05}' "
-                           "--action 'cmd:add_keyframe:{\"clip\":1,\"property\":\"trim_start\",\"time\":2.0,\"value\":0.45}' "
-                           "--action 'cmd:set_shape_style:{\"clip\":1,\"style\":{\"strokeCap\":\"square\",\"strokeJoin\":\"miter\",\"dashLength\":18,\"dashGap\":10,\"taperStartLength\":30,\"waveAmount\":40}}' "
-                           "--action 'cmd:viewer_controls:{\"preview_resolution\":\"half\",\"show_layer_controls\":false,\"show_transparency_grid\":true}' "
-                           "--action seek:1.0 "
-                           "--action sleep:400 "
-                           "--action save:\"" + trimProj + "\" "
-                           "--capture \"" + trimCap + "\" "
-                           "--capture-after 9000 > /dev/null 2>&1";
-        const int ret5 = std::system(cmd5.c_str());
-        if (ret5 != 0) {
-            std::cerr << "[ERROR] La app con trim animable terminó con código: " << ret5 << "\n";
+        const auto run5 = runStudio(appPath, {
+            "--profile", "TestTrim-" + runId,
+            "--action", "cmd:new_project:{}",
+            "--action", "sleep:400",
+            "--action", R"(cmd:add_shape:{"type":"ellipse","style":{"stroke":true,"fill":false,"trim":true}})",
+            "--action", "sleep:700",
+            "--action", R"(cmd:add_keyframe:{"clip":1,"property":"trim_end","time":0.0,"value":0.15})",
+            "--action", R"(cmd:add_keyframe:{"clip":1,"property":"trim_end","time":2.0,"value":0.85})",
+            "--action", R"(cmd:add_keyframe:{"clip":1,"property":"trim_start","time":0.5,"value":0.05})",
+            "--action", R"(cmd:add_keyframe:{"clip":1,"property":"trim_start","time":2.0,"value":0.45})",
+            "--action", R"(cmd:set_shape_style:{"clip":1,"style":{"strokeCap":"square","strokeJoin":"miter","dashLength":18,"dashGap":10,"taperStartLength":30,"waveAmount":40}})",
+            "--action", R"(cmd:viewer_controls:{"preview_resolution":"half","show_layer_controls":false,"show_transparency_grid":true})",
+            "--action", "seek:1.0",
+            "--action", "sleep:400",
+            "--action", "save:" + trimProj,
+            "--capture", trimCap,
+            "--capture-after", "9000"});
+        if (!run5.ok()) {
+            std::cerr << "[ERROR] La app con trim animable terminó: " << run5.describe() << "\n";
             return 17;
         }
-        std::ifstream tf(trimProj);
-        if (!tf) {
+        if (!std::filesystem::exists(trimProj)) {
             std::cerr << "[ERROR] No se guardó el proyecto de recorte animable.\n";
             return 18;
         }
-        const std::string tc((std::istreambuf_iterator<char>(tf)), std::istreambuf_iterator<char>());
+        const std::string tc = readFile(trimProj);
         if (tc.find("\"customProps\"") == std::string::npos ||
             tc.find("\"trim_end\"") == std::string::npos ||
             tc.find("\"trim_start\"") == std::string::npos ||

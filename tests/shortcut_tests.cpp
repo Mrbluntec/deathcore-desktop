@@ -6,16 +6,22 @@
 // que leen los `Shortcut {}` sea el mismo que ve el diálogo.
 //
 // Se mueve la aplicación de verdad (--action shortcuts:…), con un perfil
-// aparte para no tocar los ajustes de la persona.
+// aparte para no tocar los ajustes de la persona. La app se lanza sin shell
+// (studio_process.h) y los ajustes del perfil se borran con QSettings, así que
+// la prueba corre igual en macOS (CFPreferences), Linux (.conf) y Windows
+// (registro).
 #include "gpu_skip.h"
+#include "studio_process.h"
 #include "../render/vk/vulkan_context.h"
+#include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <cstdlib>
+#include <QSettings>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <string>
 
 namespace {
@@ -37,41 +43,43 @@ void eq(const std::string& a, const std::string& b, const std::string& what) {
     std::cerr << "[FALLO] " << what << " (obtenido \"" << a << "\", esperado \"" << b << "\")\n";
 }
 
-// Los ajustes del perfil de la prueba: fuera de los de la persona.
+// El perfil de la prueba: sus ajustes, fuera de los de la persona.
+constexpr const char* kProfile = "TestShortcuts";
+
+// Los ajustes del perfil de la prueba, a cero. Se pasa por QSettings con el
+// mismo organizador y nombre que la app: en macOS eso habla con cfprefsd (que
+// tiene las preferencias en caché: borrar el .plist no bastaba), en Windows
+// borra la clave del registro y en Linux el .conf.
 void wipeProfile() {
-    const char* home = std::getenv("HOME");
-    if (!home) return;
-    std::error_code ec;
-    const std::filesystem::path base = std::filesystem::path(home) / "Library";
-    std::filesystem::remove(base / "Preferences" / "com.deathcore.Deathcore Studio (TestShortcuts).plist", ec);
-    // En macOS las preferencias las guarda cfprefsd: borrar el fichero no
-    // basta, el daemon las tiene en caché y las vuelve a escribir.
-    std::system("defaults delete \"com.deathcore.Deathcore Studio (TestShortcuts)\" >/dev/null 2>&1");
+    QSettings s(QString::fromLatin1(dcore::test::kStudioOrg),
+                QString::fromStdString(dcore::test::studioAppName(kProfile)));
+    s.clear();
+    s.sync();
 }
 
 // El autoguardado de la sesión anterior: si está, la app ofrece recuperar esa
 // copia y el diálogo se cuela en la prueba (y el guardado no llega a tiempo).
 void wipeAutosave() {
-    const char* home = std::getenv("HOME");
-    if (!home) return;
     std::error_code ec;
-    const std::filesystem::path autosave = std::filesystem::path(home) / "Library" / "Application Support" /
-                                           "Deathcore" / "Deathcore Studio (TestShortcuts)" / "autosave";
+    const std::filesystem::path autosave =
+        std::filesystem::path(dcore::test::studioLocalDataDir(kProfile)) / "autosave";
     for (const auto& e : std::filesystem::directory_iterator(autosave, ec))
         std::filesystem::remove(e.path(), ec);
 }
 
 // Corre la app con las acciones dadas y vuelca el registro en un fichero.
-bool runApp(const std::string& appPath, const std::string& actions, const std::string& dumpPath) {
-    const std::string cap = "/tmp/dcore_shortcut_capture.png";
+bool runApp(const std::string& appPath, const std::vector<std::string>& actions, const std::string& dumpPath) {
+    const std::string cap = dcore::test::tempPath("dcore_shortcut_capture.png");
     wipeAutosave();
-    std::string cmd = "QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \"" + appPath + "\" "
-                      "--profile TestShortcuts " + actions +
-                      " --action shortcuts:dump:\"" + dumpPath + "\""
-                      " --capture \"" + cap + "\" --capture-after 5000 > /dev/null 2>&1";
-    const int ret = std::system(cmd.c_str());
-    if (ret != 0) {
-        std::cerr << "[ERROR] la aplicación salió con código " << ret << "\n";
+    std::vector<std::string> args = {"--profile", kProfile};
+    args.insert(args.end(), actions.begin(), actions.end());
+    args.insert(args.end(), {"--action", "shortcuts:dump:" + dumpPath,
+                             "--capture", cap, "--capture-after", "5000"});
+    const auto r = dcore::test::runStudio(appPath, args);
+    std::error_code ec;
+    std::filesystem::remove(cap, ec);
+    if (!r.ok()) {
+        std::cerr << "[ERROR] la aplicación terminó: " << r.describe() << "\n";
         return false;
     }
     return std::filesystem::exists(dumpPath);
@@ -97,6 +105,7 @@ QJsonObject readDump(const std::string& path) {
 } // namespace
 
 int main(int argc, char* argv[]) {
+    QCoreApplication qapp(argc, argv);
     if (argc < 2) {
         std::cerr << "Uso: dcore_shortcut_tests <ruta_al_bundle_o_binario_dcore_studio>\n";
         return 1;
@@ -105,16 +114,17 @@ int main(int argc, char* argv[]) {
     // nada, así que la prueba se OMITE (nunca se da por buena).
     dcore::VulkanContext gpu;
     if (!gpu.init(true)) return dcore::test::skipWithoutGpu("dcore_shortcut_tests");
+    gpu.shutdown();
 
     const std::string appPath = argv[1];
-    const std::string dump1 = "/tmp/dcore_shortcut_dump1.json";
-    const std::string dump2 = "/tmp/dcore_shortcut_dump2.json";
-    const std::string dump3 = "/tmp/dcore_shortcut_dump3.json";
+    const std::string dump1 = dcore::test::tempPath("dcore_shortcut_dump1.json");
+    const std::string dump2 = dcore::test::tempPath("dcore_shortcut_dump2.json");
+    const std::string dump3 = dcore::test::tempPath("dcore_shortcut_dump3.json");
     for (const std::string& p : {dump1, dump2, dump3}) std::filesystem::remove(p);
     wipeProfile();
 
     // ── 1. Reasignar un atajo ────────────────────────────────────────────
-    if (!runApp(appPath, "--action shortcuts:assign:file.save:Ctrl+Alt+S", dump1)) {
+    if (!runApp(appPath, {"--action", "shortcuts:assign:file.save:Ctrl+Alt+S"}, dump1)) {
         std::cerr << "[ERROR] la primera ejecución no dejó el volcado\n";
         return 2;
     }
@@ -135,7 +145,7 @@ int main(int argc, char* argv[]) {
     }
 
     // ── 2. La asignación sobrevive a la sesión ───────────────────────────
-    if (!runApp(appPath, "", dump2)) {
+    if (!runApp(appPath, {}, dump2)) {
         std::cerr << "[ERROR] la segunda ejecución no dejó el volcado\n";
         return 3;
     }
@@ -148,7 +158,7 @@ int main(int argc, char* argv[]) {
     }
 
     // ── 3. Restablecer lo devuelve a la de fábrica ───────────────────────
-    if (!runApp(appPath, "--action shortcuts:resetall", dump3)) {
+    if (!runApp(appPath, {"--action", "shortcuts:resetall"}, dump3)) {
         std::cerr << "[ERROR] la tercera ejecución no dejó el volcado\n";
         return 4;
     }

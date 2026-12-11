@@ -9,7 +9,7 @@ import QtQuick.Dialogs
 // (+ Añadir efecto / Pack Animador EffectCraft) para aplicar sin salir del inspector.
 ColumnLayout {
     id: pane
-    property InspectorPanel insp
+    property Item insp
     property bool pickerOpen: false
     property string fxSearch: ""
     property string fxCat: pane.insp && pane.insp.workspace === 2 ? "color" : "anim"

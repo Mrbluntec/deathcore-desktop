@@ -18,6 +18,7 @@
 #include "gpu_skip.h"
 #include "render/vk/gpu_image.h"
 #include "render/vk/descriptor_pool.h"
+#include "render/vk/effect_node.h"
 #include "render/effects/effect_registry.h"
 #include "render/effects/catalog.h"
 #include "platform/desktop/gpu_transfer.h"
@@ -370,8 +371,13 @@ int main() {
             // El catálogo de efectos se registra una vez por proceso.
             dcore::registerCatalog(ctx);
             const bool ok = gpuParity(ctx, samples, modes, nModes);
-            const uint32_t msgs = VulkanContext::validationMessageCount();
+            // El caché de programas es ESTÁTICO (vive más que el device): si no
+            // se vacía aquí, el bloque 5 —con OTRO VulkanContext— reutiliza el
+            // pipeline y el DSL de este device ya destruido. En la RX 580 eso
+            // colgaba la cola (~22 s, vkQueueSubmit = VK_ERROR_UNKNOWN).
+            dcore::GpuEffectNode::destroySharedPrograms(ctx);
             ctx.shutdown();
+            const uint32_t msgs = VulkanContext::validationMessageCount();
             if (msgs) {
                 std::cerr << "[AVISO] " << msgs << " avisos de validación de Vulkan durante la prueba\n";
                 fail(4, "la prueba de fusión dejó avisos de validación de Vulkan");
@@ -488,6 +494,9 @@ int main() {
             }
             srcImg.destroy();
             dstImg.destroy();
+            // El efecto y los programas compartidos, antes que el device.
+            fx.reset();
+            dcore::GpuEffectNode::destroySharedPrograms(ctx);
             ctx.shutdown();
             fail(fromSrc > 0 && fromDst > 0 ? 0 : 5,
                  "Disolver mezcla de verdad: hay píxeles de la capa y del fondo (" +

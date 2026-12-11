@@ -9,7 +9,7 @@ import DeathcoreStudio
 // por letra.
 ColumnLayout {
     id: pane
-    property InspectorPanel insp
+    property Item insp
     spacing: 0
 
     InspSection {

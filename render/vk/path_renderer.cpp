@@ -460,12 +460,26 @@ bool PathRenderer::draw(VkCommandBuffer cmd, uint64_t key, GpuImage& target,
     colorAtt.clearValue.color = {{0.f, 0.f, 0.f, 0.f}};
     // El resolve: el color con MSAA se promedia al destino (por eso el
     // borde sale con la cobertura justo).
+    //
+    // El resolveMode es OBLIGATORIO: con su valor por defecto (NONE) el spec
+    // ignora el resolveImageView y el destino no recibe nada. MoltenVK
+    // resolvía igual (por eso en Apple funcionaba); el driver de AMD en
+    // Windows cumple el spec y el camino salía con 0 píxeles, sin un solo
+    // aviso de validación (NONE es un valor legal).
+    colorAtt.resolveMode = VK_RESOLVE_MODE_AVERAGE_BIT;
     colorAtt.resolveImageView = target.view;
     colorAtt.resolveImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 
     VkRenderingAttachmentInfo depthAtt{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
     depthAtt.imageView = msaaDepthView_;
-    depthAtt.imageLayout = VK_IMAGE_LAYOUT_STENCIL_ATTACHMENT_OPTIMAL;
+    // El layout va con el formato: STENCIL_ATTACHMENT_OPTIMAL solo describe
+    // el aspecto de stencil; un formato combinado (D32S8, D24S8...) se usa
+    // con sus dos aspectos y exige DEPTH_STENCIL_ATTACHMENT_OPTIMAL (si no,
+    // la validación lo rechaza en las GPU que no ofrecen S8_UINT).
+    const VkImageLayout stencilLayout = combinedStencil_
+        ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL
+        : VK_IMAGE_LAYOUT_STENCIL_ATTACHMENT_OPTIMAL;
+    depthAtt.imageLayout = stencilLayout;
     // En este Vulkan (1.1 + el dynamic rendering de KHR) el stencil usa las
     // mismas operaciones de carga y guardado que el color: se borra (CLEAR)
     // para empezar de cero en cada dibujo.
@@ -507,7 +521,7 @@ bool PathRenderer::draw(VkCommandBuffer cmd, uint64_t key, GpuImage& target,
         b[1].dstStageMask = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT;
         b[1].dstAccessMask = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
         b[1].oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-        b[1].newLayout = VK_IMAGE_LAYOUT_STENCIL_ATTACHMENT_OPTIMAL;
+        b[1].newLayout = stencilLayout;
         b[1].image = msaaDepth_;
         b[1].subresourceRange = {combinedStencil_ ? kDepthStencilAspect : VK_IMAGE_ASPECT_STENCIL_BIT, 0, 1, 0, 1};
         VkDependencyInfo dep{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};

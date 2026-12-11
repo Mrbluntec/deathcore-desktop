@@ -7,7 +7,7 @@ import DeathcoreStudio
 // dibuja). La animación por letra vive en la pestaña Animación.
 ColumnLayout {
     id: pane
-    property InspectorPanel insp
+    property Item insp
     spacing: 0
     function focusText() { if (textPanel.visible) textPanel.focusText() }
 

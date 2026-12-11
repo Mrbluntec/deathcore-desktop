@@ -511,11 +511,15 @@ int main(int argc, char* argv[]) {
                         else if (sub == QLatin1String("dump")) {
                             QVariant json;
                             QMetaObject::invokeMethod(reg, "toJson", Q_RETURN_ARG(QVariant, json));
-                            QFile out(a.value(2));
+                            // La ruta es el RESTO de la acción (como en save/open):
+                            // en Windows lleva la unidad ("C:\..."), cuyos dos
+                            // puntos partían la ruta en dos.
+                            const QString dumpPath = a.mid(2).join(':');
+                            QFile out(dumpPath);
                             if (out.open(QIODevice::WriteOnly | QIODevice::Truncate))
                                 out.write(json.toString().toUtf8());
                             else
-                                qWarning("no se pudo escribir el volcado de atajos: %s", qPrintable(a.value(2)));
+                                qWarning("no se pudo escribir el volcado de atajos: %s", qPrintable(dumpPath));
                         } else {
                             qWarning("acción de atajos desconocida: %s", qPrintable(sub));
                         }

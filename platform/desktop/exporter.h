@@ -8,8 +8,9 @@
 // lee la GPU dentro y lo entrega con submit(); si el codificador va atrasado,
 // acquire() espera (contrapresión) y la memoria no crece.
 //
-// Codificador por hardware cuando existe (VideoToolbox en macOS; Media
-// Foundation, NVENC, QSV o AMF en Windows) y libx264/libx265 si no.
+// Codificador por hardware cuando existe (VideoToolbox en macOS; NVENC, QSV
+// o AMF en Windows, con tamaño mínimo y ensayo previo) y, si no, software:
+// Media Foundation / OpenH264 en Windows, libx264/libx265 en desarrollo.
 #pragma once
 #include "../../core/timeline/timeline.h"
 #include "../../core/time/frame_rate.h"
@@ -71,6 +72,16 @@ struct ExportSettings {
 // Bits por segundo que se pedirán al codificador para esos ajustes.
 int64_t exportBitrate(const ExportSettings& s);
 
+// Codificadores por hardware de Windows (NVENC, QSV, AMF). Tienen tamaño
+// mínimo y, antes de usarse, pasan un ensayo con plazo (exporter.cpp): si no
+// valen, la exportación cae al siguiente de la lista (Media Foundation,
+// OpenH264). VideoToolbox (macOS) no entra aquí: su comportamiento no cambia.
+inline constexpr uint32_t kHardwareMinWidth = 256;
+inline constexpr uint32_t kHardwareMinHeight = 144;
+bool isWindowsHardwareEncoder(const std::string& name);
+// ¿Puede ese codificador con ese tamaño? Siempre true si no es hardware de Windows.
+bool hardwareEncoderFits(const std::string& name, uint32_t width, uint32_t height);
+
 class Exporter {
 public:
     using PathLookup = std::function<std::string(SourceId)>;
@@ -121,7 +132,9 @@ private:
     // codificar) y deja la ganancia calculada en loudnessGainDb_.
     void measureLoudness();
     void fail(const std::string& why);
-    void close(bool removeFile);
+    // Libera todo y, si no se descarta, renombra el temporal al destino.
+    // false = el renombrado falló (error_ lo explica).
+    bool close(bool removeFile);
 
     ExportSettings s_;
     FrameRate rate_;                       // s_.fps como racional (29.97 → 30000/1001)

@@ -10,7 +10,7 @@ import DeathcoreStudio
 // El análisis corre en el motor, aparte de la interfaz: con progreso ✓.
 ColumnLayout {
     id: pane
-    property InspectorPanel insp
+    property Item insp
     spacing: Theme.s2
 
     readonly property var clip: pane.insp.clipData

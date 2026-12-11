@@ -7,7 +7,7 @@ import DeathcoreStudio
 // Pestaña CLIP: tiempos, velocidad, visibilidad y acciones sobre el clip.
 ColumnLayout {
     id: pane
-    property InspectorPanel insp
+    property Item insp
     spacing: 0
 
     component Field: RowLayout {

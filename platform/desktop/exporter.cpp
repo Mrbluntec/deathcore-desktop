@@ -6,7 +6,9 @@
 #include "../../core/audio/loudness.h"
 #include <android/log.h>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <map>
 #include <cstdio>
 #include <filesystem>
 #include <cstring>
@@ -76,7 +78,153 @@ std::vector<T> supported(const AVCodec* c, AVCodecConfig what) {
         for (int i = 0; i < n; ++i) out.push_back(static_cast<const T*>(list)[i]);
     return out;
 }
+
+// ── ensayo de un codificador por hardware de Windows ──────────────────────
+// El vaciado de h264_amf (ff_amf_receive_packet) espera en un bucle SIN
+// límite de tiempo a que el controlador devuelva AMF_EOF: si el controlador
+// no lo hace (se vio con 64×64 en una RX 580), el hilo se queda dentro de
+// FFmpeg para siempre y nada lo puede interrumpir. Por eso, antes de confiar
+// la exportación a un codificador por hardware, se le hace un ensayo corto
+// (abrir, unos fotogramas, vaciar) en un hilo aparte con un plazo. Si falla o
+// no entrega paquetes a tiempo, se descarta y se prueba el siguiente.
+//
+// El resultado se recuerda por proceso (codificador + tamaño + píxeles): el
+// ensayo cuesta una apertura extra la primera vez y nada las siguientes, y un
+// codificador que se colgó no se vuelve a tocar.
+constexpr int kTrialFrames = 4;                                   // más que el retardo del codificador
+constexpr std::chrono::milliseconds kTrialDeadline{4000};
+
+struct TrialOutcome {
+    std::mutex m;
+    std::condition_variable cv;
+    bool done = false;
+    bool ok = false;
+    std::string why;
+};
+
+std::mutex g_trialMtx;
+std::map<std::string, bool> g_trialCache;   // clave → ¿pasó el ensayo?
+int g_trialsStuck = 0;                      // ensayos que no volvieron (hilos dentro del controlador)
+
+// Cuerpo del ensayo. Es DUEÑO de ctx y opts: los libera siempre, también si
+// quien lo lanzó ya dejó de esperarlo.
+void runTrial(AVCodecContext* ctx, AVDictionary* opts, std::shared_ptr<TrialOutcome> out) {
+    std::string why;
+    int64_t packets = 0;
+    bool eof = false;
+    AVFrame* frame = av_frame_alloc();
+    AVPacket* pkt = av_packet_alloc();
+    int r = avcodec_open2(ctx, ctx->codec, &opts);
+    if (r < 0) why = "no abrió: " + avErr(r);
+    else if (!frame || !pkt) why = "sin memoria";
+    else {
+        frame->format = ctx->pix_fmt;
+        frame->width = ctx->width;
+        frame->height = ctx->height;
+        if ((r = av_frame_get_buffer(frame, 0)) < 0) why = "sin memoria: " + avErr(r);
+        else {
+            // Gris medio en todos los planos (8 bits: NV12/YUV420P).
+            for (int p = 0; p < AV_NUM_DATA_POINTERS && frame->data[p]; ++p) {
+                const int rows = p == 0 ? frame->height : (frame->height + 1) / 2;
+                std::memset(frame->data[p], 128, size_t(frame->linesize[p]) * size_t(rows));
+            }
+            auto receive = [&]() -> bool {
+                for (;;) {
+                    const int rr = avcodec_receive_packet(ctx, pkt);
+                    if (rr == AVERROR(EAGAIN)) return true;
+                    if (rr == AVERROR_EOF) { eof = true; return true; }
+                    if (rr < 0) { why = "falló al codificar: " + avErr(rr); return false; }
+                    ++packets;
+                    av_packet_unref(pkt);
+                }
+            };
+            bool ok = true;
+            for (int i = 0; i < kTrialFrames && ok; ++i) {
+                frame->pts = i;
+                if ((r = avcodec_send_frame(ctx, frame)) < 0) { why = "rechazó un fotograma: " + avErr(r); ok = false; }
+                else ok = receive();
+            }
+            if (ok) {
+                if ((r = avcodec_send_frame(ctx, nullptr)) < 0) why = "no se pudo vaciar: " + avErr(r);
+                else if (receive() && !eof) why = "el vaciado no terminó";
+            }
+            if (why.empty() && packets < kTrialFrames)
+                why = "entregó " + std::to_string(packets) + " de " + std::to_string(kTrialFrames) + " paquetes";
+        }
+    }
+    av_packet_free(&pkt);
+    av_frame_free(&frame);
+    av_dict_free(&opts);
+    avcodec_free_context(&ctx);
+    {
+        std::lock_guard lk(out->m);
+        out->done = true;
+        out->ok = why.empty();
+        out->why = why;
+    }
+    out->cv.notify_all();
+}
+
+// Ensaya el codificador configurado en ctx (sin abrir). Toma la propiedad de
+// ctx y opts. true = se puede usar para la exportación.
+bool trialEncoder(AVCodecContext* ctx, AVDictionary* opts, const std::string& name, std::string* why) {
+    const AVPixFmtDescriptor* pd = av_pix_fmt_desc_get(ctx->pix_fmt);
+    const std::string key = name + "|" + std::to_string(ctx->width) + "x" + std::to_string(ctx->height) +
+                            "|" + (pd ? pd->name : "?");
+    {
+        std::lock_guard lk(g_trialMtx);
+        if (const auto it = g_trialCache.find(key); it != g_trialCache.end()) {
+            av_dict_free(&opts);
+            avcodec_free_context(&ctx);
+            if (!it->second) *why = "ya falló el ensayo en esta sesión";
+            return it->second;
+        }
+    }
+    auto out = std::make_shared<TrialOutcome>();
+    std::thread worker(runTrial, ctx, opts, out);
+    bool done = false, ok = false;
+    {
+        std::unique_lock lk(out->m);
+        done = out->cv.wait_for(lk, kTrialDeadline, [&] { return out->done; });
+        if (done) { ok = out->ok; *why = out->why; }
+    }
+    if (done) {
+        worker.join();
+    } else {
+        // El hilo está dentro del controlador y no hay forma de sacarlo: se
+        // suelta (es dueño de todo lo que usa y lo libera si algún día vuelve)
+        // y el codificador queda vetado para el resto del proceso. Se avisa:
+        // no es un fallo silencioso.
+        worker.detach();
+        *why = "no respondió en " + std::to_string(kTrialDeadline.count()) + " ms";
+    }
+    std::lock_guard lk(g_trialMtx);
+    g_trialCache[key] = ok;
+    if (!done) {
+        ++g_trialsStuck;
+        LOGW("exportar: el ensayo de %s se quedó dentro del controlador (%d en este proceso)",
+             name.c_str(), g_trialsStuck);
+    }
+    return ok;
+}
 } // namespace
+
+bool isWindowsHardwareEncoder(const std::string& name) {
+    auto endsWith = [&](const char* suffix) {
+        const size_t n = std::strlen(suffix);
+        return name.size() > n && name.compare(name.size() - n, n, suffix) == 0;
+    };
+    return endsWith("_nvenc") || endsWith("_qsv") || endsWith("_amf");
+}
+
+bool hardwareEncoderFits(const std::string& name, uint32_t width, uint32_t height) {
+    if (!isWindowsHardwareEncoder(name)) return true;
+    // Un suelo común y con margen sobre los mínimos de los fabricantes (NVENC
+    // 145×49 en H.264; AMF HEVC 192×128 en Polaris; AMF H.264 declara 64×64,
+    // justo el tamaño con el que se colgó el vaciado). Por debajo, el
+    // software es instantáneo y no hay nada que ganar arriesgando.
+    return width >= kHardwareMinWidth && height >= kHardwareMinHeight;
+}
 
 int64_t exportBitrate(const ExportSettings& s) {
     // Bits por píxel y fotograma: normal / alta / máxima. HEVC rinde lo mismo con ~35 % menos.
@@ -466,6 +614,11 @@ bool Exporter::begin(const ExportSettings& s, std::shared_ptr<const Timeline> tl
 #if !defined(DCORE_FFMPEG_LGPL)
         "libx264",          // solo en compilaciones de desarrollo (FFmpeg GPL)
 #endif
+#if defined(_WIN32)
+        // Software (BSD) si el FFmpeg lo trae: el último recurso cuando el
+        // hardware no vale para el tamaño y Media Foundation tampoco abre.
+        "libopenh264",
+#endif
         nullptr};
     const char* const hevc[] = {
 #if defined(__APPLE__)
@@ -497,10 +650,12 @@ bool Exporter::begin(const ExportSettings& s, std::shared_ptr<const Timeline> tl
                               : (s.format == "qtrle") ? qtrle
                               : (s.format == "gif") ? gif
                               : (s_.hevc ? hevc : h264);
-    for (const char* const* name = encoders; *name && !d_->venc; ++name) {
-        const AVCodec* c = avcodec_find_encoder_by_name(*name);
-        if (!c) continue;
+    // Configura un contexto de codificador (sin abrirlo) con los ajustes de
+    // la exportación. Se usa dos veces con un codificador por hardware de
+    // Windows: para el ENSAYO (un contexto desechable) y para el de verdad.
+    auto configure = [&](const AVCodec* c, const std::string& n, AVDictionary** opts) -> AVCodecContext* {
         AVCodecContext* ctx = avcodec_alloc_context3(c);
+        if (!ctx) return nullptr;
         ctx->width = int(s_.width); ctx->height = int(s_.height);
         ctx->time_base = av_inv_q(fr);
         ctx->framerate = fr;
@@ -555,22 +710,46 @@ bool Exporter::begin(const ExportSettings& s, std::shared_ptr<const Timeline> tl
         ctx->color_range = (s_.format == "qtrle" || s_.format == "gif") ? AVCOL_RANGE_JPEG : AVCOL_RANGE_MPEG;
         ctx->thread_count = 0;
         if (d_->oc->oformat->flags & AVFMT_GLOBALHEADER) ctx->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
-        AVDictionary* opts = nullptr;
-        const std::string n = *name;
         if (n.find("videotoolbox") != std::string::npos) {
-            av_dict_set(&opts, "allow_sw", "1", 0);       // si el hardware está ocupado, no fallar
-            av_dict_set(&opts, "realtime", "0", 0);
-            av_dict_set(&opts, "prio_speed", "0", 0);
+            av_dict_set(opts, "allow_sw", "1", 0);       // si el hardware está ocupado, no fallar
+            av_dict_set(opts, "realtime", "0", 0);
+            av_dict_set(opts, "prio_speed", "0", 0);
             const bool proresFmt = s_.format == "prores" || s_.format == "prores422";
-            if (!s_.hevc && !proresFmt) av_dict_set(&opts, "profile", "high", 0);
+            if (!s_.hevc && !proresFmt) av_dict_set(opts, "profile", "high", 0);
         } else if (n == "dnxhd") {
             const char* prof = s_.quality >= 2 ? "dnxhr_hqx" : (s_.quality == 1 ? "dnxhr_hq" : "dnxhr_sq");
-            av_dict_set(&opts, "profile", prof, 0);
+            av_dict_set(opts, "profile", prof, 0);
         } else if (n == "libx264" || n == "libx265") {
-            av_dict_set(&opts, "preset", s_.quality >= 2 ? "slow" : "medium", 0);
+            av_dict_set(opts, "preset", s_.quality >= 2 ? "slow" : "medium", 0);
         }
-        if ((r = avcodec_open2(ctx, c, &opts)) == 0) { d_->venc = ctx; videoEncName_ = n; }
-        else { LOGW("exportar: %s no abrió (%s), se prueba otro", *name, avErr(r).c_str()); avcodec_free_context(&ctx); }
+        return ctx;
+    };
+    for (const char* const* name = encoders; *name && !d_->venc; ++name) {
+        const AVCodec* c = avcodec_find_encoder_by_name(*name);
+        if (!c) continue;
+        const std::string n = *name;
+        const bool windowsHw = isWindowsHardwareEncoder(n);
+        if (windowsHw && !hardwareEncoderFits(n, s_.width, s_.height)) {
+            LOGI("exportar: %s se salta (%ux%u por debajo del mínimo del hardware)", *name, s_.width, s_.height);
+            continue;
+        }
+        if (windowsHw) {
+            AVDictionary* probeOpts = nullptr;
+            AVCodecContext* probeCtx = configure(c, n, &probeOpts);
+            if (!probeCtx) { av_dict_free(&probeOpts); continue; }
+            std::string why;
+            if (!trialEncoder(probeCtx, probeOpts, n, &why)) {   // se queda con los dos
+                LOGW("exportar: %s descartado en el ensayo (%s), se prueba otro", *name, why.c_str());
+                continue;
+            }
+        }
+        AVDictionary* opts = nullptr;
+        AVCodecContext* ctx = configure(c, n, &opts);
+        if (ctx && (r = avcodec_open2(ctx, c, &opts)) == 0) { d_->venc = ctx; videoEncName_ = n; }
+        else {
+            LOGW("exportar: %s no abrió (%s), se prueba otro", *name, ctx ? avErr(r).c_str() : "sin memoria");
+            avcodec_free_context(&ctx);
+        }
         av_dict_free(&opts);
     }
     if (!d_->venc) {
@@ -952,8 +1131,8 @@ bool Exporter::finish(std::string* error) {
         if (r < 0) { error_ = "no se pudo cerrar el archivo: " + avErr(r); ok = false; }
         d_->headerWritten = false;
     }
+    if (!close(!ok) && ok) ok = false;   // el renombrado final falló: error_ lo dice
     if (!ok && error) *error = error_.empty() ? std::string("exportación cancelada") : error_;
-    close(!ok);
     return ok;
 }
 
@@ -971,8 +1150,8 @@ int64_t Exporter::bytesWritten() const {
     return d_ && d_->oc && d_->oc->pb ? avio_tell(d_->oc->pb) : 0;
 }
 
-void Exporter::close(bool removeFile) {
-    if (!d_) return;
+bool Exporter::close(bool removeFile) {
+    if (!d_) return true;
     if (d_->oc) {
         if (d_->oc->pb && !(d_->oc->oformat->flags & AVFMT_NOFILE)) avio_closep(&d_->oc->pb);
         avformat_free_context(d_->oc);
@@ -993,12 +1172,19 @@ void Exporter::close(bool removeFile) {
     if (removeFile) {
         if (!tmpPath_.empty()) std::remove(tmpPath_.c_str());
     } else if (!tmpPath_.empty()) {
-        // rename() REEMPLAZA el destino de forma atómica en POSIX: si ya
-        // había un archivo con ese nombre, se sustituye entero (nunca queda
-        // la mitad del viejo mezclada con la mitad del nuevo).
-        if (std::rename(tmpPath_.c_str(), s_.path.c_str()) != 0)
-            LOGW("exportar: no se pudo renombrar %s a %s", tmpPath_.c_str(), s_.path.c_str());
+        // filesystem::rename REEMPLAZA el destino de forma atómica: rename()
+        // de POSIX en macOS/Linux y MoveFileEx con REPLACE_EXISTING en
+        // Windows (el std::rename de la CRT de Windows falla si el destino
+        // existe, y la reexportación sobre el mismo nombre se perdía).
+        std::error_code ec;
+        std::filesystem::rename(tmpPath_, s_.path, ec);
+        if (ec) {
+            error_ = "no se pudo renombrar " + tmpPath_ + " a " + s_.path + ": " + ec.message();
+            LOGW("exportar: %s", error_.c_str());
+            return false;
+        }
     }
+    return true;
 }
 
 } // namespace dcore::desktop

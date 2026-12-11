@@ -7,7 +7,10 @@ import DeathcoreStudio
 // Izquierda · Centro H · Derecha  |  Arriba · Centro V · Abajo.
 RowLayout {
     id: bar
-    property InspectorPanel insp
+    // Tipado como Item (no InspectorPanel): el inspector instancia esta barra
+    // y un tipo QML propio aquí cerraría un ciclo de resolución de tipos que
+    // Qt 6.10 rechaza ("Cyclic dependency"). Se usa por búsqueda dinámica.
+    property Item insp
     Layout.fillWidth: true
     spacing: 4
 
