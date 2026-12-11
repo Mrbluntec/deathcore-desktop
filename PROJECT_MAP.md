@@ -124,12 +124,18 @@ graph TD
 
 
 - **Versión de una sola fuente** (11-dic) ✓: el log destapó que la app decía `1.0.0` y el instalador `1.1.0-beta.1`. CMake iba por `1.0.0`, el `.iss` recibía la etiqueta por parámetro y `mcp_server.cpp` llevaba «1.0.0» escrito a mano. Ahora `project(DeathcoreDesktop VERSION 1.1.0)` es la única fuente: la app y el MCP usan `DCORE_VERSION`, y el instalador la lee del CMake si no se pasa `-Version`.
+- **Instalador Windows + beta** (11-dic) ✓: `tools/installer_windows.iss` + `build_installer_windows.ps1` (Inno Setup 6, un solo `.exe`, es/en, instala en `C:\Program Files\Deathcore Studio`; runtime MSVC junto al exe; paquete 247 MB). Release `v1.1.0-beta.1` (prerelease, repo privado): instalador 74 MB + zip portátil con los archivos REEMPLAZADOS por la compilación del arreglo de Magic; el tag sigue en `8431292` (anterior) → publicar `v1.1.0-beta.2` desde HEAD cuando se suba.
+- **Magic en Windows** (11-dic, `16ac1d8`) ✓: detecta Claude Desktop (`%APPDATA%\Claude`), Claude Code (el `claude.exe` empaquetado en `claude-code\<ver>`) y Antigravity (`Programs\antigravity`). Chat escrito solo si hay CLI: Claude ✓ (tras Conectar); Codex y Antigravity ✗ (faltan `codex` y `agy`).
+- **ASan en Windows** (11-dic, `1706f91`) ✓: `tools/asan_windows.ps1 [-Build]` + rama MSVC en CMake (`/fsanitize=address`, RelWithDebInfo; necesita el componente «C++ AddressSanitizer» de VS). Sin errores en Magic ni en el MCP HTTP (17 peticiones malformadas, 160 concurrentes, 8 herramientas). Cierre `0xc0000374` del 11-dic 03:02 al conectar Antigravity: NO reproducido.
+- **Windows verificado** (11-dic): ctest 40/40 con GPU · golden 120/120 (RX 580, `hashes-windows-amd.txt`) · `capas: ok` · portátil e instalado arrancan con PATH mínimo. GTX 1660 Ti probada sin referencia golden; Intel sin probar.
 
 ### Siguiente paso / abierto
+- **Subida bloqueada** (11-dic): 9 commits locales sin subir; el token de `gh` (`gho_`) no tiene el scope `workflow` (GitHub lo exige para `.github/workflows/*`). El usuario debe pasar un token clásico `repo`+`workflow` o hacer el push con Git Credential Manager. Luego: push, y release `v1.1.0-beta.2`.
+- **Antigravity/Codex en Magic y cierre 0xc0000374**: instalar los CLI `agy`/`codex` para el chat; si el cierre reaparece, correr `tools\asan_windows.ps1` y mirar `build-win-asan\asan.log`.
 - **CI de macOS rota de silencio** (11-dic): arreglar `aqt install-qt mac desktop 6.11.2 clang_64 -O $HOME/Qt` + `-m qtmultimedia` en `.github/workflows/ci-macos.yml`, y ANTES regenerar y commitear los `.ts` (`cmake --build build --target update_translations`): al construirse la app, la puerta de traducciones deja de ser un aviso y pasa a ser un fallo.
 - **CI decorativa**: el job «App completa (Windows)» es `continue-on-error: true`; el paso de shaders solo hace `echo "DIFIERE"` (no bloquea) y el de formato es `continue-on-error`. Un fallo real puede dejar la tubería en verde.
 - **Motion Tools fase 2** ✓: ease bezier con influencia (`Interp::Bezier`, claves `oi`/`ii` en `.dcproj`, exacto en Lottie) y loop horneado (ciclo, ida y vuelta, acumular, continuar).
 - Motion Tools fase 3+: copiar/pegar ease · parámetros de Elastic/Bounce · alinear, nulls y rig de cámara · comps y formas · física 3D.
 - Aviso previo `Binding loop … "tabs"` en `InspectorPanel.qml` (ya salía en 0.2.0).
 - Decidir `core/timeline/caption_edit.h`: nadie lo incluye (¿conectar al reestilizar subtítulos o borrar?) · `clampNoOverlap`/`captionsOverlapping` duplicados entre `engine.cpp` (Android, no compila aquí) y `edit_session.cpp`.
-- Desglose de `app/studio/preview_worker.cpp` (~2.4k líneas) · `.dmg` en Mac limpio sin Homebrew ✗ · `233` ficheros sin formato normalizado · FX *animate* / *content-aware fill* ✗.
+- Desglose de `app/studio/preview_worker.cpp` (~2.4k líneas) · `.dmg` en Mac limpio sin Homebrew ✗ · `244` de 258 ficheros sin formato normalizado (`clang-format` 23.1.5 disponible vía `pip`) · FX *animate* / *content-aware fill* ✗.
