@@ -20,6 +20,8 @@
 #include "../core/timeline/timeline.h"
 #include "../core/timeline/clip.h"
 #include "gpu_skip.h"
+#include <android/log.h>
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -197,6 +199,235 @@ bool probarTuberiasSeparadas(const std::string& clip, const std::string& carpeta
           "el trabajo de exportación NO se enteró del cambio de archivo del visor");
     check(existe(run.ajustes.path), "el trabajo de exportación dejó su archivo");
     return true;
+}
+
+// ── el ensayo y el vaciado vigilados: ganchos de prueba ──────────────────
+
+// Los avisos del exportador (LOGW) se recogen con el gancho del sustituto
+// de <android/log.h>; pueden llegar desde cualquier hilo.
+std::mutex g_avisosMtx;
+std::vector<std::string> g_avisos;
+
+void capturarAviso(int prio, const char*, const char* msg) {
+    if (prio < ANDROID_LOG_WARN) return;
+    std::lock_guard lk(g_avisosMtx);
+    g_avisos.emplace_back(msg);
+}
+
+void limpiarAvisos() {
+    std::lock_guard lk(g_avisosMtx);
+    g_avisos.clear();
+}
+
+int avisosCon(const std::string& trozo) {
+    std::lock_guard lk(g_avisosMtx);
+    return int(std::count_if(g_avisos.begin(), g_avisos.end(),
+                             [&](const std::string& a) { return a.find(trozo) != std::string::npos; }));
+}
+
+// Una puerta: el gancho se queda dentro (como un controlador que no vuelve)
+// hasta que la prueba la abre.
+struct Puerta {
+    std::mutex m;
+    std::condition_variable cv;
+    bool abierta = false;
+    int dentro = 0;
+    void cruzar() {
+        std::unique_lock lk(m);
+        ++dentro;
+        cv.wait(lk, [this] { return abierta; });
+    }
+    void abrir() {
+        { std::lock_guard lk(m); abierta = true; }
+        cv.notify_all();
+    }
+    int cuantosDentro() {
+        std::lock_guard lk(m);
+        return dentro;
+    }
+};
+
+// Qué codificadores llegó a ensayar el gancho, en orden.
+struct Ensayados {
+    std::mutex m;
+    std::vector<std::string> nombres;
+    int anotar(const std::string& n) {
+        std::lock_guard lk(m);
+        nombres.push_back(n);
+        return int(nombres.size());
+    }
+    std::vector<std::string> copia() {
+        std::lock_guard lk(m);
+        return nombres;
+    }
+};
+
+// Espera a que no quede vivo ningún hilo vigilado (ensayo o vaciado).
+bool esperarHilosVigilados(int ms) {
+    for (int t = 0; t < ms; t += 5) {
+        if (encoderGuardStats().threadsAlive == 0) return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    return encoderGuardStats().threadsAlive == 0;
+}
+
+struct ResultadoH264 {
+    bool empezo = false, termino = false;
+    std::string codificador, error;
+    long long msBegin = 0, msFinish = 0;
+};
+
+// Exporta H.264 de verdad (12 fotogramas) midiendo begin() y finish().
+ResultadoH264 exportarH264Medido(const std::string& ruta, uint32_t w, uint32_t h) {
+    using Reloj = std::chrono::steady_clock;
+    auto ms = [](Reloj::time_point a) {
+        return (long long)std::chrono::duration_cast<std::chrono::milliseconds>(Reloj::now() - a).count();
+    };
+    ResultadoH264 res;
+    Exporter e;
+    ExportSettings s;
+    s.path = ruta;
+    s.width = w; s.height = h; s.fps = 24; s.audio = false;
+    s.startUs = 0; s.endUs = 500'000;
+    auto tl = std::make_shared<Timeline>();
+    const auto t0 = Reloj::now();
+    res.empezo = e.begin(s, tl, [](SourceId) { return std::string(); }, &res.error);
+    res.msBegin = ms(t0);
+    if (!res.empezo) return res;
+    res.codificador = e.videoEncoderName();
+    for (int64_t i = 0; i < e.totalFrames(); ++i) {
+        std::vector<uint8_t>* buf = e.acquire();
+        if (!buf) break;
+        for (size_t p = 0; p + 3 < buf->size(); p += 4) {
+            (*buf)[p + 0] = uint8_t(i * 20); (*buf)[p + 1] = 60; (*buf)[p + 2] = 180; (*buf)[p + 3] = 255;
+        }
+        e.submit(buf);
+    }
+    const auto t1 = Reloj::now();
+    res.termino = e.finish(&res.error);
+    res.msFinish = ms(t1);
+    return res;
+}
+
+void probarEnsayoVigilado(const std::string& carpeta) {
+    // a) el veredicto (puro, en todas las plataformas)
+    check(judgeEncoderTrial({"", 4, true}).empty(), "ensayo: 4 paquetes y vaciado completo → vale");
+    check(judgeEncoderTrial({"no abrió: x", 0, false}) == "no abrió: x", "ensayo: si no abre, el motivo es el suyo");
+    check(judgeEncoderTrial({"", 2, true}) == "entregó 2 de 4 paquetes", "ensayo: pocos paquetes → descartado");
+    check(judgeEncoderTrial({"", 4, false}) == "el vaciado no terminó", "ensayo: sin EOF → descartado");
+
+    dcoreLogHook() = capturarAviso;
+    const EncoderGuardStats base = encoderGuardStats();
+    check(base.threadsAlive == 0, "al empezar no hay hilos vigilados vivos");
+
+#if defined(_WIN32)
+    // b) ensayo que se cuelga, que falla al abrir y que entrega pocos
+    //    paquetes: por ORDEN de llegada (así vale con cualquier FFmpeg que
+    //    traiga al menos uno de NVENC/QSV/AMF).
+    {
+        auto puerta = std::make_shared<Puerta>();
+        auto ensayados = std::make_shared<Ensayados>();
+        HardwareEncoderTestHooks hooks;
+        hooks.trialDeadline = std::chrono::milliseconds(150);
+        hooks.trial = [puerta, ensayados](const std::string& n) -> EncoderTrialReport {
+            switch (ensayados->anotar(n)) {
+            case 1: puerta->cruzar(); return {"", 4, true};          // no vuelve a tiempo
+            case 2: return {"no abrió: simulado", 0, false};
+            case 3: return {"", 2, true};                            // pocos paquetes
+            default: return {"", 4, true};
+            }
+        };
+        setHardwareEncoderTestHooks(hooks);
+        hooks = {};   // la única copia de los ganchos es la del exportador
+        limpiarAvisos();   // la sección 6 ya ensayó el hardware de verdad
+
+        const ResultadoH264 r1 = exportarH264Medido(carpeta + "/vigilado1.mp4", 640, 360);
+        const std::vector<std::string> vistos = ensayados->copia();
+        if (vistos.empty()) {
+            std::printf("  (este FFmpeg no trae NVENC/QSV/AMF: el ensayo colgado se omite)\n");
+        } else {
+            check(r1.empezo && r1.termino && existe(carpeta + "/vigilado1.mp4"),
+                  "con un ensayo colgado la exportación termina (" + r1.codificador + " " + r1.error + ")");
+            for (const std::string& n : vistos)
+                check(r1.codificador != n, "el codificador descartado " + n + " no se usa");
+            if (vistos.size() >= 3)
+                check(!isWindowsHardwareEncoder(r1.codificador), "se cae al software (" + r1.codificador + ")");
+            // 3 ensayos como mucho: el plazo de 150 ms solo se agota en uno.
+            check(r1.msBegin < 3000, "begin() no se bloquea con el ensayo colgado (" +
+                                         std::to_string(r1.msBegin) + " ms)");
+            check(puerta->cuantosDentro() == 1, "el ensayo colgado sigue dentro de su hilo");
+            const EncoderGuardStats s1 = encoderGuardStats();
+            check(s1.trialsStuck == base.trialsStuck + 1, "se cuenta un ensayo que no volvió");
+            check(s1.threadsAlive == 1, "queda exactamente un hilo soltado vivo");
+            check(avisosCon(vistos[0] + " descartado en el ensayo (no respondió en 150 ms)") == 1,
+                  "aviso: el ensayo colgado se descarta por plazo");
+            check(avisosCon("el ensayo de " + vistos[0] + " se quedó dentro del controlador") == 1,
+                  "aviso: el hilo colgado queda registrado");
+            if (vistos.size() >= 2)
+                check(avisosCon(vistos[1] + " descartado en el ensayo (no abrió: simulado)") == 1,
+                      "aviso: el que no abre se descarta");
+            if (vistos.size() >= 3)
+                check(avisosCon(vistos[2] + " descartado en el ensayo (entregó 2 de 4 paquetes)") == 1,
+                      "aviso: el de pocos paquetes se descarta");
+
+            // Segunda exportación igual: la caché veta a los tres SIN ensayar.
+            const ResultadoH264 r2 = exportarH264Medido(carpeta + "/vigilado2.mp4", 640, 360);
+            check(r2.empezo && r2.termino, "la segunda exportación termina (" + r2.error + ")");
+            check(ensayados->copia().size() == vistos.size(), "la caché no vuelve a ensayar a ninguno");
+            check(avisosCon("(ya falló el ensayo en esta sesión)") == int(std::min<size_t>(vistos.size(), 3)),
+                  "aviso: los vetados por la caché lo dicen");
+            check(encoderGuardStats().trialsStuck == base.trialsStuck + 1, "no se suelta ningún hilo más");
+        }
+
+        // El hilo soltado vuelve DESPUÉS: libera su contexto y lo compartido.
+        clearHardwareEncoderTestHooks();
+        puerta->abrir();
+        check(esperarHilosVigilados(5000), "el hilo del ensayo soltado termina al abrir la puerta");
+        check(puerta.use_count() == 1 && ensayados.use_count() == 1,
+              "el hilo soltado no retiene el estado compartido al terminar");
+    }
+#endif
+
+    // c) el vaciado de la exportación de verdad que no vuelve: el gancho se
+    //    aplica a cualquier codificador (en Windows se rechaza el hardware en
+    //    el ensayo para que el codificador sea siempre el mismo software).
+    {
+        auto puerta = std::make_shared<Puerta>();
+        HardwareEncoderTestHooks hooks;
+        hooks.trial = [](const std::string&) -> EncoderTrialReport { return {"descartado por la prueba", 0, false}; };
+        hooks.beforeFlush = [puerta](const std::string&) { puerta->cruzar(); };
+        hooks.flushStall = std::chrono::milliseconds(300);
+        setHardwareEncoderTestHooks(hooks);
+        hooks = {};
+        limpiarAvisos();
+        const EncoderGuardStats antes = encoderGuardStats();
+        const std::string ruta = carpeta + "/vaciado_colgado.mp4";
+        const ResultadoH264 r = exportarH264Medido(ruta, 320, 180);
+        check(r.empezo, "begin() con el vaciado vigilado (" + r.error + ")");
+        check(!r.termino, "un vaciado que no vuelve hace fallar la exportación");
+        check(r.error.find("no terminó de vaciar") != std::string::npos, "el error lo explica (" + r.error + ")");
+        check(r.msFinish < 5000, "finish() no se bloquea (" + std::to_string(r.msFinish) + " ms)");
+        check(!existe(ruta) && !existe(ruta + ".parcial"), "no queda archivo a medias");
+        check(puerta->cuantosDentro() == 1, "el vaciado sigue dentro de su hilo");
+        const EncoderGuardStats s = encoderGuardStats();
+        check(s.flushesStuck == antes.flushesStuck + 1, "se cuenta un vaciado que no volvió");
+        check(s.threadsAlive == 1, "queda un hilo de vaciado soltado vivo");
+        check(avisosCon("no avanzó en 300 ms") == 1, "aviso: el vaciado colgado queda registrado");
+
+        // El Exporter ya no existe: el hilo soltado vacía y libera el
+        // contexto él solo al abrir la puerta.
+        clearHardwareEncoderTestHooks();
+        puerta->abrir();
+        check(esperarHilosVigilados(10000), "el hilo del vaciado soltado termina al abrir la puerta");
+        check(puerta.use_count() == 1, "el hilo del vaciado no retiene el estado compartido");
+
+        // Sin ganchos, la exportación normal sigue igual.
+        const ResultadoH264 n = exportarH264Medido(carpeta + "/tras_vigilado.mp4", 320, 180);
+        check(n.empezo && n.termino && existe(carpeta + "/tras_vigilado.mp4"),
+              "sin ganchos la exportación vuelve a ser la de siempre (" + n.codificador + " " + n.error + ")");
+    }
+    check(esperarHilosVigilados(10000), "no queda ningún hilo vigilado vivo");
+    dcoreLogHook() = nullptr;
 }
 
 } // namespace
@@ -397,6 +628,9 @@ int main(int argc, char** argv) {
         check(!existe(carpeta + "/normal.mp4.parcial"), "no queda el temporal .parcial");
         std::printf("  codificador H.264: 64x64 → %s · 640x360 → %s\n", chico.c_str(), normal.c_str());
     }
+
+    // ── 7. el ensayo y el vaciado vigilados, sin controlador colgado ─────
+    probarEnsayoVigilado(carpeta);
 
     std::filesystem::remove_all(carpeta, ec);
     std::printf("dcore_export_tests: %d comprobaciones, %d fallos\n", g_checks, g_fail);

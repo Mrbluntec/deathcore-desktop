@@ -122,9 +122,13 @@ graph TD
 
 - **Windows verificado en local** (10-dic, Windows 11 · MSVC 19.44 · Qt 6.10.3 · Vulkan SDK 1.4.363 · FFmpeg LGPL propio en `C:\ffmpeg-win` vía `-DDCORE_FFMPEG_DIR` · Radeon RX 580) ✓: `ctest` **37/37** con `DCORE_REQUIRE_GPU=1` · app y portátil (`tools/package_windows.ps1`, 458 MB, 89 `.spv`) arrancan con entorno limpio y capturan la ventana. Arreglos: ciclos de tipos QML en Qt 6.10 (`insp` → `Item`) · bucle de bindings de `tabs` en el inspector · `PathRenderer`: `resolveMode` del MSAA (AMD no resolvía) y layout depth+stencil · `blend_tests`: vaciar la caché de efectos antes de cerrar el device · pruebas de interfaz portables (`tests/studio_process.h`, `QProcess`) · exportador: sin codificador HW bajo 256×144, prueba previa con 4 s de límite y fallback (`h264_mf`/`libopenh264`), `rename` que reemplaza en Windows. Golden NO comparable (hashes de Apple Silicon; 118/120 difieren). Preparar el entorno: `tools/setup_windows_deps.ps1` (admin). Sin commit en GitHub ni push.
 
+- **Golden de Windows/AMD** (10-dic) ✓: `GOLDEN_REF=tests/golden/hashes-windows-amd.txt BUILD=build-win bash tools/golden.sh` → 120 casos idénticos, determinista en 2 pasadas (RX 580; vale solo para esa GPU/driver; `hashes.txt` de Mac intacto).
+- **Exportador con guardianes** (10-dic) ✓: la prueba HW y el vaciado final de NVENC/QSV/AMF corren vigilados (15 s sin paquetes → error explícito, hilo soltado y contado); ganchos `HardwareEncoderTestHooks` para probar tiempo agotado/pocos paquetes/fallo al abrir; `libopenh264` verificado. `ctest` 37/37.
+
 ### Siguiente paso / abierto
-- Golden propio de Windows/AMD (`BUILD=build-win bash tools/golden.sh --update` solo en una referencia separada; los hashes de Mac no valen aquí).
-- Exportador: la rama de tiempo agotado de la prueba HW no se ha podido forzar; un cuelgue real dentro del driver solo se evitaría con un proceso aparte.
+- Probar el portátil y el exportador en NVIDIA e Intel (solo se ha probado en AMD RX 580).
+- Sin cubrir: cuelgue de `avcodec_receive_packet` a mitad de la exportación (no en el vaciado); exigiría rehacer la propiedad del estado del hilo de vídeo.
+- `tools/check_format.sh` y `check_layers.py` sin pasar en Windows (faltan clang-format y python real).
 - **Motion Tools fase 2** ✓: ease bezier con influencia (`Interp::Bezier`, claves `oi`/`ii` en `.dcproj`, exacto en Lottie) y loop horneado (ciclo, ida y vuelta, acumular, continuar).
 - Motion Tools fase 3+: copiar/pegar ease · parámetros de Elastic/Bounce · alinear, nulls y rig de cámara · comps y formas · física 3D.
 - Aviso previo `Binding loop … "tabs"` en `InspectorPanel.qml` (ya salía en 0.2.0).

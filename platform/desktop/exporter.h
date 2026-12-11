@@ -15,6 +15,7 @@
 #include "../../core/timeline/timeline.h"
 #include "../../core/time/frame_rate.h"
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <deque>
 #include <functional>
@@ -82,6 +83,41 @@ bool isWindowsHardwareEncoder(const std::string& name);
 // ¿Puede ese codificador con ese tamaño? Siempre true si no es hardware de Windows.
 bool hardwareEncoderFits(const std::string& name, uint32_t width, uint32_t height);
 
+// Lo que observó el ensayo de un codificador (abrir + unos fotogramas + vaciar).
+struct EncoderTrialReport {
+    std::string error;        // fallo duro (no abrió, rechazó un fotograma…); "" si ninguno
+    int64_t packets = 0;      // paquetes entregados en total
+    bool drained = false;     // el vaciado llegó a AVERROR_EOF
+};
+// Veredicto del ensayo: "" = el codificador vale; si no, el motivo.
+std::string judgeEncoderTrial(const EncoderTrialReport& r);
+
+// ── punto de sustitución para las PRUEBAS (nadie lo usa en producción) ──
+// Sin ganchos (lo normal), el ensayo es el de FFmpeg con el plazo de
+// producción y el vaciado vigilado solo se aplica a NVENC/QSV/AMF.
+//  · trial: sustituye el cuerpo del ensayo; corre en el hilo del ensayo y
+//    puede bloquearse más allá del plazo (así se ejercita el hilo soltado).
+//  · beforeFlush: corre en el hilo del vaciado vigilado, antes de vaciar;
+//    con él, el vaciado vigilado se aplica a CUALQUIER codificador.
+// Instalar o quitar los ganchos vacía la caché de ensayos del proceso.
+struct HardwareEncoderTestHooks {
+    std::function<EncoderTrialReport(const std::string& encoder)> trial;
+    std::chrono::milliseconds trialDeadline{0};   // 0 = el de producción
+    std::function<void(const std::string& encoder)> beforeFlush;
+    std::chrono::milliseconds flushStall{0};      // 0 = el de producción
+};
+void setHardwareEncoderTestHooks(HardwareEncoderTestHooks hooks);
+void clearHardwareEncoderTestHooks();
+
+// Contadores del proceso: ensayos y vaciados que no volvieron a tiempo (sus
+// hilos se soltaron) y cuántos hilos vigilados siguen vivos ahora mismo.
+struct EncoderGuardStats {
+    int trialsStuck = 0;
+    int flushesStuck = 0;
+    int threadsAlive = 0;
+};
+EncoderGuardStats encoderGuardStats();
+
 class Exporter {
 public:
     using PathLookup = std::function<std::string(SourceId)>;
@@ -118,6 +154,11 @@ public:
 private:
     struct Impl;
     void videoLoop();
+    // Vaciado final de un codificador por hardware de Windows en un hilo
+    // vigilado: si pasa kFlushStall sin un solo paquete, el hilo se suelta
+    // (con el contexto, que libera él) y la exportación falla con aviso en
+    // lugar de quedarse colgada. false = no terminó (failed_ o cancel_).
+    bool flushVideoGuarded();
     // Secuencia de PNG / OpenEXR (una imagen por fotograma, sin audio).
     bool beginPngSequence(const ExportSettings& s, std::shared_ptr<const Timeline> tl, PathLookup paths, std::string* error);
     void pngLoop();

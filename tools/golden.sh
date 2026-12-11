@@ -25,7 +25,11 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD="${BUILD:-$ROOT/build}"
-REF="$ROOT/tests/golden/hashes.txt"
+# Los hashes dependen de la GPU y del driver: la referencia de macOS (Apple
+# Silicon) no vale en otra máquina. GOLDEN_REF=<fichero> usa una propia, p. ej.
+# GOLDEN_REF=tests/golden/hashes-windows-amd.txt (relativa al repositorio).
+REF="${GOLDEN_REF:-$ROOT/tests/golden/hashes.txt}"
+[[ "$REF" != /* && ! "$REF" =~ ^[A-Za-z]: ]] && REF="$ROOT/$REF"
 RENDER="$BUILD/dcore_render_still"
 
 UPDATE=0

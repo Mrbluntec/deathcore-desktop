@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <cstring>
+#include <system_error>
 #include <type_traits>
 
 extern "C" {
@@ -93,6 +94,11 @@ std::vector<T> supported(const AVCodec* c, AVCodecConfig what) {
 // codificador que se colgó no se vuelve a tocar.
 constexpr int kTrialFrames = 4;                                   // más que el retardo del codificador
 constexpr std::chrono::milliseconds kTrialDeadline{4000};
+// Vaciado vigilado de la exportación de verdad: el mismo bucle sin límite de
+// ff_amf_receive_packet puede quedarse esperando al final del archivo. Lo que
+// cuenta es el tiempo SIN PROGRESO (ni un paquete), no el total: un vaciado
+// largo pero vivo nunca se corta.
+constexpr std::chrono::milliseconds kFlushStall{15000};
 
 struct TrialOutcome {
     std::mutex m;
@@ -102,26 +108,40 @@ struct TrialOutcome {
     std::string why;
 };
 
-std::mutex g_trialMtx;
+using TrialBody = std::function<EncoderTrialReport(const std::string&)>;
+using FlushHook = std::function<void(const std::string&)>;
+
+std::mutex g_trialMtx;                      // guarda la caché, los contadores y los ganchos
 std::map<std::string, bool> g_trialCache;   // clave → ¿pasó el ensayo?
 int g_trialsStuck = 0;                      // ensayos que no volvieron (hilos dentro del controlador)
+int g_flushesStuck = 0;                     // vaciados que no volvieron
+HardwareEncoderTestHooks g_hooks;           // vacío en producción
+// Hilos vigilados (ensayo o vaciado) vivos. Cada hilo lo baja como ÚLTIMA
+// acción, cuando ya soltó todo lo compartido: llegar a 0 significa que no
+// queda nadie que pueda tocar un contexto de FFmpeg ni el estado compartido.
+std::atomic<int> g_guardThreads{0};
 
-// Cuerpo del ensayo. Es DUEÑO de ctx y opts: los libera siempre, también si
-// quien lo lanzó ya dejó de esperarlo.
-void runTrial(AVCodecContext* ctx, AVDictionary* opts, std::shared_ptr<TrialOutcome> out) {
-    std::string why;
-    int64_t packets = 0;
-    bool eof = false;
+std::chrono::milliseconds trialDeadline(const HardwareEncoderTestHooks& h) {
+    return h.trialDeadline.count() > 0 ? h.trialDeadline : kTrialDeadline;
+}
+std::chrono::milliseconds flushStall(const HardwareEncoderTestHooks& h) {
+    return h.flushStall.count() > 0 ? h.flushStall : kFlushStall;
+}
+
+// El ensayo de verdad: abre ctx y le pasa kTrialFrames fotogramas grises y el
+// vaciado. Solo observa; el veredicto lo da judgeEncoderTrial.
+EncoderTrialReport ffmpegTrial(AVCodecContext* ctx, AVDictionary** opts) {
+    EncoderTrialReport rep;
     AVFrame* frame = av_frame_alloc();
     AVPacket* pkt = av_packet_alloc();
-    int r = avcodec_open2(ctx, ctx->codec, &opts);
-    if (r < 0) why = "no abrió: " + avErr(r);
-    else if (!frame || !pkt) why = "sin memoria";
+    int r = avcodec_open2(ctx, ctx->codec, opts);
+    if (r < 0) rep.error = "no abrió: " + avErr(r);
+    else if (!frame || !pkt) rep.error = "sin memoria";
     else {
         frame->format = ctx->pix_fmt;
         frame->width = ctx->width;
         frame->height = ctx->height;
-        if ((r = av_frame_get_buffer(frame, 0)) < 0) why = "sin memoria: " + avErr(r);
+        if ((r = av_frame_get_buffer(frame, 0)) < 0) rep.error = "sin memoria: " + avErr(r);
         else {
             // Gris medio en todos los planos (8 bits: NV12/YUV420P).
             for (int p = 0; p < AV_NUM_DATA_POINTERS && frame->data[p]; ++p) {
@@ -132,37 +152,51 @@ void runTrial(AVCodecContext* ctx, AVDictionary* opts, std::shared_ptr<TrialOutc
                 for (;;) {
                     const int rr = avcodec_receive_packet(ctx, pkt);
                     if (rr == AVERROR(EAGAIN)) return true;
-                    if (rr == AVERROR_EOF) { eof = true; return true; }
-                    if (rr < 0) { why = "falló al codificar: " + avErr(rr); return false; }
-                    ++packets;
+                    if (rr == AVERROR_EOF) { rep.drained = true; return true; }
+                    if (rr < 0) { rep.error = "falló al codificar: " + avErr(rr); return false; }
+                    ++rep.packets;
                     av_packet_unref(pkt);
                 }
             };
             bool ok = true;
             for (int i = 0; i < kTrialFrames && ok; ++i) {
                 frame->pts = i;
-                if ((r = avcodec_send_frame(ctx, frame)) < 0) { why = "rechazó un fotograma: " + avErr(r); ok = false; }
+                if ((r = avcodec_send_frame(ctx, frame)) < 0) { rep.error = "rechazó un fotograma: " + avErr(r); ok = false; }
                 else ok = receive();
             }
             if (ok) {
-                if ((r = avcodec_send_frame(ctx, nullptr)) < 0) why = "no se pudo vaciar: " + avErr(r);
-                else if (receive() && !eof) why = "el vaciado no terminó";
+                if ((r = avcodec_send_frame(ctx, nullptr)) < 0) rep.error = "no se pudo vaciar: " + avErr(r);
+                else receive();
             }
-            if (why.empty() && packets < kTrialFrames)
-                why = "entregó " + std::to_string(packets) + " de " + std::to_string(kTrialFrames) + " paquetes";
         }
     }
     av_packet_free(&pkt);
     av_frame_free(&frame);
-    av_dict_free(&opts);
-    avcodec_free_context(&ctx);
+    return rep;
+}
+
+// Cuerpo del hilo del ensayo. Es DUEÑO de ctx y opts: los libera siempre,
+// también si quien lo lanzó ya dejó de esperarlo. Los parámetros se mueven a
+// locales de un bloque para que todo lo compartido (out, el gancho y lo que
+// capture) esté soltado ANTES de bajar g_guardThreads.
+void runTrial(AVCodecContext* ctx, AVDictionary* opts, std::shared_ptr<TrialOutcome> outArg,
+              TrialBody bodyArg, std::string name) {
     {
-        std::lock_guard lk(out->m);
-        out->done = true;
-        out->ok = why.empty();
-        out->why = why;
+        const std::shared_ptr<TrialOutcome> out = std::move(outArg);
+        const TrialBody body = std::move(bodyArg);
+        const EncoderTrialReport rep = body ? body(name) : ffmpegTrial(ctx, &opts);
+        const std::string why = judgeEncoderTrial(rep);
+        av_dict_free(&opts);
+        avcodec_free_context(&ctx);
+        {
+            std::lock_guard lk(out->m);
+            out->done = true;
+            out->ok = why.empty();
+            out->why = why;
+        }
+        out->cv.notify_all();
     }
-    out->cv.notify_all();
+    g_guardThreads.fetch_sub(1, std::memory_order_acq_rel);
 }
 
 // Ensaya el codificador configurado en ctx (sin abrir). Toma la propiedad de
@@ -171,6 +205,8 @@ bool trialEncoder(AVCodecContext* ctx, AVDictionary* opts, const std::string& na
     const AVPixFmtDescriptor* pd = av_pix_fmt_desc_get(ctx->pix_fmt);
     const std::string key = name + "|" + std::to_string(ctx->width) + "x" + std::to_string(ctx->height) +
                             "|" + (pd ? pd->name : "?");
+    TrialBody body;
+    std::chrono::milliseconds deadline;
     {
         std::lock_guard lk(g_trialMtx);
         if (const auto it = g_trialCache.find(key); it != g_trialCache.end()) {
@@ -179,13 +215,27 @@ bool trialEncoder(AVCodecContext* ctx, AVDictionary* opts, const std::string& na
             if (!it->second) *why = "ya falló el ensayo en esta sesión";
             return it->second;
         }
+        body = g_hooks.trial;
+        deadline = trialDeadline(g_hooks);
     }
     auto out = std::make_shared<TrialOutcome>();
-    std::thread worker(runTrial, ctx, opts, out);
+    g_guardThreads.fetch_add(1, std::memory_order_acq_rel);
+    std::thread worker;
+    try {
+        worker = std::thread(runTrial, ctx, opts, out, std::move(body), name);
+    } catch (const std::system_error& e) {
+        // Sin hilo no hay ensayo: el codificador no se usa (y no se cachea:
+        // la falta de hilos es del momento, no del codificador).
+        g_guardThreads.fetch_sub(1, std::memory_order_acq_rel);
+        av_dict_free(&opts);
+        avcodec_free_context(&ctx);
+        *why = std::string("no se pudo lanzar el ensayo: ") + e.what();
+        return false;
+    }
     bool done = false, ok = false;
     {
         std::unique_lock lk(out->m);
-        done = out->cv.wait_for(lk, kTrialDeadline, [&] { return out->done; });
+        done = out->cv.wait_for(lk, deadline, [&] { return out->done; });
         if (done) { ok = out->ok; *why = out->why; }
     }
     if (done) {
@@ -196,7 +246,7 @@ bool trialEncoder(AVCodecContext* ctx, AVDictionary* opts, const std::string& na
         // y el codificador queda vetado para el resto del proceso. Se avisa:
         // no es un fallo silencioso.
         worker.detach();
-        *why = "no respondió en " + std::to_string(kTrialDeadline.count()) + " ms";
+        *why = "no respondió en " + std::to_string(deadline.count()) + " ms";
     }
     std::lock_guard lk(g_trialMtx);
     g_trialCache[key] = ok;
@@ -206,6 +256,57 @@ bool trialEncoder(AVCodecContext* ctx, AVDictionary* opts, const std::string& na
              name.c_str(), g_trialsStuck);
     }
     return ok;
+}
+
+// ── vaciado vigilado del codificador de video ──────────────────────────────
+// Estado que comparten el hilo de video y el del vaciado. El último que lo
+// suelta libera el contexto y los paquetes que nadie llegó a escribir: si el
+// vaciado se abandona, el hilo soltado lo libera al volver (si vuelve).
+struct EncoderFlush {
+    std::mutex m;
+    std::condition_variable cv;
+    AVCodecContext* ctx = nullptr;          // dueño desde que se entrega
+    std::deque<AVPacket*> packets;          // vaciados y aún no escritos
+    bool done = false;
+    std::string error;
+
+    EncoderFlush() = default;
+    EncoderFlush(const EncoderFlush&) = delete;
+    EncoderFlush& operator=(const EncoderFlush&) = delete;
+    ~EncoderFlush() {
+        for (AVPacket* p : packets) av_packet_free(&p);
+        avcodec_free_context(&ctx);
+    }
+};
+
+void runFlush(std::shared_ptr<EncoderFlush> stArg, FlushHook hookArg, std::string name) {
+    {
+        const std::shared_ptr<EncoderFlush> st = std::move(stArg);
+        const FlushHook hook = std::move(hookArg);
+        if (hook) hook(name);
+        std::string error;
+        avcodec_send_frame(st->ctx, nullptr);
+        AVPacket* pkt = av_packet_alloc();
+        if (!pkt) error = "sin memoria para vaciar el codificador";
+        while (pkt) {
+            const int r = avcodec_receive_packet(st->ctx, pkt);
+            if (r == AVERROR(EAGAIN) || r == AVERROR_EOF) break;
+            if (r < 0) { error = "el codificador de video falló: " + avErr(r); break; }
+            AVPacket* q = av_packet_alloc();
+            if (!q) { error = "sin memoria para vaciar el codificador"; break; }
+            av_packet_move_ref(q, pkt);
+            { std::lock_guard lk(st->m); st->packets.push_back(q); }
+            st->cv.notify_all();
+        }
+        av_packet_free(&pkt);
+        {
+            std::lock_guard lk(st->m);
+            st->done = true;
+            st->error = std::move(error);
+        }
+        st->cv.notify_all();
+    }
+    g_guardThreads.fetch_sub(1, std::memory_order_acq_rel);
 }
 } // namespace
 
@@ -224,6 +325,27 @@ bool hardwareEncoderFits(const std::string& name, uint32_t width, uint32_t heigh
     // justo el tamaño con el que se colgó el vaciado). Por debajo, el
     // software es instantáneo y no hay nada que ganar arriesgando.
     return width >= kHardwareMinWidth && height >= kHardwareMinHeight;
+}
+
+std::string judgeEncoderTrial(const EncoderTrialReport& r) {
+    if (!r.error.empty()) return r.error;
+    if (!r.drained) return "el vaciado no terminó";
+    if (r.packets < kTrialFrames)
+        return "entregó " + std::to_string(r.packets) + " de " + std::to_string(kTrialFrames) + " paquetes";
+    return {};
+}
+
+void setHardwareEncoderTestHooks(HardwareEncoderTestHooks hooks) {
+    std::lock_guard lk(g_trialMtx);
+    g_hooks = std::move(hooks);
+    g_trialCache.clear();   // los veredictos anteriores salieron de otro ensayo
+}
+
+void clearHardwareEncoderTestHooks() { setHardwareEncoderTestHooks({}); }
+
+EncoderGuardStats encoderGuardStats() {
+    std::lock_guard lk(g_trialMtx);
+    return {g_trialsStuck, g_flushesStuck, g_guardThreads.load(std::memory_order_acquire)};
 }
 
 int64_t exportBitrate(const ExportSettings& s) {
@@ -1015,9 +1137,95 @@ void Exporter::videoLoop() {
         encoded_.store(index);
         progressCv_.notify_all();
     }
-    drain(true);
+    bool guarded = false;
+    {
+        std::lock_guard lk(g_trialMtx);
+        guarded = isWindowsHardwareEncoder(videoEncName_) || static_cast<bool>(g_hooks.beforeFlush);
+    }
+    if (guarded) {
+        if (!flushVideoGuarded()) return;
+    } else {
+        drain(true);
+    }
     encoded_.store(total_);
     progressCv_.notify_all();
+}
+
+bool Exporter::flushVideoGuarded() {
+    FlushHook hook;
+    std::chrono::milliseconds stall;
+    {
+        std::lock_guard lk(g_trialMtx);
+        hook = g_hooks.beforeFlush;
+        stall = flushStall(g_hooks);
+    }
+    // El contexto pasa al estado compartido: desde aquí solo lo toca el hilo
+    // del vaciado, y lo libera el último que suelte el estado.
+    const AVRational encTb = d_->venc->time_base;
+    auto st = std::make_shared<EncoderFlush>();
+    st->ctx = d_->venc;
+    d_->venc = nullptr;
+    g_guardThreads.fetch_add(1, std::memory_order_acq_rel);
+    std::thread worker;
+    try {
+        worker = std::thread(runFlush, st, std::move(hook), videoEncName_);
+    } catch (const std::system_error& e) {
+        g_guardThreads.fetch_sub(1, std::memory_order_acq_rel);
+        fail(std::string("no se pudo lanzar el vaciado del codificador: ") + e.what());
+        return false;
+    }
+    auto lastProgress = std::chrono::steady_clock::now();
+    for (;;) {
+        std::deque<AVPacket*> batch;
+        bool finished = false;
+        std::string error;
+        {
+            std::unique_lock lk(st->m);
+            st->cv.wait_for(lk, std::chrono::milliseconds(50), [&] { return !st->packets.empty() || st->done; });
+            batch.swap(st->packets);
+            finished = st->done;
+            if (finished) error = st->error;
+        }
+        const auto now = std::chrono::steady_clock::now();
+        if (!batch.empty()) lastProgress = now;
+        bool wrote = true;
+        while (!batch.empty()) {
+            AVPacket* p = batch.front();
+            batch.pop_front();
+            if (wrote) {
+                av_packet_rescale_ts(p, encTb, d_->vst->time_base);
+                p->stream_index = d_->vst->index;
+                std::lock_guard mk(muxMtx_);
+                const int w = av_interleaved_write_frame(d_->oc, p);
+                if (w < 0) { fail("no se pudo escribir el video: " + avErr(w)); wrote = false; }
+            }
+            av_packet_free(&p);
+        }
+        if (finished) {
+            worker.join();
+            if (!error.empty()) fail(error);
+            return wrote && error.empty();
+        }
+        if (!wrote || cancel_.load()) {
+            // El vaciado sigue en su hilo y ya no hace falta: se suelta (libera
+            // el contexto él mismo al terminar).
+            worker.detach();
+            return false;
+        }
+        if (now - lastProgress >= stall) {
+            worker.detach();
+            int stuck = 0;
+            {
+                std::lock_guard lk(g_trialMtx);
+                stuck = ++g_flushesStuck;
+            }
+            LOGW("exportar: el vaciado de %s no avanzó en %lld ms; se suelta su hilo (%d en este proceso)",
+                 videoEncName_.c_str(), static_cast<long long>(stall.count()), stuck);
+            fail("el codificador " + videoEncName_ + " no terminó de vaciar en " +
+                 std::to_string(stall.count()) + " ms (el controlador no responde)");
+            return false;
+        }
+    }
 }
 
 // ── sonoridad: pase de medición (sin codificar) ────────────────────────
