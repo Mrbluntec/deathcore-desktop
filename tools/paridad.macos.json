@@ -1,9 +1,9 @@
 {
-  "maquina": "Mac Apple Silicon · Qt 6.11.2 (aqt) · MoltenVK · Vulkan por Homebrew",
-  "commit_verificado": "e9c171e",
-  "fecha": "2026-12-10",
-  "pruebas": "41/41 suites · golden 120/120 (hashes.txt) · atajos 77/77 · capas ok",
-  "artefactos": "dist/macos/Deathcore Studio.app + .dmg",
-  "en_su_sistema": "/Applications/Deathcore Studio.app (instalada; copia anterior a la Papelera)",
-  "accion_pendiente": "zsh tools/preparar_macos.sh  (recompila en HEAD, corre 41/41 + golden, empaqueta en dist/macos/, reinstala en /Applications y registra el MCP)"
+  "maquina": "Mac Apple Silicon (M3 Pro) · Qt 6.11.2 (aqt) · MoltenVK · Vulkan por Homebrew",
+  "commit_verificado": "3ae2a66",
+  "fecha": "2026-12-11",
+  "pruebas": "41/41 suites con DCORE_REQUIRE_GPU=1 (incluye mcp, i18n, studio_ui, export) · golden 120/120 · atajos 77/77 · capas ok · traducciones ok · arranque real por MCP: color_match, texto 3D, formas y exportación H.264 1080p (240 fotogramas + AAC) verificados",
+  "artefactos": "~/DeathcoreDist/macos/Deathcore Studio.app + DeathcoreStudio-1.1.0.dmg (empaquetado fuera del exFAT)",
+  "en_su_sistema": "/Applications/Deathcore Studio.app 1.1.0 (firma estricta ok; MCP 181 órdenes; copia anterior a la Papelera)",
+  "accion_pendiente": ""
 }
