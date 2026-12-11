@@ -79,10 +79,15 @@ echo "== Pruebas (GPU exigida)"
 DCORE_REQUIRE_GPU=1 ctest --test-dir "$BUILD" --output-on-failure
 
 # ── 4. Empaquetar en el cajón del Mac ─────────────────────────────────────
-echo "== Empaquetando en dist/macos/"
-DIST="$ROOT/dist/macos" BUILD="$BUILD" bash "$ROOT/tools/package_macos.sh" --dmg
+# DIST FUERA del volumen del repo: el repo vive en exFAT y ahí install_name_tool
+# no puede renombrar ficheros y macdeployqt tarda casi una hora y acaba fallando
+# (APFS: minutos). Se puede cambiar con DIST=<carpeta en APFS>.
+DIST_MAC=${DIST:-$HOME/DeathcoreDist/macos}
+mkdir -p "$DIST_MAC"
+echo "== Empaquetando en $DIST_MAC"
+DIST="$DIST_MAC" BUILD="$BUILD" bash "$ROOT/tools/package_macos.sh" --dmg
 
-APP="$ROOT/dist/macos/Deathcore Studio.app"
+APP="$DIST_MAC/Deathcore Studio.app"
 [[ -d "$APP" ]] || { echo "No se generó $APP" >&2; exit 1; }
 
 # ── 5. Instalar en /Applications ──────────────────────────────────────────
@@ -92,8 +97,8 @@ if [[ $INSTALAR -eq 1 ]]; then
     if [[ -d "$DEST" ]]; then
         # La copia anterior se manda a la Papelera (recuperable), no se borra.
         SELLO=$(date +%Y%m%d-%H%M%S)
-        osascript -e "tell application \"Finder\" to delete POSIX file \"$DEST\"" >/dev/null 2>&1 \
-            || rm -rf "$DEST"
+        # (mv a la Papelera: recuperable; nunca rm -rf de una app que ya funciona)
+        mv "$DEST" "$HOME/.Trash/Deathcore Studio $SELLO.app"
         echo "   copia anterior enviada a la Papelera ($SELLO)"
     fi
     ditto "$APP" "$DEST"
@@ -117,5 +122,5 @@ fi
 echo
 echo "== LISTO · Mac en $COMMIT"
 echo "   app      : /Applications/Deathcore Studio.app"
-echo "   paquete  : dist/macos/"
+echo "   paquete  : $DIST_MAC"
 echo "   Recuerda : actualizar tools/paridad.macos.json (su propio fichero)"

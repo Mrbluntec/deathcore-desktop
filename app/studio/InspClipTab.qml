@@ -220,7 +220,7 @@ ColumnLayout {
             TextButton {
                 visible: !!pane.insp.clipData && pane.insp.clipData.kind === "video"
                 Layout.fillWidth: true
-                iconName: "refresh"
+                iconName: "sync"
                 kind: (pane.insp.clipData && pane.insp.clipData.reversed) ? "accent" : "default"
                 text: (pane.insp.clipData && pane.insp.clipData.reversed) ? qsTr("Normal") : qsTr("Invertir")
                 ToolTip.text: qsTr("Invierte el sentido de reproducción del clip")
@@ -230,7 +230,7 @@ ColumnLayout {
                 visible: !!pane.insp.clipData && pane.insp.clipData.kind === "video"
                 Layout.fillWidth: true
                 Layout.columnSpan: 2
-                iconName: "audio"
+                iconName: "volume"
                 text: qsTr("Separar audio a pista A")
                 ToolTip.text: qsTr("Silencia el video y extrae el audio sincronizado a una pista independiente")
                 onClicked: Studio.detachAudio(pane.insp.clipId)
