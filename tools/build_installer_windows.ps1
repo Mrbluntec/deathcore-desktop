@@ -3,6 +3,11 @@
 #   powershell -ExecutionPolicy Bypass -File tools/build_installer_windows.ps1 [-Version 1.1.0-beta.1] [-SkipPackage]
 #   → dist/windows/DeathcoreStudio-Setup-<versión>-x64.exe
 #
+# Sin -Version se usa la versión del PROYECTO (project(DeathcoreDesktop VERSION …)
+# de CMakeLists.txt): es la única fuente. Si se rotula a mano, la app sigue
+# diciendo otra cosa — pasó: el instalador decía 1.1.0-beta.1 y la app «1.0.0»,
+# porque CMake iba por 1.0.0 y el .iss recibía la etiqueta por parámetro.
+#
 # Necesita Inno Setup 6 (winget install JRSoftware.InnoSetup) y lo mismo que
 # tools/package_windows.ps1 (BUILD apunta al directorio de compilación).
 #
@@ -10,7 +15,7 @@
 # macOS (dist/macos/) no se mezcle con él: el volumen del repo lo comparten
 # las dos máquinas.
 param(
-    [string]$Version = "1.1.0-beta.1",
+    [string]$Version = "",
     [switch]$SkipPackage
 )
 $ErrorActionPreference = "Stop"
@@ -20,6 +25,18 @@ $Dist = if ($env:DIST) { $env:DIST } else { Join-Path $Root "dist\windows" }
 $Src = Join-Path $Dist "Deathcore Studio"
 
 function Say($msg) { Write-Host "[instalador] $msg" }
+
+# ── Versión: la del proyecto, salvo que se pida otra ──────────────────────
+if (-not $Version) {
+    $cmakeLists = Join-Path $Root "CMakeLists.txt"
+    $texto = Get-Content $cmakeLists -Raw
+    if ($texto -match 'project\s*\(\s*DeathcoreDesktop\s+VERSION\s+([0-9]+\.[0-9]+\.[0-9]+)') {
+        $Version = $Matches[1]
+        Say "Versión del proyecto (CMakeLists.txt): $Version"
+    } else {
+        throw "No se pudo leer la versión del proyecto en $cmakeLists."
+    }
+}
 
 # Versión numérica para el recurso del .exe: 1.1.0-beta.1 -> 1.1.0.1
 if ($Version -notmatch '^(\d+)\.(\d+)\.(\d+)(?:-[A-Za-z]+\.(\d+))?$') {

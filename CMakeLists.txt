@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(DeathcoreDesktop VERSION 1.0.0 LANGUAGES CXX)
+project(DeathcoreDesktop VERSION 1.1.0 LANGUAGES CXX)
 
 # Deathcore Studio para escritorio (macOS Apple Silicon y Windows).
 # ETAPA 1: núcleo (línea de tiempo, proyecto, deshacer) y sus pruebas, sin GPU.
@@ -682,6 +682,38 @@ if(DCORE_BUILD_TESTS)
             get_filename_component(DCORE_VULKAN_LIBDIR "${Vulkan_LIBRARY}" DIRECTORY)
             set_tests_properties(dcore_blend_tests PROPERTIES
                 ENVIRONMENT "DYLD_FALLBACK_LIBRARY_PATH=${DCORE_VULKAN_LIBDIR}")
+        endif()
+    endif()
+
+    # ── Qt en el PATH de las PRUEBAS (Windows) ─────────────────────────────
+    # Los ejecutables de prueba se enlazan con Qt POR NOMBRE: si el bin de Qt no
+    # está en el PATH aparece un diálogo modal («no se encontró Qt6Core.dll»)
+    # que BLOQUEA la prueba hasta que alguien pulsa Aceptar — y `ctest` se
+    # queda colgado sin decir por qué. Se les da el PATH del Qt con el que se
+    # compiló. (Las DLL de FFmpeg no hacen falta aquí: se copian junto a los
+    # .exe, que es más robusto que depender del entorno del shell.)
+    #
+    # Van por nombre y no por "todas las pruebas": las de núcleo no enlazan Qt
+    # y no necesitan nada. Si alguien añade una prueba con Qt, la añade aquí.
+    if(WIN32 AND TARGET Qt6::Core)
+        set(_dcore_qt_bin "")
+        foreach(_cfg RELEASE DEBUG RELWITHDEBINFO MINSIZEREL)
+            get_target_property(_qt_core_loc Qt6::Core IMPORTED_LOCATION_${_cfg})
+            if(_qt_core_loc AND NOT _qt_core_loc MATCHES "-NOTFOUND$")
+                get_filename_component(_dcore_qt_bin "${_qt_core_loc}" DIRECTORY)
+                break()
+            endif()
+        endforeach()
+        if(_dcore_qt_bin)
+            foreach(_t dcore_shape_tests dcore_shape_gpu_tests dcore_expressions_tests
+                       dcore_studio_ui_tests dcore_shortcut_tests dcore_mcp_tests
+                       dcore_i18n_tests)
+                if(TEST "${_t}")
+                    set_tests_properties(${_t} PROPERTIES
+                        ENVIRONMENT "PATH=${_dcore_qt_bin};$ENV{PATH}")
+                endif()
+            endforeach()
+            message(STATUS "dcore: PATH de Qt para las pruebas: ${_dcore_qt_bin}")
         endif()
     endif()
 endif()
