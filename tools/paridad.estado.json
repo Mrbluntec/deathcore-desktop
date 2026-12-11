@@ -1,46 +1,38 @@
 {
   "_comentario": [
-    "Estado verificado de CADA plataforma, para que un cambio hecho en una se",
-    "aplique en la otra o quede anotado como pendiente en el sistema que le toca.",
-    "Lo lee tools/paridad.py. Se actualiza a mano después de cada verificación.",
-    "Un commit aquí es la PRUEBA de que esa plataforma está al día: no es una",
-    "intención, es un hecho medido (ctest, golden, app instalada)."
+    "Reglas y capas COMPARTIDAS de la paridad entre plataformas (cambian poco).",
+    "El estado verificado de cada plataforma vive en SU PROPIO fichero, para que",
+    "lo que se haga en una máquina no choque en git con lo de la otra:",
+    "  tools/paridad.windows.json  (solo se edita desde Windows)",
+    "  tools/paridad.macos.json    (solo se edita desde el Mac)",
+    "Lo lee tools/paridad.py. Un commit ahí es la PRUEBA de que esa plataforma",
+    "está al día: no es una intención, es un hecho medido (ctest, golden, app)."
   ],
-
-  "plataformas": {
-    "windows": {
-      "maquina": "Windows 11 · MSVC 19.44 · Qt 6.10.3 · Vulkan SDK 1.4.363 · Radeon RX 580",
-      "commit_verificado": "ed61938",
-      "fecha": "2026-12-11",
-      "pruebas": "ctest 40/40 con DCORE_REQUIRE_GPU=1 y PATH MÍNIMO (sin Qt ni FFmpeg del sistema) · MCP 58/58 comprobaciones (181 órdenes) · golden 120/120 · cero omitidas · app empaquetada capturada y reportando 1.1.0",
-      "artefactos": "dist/windows/DeathcoreStudio-Setup-1.1.0-x64.exe (75 MB · SHA-256 1C4584FEC365E96031C1524C6D19496CC2BEA24097AD2C231068A4F170F06591) + DeathcoreStudio-Windows-x64.zip (105 MB · SHA-256 E5939CD08DDFA47152C1659985749F65611E21A4A26680F82DF5CDE1BA8FB298) + carpeta portátil (89 .spv)",
-      "en_su_sistema": "instalador y portátil probados (instalar, arrancar, desinstalar)",
-      "gpus_probadas": [
-        "Radeon RX 580: golden 120/120 (referencia propia, hashes-windows-amd.txt)",
-        "GeForce GTX 1660 Ti (6 GB): app + export con h264_nvenc (1920x1080, 366 fotogramas en 4,5 s = 82 fps, 2,7x tiempo real) · SIN referencia golden (se omite)"
-      ],
-      "accion_pendiente": ""
-    },
-
-    "macos": {
-      "maquina": "Mac Apple Silicon · Qt 6.11.2 (aqt) · MoltenVK · Vulkan por Homebrew",
-      "commit_verificado": "e9c171e",
-      "fecha": "2026-12-10",
-      "pruebas": "41/41 suites · golden 120/120 (hashes.txt) · atajos 77/77 · capas ok",
-      "artefactos": "dist/macos/Deathcore Studio.app + .dmg",
-      "en_su_sistema": "/Applications/Deathcore Studio.app (instalada; copia anterior a la Papelera)",
-      "accion_pendiente": "zsh tools/preparar_macos.sh  (recompila en HEAD, corre 41/41 + golden, empaqueta en dist/macos/, reinstala en /Applications y registra el MCP)"
-    }
-  },
-
   "capas": {
     "compartida": [
-      "core", "engine", "render", "platform", "shaders", "assets/shaders",
-      "app", "tests", "CMakeLists.txt", "cmake"
+      "core",
+      "engine",
+      "render",
+      "platform",
+      "shaders",
+      "assets/shaders",
+      "app",
+      "tests",
+      "CMakeLists.txt",
+      "cmake"
     ],
     "metadatos": [
-      "PROJECT_MAP.md", "ESTADO.md", "README.md", "CLAUDE.md", "PLAN.md",
-      "docs/", "licenses/", "tools/paridad.estado.json", "tools/paridad.py"
+      "PROJECT_MAP.md",
+      "ESTADO.md",
+      "README.md",
+      "CLAUDE.md",
+      "PLAN.md",
+      "docs/",
+      "licenses/",
+      "tools/paridad.estado.json",
+      "tools/paridad.py",
+      "tools/paridad.windows.json",
+      "tools/paridad.macos.json"
     ],
     "solo_windows": [
       "tools/package_windows.ps1",
@@ -49,17 +41,21 @@
       "tools/connect_mcp.ps1",
       "tools/installer_windows.iss",
       "tools/installer_windows.ico",
-      "tests/golden/hashes-windows-amd.txt"
+      "tests/golden/hashes-windows-amd.txt",
+      ".github/workflows/ci-windows.yml",
+      "docs/estado-windows.md"
     ],
     "solo_macos": [
       "tools/package_macos.sh",
       "tools/connect_mcp.sh",
       "tools/normalize_macos_bundle.py",
       "tools/build_ffmpeg_lgpl.sh",
-      "tests/golden/hashes.txt"
+      "tests/golden/hashes.txt",
+      "tools/preparar_macos.sh",
+      ".github/workflows/ci-macos.yml",
+      "docs/estado-macos.md"
     ]
   },
-
   "reglas": [
     "Un cambio en core/, engine/, render/, platform/, app/, shaders/ o tests/ es de LOS DOS: se verifica en las dos máquinas antes de darlo por bueno.",
     "Un cambio en tools/*.ps1 o en un hash de Windows NO toca el Mac, y al revés.",

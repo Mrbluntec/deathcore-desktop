@@ -1,0 +1,136 @@
+name: CI Windows
+
+# Solo Windows x64.
+# Un cambio que SOLO toca archivos de la otra plataforma no dispara este
+# workflow (paths-ignore): lo que se haga en un sistema no ensucia el CI del
+# otro. El código compartido (core/, render/, app/, tests/, CMake...) sí lo
+# dispara en los dos. Ver docs/PARIDAD.md.
+on:
+  push:
+    branches: ["**"]
+    paths-ignore:
+      - "tools/package_macos.sh"
+      - "tools/preparar_macos.sh"
+      - "tools/connect_mcp.sh"
+      - "tools/normalize_macos_bundle.py"
+      - "tools/build_ffmpeg_lgpl.sh"
+      - "tools/paridad.macos.json"
+      - "tests/golden/hashes.txt"
+      - ".github/workflows/ci-macos.yml"
+      - "docs/estado-macos.md"
+  pull_request:
+    paths-ignore:
+      - "tools/package_macos.sh"
+      - "tools/preparar_macos.sh"
+      - "tools/connect_mcp.sh"
+      - "tools/normalize_macos_bundle.py"
+      - "tools/build_ffmpeg_lgpl.sh"
+      - "tools/paridad.macos.json"
+      - "tests/golden/hashes.txt"
+      - ".github/workflows/ci-macos.yml"
+      - "docs/estado-macos.md"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # El núcleo, también en Windows. El núcleo no tiene nada específico de la
+  # plataforma (ni cabeceras POSIX), así que si compila en Windows, compila en
+  # todas partes: es la mitad del motor que hoy no se había compilado nunca.
+  nucleo_windows:
+    name: Solo el núcleo (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar herramientas
+        run: choco install ninja -y
+      - name: Configurar sin dibujo
+        run: >
+          cmake -S . -B build-core -G Ninja
+          -DDCORE_BUILD_RENDER=OFF -DDCORE_BUILD_TESTS=ON
+          -DCMAKE_BUILD_TYPE=RelWithDebInfo
+      - name: Compilar
+        run: cmake --build build-core
+      - name: Pruebas del núcleo
+        run: ctest --test-dir build-core --output-on-failure
+
+  # La app COMPLETA en Windows (Qt + FFmpeg LGPL + Vulkan + empaquetado portátil .zip).
+  app_windows:
+    name: App completa (Windows)
+    runs-on: windows-latest
+    # SIN continue-on-error: este job es el que construye la app entera (Qt,
+    # FFmpeg, Vulkan) en Windows. Con continue-on-error, un fallo REAL de la
+    # app en Windows dejaba la tubería en verde y nadie se enteraba: la
+    # paridad entre plataformas se comprobaba sola, contra una puerta abierta.
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Instalar Qt
+        # aqtinstall baja el Qt oficial para MSVC; Ninja y MSVC ya quedan en entorno.
+        run: |
+          python -m pip install --upgrade pip aqtinstall
+          aqt install-qt windows desktop 6.10.3 win64_msvc2022_64 -O C:\Qt -m qtmultimedia
+          echo "CMAKE_PREFIX_PATH=C:\Qt\6.10.3\msvc2022_64" >> $env:GITHUB_ENV
+          echo "C:\Qt\6.10.3\msvc2022_64\bin" >> $env:GITHUB_PATH
+
+      - name: Instalar FFmpeg LGPL, Ninja y Vulkan SDK
+        run: |
+          choco install ninja vulkan-sdk -y --no-progress
+          $vk = Get-ChildItem "C:\VulkanSDK" -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
+          if ($vk) {
+            echo "VULKAN_SDK=$($vk.FullName)" >> $env:GITHUB_ENV
+            echo "$($vk.FullName)\Bin" >> $env:GITHUB_PATH
+          }
+          $ffZip = "$env:RUNNER_TEMP\ffmpeg-lgpl.zip"
+          $ffTmp = "$env:RUNNER_TEMP\ffmpeg-unpack"
+          try {
+            Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n7.1-latest-win64-lgpl-shared-7.1.zip" -OutFile $ffZip
+          } catch {
+            Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl-shared.zip" -OutFile $ffZip
+          }
+          Expand-Archive -Path $ffZip -DestinationPath $ffTmp -Force
+          $inner = Get-ChildItem $ffTmp -Directory | Select-Object -First 1
+          New-Item -ItemType Directory -Force -Path "third_party\ffmpeg-lgpl" | Out-Null
+          Copy-Item -Recurse -Force "$($inner.FullName)\*" "third_party\ffmpeg-lgpl\"
+          echo "$((Resolve-Path 'third_party\ffmpeg-lgpl\bin').Path)" >> $env:GITHUB_PATH
+
+      - name: Configurar
+        run: >
+          cmake -S . -B build-app -G Ninja
+          -DCMAKE_C_COMPILER=cl
+          -DCMAKE_CXX_COMPILER=cl
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_PREFIX_PATH=C:/Qt/6.10.3/msvc2022_64
+          -DDCORE_BUILD_RENDER=ON
+          -DDCORE_BUILD_TESTS=ON
+
+      - name: Compilar
+        run: cmake --build build-app --target dcore_studio dcore_shaders -j 4
+
+      - name: Pruebas del núcleo y compilación
+        run: |
+          cmake --build build-app -j 4
+          ctest --test-dir build-app --output-on-failure
+
+      - name: Empaquetar versión portátil (Windows)
+        shell: pwsh
+        run: |
+          $env:BUILD = "build-app"
+          # dist/windows/ y no dist/: el volumen del repo lo comparten el Mac y
+          # el Windows, y cada sistema escribe en su cajón (dist/macos/).
+          $env:DIST = "dist\windows"
+          powershell -ExecutionPolicy Bypass -File tools/package_windows.ps1
+          Compress-Archive -Path "dist\windows\Deathcore Studio" -DestinationPath "dist\windows\DeathcoreStudio-Windows-x64.zip" -Force
+
+      - name: Subir artefacto Windows x64
+        uses: actions/upload-artifact@v4
+        with:
+          name: DeathcoreStudio-Windows-x64
+          path: dist/windows/DeathcoreStudio-Windows-x64.zip
+          retention-days: 30

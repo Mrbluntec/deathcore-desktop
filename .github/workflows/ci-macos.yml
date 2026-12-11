@@ -1,0 +1,125 @@
+name: CI macOS
+
+# Solo macOS (Apple Silicon).
+# Un cambio que SOLO toca archivos de la otra plataforma no dispara este
+# workflow (paths-ignore): lo que se haga en un sistema no ensucia el CI del
+# otro. El código compartido (core/, render/, app/, tests/, CMake...) sí lo
+# dispara en los dos. Ver docs/PARIDAD.md.
+on:
+  push:
+    branches: ["**"]
+    paths-ignore:
+      - "tools/*.ps1"
+      - "tools/installer_windows.*"
+      - "tools/paridad.windows.json"
+      - "tests/golden/hashes-windows-*.txt"
+      - ".github/workflows/ci-windows.yml"
+      - "docs/estado-windows.md"
+  pull_request:
+    paths-ignore:
+      - "tools/*.ps1"
+      - "tools/installer_windows.*"
+      - "tools/paridad.windows.json"
+      - "tests/golden/hashes-windows-*.txt"
+      - ".github/workflows/ci-windows.yml"
+      - "docs/estado-windows.md"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: macOS (Apple Silicon)
+    runs-on: macos-15
+    env:
+      # Las capas de validación de Vulkan de Homebrew se cargan por nombre.
+      DYLD_FALLBACK_LIBRARY_PATH: /opt/homebrew/lib
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar herramientas
+        run: |
+          brew install cmake ninja ffmpeg shaderc clang-format vulkan-loader vulkan-validationlayers
+          # Qt6: sin él no se construye la app (y con ella, ni los targets de
+          # traducciones ni las pruebas de interfaz). El runner de macOS no lo
+          # trae de serie.
+          #
+          # Se fija la VERSIÓN (6.11.2 ✓, la misma que usan las máquinas de
+          # desarrollo ✓) con aqt, como en Windows ✓: la 6.12 tiene un fallo
+          # en qmlcachegen ✗ (se cuelga al generar la caché de QML ✓) y el
+          # build se cae ✗. Además, así la versión no depende de lo que
+          # Homebrew tenga ese día ✓.
+          # aqtinstall va en un entorno virtual: el Python de Homebrew es
+          # "externally managed" y pip se niega a instalar en él (el error
+          # externally-managed-environment tumbaba este paso entero y, con él,
+          # el job de macOS).
+          python3 -m venv "$RUNNER_TEMP/aqt"
+          "$RUNNER_TEMP/aqt/bin/python" -m pip install --upgrade pip aqtinstall
+          # -O $HOME/Qt: sin esto aqt instala en el DIRECTORIO DE TRABAJO (el
+          # repo) y CMake_prefix_PATH apunta a $HOME/Qt, que no existe:
+          # find_package(Qt6) falla en silencio y la app NO SE CONSTRUYE (la CI
+          # «pasa» sin tocar ni la interfaz ni sus pruebas). En Windows el mismo
+          # aqt lleva -O C:\Qt y por eso allí sí encuentra Qt.
+          # -m qtmultimedia: app/studio/CMakeLists.txt lo exige con REQUIRED.
+          "$RUNNER_TEMP/aqt/bin/python" -m aqt install-qt mac desktop 6.11.2 clang_64 -O $HOME/Qt -m qtmultimedia
+          echo "CMAKE_PREFIX_PATH=$HOME/Qt/6.11.2/macos/lib" >> $GITHUB_ENV
+          echo "CMAKE_BUILD_PARALLEL_LEVEL=8" >> $GITHUB_ENV
+
+      - name: Configurar
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+
+      - name: Compilar
+        run: cmake --build build
+
+      - name: Comprobar las capas (el núcleo no puede depender de la GPU)
+        run: python3 tools/check_layers.py
+
+      - name: Pruebas
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Las traducciones deben estar al día
+        # Si alguien añade un texto nuevo y no regenera el .ts, el catálogo se
+        # queda corto y la traducción pierde ese texto.
+        #
+        # Se comprueba con tools/check_translations.py y NO con un
+        # «git diff --exit-code»: comparar el fichero byte a byte ataba la
+        # puerta a la VERSIÓN de lupdate de cada máquina (Windows tiene Qt
+        # 6.10.3 y el Mac 6.11.2), así que la puerta acababa midiendo el
+        # lupdate y no las traducciones. El script compara el conjunto de
+        # CADENAS que la interfaz usa hoy contra el que está en el catálogo.
+        run: |
+          if ! command -v python3 >/dev/null; then
+            echo "::error::sin python3: no se pueden comprobar las traducciones"
+            exit 1
+          fi
+          python3 tools/check_translations.py \
+            || (echo "::error::faltan cadenas en el catálogo: corré 'cmake --build build --target update_translations' y commiteá los .ts"; exit 1)
+
+      - name: Formato del código
+        # Hay .clang-format desde 2026-10-20, pero el código existente aún no
+        # está normalizado: reformatearlo entero de golpe mezclaría un
+        # cambio de estilo con los cambios de fondo y haría imposible revisar
+        # el diff. Por ahora informa; cuando el código esté normalizado, esta
+        # línea pasa a bloquear (quitar continue-on-error).
+        continue-on-error: true
+        run: bash tools/check_format.sh
+
+      - name: Los shaders compilados deben estar al día
+        # Si alguien edita un .frag y no commitea el .spv, el build lo
+        # compila igual (cmake/shaders.cmake), pero el .spv versionado se
+        # usaría como respaldo sin glslc: conviene que coincidan.
+        # Esto BLOQUEA: un .spv que no coincide es un golden que se compara
+        # contra el binario equivocado, y eso es un fallo silencioso.
+        run: |
+          bash tools/build_shaders.sh /tmp/shaders-check
+          fallos=0
+          for f in shaders/*.frag shaders/*.vert; do
+            n=$(basename "$f").spv
+            if ! cmp -s "/tmp/shaders-check/$n" "assets/shaders/$n"; then
+              echo "::error::DIFIERE: $n (regenerá los .spv y commitealos)"
+              fallos=1
+            fi
+          done
+          exit $fallos

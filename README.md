@@ -171,7 +171,7 @@ comparten arquitectura con el M3 probado, pero no es lo mismo que haberlo ejecut
 
 ### La CI y la GPU
 
-El flujo de GitHub (`.github/workflows/ci.yml`) tiene cuatro trabajos: la **app en
+El flujo de GitHub (`.github/workflows/ci-*.yml`: un archivo por plataforma, ver `docs/PARIDAD.md`) tiene cinco trabajos: la **app en
 macOS** ✓, el **núcleo solo en Windows** ✓, la **app completa en Windows** ✓ (aún
 `continue-on-error` ✓) y el **núcleo sin GPU** en Linux ✓ (la garantía de que el
 motor se puede probar en cualquier máquina ✓, sin Vulkan ✓).
@@ -749,7 +749,7 @@ delante del **proceso** que lo rodea. Lo que se corrigió en esta ronda:
 | Los shaders **nunca** se recompilaban: la regla de CMake no la incluía ningún build, le faltaban 2 shaders y apuntaba a un script inexistente | `cmake/shaders.cmake`, `tools/build_shaders.sh` |
 | `dcore_blend_tests` comparaba una copia en CPU de la fórmula **consigo misma**: nunca tocaba la GPU | `tests/blend_tests.cpp` |
 | La regresión golden vivía en `build/` (ignorado por git), usaba rutas absolutas y **nunca devolvía un código de error**: no podía interrumpir una regresión | `tools/golden.sh`, `tests/golden/hashes.txt` |
-| Sin CI, sin linters, sin formato de código | `.github/workflows/ci.yml`, `.clang-format`, `tools/check_format.sh` |
+| Sin CI, sin linters, sin formato de código | `.github/workflows/ci-*.yml`, `.clang-format`, `tools/check_format.sh` |
 | El paquete se distribuía **sin ninguna licencia** (obligación LGPL de FFmpeg y LGPLv3 de Qt) | `licenses/`, `tools/package_macos.sh` |
 | El binario llevaba el RPATH `/opt/homebrew/lib` y tres dylibs los RPATH del Cellar | `tools/package_macos.sh` |
 | El formato de proyecto no tenía versión: no se podía detectar un archivo del futuro ni migrar | `core/resilience/project_io.cpp` |
@@ -794,7 +794,7 @@ delante del **proceso** que lo rodea. Lo que se corrigió en esta ronda:
 | **Capas 3D, cámara 3D y luz 3D** | `core/timeline/layer3d.h`, `core/timeline/transform_world.h`, `shaders/compositor.vert`, `shaders/copy.frag`, `app/studio/InspectorPanel.qml` | Proyección perspectiva real por homografía 3×3 (`projectModelMatrix3D`) con división en hardware (`gl_Position.w`) sin tocar el camino 2D; emparentado 3D en cadena (`worldModelMatrix3D`) y ordenación por profundidad en espacio de cámara (`worldLayerDepth`); pivote 3D (`anchor_z`); cámara 3D de 1/2 nodos (posición, punto de interés, orientación y FOV) con **profundidad de campo** (foco, apertura, iris y su giro; el radio sale por texel del plano de profundidad, `shaders/dof_bokeh.frag`) y luz puntual 3D (`Light3DData`: sombreado Lambertiano + especular Blinn-Phong de doble cara en `copy.frag`), todo animable con keyframes en el inspector y órdenes `set_layer_3d`, `set_camera` y `set_light`. |
 | **Efectos de tiempo con historial en GPU y grano por canal** | `core/timeline/frame_history.h`, `render/frame_history.h`, `render/effects/catalog.cpp`, `shaders/echo.frag`, `shaders/time_difference.frag`, `shaders/channel_grain.frag` | Cola circular de fotogramas en GPU por clip (`GpuFrameHistory`) y efectos `time_warp`, `echo` (7 operadores de After Effects + decaimiento), `time_difference` (diferencia absoluta o con signo frente al fotograma desplazado) y `channel_grain` (grano fotoquímico independiente en R/G/B con respuesta en sombras/luces), con pruebas unitarias en `dcore_frame_history_tests` y casos golden. |
 | **Sidechain por clip y presets de sonoridad por plataforma** | `core/audio/audio_mixer.*`, `core/audio/loudness.*`, `app/studio/AudioPanel.qml` | Cada clip puede elegir su rol en el ducking (`duckRole`: según pista, voz/manda, música/cede), el clip de voz específico ante el que cede (`sidechainSourceId`) y sus tiempos animables de ataque (`duckAttackMs`) y relajación (`duckReleaseMs`). Presets de sonoridad EBU R128 por plataforma (`social` −14 LUFS, `music` −16 LUFS, `cinema` −20 LUFS / −2 dBFS, `podcast` −23 LUFS) en el núcleo, en el medidor en vivo y en la exportación. |
-| **CI + capas + formato** | `.github/workflows/ci.yml`, `tools/check_layers.py` | El núcleo no puede depender de la GPU sin que se note. |
+| **CI + capas + formato** | `.github/workflows/ci-*.yml`, `tools/check_layers.py` | El núcleo no puede depender de la GPU sin que se note. |
 | **Licencias y oferta de fuente** | `licenses/` | El paquete se distribuye con LGPL, avisos de terceros y oferta de fuente. |
 
 ### Deuda que queda documentada, no escondida

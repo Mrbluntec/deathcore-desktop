@@ -1,0 +1,9 @@
+{
+  "maquina": "Mac Apple Silicon · Qt 6.11.2 (aqt) · MoltenVK · Vulkan por Homebrew",
+  "commit_verificado": "e9c171e",
+  "fecha": "2026-12-10",
+  "pruebas": "41/41 suites · golden 120/120 (hashes.txt) · atajos 77/77 · capas ok",
+  "artefactos": "dist/macos/Deathcore Studio.app + .dmg",
+  "en_su_sistema": "/Applications/Deathcore Studio.app (instalada; copia anterior a la Papelera)",
+  "accion_pendiente": "zsh tools/preparar_macos.sh  (recompila en HEAD, corre 41/41 + golden, empaqueta en dist/macos/, reinstala en /Applications y registra el MCP)"
+}

@@ -93,7 +93,7 @@ encuentro sincronización por fences; confirmar antes de empezar con
 ## 6 · App completa en Windows
 
 **Estado real:** el núcleo compila en CI; el job de la app no está verificado.
-- `.github/workflows/ci.yml` · job «App completa (Windows)» (línea 112–114)
+- `.github/workflows/ci-windows.yml` · job «App completa (Windows)» (job `app_windows`)
   con `continue-on-error: true`.
 - El job de formato (línea 71–74) también va con `continue-on-error` y se
   deja tal cual en este frente.

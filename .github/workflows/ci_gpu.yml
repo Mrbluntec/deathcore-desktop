@@ -3,7 +3,7 @@ name: CI (GPU)
 # El trabajo de la CI que necesita una GPU. Los runners de GitHub no la
 # tienen, así que aquí no hay nada que ejecutar: las pruebas de dibujo salen
 # OMITIDAS en el flujo normal (ver tools/gpu_skip.h y el trabajo "macOS" de
-# ci.yml).
+# ci-*.yml).
 #
 # Este trabajo existe para un RUNNER PROPIO (el Mac del usuario, con su GPU):
 # es el que hace que la regresión golden deje de depender de que alguien se

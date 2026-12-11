@@ -12,7 +12,7 @@
 # o quedar anotado como pendiente en el sistema que le corresponde.
 #
 # Este script mide esa distancia. No adivina: mira el commit verificado de
-# cada plataforma (tools/paridad.estado.json) y lo compara con HEAD.
+# cada plataforma (tools/paridad.<plataforma>.json) y lo compara con HEAD.
 #
 #   - commits que tocaron CÓDIGO COMPARTIDO  -> pendientes en AMBOS sistemas
 #   - commits que tocaron SÓLO una plataforma -> no requieren espejo, pero
@@ -256,6 +256,15 @@ def main():
         return 2
     with open(STATE, encoding="utf-8") as f:
         estado = json.load(f)
+    # El estado de cada plataforma vive en SU fichero (paridad.<plataforma>.json):
+    # así un commit hecho en el Mac no toca lo que se anota desde Windows, y al
+    # revés. Si el fichero no existe se usa lo que haya dentro de STATE.
+    estado.setdefault("plataformas", {})
+    for nombre in ("windows", "macos"):
+        ruta = os.path.join(ROOT, "tools", "paridad.%s.json" % nombre)
+        if os.path.isfile(ruta):
+            with open(ruta, encoding="utf-8") as f:
+                estado["plataformas"][nombre] = json.load(f)
 
     if args.plataforma:
         plat = args.plataforma.lower()

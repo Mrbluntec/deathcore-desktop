@@ -48,7 +48,7 @@ bash tools/connect_mcp.sh --desktop  # además, en Claude Desktop
 powershell -File tools\connect_mcp.ps1 [-Desktop]   # equivalente en Windows
 ```
 
-Otros controles (también en el CI, `.github/workflows/ci.yml`):
+Otros controles (también en el CI, `.github/workflows/ci-*.yml`):
 
 ```
 python3 tools/check_layers.py   # el núcleo no puede depender de la GPU ni de la plataforma

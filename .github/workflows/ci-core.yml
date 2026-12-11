@@ -1,0 +1,73 @@
+name: CI núcleo
+
+# Núcleo sin GPU (Linux) y estado de paridad: no dependen de una plataforma de escritorio.
+# Un cambio que SOLO toca archivos de la otra plataforma no dispara este
+# workflow (paths-ignore): lo que se haga en un sistema no ensucia el CI del
+# otro. El código compartido (core/, render/, app/, tests/, CMake...) sí lo
+# dispara en los dos. Ver docs/PARIDAD.md.
+on:
+  push:
+    branches: ["**"]
+    paths-ignore:
+      - "tools/*.ps1"
+      - "tools/installer_windows.*"
+      - "tests/golden/hashes-windows-*.txt"
+      - ".github/workflows/ci-windows.yml"
+      - "docs/estado-windows.md"
+      - "tools/package_macos.sh"
+      - "tools/preparar_macos.sh"
+      - "tools/connect_mcp.sh"
+      - "tools/normalize_macos_bundle.py"
+      - "tools/build_ffmpeg_lgpl.sh"
+      - "tests/golden/hashes.txt"
+      - ".github/workflows/ci-macos.yml"
+      - "docs/estado-macos.md"
+  pull_request:
+    paths-ignore:
+      - "tools/*.ps1"
+      - "tools/installer_windows.*"
+      - "tests/golden/hashes-windows-*.txt"
+      - ".github/workflows/ci-windows.yml"
+      - "docs/estado-windows.md"
+      - "tools/package_macos.sh"
+      - "tools/preparar_macos.sh"
+      - "tools/connect_mcp.sh"
+      - "tools/normalize_macos_bundle.py"
+      - "tools/build_ffmpeg_lgpl.sh"
+      - "tests/golden/hashes.txt"
+      - ".github/workflows/ci-macos.yml"
+      - "docs/estado-macos.md"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Visibilidad de paridad: cada push dice en qué punto queda el OTRO sistema.
+  # No bloquea (los commits de una plataforma pueden esperar a que se trabaje
+  # en la otra), pero deja el estado a la vista en el registro del CI.
+  paridad:
+    name: Paridad entre plataformas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Informe de paridad
+        run: python3 tools/paridad.py
+
+  # La compilación del núcleo (sin GPU, sin Qt, sin FFmpeg) tiene que seguir
+  # funcionando sola: es la garantía de que el motor se puede probar en
+  # cualquier máquina, incluso sin Vulkan.
+  nucleo:
+    name: Solo el núcleo (sin GPU)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar herramientas
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build
+      - name: Configurar sin dibujo
+        run: cmake -S . -B build-core -G Ninja -DDCORE_BUILD_RENDER=OFF -DDCORE_BUILD_TESTS=ON
+      - name: Compilar
+        run: cmake --build build-core
+      - name: Pruebas del núcleo
+        run: ctest --test-dir build-core --output-on-failure

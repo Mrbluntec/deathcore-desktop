@@ -17,7 +17,7 @@
 # Si algo falla, se detiene y NO instala: mejor un Mac con la versión anterior
 # que uno con una compilación a medias.
 #
-# Después de correrlo, actualiza tools/paridad.estado.json (commit verificado y
+# Después de correrlo, actualiza tools/paridad.macos.json (commit verificado y
 # fecha) para que `py tools/paridad.py` sepa que el Mac está al día.
 
 set -euo pipefail
@@ -118,4 +118,4 @@ echo
 echo "== LISTO · Mac en $COMMIT"
 echo "   app      : /Applications/Deathcore Studio.app"
 echo "   paquete  : dist/macos/"
-echo "   Recuerda : actualizar tools/paridad.estado.json (plataformas.macos)"
+echo "   Recuerda : actualizar tools/paridad.macos.json (su propio fichero)"

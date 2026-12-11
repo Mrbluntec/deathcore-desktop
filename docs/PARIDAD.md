@@ -46,6 +46,24 @@ Reglas que esto impone:
 - Los árboles con `CMakeCache.txt` guardan rutas ABSOLUTAS (`/Volumes/…` vs
   `F:\…`): no se pueden reutilizar entre sistemas, y está bien que no se pueda.
 
+### Quién edita qué (para que no choquen en git)
+
+Cada máquina escribe SOLO en lo suyo. Lo compartido se cambia con cuidado y se
+verifica en las dos.
+
+| Qué | Windows | macOS | Compartido |
+|---|---|---|---|
+| Estado verificado | `tools/paridad.windows.json` | `tools/paridad.macos.json` | `tools/paridad.estado.json` (solo capas y reglas) |
+| Bitácora / checkpoint | `docs/estado-windows.md` | `docs/estado-macos.md` | `PROJECT_MAP.md` (código compartido) |
+| CI | `.github/workflows/ci-windows.yml` | `.github/workflows/ci-macos.yml` | `ci-core.yml` (núcleo Linux + paridad) |
+| Scripts | `tools/*.ps1`, `*.iss` | `tools/*.sh`, `normalize_macos_bundle.py` | `check_layers.py`, `golden.sh`, `paridad.py`… |
+| Golden | `hashes-windows-<gpu>.txt` | `hashes.txt` | — |
+
+Cada workflow lleva `paths-ignore` con los archivos de la OTRA plataforma: un
+commit que solo toca `tools/*.ps1` no dispara el CI de macOS, y uno que solo toca
+`tools/package_macos.sh` no dispara el de Windows. El código compartido
+(`core/ render/ app/ tests/ CMakeLists.txt`…) dispara los dos.
+
 ## 3. Propagación: un cambio, dos verificaciones
 
 1. **Código compartido** (`core/ engine/ render/ platform/ app/ shaders/ tests/`):
@@ -57,7 +75,7 @@ Reglas que esto impone:
    cambia *comportamiento* que la otra también tiene (p. ej. una ruta de
    empaquetado), hay que espejarlo a mano.
 3. **Si el sistema que toca no está delante**: se deja escrito aquí y en
-   `tools/paridad.estado.json` con el comando exacto. Eso es «dejarlo listo para
+   `tools/paridad.<plataforma>.json` (campo `accion_pendiente`) con el comando exacto. Eso es «dejarlo listo para
    editar en el sistema que le corresponde».
 
 ### La herramienta
@@ -68,7 +86,7 @@ python3 tools/paridad.py       # macOS / Linux
 py tools/paridad.py --check    # sale con 1 si ESTA máquina está atrasada
 ```
 
-Lee `tools/paridad.estado.json` (el commit **verificado** de cada plataforma, con
+Lee `tools/paridad.<plataforma>.json` (el commit **verificado** de cada plataforma, con
 sus pruebas y su artefacto) y compara con HEAD: lista los commits con código
 compartido pendientes en cada sistema y comprueba los invariantes de aislamiento.
 
