@@ -45,8 +45,11 @@ except AttributeError:      # Python < 3.7
 def git(*args):
     """Devuelve la salida de git, o None si el comando falla."""
     try:
+        # encoding explícito: en Windows, text=True decodifica con cp1252 y los
+        # asuntos con acentos salen como «guardiÃ¡n». git escribe UTF-8.
         p = subprocess.run(["git", "-C", ROOT] + list(args),
-                           capture_output=True, text=True, timeout=60)
+                           capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=60)
     except (OSError, subprocess.SubprocessError):
         return None
     if p.returncode != 0:
@@ -98,22 +101,29 @@ def commits_since(since, head):
 # ------------------------------------------------------- clasificación
 
 def classify(paths, capas):
-    """Separa los ficheros de un commit en: compartidos / de plataforma."""
+    """Separa los ficheros de un commit en: compartidos / plataforma / metadatos.
+
+    Los metadatos (documentación y el propio estado de paridad) no exigen
+    volver a verificar el motor: si cada commit que toca PROJECT_MAP.md contara
+    como «pendiente», el informe no diría nada útil."""
     solo = {"windows": set(), "macos": set()}
     for plat, prefijos in (("windows", capas["solo_windows"]),
                            ("macos", capas["solo_macos"])):
         for p in prefijos:
             solo[plat].add(p)
-    compartidos, win, mac = [], [], []
+    metadatos = capas.get("metadatos", [])
+    compartidos, win, mac, meta = [], [], [], []
     for f in paths:
         norm = f.replace("\\", "/")
-        if any(norm == p or norm.startswith(p) for p in solo["windows"]):
+        if any(norm == p or norm.startswith(p) for p in metadatos):
+            meta.append(norm)
+        elif any(norm == p or norm.startswith(p) for p in solo["windows"]):
             win.append(norm)
         elif any(norm == p or norm.startswith(p) for p in solo["macos"]):
             mac.append(norm)
         else:
             compartidos.append(norm)
-    return compartidos, win, mac
+    return compartidos, win, mac, meta
 
 
 def resume_ficheros(files, maximo=4):
@@ -166,7 +176,7 @@ def informe(estado, plataforma_actual):
 
         pend_compartidos, pend_solo = [], []
         for sha, subject, files in commits:
-            com, win, mac = classify(files, capas)
+            com, win, mac, _meta = classify(files, capas)
             if com:
                 pend_compartidos.append((sha, subject, com))
             if plat == "windows" and (win or mac):

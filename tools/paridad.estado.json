@@ -34,6 +34,10 @@
       "core", "engine", "render", "platform", "shaders", "assets/shaders",
       "app", "tests", "CMakeLists.txt", "cmake"
     ],
+    "metadatos": [
+      "PROJECT_MAP.md", "ESTADO.md", "README.md", "CLAUDE.md", "PLAN.md",
+      "docs/", "licenses/", "tools/paridad.estado.json"
+    ],
     "solo_windows": [
       "tools/package_windows.ps1",
       "tools/build_installer_windows.ps1",
