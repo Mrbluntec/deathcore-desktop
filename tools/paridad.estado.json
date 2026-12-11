@@ -10,14 +10,14 @@
   "plataformas": {
     "windows": {
       "maquina": "Windows 11 · MSVC 19.44 · Qt 6.10.3 · Vulkan SDK 1.4.363 · Radeon RX 580",
-      "commit_verificado": "5484f48",
+      "commit_verificado": "ed61938",
       "fecha": "2026-12-11",
-      "pruebas": "ctest 40/40 con DCORE_REQUIRE_GPU=1 · golden 120/120 (hashes-windows-amd.txt) · exportador 104 comprobaciones · MCP 58 · i18n 6 · paquete y app capturada con PATH limpio",
-      "artefactos": "dist/windows/DeathcoreStudio-Setup-1.1.0-beta.1-x64.exe (75 MB) + DeathcoreStudio-Windows-x64-beta.zip + carpeta portátil (253 MB, 89 .spv)",
+      "pruebas": "ctest 40/40 con DCORE_REQUIRE_GPU=1 y PATH MÍNIMO (sin Qt ni FFmpeg del sistema) · MCP 58/58 comprobaciones (181 órdenes) · golden 120/120 · cero omitidas · app empaquetada capturada y reportando 1.1.0",
+      "artefactos": "dist/windows/DeathcoreStudio-Setup-1.1.0-x64.exe (75 MB · SHA-256 1C4584FEC365E96031C1524C6D19496CC2BEA24097AD2C231068A4F170F06591) + DeathcoreStudio-Windows-x64.zip (105 MB · SHA-256 E5939CD08DDFA47152C1659985749F65611E21A4A26680F82DF5CDE1BA8FB298) + carpeta portátil (89 .spv)",
       "en_su_sistema": "instalador y portátil probados (instalar, arrancar, desinstalar)",
       "gpus_probadas": [
         "Radeon RX 580: golden 120/120 (referencia propia, hashes-windows-amd.txt)",
-        "GeForce GTX 1660 Ti (6 GB): app instalada y exportación OK con el build del 10-dic · SIN referencia golden (se omite) y sin confirmar NVENC"
+        "GeForce GTX 1660 Ti (6 GB): app + export con h264_nvenc (1920x1080, 366 fotogramas en 4,5 s = 82 fps, 2,7x tiempo real) · SIN referencia golden (se omite)"
       ],
       "accion_pendiente": ""
     },
