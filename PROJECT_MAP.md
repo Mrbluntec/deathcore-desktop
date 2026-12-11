@@ -127,6 +127,7 @@ graph TD
 - **Golden de Windows/AMD** (10-dic) ✓: `BUILD=build-win bash tools/golden.sh` → 120 casos idénticos, determinista en 2 pasadas (RX 580; vale solo para esa GPU/driver; `hashes.txt` de Mac intacto).
 - **Pruebas MCP/i18n en C++ y `.gitattributes`** (10-dic) ✓: `tests/mcp_tests.cpp` y `tests/i18n_tests.cpp` (QProcess) corren en todas las plataformas; los scripts `tools/mcp_test.sh` e `tools/i18n_test.sh` se borraron. `.gitattributes` fuerza LF en `*.sh`/`*.py`. Pendiente verificarlos en macOS.
 - **Exportador con guardianes** (10-dic) ✓: la prueba HW y el vaciado final de NVENC/QSV/AMF corren vigilados (15 s sin paquetes → error explícito, hilo soltado y contado); ganchos `HardwareEncoderTestHooks` para probar tiempo agotado/pocos paquetes/fallo al abrir; `libopenh264` verificado. `ctest` 37/37.
+- **Magic en Windows** (10-dic) ✓: detección corregida — Claude Desktop (`%APPDATA%\Claude`, antes apuntaba a `Roaming\Deathcore\Claude`), Claude Code (`claude.exe` empaquetado en `%APPDATA%\Claude\claude-code\<ver>\*\`) y Antigravity (`Antigravity.exe` en `%LOCALAPPDATA%\Programs`); acción de prueba `--action magicpopover`.
 
 ### Siguiente paso / abierto
 - Probar el portátil y el exportador en NVIDIA e Intel (solo se ha probado en AMD RX 580).

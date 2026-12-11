@@ -18,6 +18,7 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QUrl>
+#include <QVersionNumber>
 
 namespace dcore::studio {
 
@@ -30,7 +31,12 @@ QString claudeDesktopConfigPath() {
 #ifdef Q_OS_MAC
     return QDir::homePath() + QStringLiteral("/Library/Application Support/Claude/claude_desktop_config.json");
 #elif defined(Q_OS_WIN)
-    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/../Claude/claude_desktop_config.json");
+    // AppDataLocation cuelga de Roaming\Deathcore\Deathcore Studio, así que "/.." no llega
+    // a Roaming\Claude: se parte de %APPDATA% directamente.
+    const QString roaming = qEnvironmentVariable("APPDATA");
+    return (roaming.isEmpty() ? QDir::homePath() + QStringLiteral("/AppData/Roaming")
+                              : QDir::fromNativeSeparators(roaming)) +
+           QStringLiteral("/Claude/claude_desktop_config.json");
 #else
     return QDir::homePath() + QStringLiteral("/.config/Claude/claude_desktop_config.json");
 #endif
@@ -141,11 +147,47 @@ bool appBundleExists(const QStringList& names) {
             QFileInfo::exists(QDir::homePath() + QStringLiteral("/Applications/") + n))
             return true;
     }
+#elif defined(Q_OS_WIN)
+    // En Windows no hay .app: se buscan los ejecutables de cada aplicación de escritorio.
+    const QString local = QDir::fromNativeSeparators(qEnvironmentVariable("LOCALAPPDATA"));
+    for (const QString& n : names) {
+        QStringList candidates;
+        if (n == QLatin1String("Claude.app"))
+            candidates << local + QStringLiteral("/AnthropicClaude/claude.exe")
+                       << local + QStringLiteral("/Programs/Claude/Claude.exe");
+        else if (n == QLatin1String("Antigravity.app"))
+            candidates << local + QStringLiteral("/Programs/antigravity/Antigravity.exe")
+                       << local + QStringLiteral("/Programs/Antigravity/Antigravity.exe");
+        for (const QString& c : candidates)
+            if (QFileInfo::exists(c)) return true;
+    }
 #else
     Q_UNUSED(names)
 #endif
     return false;
 }
+
+#ifdef Q_OS_WIN
+// Claude Code que trae Claude Desktop: %APPDATA%\Claude\claude-code\<versión>\<hash>\claude.exe
+// (no está en el PATH). Gana la versión más alta.
+QString bundledClaudeCodeWin() {
+    const QString roaming = QDir::fromNativeSeparators(qEnvironmentVariable("APPDATA"));
+    if (roaming.isEmpty()) return {};
+    const QDir root(roaming + QStringLiteral("/Claude/claude-code"));
+    QVersionNumber best;
+    QString bestPath;
+    for (const QString& ver : root.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        const QVersionNumber v = QVersionNumber::fromString(ver);
+        if (v.isNull() || (!best.isNull() && v <= best)) continue;
+        const QDir vdir(root.filePath(ver));
+        for (const QString& sub : vdir.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+            const QString exe = vdir.filePath(sub + QStringLiteral("/claude.exe"));
+            if (QFileInfo::exists(exe)) { best = v; bestPath = exe; break; }
+        }
+    }
+    return bestPath;
+}
+#endif
 
 // Quita quirúrgicamente solo la sección [mcp_servers.deathcore] de config.toml
 // sin tocar otras tablas ni comentarios (respeta context-mode y el resto).
@@ -320,6 +362,10 @@ QString MagicController::findBinary(const QStringList& names) const {
         }
         const QString found = QStandardPaths::findExecutable(name);
         if (!found.isEmpty()) return found;
+        if (name == QLatin1String("claude")) {
+            const QString bundled = bundledClaudeCodeWin();
+            if (!bundled.isEmpty()) return QDir::toNativeSeparators(bundled);
+        }
     }
 #else
     const QStringList searchDirs{

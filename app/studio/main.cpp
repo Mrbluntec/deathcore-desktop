@@ -316,6 +316,10 @@ int main(int argc, char* argv[]) {
                 if (!engine.rootObjects().isEmpty())
                     if (auto* d = engine.rootObjects().first()->findChild<QObject*>("shortcutsDialog")) QMetaObject::invokeMethod(d, "open");
             }
+            else if (op == "magicpopover") {     // abre el panel Magic (para capturas y pruebas de interfaz)
+                if (!engine.rootObjects().isEmpty())
+                    if (auto* d = engine.rootObjects().first()->findChild<QObject*>("magicPopover")) QMetaObject::invokeMethod(d, "open");
+            }
             else if (op == "exportdialog") {
                 if (!engine.rootObjects().isEmpty())
                     if (auto* d = engine.rootObjects().first()->findChild<QObject*>("exportDialog")) QMetaObject::invokeMethod(d, "openSetup");
