@@ -1,14 +1,29 @@
 ﻿# Deathcore Studio · paquete autónomo para Windows (x64 MSVC).
 #
 #   powershell -ExecutionPolicy Bypass -File tools/package_windows.ps1
-#   → dist/Deathcore Studio/  (carpeta autónoma comprimible en .zip)
+#   → dist/windows/Deathcore Studio/  (carpeta autónoma comprimible en .zip)
 #
-# Variables opcionales: BUILD (por defecto ./build) y DIST (por defecto ./dist).
+# Variables opcionales: BUILD (por defecto ./build-win si existe) y DIST
+# (por defecto ./dist/windows).
+#
+# DIST SEPARADO POR PLATAFORMA: el volumen del repo es exFAT y lo comparten el
+# Mac y el Windows. Si los dos escribieran en dist/, el paquete de uno pisaría
+# (o borraría) el del otro sin que nadie se entere. Por eso Windows escribe en
+# dist/windows/ y macOS en dist/macos/ (tools/package_macos.sh). Quien tenga
+# que recoger un paquete sabe de antemano en qué cajón está.
 $ErrorActionPreference = "Stop"
 
 $Root = Split-Path -Parent $PSScriptRoot
-$Build = if ($env:BUILD) { $env:BUILD } else { Join-Path $Root "build" }
-$Dist = if ($env:DIST) { $env:DIST } else { Join-Path $Root "dist" }
+# El árbol de compilación de Windows es "build-win"; "build" es el nombre que
+# usa el Mac. Si se deja BUILD sin valor se elige el que exista.
+if ($env:BUILD) {
+    $Build = $env:BUILD
+} elseif (Test-Path (Join-Path $Root "build-win")) {
+    $Build = Join-Path $Root "build-win"
+} else {
+    $Build = Join-Path $Root "build"
+}
+$Dist = if ($env:DIST) { $env:DIST } else { Join-Path $Root "dist\windows" }
 $OutDir = Join-Path $Dist "Deathcore Studio"
 $Exe = Join-Path $Build "app\studio\Deathcore Studio.exe"
 

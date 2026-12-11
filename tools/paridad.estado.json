@@ -1,0 +1,61 @@
+{
+  "_comentario": [
+    "Estado verificado de CADA plataforma, para que un cambio hecho en una se",
+    "aplique en la otra o quede anotado como pendiente en el sistema que le toca.",
+    "Lo lee tools/paridad.py. Se actualiza a mano después de cada verificación.",
+    "Un commit aquí es la PRUEBA de que esa plataforma está al día: no es una",
+    "intención, es un hecho medido (ctest, golden, app instalada)."
+  ],
+
+  "plataformas": {
+    "windows": {
+      "maquina": "Windows 11 · MSVC 19.44 · Qt 6.10.3 · Vulkan SDK 1.4.363 · Radeon RX 580",
+      "commit_verificado": "036dbd3",
+      "fecha": "2026-12-11",
+      "pruebas": "ctest 40/40 con DCORE_REQUIRE_GPU=1 · golden 120/120 (hashes-windows-amd.txt) · exportador 104 comprobaciones · MCP 58 · i18n 6 · paquete y app capturada con PATH limpio",
+      "artefactos": "dist/windows/DeathcoreStudio-Setup-1.1.0-beta.1-x64.exe (75 MB) + DeathcoreStudio-Windows-x64-beta.zip + carpeta portátil (253 MB, 89 .spv)",
+      "en_su_sistema": "instalador y portátil probados (instalar, arrancar, desinstalar)",
+      "accion_pendiente": ""
+    },
+
+    "macos": {
+      "maquina": "Mac Apple Silicon · Qt 6.11.2 (aqt) · MoltenVK · Vulkan por Homebrew",
+      "commit_verificado": "e9c171e",
+      "fecha": "2026-12-10",
+      "pruebas": "41/41 suites · golden 120/120 (hashes.txt) · atajos 77/77 · capas ok",
+      "artefactos": "dist/macos/Deathcore Studio.app + .dmg",
+      "en_su_sistema": "/Applications/Deathcore Studio.app (instalada; copia anterior a la Papelera)",
+      "accion_pendiente": "zsh tools/preparar_macos.sh  (recompila en HEAD, corre 41/41 + golden, empaqueta en dist/macos/, reinstala en /Applications y registra el MCP)"
+    }
+  },
+
+  "capas": {
+    "compartida": [
+      "core", "engine", "render", "platform", "shaders", "assets/shaders",
+      "app", "tests", "CMakeLists.txt", "cmake"
+    ],
+    "solo_windows": [
+      "tools/package_windows.ps1",
+      "tools/build_installer_windows.ps1",
+      "tools/setup_windows_deps.ps1",
+      "tools/connect_mcp.ps1",
+      "tools/installer_windows.iss",
+      "tools/installer_windows.ico",
+      "tests/golden/hashes-windows-amd.txt"
+    ],
+    "solo_macos": [
+      "tools/package_macos.sh",
+      "tools/connect_mcp.sh",
+      "tools/normalize_macos_bundle.py",
+      "tools/build_ffmpeg_lgpl.sh",
+      "tests/golden/hashes.txt"
+    ]
+  },
+
+  "reglas": [
+    "Un cambio en core/, engine/, render/, platform/, app/, shaders/ o tests/ es de LOS DOS: se verifica en las dos máquinas antes de darlo por bueno.",
+    "Un cambio en tools/*.ps1 o en un hash de Windows NO toca el Mac, y al revés.",
+    "El árbol de compilación y dist/ son POR PLATAFORMA: build-win y dist/windows/ son de Windows; build-atajos/build-ssd y dist/macos/ son del Mac.",
+    "Si el sistema que le toca no está aquí, el cambio se deja ANOTADO en docs/PARIDAD.md y en este archivo, con el comando exacto para aplicarlo allí."
+  ]
+}

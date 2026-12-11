@@ -1,10 +1,14 @@
 # Deathcore Studio · instalador único (.exe) para Windows x64.
 #
 #   powershell -ExecutionPolicy Bypass -File tools/build_installer_windows.ps1 [-Version 1.1.0-beta.1] [-SkipPackage]
-#   → dist/DeathcoreStudio-Setup-<versión>-x64.exe
+#   → dist/windows/DeathcoreStudio-Setup-<versión>-x64.exe
 #
 # Necesita Inno Setup 6 (winget install JRSoftware.InnoSetup) y lo mismo que
 # tools/package_windows.ps1 (BUILD apunta al directorio de compilación).
+#
+# El instalador vive en dist/windows/ (no en dist/) para que el paquete de
+# macOS (dist/macos/) no se mezcle con él: el volumen del repo lo comparten
+# las dos máquinas.
 param(
     [string]$Version = "1.1.0-beta.1",
     [switch]$SkipPackage
@@ -12,7 +16,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 $Root = Split-Path -Parent $PSScriptRoot
-$Dist = if ($env:DIST) { $env:DIST } else { Join-Path $Root "dist" }
+$Dist = if ($env:DIST) { $env:DIST } else { Join-Path $Root "dist\windows" }
 $Src = Join-Path $Dist "Deathcore Studio"
 
 function Say($msg) { Write-Host "[instalador] $msg" }
@@ -39,11 +43,17 @@ if (-not (Test-Path (Join-Path $Src "Deathcore Studio.exe"))) {
     throw "No hay paquete en '$Src': ejecuta sin -SkipPackage."
 }
 
+$Out = Join-Path $Dist "DeathcoreStudio-Setup-$Version-x64.exe"
+# Si ya había un instalador de esa versión, se borra ANTES de compilar: así el
+# «¿existe?» de después no puede dar por bueno el de una compilación anterior.
+# Pasó de verdad: el .iss escribía en ..\dist (fijo) y este script anunciaba
+# «listo» con el fichero viejo de dist\windows.
+if (Test-Path $Out) { Remove-Item -Force $Out }
+
 Say "Compilando el instalador $Version con $Iscc…"
-& $Iscc "/DAppVersion=$Version" "/DNumVersion=$Num" "/DSourceDir=$Src" (Join-Path $PSScriptRoot "installer_windows.iss")
+& $Iscc "/DAppVersion=$Version" "/DNumVersion=$Num" "/DSourceDir=$Src" "/DOutputDir=$Dist" (Join-Path $PSScriptRoot "installer_windows.iss")
 if ($LASTEXITCODE -ne 0) { throw "ISCC falló ($LASTEXITCODE)." }
 
-$Out = Join-Path $Dist "DeathcoreStudio-Setup-$Version-x64.exe"
 if (-not (Test-Path $Out)) { throw "No se generó $Out." }
 $mb = [int]((Get-Item $Out).Length / 1MB)
 Say "Listo: $Out ($mb MB)"

@@ -11,7 +11,13 @@
   #define NumVersion "1.1.0.1"
 #endif
 #ifndef SourceDir
-  #define SourceDir "..\dist\Deathcore Studio"
+  #define SourceDir "..\dist\windows\Deathcore Studio"
+#endif
+; La carpeta del instalador se pasa desde build_installer_windows.ps1. Antes
+; estaba fija en ..\dist: el Windows escribía en dist/ (el cajón que NO es
+; suyo) y el Mac podía borrarlo al empaquetar. Por defecto, dist\windows.
+#ifndef OutputDir
+  #define OutputDir "..\dist\windows"
 #endif
 
 [Setup]
@@ -36,7 +42,7 @@ LicenseFile={#SourceDir}\LICENSE
 SetupIconFile=..\app\studio\icons\DeathcoreStudio.ico
 UninstallDisplayIcon={app}\DeathcoreStudio.ico
 UninstallDisplayName=Deathcore Studio
-OutputDir=..\dist
+OutputDir={#OutputDir}
 OutputBaseFilename=DeathcoreStudio-Setup-{#AppVersion}-x64
 Compression=lzma2/max
 SolidCompression=yes

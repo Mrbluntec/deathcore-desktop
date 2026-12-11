@@ -21,7 +21,13 @@ BUILD=${BUILD:-$ROOT/build}
 # para sustituirlo ("cannot rename … to ….XXXXXX") y donde macdeployqt tarda
 # una hora. Empaquetando en el disco interno (APFS) el paquete sale en minutos
 # y sin fallos.
-DIST=${DIST:-$ROOT/dist}
+DIST=${DIST:-$ROOT/dist/macos}
+# DIST SEPARADO POR PLATAFORMA: el volumen del repo es exFAT y lo comparten el
+# Mac y el Windows. Windows escribe en dist/windows/ (tools/package_windows.ps1)
+# y macOS en dist/macos/, para que el paquete de uno no se mezcle con el del
+# otro. OJO: en exFAT install_name_tool no puede renombrar y macdeployqt tarda
+# una hora; para empaquetar rápido, pasa DIST a un directorio en APFS:
+#   DIST=$HOME/dcore-dist/macos bash tools/package_macos.sh --dmg
 APP_NAME="Deathcore Studio.app"
 SRC_APP=$BUILD/app/studio/$APP_NAME
 APP=$DIST/$APP_NAME

@@ -187,6 +187,32 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
         target_compile_options(dcore_render PUBLIC -Wno-missing-field-initializers)
     endif()
 
+    # En Windows, los ejecutables de PRUEBA viven en la RAÍZ del build y enlazan
+    # contra FFmpeg por nombre. Sin las DLL a su lado, `ctest` sólo funciona si
+    # alguien dejó el bin de FFmpeg en el PATH; si no, Windows muestra un
+    # diálogo modal («no se encontró avcodec-63.dll») que además BLOQUEA la
+    # prueba hasta que alguien pulsa Aceptar. Se copian junto a los .exe.
+    if(WIN32)
+        set(_dcore_ff_dlls_root "")
+        foreach(_lib ${FFMPEG_AVFORMAT} ${FFMPEG_AVCODEC} ${FFMPEG_AVUTIL}
+                     ${FFMPEG_SWSCALE} ${FFMPEG_SWRESAMPLE})
+            get_filename_component(_libdir "${_lib}" DIRECTORY)
+            get_filename_component(_libname "${_lib}" NAME_WE)
+            file(GLOB _cand_dll
+                 "${_libdir}/${_libname}*.dll" "${_libdir}/../bin/${_libname}*.dll")
+            if(_cand_dll)
+                list(APPEND _dcore_ff_dlls_root ${_cand_dll})
+            endif()
+        endforeach()
+        if(_dcore_ff_dlls_root)
+            list(REMOVE_DUPLICATES _dcore_ff_dlls_root)
+            add_custom_target(dcore_ffmpeg_dlls ALL
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                        ${_dcore_ff_dlls_root} ${CMAKE_BINARY_DIR}
+                COMMENT "DLL de FFmpeg en la raíz del build (pruebas)")
+        endif()
+    endif()
+
     # Shaders: se compilan a SPIR-V como parte del build (ver cmake/shaders.cmake).
     include(cmake/shaders.cmake)
 
