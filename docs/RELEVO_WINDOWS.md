@@ -26,6 +26,12 @@ Léelo al abrir el proyecto en Windows. Lo que se verifique allí se anota en `d
 - Caché de fotogramas: copia sin relleno de ceros (ganancia pequeña, ~1 % del fotograma 4K).
 - `compositor.h`: índice de modo de fusión acotado.
 
+### Arreglos posteriores (14-dic, tarde) — en la rama local, sin subir; no están en el paquete de CI
+- `DockArea.qml`: las pestañas ya no saltan de fila (afectaba a Motion Tools); la X ocupa el sitio del icono en la pestaña activa.
+- `Insp3DTab.qml`: sección **Color** para objetos 3D (tinte; cara y costado en letras y formas extruidas). Textos nuevos sin traducir.
+- `CurvesEditor.qml`: el panel ya no roba el arrastre de los puntos.
+- Mac: 41/41 y app instalada. En Windows: probar los tres a mano.
+
 ## Qué está comprobado y qué no
 
 | Dónde | Resultado |

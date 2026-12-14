@@ -68,7 +68,7 @@ Rectangle {
                                 width: tabInner.implicitWidth + 20
                                 height: 32
                                 radius: 6
-                                color: current ? Theme.surface0 : (tMa.containsMouse ? Theme.surface1 : "transparent")
+                                color: current ? Theme.surface0 : (tabHover.hovered ? Theme.surface1 : "transparent")
                                 border.width: current ? 1 : 0
                                 border.color: current ? Theme.lineStrong : "transparent"
 
@@ -89,53 +89,11 @@ Rectangle {
                                     color: Theme.surface0
                                 }
 
-                                Row {
-                                    id: tabInner
-                                    anchors.centerIn: parent
-                                    spacing: 6
-
-                                    IconImage {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        source: "icons/" + tabBtn.info.icon + ".svg"
-                                        sourceSize: Qt.size(13, 13)
-                                        color: tabBtn.current ? Theme.accentLight : (tMa.containsMouse ? Theme.text1 : Theme.text3)
-                                    }
-
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: tabBtn.info.label
-                                        color: tabBtn.current ? Theme.text1 : (tMa.containsMouse ? Theme.text2 : Theme.text3)
-                                        font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: tabBtn.current ? Font.Bold : Font.DemiBold }
-                                    }
-
-                                    // Botón cerrar pestaña (SVG)
-                                    Rectangle {
-                                        visible: dock.tabs.length > 0 && (tMa.containsMouse || tabBtn.current)
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        width: 16
-                                        height: 16
-                                        radius: 4
-                                        color: closeMa.containsMouse ? Theme.surface3 : "transparent"
-                                        IconImage {
-                                            anchors.centerIn: parent
-                                            source: "icons/close.svg"
-                                            sourceSize: Qt.size(10, 10)
-                                            color: closeMa.containsMouse ? Theme.text1 : Theme.text3
-                                        }
-                                        MouseArea {
-                                            id: closeMa
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: dock.tabClosed(tabBtn.modelData)
-                                        }
-                                    }
-                                }
+                                HoverHandler { id: tabHover }
 
                                 MouseArea {
                                     id: tMa
                                     anchors.fill: parent
-                                    anchors.rightMargin: 24
                                     hoverEnabled: true
                                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                                     cursorShape: Qt.PointingHandCursor
@@ -147,6 +105,54 @@ Rectangle {
                                             return
                                         }
                                         dock.tabActivated(tabBtn.modelData)
+                                    }
+                                }
+
+                                Row {
+                                    id: tabInner
+                                    anchors.centerIn: parent
+                                    spacing: 6
+
+                                    // El icono y la X comparten sitio: el ancho de la pestaña
+                                    // no cambia al elegirla ni al pasar el ratón.
+                                    Item {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 16
+                                        height: 16
+
+                                        IconImage {
+                                            anchors.centerIn: parent
+                                            visible: !(tabHover.hovered && tabBtn.current)
+                                            source: "icons/" + tabBtn.info.icon + ".svg"
+                                            sourceSize: Qt.size(13, 13)
+                                            color: tabBtn.current ? Theme.accentLight : Theme.text3
+                                        }
+                                        Rectangle {
+                                            anchors.fill: parent
+                                            visible: tabHover.hovered && tabBtn.current
+                                            radius: 4
+                                            color: closeMa.containsMouse ? Theme.surface3 : "transparent"
+                                            IconImage {
+                                                anchors.centerIn: parent
+                                                source: "icons/close.svg"
+                                                sourceSize: Qt.size(10, 10)
+                                                color: closeMa.containsMouse ? Theme.text1 : Theme.text3
+                                            }
+                                            MouseArea {
+                                                id: closeMa
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: dock.tabClosed(tabBtn.modelData)
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: tabBtn.info.label
+                                        color: tabBtn.current ? Theme.text1 : (tabHover.hovered ? Theme.text2 : Theme.text3)
+                                        font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: tabBtn.current ? Font.Bold : Font.DemiBold }
                                     }
                                 }
                             }

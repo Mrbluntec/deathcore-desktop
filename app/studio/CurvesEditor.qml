@@ -62,6 +62,9 @@ ColumnLayout {
         }
         MouseArea {
             id: area
+            // El arrastre es de la curva: sin esto el panel desplazable que la
+            // contiene se lo quedaba y el punto se escapaba al subir o bajar.
+            preventStealing: true
             anchors.fill: parent
             property int drag: -1
             function hit(mx, my) {

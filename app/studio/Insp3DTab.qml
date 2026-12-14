@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import QtQuick.Dialogs
 import QtQuick.Controls.impl
 import DeathcoreStudio
 
@@ -35,6 +36,94 @@ ColumnLayout {
     function m3dProp(name, fallback) {
         const p = pane.insp.propData(name)
         return p ? p : { def: fallback, keys: [] }
+    }
+
+    // Color de un objeto 3D ya creado. Las letras, formas e imágenes extruidas
+    // lo llevan en su fuente (cara y costado); primitivas y modelos, en el tinte.
+    readonly property string sourceKind: isModel3D ? String(m3d.source || "").split(":")[0] : ""
+    readonly property bool isExtruded: sourceKind === "text3d" || sourceKind === "shape3d" || sourceKind === "image3d"
+    readonly property var extrudeData: {
+        if (!isExtruded) return null
+        const src = String(m3d.source)
+        try { return JSON.parse(src.slice(src.indexOf(":") + 1)) } catch (e) { return null }
+    }
+    function setExtrudeColor(key, value) {
+        if (!extrudeData) return
+        const next = Object.assign({}, extrudeData)
+        next[key] = value
+        setM3D("source", sourceKind + ":" + JSON.stringify(next))
+    }
+    function extrudeColor(key) {
+        if (!extrudeData) return ""
+        if (extrudeData[key]) return extrudeData[key]
+        if (key === "sideColor") return sourceKind === "text3d" ? "#8b5cf6" : "#3b4256"
+        return sourceKind === "shape3d" && extrudeData.shape ? String(extrudeData.shape.fillColor || "#f5f7fb") : "#f5f7fb"
+    }
+    function tintColor() {
+        const c = (ch) => isModel3D ? Project.evaluate(m3dProp("m3d_tint_" + ch, 1.0), Studio.position) : 1
+        return Qt.rgba(c("r"), c("g"), c("b"), 1).toString()
+    }
+
+    component ColorRow: RowLayout {
+        id: row
+        property string label
+        property string current
+        signal picked(string c)
+        Layout.fillWidth: true
+        spacing: 8
+        Text {
+            Layout.preferredWidth: 62
+            text: row.label
+            color: Theme.text2
+            font { family: Theme.sans; pixelSize: Theme.fontMeta }
+        }
+        Flow {
+            Layout.fillWidth: true
+            spacing: 5
+            Repeater {
+                model: ["#ffffff", "#ff4d5e", "#ff9f43", "#ffd93d", "#2ee59d", "#22d3ee", "#4d7cff", "#8b5cf6", "#ff5fb0", "#9aa3b5", "#1b1e28"]
+                delegate: AbstractButton {
+                    required property string modelData
+                    readonly property bool chosen: row.current.toLowerCase().slice(-6) === modelData.slice(1)
+                    width: 22
+                    height: 22
+                    focusPolicy: Qt.StrongFocus
+                    Accessible.name: row.label + " " + modelData
+                    onClicked: row.picked(modelData)
+                    background: Rectangle {
+                        radius: 11
+                        color: parent.modelData
+                        border.width: parent.chosen || parent.visualFocus ? 2 : 1
+                        border.color: parent.chosen || parent.visualFocus ? Theme.interactive : Theme.lineStrong
+                    }
+                }
+            }
+            // Cualquier otro color.
+            AbstractButton {
+                width: 22
+                height: 22
+                focusPolicy: Qt.StrongFocus
+                Accessible.name: qsTr("Otro color") + " · " + row.label
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Otro color")
+                onClicked: { dlg.selectedColor = row.current || "#ffffff"; dlg.open() }
+                background: Rectangle {
+                    radius: 11
+                    color: row.current || "#ffffff"
+                    border { width: 2; color: parent.visualFocus ? Theme.interactive : Theme.lineStrong }
+                }
+                contentItem: IconImage {
+                    source: "icons/plus.svg"
+                    sourceSize: Qt.size(11, 11)
+                    color: Qt.color(row.current || "#ffffff").hslLightness > 0.55 ? "#000000" : "#ffffff"
+                }
+            }
+        }
+        ColorDialog {
+            id: dlg
+            title: qsTr("Color del objeto 3D")
+            onAccepted: row.picked(selectedColor.toString())
+        }
     }
 
     component KeyDiamond: Item {
@@ -72,6 +161,32 @@ ColumnLayout {
     }
 
     // Conversión 1-clic de cualquier gráfico 2D (Texto, Forma, Pluma o Logo PNG) a 3D extruido
+    InspSection {
+        key: "3d.color"
+        visible: pane.isModel3D
+        title: qsTr("Color")
+        accent: true
+
+        ColorRow {
+            visible: !pane.isExtruded
+            label: qsTr("Color")
+            current: pane.tintColor()
+            onPicked: (c) => pane.setM3D("tint", c)
+        }
+        ColorRow {
+            visible: pane.sourceKind === "text3d" || pane.sourceKind === "shape3d"
+            label: qsTr("Cara")
+            current: pane.extrudeColor("frontColor")
+            onPicked: (c) => pane.setExtrudeColor("frontColor", c)
+        }
+        ColorRow {
+            visible: pane.isExtruded
+            label: qsTr("Costado")
+            current: pane.extrudeColor("sideColor")
+            onPicked: (c) => pane.setExtrudeColor("sideColor", c)
+        }
+    }
+
     InspSection {
         key: "3d.extrude"
         visible: pane.canExtrude
