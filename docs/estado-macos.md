@@ -11,3 +11,5 @@
 - **App 1.1.0 instalada en `/Applications`** (firma estricta ok, MCP 181 órdenes). Empaquetar SIEMPRE con `DIST` en APFS: `zsh tools/preparar_macos.sh` ya lo hace (`~/DeathcoreDist/macos`).
 
 (Mac sin tocar desde aquí: al verificar en el Mac, añade sus líneas y actualiza `tools/paridad.macos.json`.)
+
+- **Verificado en Mac** (14-dic, `build-ssd`, rama `nucleo-interfaz-20261214`): 41/41 en normal, ASan+UBSan y TSan · golden 120/120 · interfaz After Effects y correcciones del núcleo instaladas en `/Applications` (firma estricta ok; anterior a la Papelera). Relevo: `docs/RELEVO_WINDOWS.md`.
