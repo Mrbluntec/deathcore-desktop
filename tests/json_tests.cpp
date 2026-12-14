@@ -11,6 +11,7 @@
 //      que se le añade texto se cargaba como válido).
 //   3. Las claves duplicadas se acumulaban y find() devolvía la primera: el
 //      segundo valor se perdía sin avisar.
+#include <cstdint>
 #include "core/serialize/json.h"
 #include <iostream>
 #include <limits>
