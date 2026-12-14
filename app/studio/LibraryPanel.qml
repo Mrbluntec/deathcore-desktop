@@ -64,6 +64,7 @@ Rectangle {
             return filteredMedia[mediaGrid.currentIndex]
         return null
     }
+    function elegirEnRejilla(i) { mediaGrid.pick(i) }
     function quitarElegido() {
         const m = elegido()
         if (!m) return
@@ -217,8 +218,8 @@ Rectangle {
                 RowLayout {
                     anchors { fill: parent; leftMargin: 6; rightMargin: 6 }
                     spacing: 6
-                    Text { text: crow.active ? "▾" : "▸"; color: crow.active ? "#b9a0ff" : Theme.text4; font.pixelSize: 10 }
-                    Text { text: crow.modelData.icon || "📁"; color: crow.active ? "#b9a0ff" : Theme.text3; font.pixelSize: 11 }
+                    Text { text: crow.active ? "▾" : "▸"; color: crow.active ? "#b9a0ff" : Theme.text4; font.pixelSize: 12 }
+                    Text { text: crow.modelData.icon || "📁"; color: crow.active ? "#b9a0ff" : Theme.text3; font.pixelSize: 13 }
                     Text {
                         Layout.fillWidth: true
                         text: crow.modelData.label
@@ -230,7 +231,7 @@ Rectangle {
                         visible: crow.modelData.count !== undefined
                         text: String(crow.modelData.count)
                         color: crow.active ? "#b9a0ff" : Theme.text4
-                        font { family: Theme.mono; pixelSize: 10 }
+                        font { family: Theme.mono; pixelSize: 12 }
                     }
                 }
                 MouseArea { id: cma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ctree.selected(crow.modelData.key) }
@@ -248,6 +249,13 @@ Rectangle {
         activeFocusOnTab: true
         keyNavigationEnabled: true
         model: items
+        // El clic en una tarjeta: la elige y se queda con el teclado.
+        function pick(i) {
+            if (i < 0 || i >= items.length) return
+            currentIndex = i
+            lib.selectedMediaId = items[i].id
+            forceActiveFocus()
+        }
         Keys.onReturnPressed: if (currentIndex >= 0 && items[currentIndex]) Studio.addSourceToTimeline(items[currentIndex].id)
         Keys.onEnterPressed: if (currentIndex >= 0 && items[currentIndex]) Studio.addSourceToTimeline(items[currentIndex].id)
         Keys.onShortcutOverride: (e) => {
@@ -334,7 +342,7 @@ Rectangle {
                             text: cardWrap.modelData.detail || (cardWrap.modelData.kind || "").toUpperCase()
                             elide: Text.ElideRight
                             color: Theme.text3
-                            font { family: Theme.sans; pixelSize: 10 }
+                            font { family: Theme.sans; pixelSize: 12 }
                         }
                     }
 
@@ -343,7 +351,7 @@ Rectangle {
                         visible: !hov.containsMouse && (cardWrap.modelData.duration || 0) > 0
                         text: Studio.timecode(cardWrap.modelData.duration || 0).slice(0, 8)
                         color: Theme.text3
-                        font { family: Theme.mono; pixelSize: 10 }
+                        font { family: Theme.mono; pixelSize: 12 }
                     }
                     Row {
                         visible: hov.containsMouse || cardWrap.selectedCard
@@ -372,9 +380,7 @@ Rectangle {
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     cursorShape: Qt.PointingHandCursor
                     onClicked: (m) => {
-                        mg.currentIndex = cardWrap.index
-                        lib.selectedMediaId = cardWrap.modelData.id
-                        mg.forceActiveFocus()
+                        mg.pick(cardWrap.index)
                         if (m.button === Qt.RightButton) { mg.rightClicked(cardWrap.modelData); return }
                         WorkspaceLayout.sourceMedia = cardWrap.modelData
                         WorkspaceLayout.sourceMediaId = cardWrap.modelData.id
@@ -423,7 +429,7 @@ Rectangle {
                 text: qtc.title
                 elide: Text.ElideRight
                 color: Theme.text1
-                font { family: Theme.sans; pixelSize: 10; weight: Font.DemiBold }
+                font { family: Theme.sans; pixelSize: 12; weight: Font.DemiBold }
             }
         }
     }
@@ -453,31 +459,26 @@ Rectangle {
         spacing: 0
 
         // Selector compacto de secciones internas de Biblioteca (Medios · Transic. · Títulos · Efectos · 3D/FX)
-        Flickable {
+        Flow {
+            id: libSecRow
             visible: lib.tabTitles.length > 1
             Layout.fillWidth: true
-            Layout.preferredHeight: 36
-            contentWidth: libSecRow.implicitWidth + 16
-            contentHeight: height
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            Row {
-                id: libSecRow
-                x: 10
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 4
-                Repeater {
-                    model: lib.tabTitles
-                    delegate: ChoiceChip {
-                        required property string modelData
-                        required property int index
-                        Layout.fillWidth: false
-                        implicitHeight: 26
-                        iconName: lib.tabIconOf(modelData)
-                        text: lib.shortTabLabel(modelData)
-                        current: lib.tab === index
-                        onClicked: lib.tab = index
-                    }
+            Layout.leftMargin: 10
+            Layout.rightMargin: 6
+            Layout.topMargin: 5
+            Layout.bottomMargin: 5
+            spacing: 4
+            Repeater {
+                model: lib.tabTitles
+                delegate: ChoiceChip {
+                    required property string modelData
+                    required property int index
+                    Layout.fillWidth: false
+                    implicitHeight: 26
+                    iconName: lib.tabIconOf(modelData)
+                    text: lib.shortTabLabel(modelData)
+                    current: lib.tab === index
+                    onClicked: lib.tab = index
                 }
             }
         }
@@ -609,7 +610,7 @@ Rectangle {
                     Layout.fillWidth: true
                     Text { text: qsTr("Transiciones rápidas"); color: Theme.text1; font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: Font.Bold } }
                     Item { Layout.fillWidth: true }
-                    Text { text: String(Theme.transitions.length); color: Theme.text4; font { family: Theme.mono; pixelSize: 10 } }
+                    Text { text: String(Theme.transitions.length); color: Theme.text4; font { family: Theme.mono; pixelSize: 12 } }
                 }
                 GridLayout {
                     Layout.fillWidth: true
@@ -664,7 +665,7 @@ Rectangle {
                             implicitHeight: 20
                             leftPadding: 6; rightPadding: 6
                             onClicked: lib.fxCategory = modelData.k
-                            contentItem: Text { text: modelData.t; color: cur ? Theme.text1 : Theme.text3; font { family: Theme.sans; pixelSize: 10; weight: cur ? Font.Bold : Font.Normal } }
+                            contentItem: Text { text: modelData.t; color: cur ? Theme.text1 : Theme.text3; font { family: Theme.sans; pixelSize: 12; weight: cur ? Font.Bold : Font.Normal } }
                             background: Rectangle { radius: 4; color: cur ? "#241c3d" : Theme.surface1; border.color: cur ? Theme.accent : Theme.line }
                         }
                     }
@@ -686,7 +687,7 @@ Rectangle {
                         RowLayout {
                             anchors { fill: parent; leftMargin: 8; rightMargin: 8 }
                             spacing: 6
-                            Text { text: applied ? "✓" : "✦"; color: applied ? Theme.interactive : "#b9a0ff"; font.pixelSize: 10 }
+                            Text { text: applied ? "✓" : "✦"; color: applied ? Theme.interactive : "#b9a0ff"; font.pixelSize: 12 }
                             Text {
                                 Layout.fillWidth: true
                                 text: Theme.effectLabel(modelData)
@@ -694,7 +695,7 @@ Rectangle {
                                 color: Theme.text1
                                 font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: applied ? Font.Bold : Font.Normal }
                             }
-                            Text { text: "+"; color: efMa.containsMouse ? Theme.interactive : Theme.text4; font { family: Theme.mono; pixelSize: 12 } }
+                            Text { text: "+"; color: efMa.containsMouse ? Theme.interactive : Theme.text4; font { family: Theme.mono; pixelSize: 13 } }
                         }
                         MouseArea {
                             id: efMa
@@ -958,7 +959,7 @@ Rectangle {
                             anchors { right: parent.right; top: parent.top; margins: 4 }
                             width: 16; height: 16; radius: 8
                             color: Theme.interactive
-                            Text { anchors.centerIn: parent; text: "✓"; color: Theme.ink; font { pixelSize: 10; weight: Font.Bold } }
+                            Text { anchors.centerIn: parent; text: "✓"; color: Theme.ink; font { pixelSize: 12; weight: Font.Bold } }
                         }
                     }
                     Text {
@@ -1073,7 +1074,7 @@ Rectangle {
                                 Layout.fillWidth: true
                                 spacing: 1
                                 Text { Layout.fillWidth: true; text: modelData.name; elide: Text.ElideMiddle; color: Theme.text1; font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.Bold } }
-                                Text { Layout.fillWidth: true; text: modelData.detail; elide: Text.ElideRight; color: Theme.text3; font { family: Theme.mono; pixelSize: 10 } }
+                                Text { Layout.fillWidth: true; text: modelData.detail; elide: Text.ElideRight; color: Theme.text3; font { family: Theme.mono; pixelSize: 12 } }
                             }
                             IconButton {
                                 visible: ama.containsMouse || audioRow.selAudio
@@ -1151,15 +1152,15 @@ Rectangle {
                             Rectangle {
                                 Layout.preferredWidth: 30; Layout.preferredHeight: 30; radius: 6
                                 color: modelData.active ? Theme.accent : "#1a1f2c"
-                                Text { anchors.centerIn: parent; text: modelData.badge; color: Theme.text1; font { family: Theme.mono; pixelSize: 10; weight: Font.Bold } }
+                                Text { anchors.centerIn: parent; text: modelData.badge; color: Theme.text1; font { family: Theme.mono; pixelSize: 12; weight: Font.Bold } }
                             }
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 spacing: 1
                                 Text { Layout.fillWidth: true; text: modelData.title; elide: Text.ElideRight; color: Theme.text1; font { family: Theme.sans; pixelSize: Theme.fontMeta; weight: Font.Bold } }
-                                Text { Layout.fillWidth: true; text: modelData.desc; elide: Text.ElideRight; color: Theme.text3; font { family: Theme.sans; pixelSize: 10 } }
+                                Text { Layout.fillWidth: true; text: modelData.desc; elide: Text.ElideRight; color: Theme.text3; font { family: Theme.sans; pixelSize: 12 } }
                             }
-                            Text { visible: modelData.active; text: "ON"; color: Theme.interactive; font { family: Theme.mono; pixelSize: 9; weight: Font.Bold } }
+                            Text { visible: modelData.active; text: "ON"; color: Theme.interactive; font { family: Theme.mono; pixelSize: 12; weight: Font.Bold } }
                         }
                         MouseArea { id: afxMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: modelData.run() }
                     }
@@ -1228,7 +1229,7 @@ Rectangle {
                     contentItem: Row {
                         anchors.centerIn: parent
                         spacing: 6
-                        Text { anchors.verticalCenter: parent.verticalCenter; text: "✦"; color: Theme.text1; font.pixelSize: 12 }
+                        Text { anchors.verticalCenter: parent.verticalCenter; text: "✦"; color: Theme.text1; font.pixelSize: 13 }
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             text: subLangBox.currentValue && !subPane.voiceReady(subLangBox.currentValue)
@@ -1271,13 +1272,13 @@ Rectangle {
                             Rectangle {
                                 width: 14; height: 14; radius: 3
                                 color: active ? Theme.accent : Theme.surface3
-                                Text { visible: active; anchors.centerIn: parent; text: "✓"; color: Theme.text1; font { pixelSize: 9; weight: Font.Bold } }
+                                Text { visible: active; anchors.centerIn: parent; text: "✓"; color: Theme.text1; font { pixelSize: 12; weight: Font.Bold } }
                             }
                             Text {
                                 Layout.fillWidth: true
                                 text: Studio.timecode(modelData.start) + " – " + Studio.timecode(modelData.start + modelData.duration)
                                 color: Theme.text3
-                                font { family: Theme.mono; pixelSize: 10 }
+                                font { family: Theme.mono; pixelSize: 12 }
                             }
                             IconButton {
                                 visible: active
@@ -1291,7 +1292,7 @@ Rectangle {
                             spacing: 6
                             Rectangle {
                                 height: 16; width: nlbl.implicitWidth + 10; radius: 3; color: Theme.surface3
-                                Text { id: nlbl; anchors.centerIn: parent; text: qsTr("Narrador"); color: Theme.text2; font { family: Theme.sans; pixelSize: 9 } }
+                                Text { id: nlbl; anchors.centerIn: parent; text: qsTr("Narrador"); color: Theme.text2; font { family: Theme.sans; pixelSize: 12 } }
                             }
                             Text {
                                 Layout.fillWidth: true
@@ -1326,7 +1327,7 @@ Rectangle {
                     Text {
                         text: qsTr("%1 segmentos").arg(lib.subtitleItems.length)
                         color: Theme.text3
-                        font { family: Theme.mono; pixelSize: 10 }
+                        font { family: Theme.mono; pixelSize: 12 }
                     }
                     Item { Layout.fillWidth: true }
                     IconButton { name: "plus"; size: 24; tip: qsTr("Añadir subtítulo en el cabezal (T)"); onClicked: Studio.addText() }

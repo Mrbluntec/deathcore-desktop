@@ -272,14 +272,20 @@ void DecodePipeline::store(SourceKey key, Source& s, const VideoFrame& v, TimeUs
     f->colorMatrix = v.colorMatrix; f->fullRange = v.fullRange;
     f->startUs = start; f->endUs = end;
     const uint32_t w = f->width, h = f->height;
+    // Copia fila a fila sin rellenar antes de ceros: son 12 MB por fotograma
+    // en 4K que se sobrescribían enteros.
+    const auto copyRows = [](std::vector<uint8_t>& dst, const uint8_t* src, size_t stride, size_t rowBytes, uint32_t rows) {
+        dst.reserve(rowBytes * rows);
+        for (uint32_t y = 0; y < rows; ++y) {
+            const uint8_t* row = src + size_t(y) * stride;
+            dst.insert(dst.end(), row, row + rowBytes);
+        }
+    };
     if (v.layout == VideoFrame::Layout::Nv12) {
-        f->plane0.resize(size_t(w) * h);
-        f->plane1.resize(size_t(w) * (h / 2));
-        for (uint32_t y = 0; y < h; ++y) std::memcpy(&f->plane0[size_t(y) * w], v.plane0 + size_t(y) * v.stride0, w);
-        for (uint32_t y = 0; y < h / 2; ++y) std::memcpy(&f->plane1[size_t(y) * w], v.plane1 + size_t(y) * v.stride1, w);
+        copyRows(f->plane0, v.plane0, v.stride0, w, h);
+        copyRows(f->plane1, v.plane1, v.stride1, w, h / 2);
     } else {
-        f->plane0.resize(size_t(w) * 4 * h);
-        for (uint32_t y = 0; y < h; ++y) std::memcpy(&f->plane0[size_t(y) * w * 4], v.plane0 + size_t(y) * v.stride0, size_t(w) * 4);
+        copyRows(f->plane0, v.plane0, v.stride0, size_t(w) * 4, h);
     }
     std::lock_guard lk(mtx_);
     if (!s.frames.emplace(start, f).second) return;

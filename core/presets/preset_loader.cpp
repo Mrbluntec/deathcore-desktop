@@ -50,7 +50,7 @@ void applyTrackToProperty(const Value& track, Property<float>& target,
         auto* m = kv.find("m");
         if (!t || !v) continue;
         Property<float>::Key k;
-        k.t = (TimeUs)t->asNum();
+        k.t = t->asInt<TimeUs>();
         float val = (float)v->asNum() * scale;
         val = std::clamp(val, clampMin, clampMax);
         k.value = val;
@@ -85,8 +85,8 @@ std::vector<PresetSummary> listXytPresets(const std::string& presetDir) {
         if (auto* v = entry.find("id"))       s.id = v->asStr();
         if (auto* v = entry.find("file"))     s.file = v->asStr();
         if (auto* v = entry.find("category")) s.category = v->asStr();
-        if (auto* v = entry.find("passCount"))    s.passCount = (int)v->asNum();
-        if (auto* v = entry.find("uniformCount")) s.uniformCount = (int)v->asNum();
+        if (auto* v = entry.find("passCount"))    s.passCount = v->asInt<int>();
+        if (auto* v = entry.find("uniformCount")) s.uniformCount = v->asInt<int>();
         out.push_back(std::move(s));
     }
     return out;

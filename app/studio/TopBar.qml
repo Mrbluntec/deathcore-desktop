@@ -7,6 +7,9 @@ import DeathcoreStudio
 // Barra superior: marca y proyecto · deshacer · espacios de trabajo · formato · Exportar.
 Rectangle {
     id: bar
+    // En ventanas estrechas los botones secundarios se quedan en lo esencial
+    // para que Exportar no salga de la pantalla.
+    readonly property bool compact: width < 1600
     signal exportRequested()
     signal compositionRequested()
     signal helpRequested()
@@ -162,6 +165,7 @@ Rectangle {
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
+                    visible: !bar.compact
                     text: qsTr("Paneles")
                     color: layoutBtn.hovered ? Theme.text1 : Theme.text2
                     font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: Font.DemiBold }
@@ -230,7 +234,8 @@ Rectangle {
                 Text {
                     id: fmt
                     anchors.verticalCenter: parent.verticalCenter
-                    text: qsTr("%1 · %2×%3 · %4 fps").arg(fmtBtn.current).arg(Studio.frameWidth).arg(Studio.frameHeight).arg(Math.round(Studio.fps))
+                    text: bar.compact ? qsTr("%1 · %2 fps").arg(fmtBtn.current).arg(Math.round(Studio.fps))
+                        : qsTr("%1 · %2×%3 · %4 fps").arg(fmtBtn.current).arg(Studio.frameWidth).arg(Studio.frameHeight).arg(Math.round(Studio.fps))
                     color: fmtBtn.hovered ? Theme.text1 : Theme.text2
                     font { family: Theme.mono; pixelSize: Theme.fontMeta }
                 }
@@ -309,7 +314,7 @@ Rectangle {
                                     Text { text: opt.modelData.label; color: opt.active ? Theme.interactive : Theme.text1; font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: Font.Bold } }
                                     Text { text: opt.modelData.use; color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
                                 }
-                                Text { visible: opt.active; text: "✓"; color: Theme.interactive; font.pixelSize: 12 }
+                                Text { visible: opt.active; text: "✓"; color: Theme.interactive; font.pixelSize: 13 }
                             }
                             background: Rectangle {
                                 radius: 7
@@ -328,7 +333,7 @@ Rectangle {
                             spacing: 10
                             Text { text: "⚙"; color: Theme.text2; font.pixelSize: 14; Layout.preferredWidth: 26; horizontalAlignment: Text.AlignHCenter }
                             Text { Layout.fillWidth: true; text: qsTr("Ajustes de composición…"); color: Theme.text1; font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: Font.Bold } }
-                            Text { text: "⌃⌥K"; color: Theme.text3; font { family: Theme.mono; pixelSize: 10 } }
+                            Text { text: "⌃⌥K"; color: Theme.text3; font { family: Theme.mono; pixelSize: 12 } }
                         }
                         background: Rectangle { radius: 7; color: compOpt.hovered ? Theme.surface2 : "transparent" }
                     }

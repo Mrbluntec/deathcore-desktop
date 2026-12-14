@@ -397,20 +397,20 @@ ColumnLayout {
                 visible: tlBar.wIn > 44
                 x: 6; anchors.verticalCenter: parent.verticalCenter
                 text: tlBar.inSec.toFixed(2) + " s"
-                color: Theme.interactive; font { family: Theme.mono; pixelSize: 10 }
+                color: Theme.interactive; font { family: Theme.mono; pixelSize: 12 }
             }
             Text {
                 visible: tlBar.wOut > 44
                 x: track.width - tlBar.wOut + 6; anchors.verticalCenter: parent.verticalCenter
                 text: tlBar.outSec.toFixed(2) + " s"
-                color: "#ff9aa8"; font { family: Theme.mono; pixelSize: 10 }
+                color: "#ff9aa8"; font { family: Theme.mono; pixelSize: 12 }
             }
             Text {
                 visible: !!ap.anim && ap.anim.loop !== "none" && track.width - tlBar.wIn - tlBar.wOut > 70
                 x: tlBar.wIn + (track.width - tlBar.wIn - tlBar.wOut - width) / 2
                 anchors.verticalCenter: parent.verticalCenter
                 text: ap.anim ? ap.nameOf(ap.loops, ap.anim.loop) : ""
-                color: "#c9b2ff"; font { family: Theme.sans; pixelSize: 10; weight: Font.Bold }
+                color: "#c9b2ff"; font { family: Theme.sans; pixelSize: 12; weight: Font.Bold }
             }
             // cabezal, si cae dentro del clip
             Rectangle {
@@ -427,13 +427,13 @@ ColumnLayout {
             }
         }
         // etiquetas de arriba
-        Text { x: 0; y: 0; text: qsTr("Entrada"); color: tlBar.inSec > 0 ? Theme.interactive : Theme.text4; font { family: Theme.sans; pixelSize: 10; weight: Font.Bold } }
-        Text { anchors.horizontalCenter: parent.horizontalCenter; y: 0; text: qsTr("clip · %1 s").arg(ap.clipSec.toFixed(2)); color: Theme.text3; font { family: Theme.mono; pixelSize: 10 } }
-        Text { anchors.right: parent.right; y: 0; text: qsTr("Salida"); color: tlBar.outSec > 0 ? "#ff9aa8" : Theme.text4; font { family: Theme.sans; pixelSize: 10; weight: Font.Bold } }
+        Text { x: 0; y: 0; text: qsTr("Entrada"); color: tlBar.inSec > 0 ? Theme.interactive : Theme.text4; font { family: Theme.sans; pixelSize: 12; weight: Font.Bold } }
+        Text { anchors.horizontalCenter: parent.horizontalCenter; y: 0; text: qsTr("clip · %1 s").arg(ap.clipSec.toFixed(2)); color: Theme.text3; font { family: Theme.mono; pixelSize: 12 } }
+        Text { anchors.right: parent.right; y: 0; text: qsTr("Salida"); color: tlBar.outSec > 0 ? "#ff9aa8" : Theme.text4; font { family: Theme.sans; pixelSize: 12; weight: Font.Bold } }
         Text {
             y: 42; x: 0
             text: tlBar.dragIn >= 0 || tlBar.dragOut >= 0 ? qsTr("Suelte para aplicar") : qsTr("Arrastre las asas para cambiar los tiempos")
-            color: Theme.text4; font { family: Theme.sans; pixelSize: 10 }
+            color: Theme.text4; font { family: Theme.sans; pixelSize: 12 }
         }
 
         Handle { visible: tlBar.inSec > 0; isIn: true; tint: Theme.interactive; x: tlBar.wIn - width / 2 }
@@ -488,7 +488,7 @@ ColumnLayout {
                                 elide: Text.ElideRight
                                 text: tb.modelData.v
                                 color: tb.modelData.on ? tb.modelData.c : Theme.text4
-                                font { family: Theme.sans; pixelSize: 10 }
+                                font { family: Theme.sans; pixelSize: 12 }
                             }
                             }
                     }
@@ -577,7 +577,7 @@ ColumnLayout {
             contentItem: Row {
                 spacing: 8
                 anchors.centerIn: parent
-                Text { text: "▶"; color: Theme.ink; font { family: Theme.sans; pixelSize: 11 } anchors.verticalCenter: parent.verticalCenter }
+                Text { text: "▶"; color: Theme.ink; font { family: Theme.sans; pixelSize: 13 } anchors.verticalCenter: parent.verticalCenter }
                 Text { text: qsTr("Ver animación"); color: Theme.ink; font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: Font.Bold } anchors.verticalCenter: parent.verticalCenter }
             }
             background: Rectangle {

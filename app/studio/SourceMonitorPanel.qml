@@ -113,7 +113,7 @@ Rectangle {
                         elide: Text.ElideMiddle
                         verticalAlignment: Text.AlignVCenter
                         color: srcMon.currentMedia ? Theme.text1 : Theme.text3
-                        font { family: Theme.sans; pixelSize: 11; weight: Font.DemiBold }
+                        font { family: Theme.sans; pixelSize: 13; weight: Font.DemiBold }
                     }
                     background: Rectangle {
                         radius: 4
@@ -137,7 +137,7 @@ Rectangle {
                             : srcMon.kind === "model3d" ? "3D"
                             : srcMon.kind === "comp" ? "COMP" : "IMG"
                         color: Theme.accentLight
-                        font { family: Theme.mono; pixelSize: 9; weight: Font.Bold }
+                        font { family: Theme.mono; pixelSize: 12; weight: Font.Bold }
                     }
                 }
             }
@@ -210,7 +210,7 @@ Rectangle {
                     text: qsTr("Haz clic en cualquier medio de la Biblioteca\npara previsualizarlo y marcar In / Out.")
                     horizontalAlignment: Text.AlignHCenter
                     color: Theme.text3
-                    font { family: Theme.sans; pixelSize: 11 }
+                    font { family: Theme.sans; pixelSize: 13 }
                 }
             }
 
@@ -241,7 +241,7 @@ Rectangle {
                     Text {
                         text: srcMon.fmtMs(player.position)
                         color: Theme.interactive
-                        font { family: Theme.mono; pixelSize: 10; weight: Font.Bold }
+                        font { family: Theme.mono; pixelSize: 12; weight: Font.Bold }
                     }
                     Item { Layout.fillWidth: true }
                     Text {
@@ -250,13 +250,13 @@ Rectangle {
                               .arg(srcMon.fmtMs(Math.max(0, srcMon.markInMs)))
                               .arg(srcMon.fmtMs(srcMon.markOutMs > 0 ? srcMon.markOutMs : player.duration))
                         color: Theme.accentLight
-                        font { family: Theme.mono; pixelSize: 9 }
+                        font { family: Theme.mono; pixelSize: 12 }
                     }
                     Item { Layout.fillWidth: true }
                     Text {
                         text: srcMon.fmtMs(player.duration > 0 ? player.duration : (srcMon.currentMedia ? (srcMon.currentMedia.duration || 0) / 1000 : 0))
                         color: Theme.text3
-                        font { family: Theme.mono; pixelSize: 10 }
+                        font { family: Theme.mono; pixelSize: 12 }
                     }
                 }
 

@@ -20,7 +20,9 @@ namespace {
 // órdenes de magnitud por debajo del tope.
 TimeUs numToUs(const Value* v) {
     double d = v ? v->asNum() : 0.0;
-    if (!(d >= -9.2e18 && d <= 9.2e18)) return 0;
+    // ±1e15 µs son 31 años: de ahí para arriba es un archivo roto, y sumar dos
+    // tiempos así (inicio + duración) desbordaba int64.
+    if (!(d >= -1e15 && d <= 1e15)) return 0;
     return (TimeUs)d;
 }
 
@@ -172,7 +174,7 @@ void jsonToFxChain(const Value* arr,
                 }
             }
         }
-        if (auto* v = o.find("regionId")) node->regionId = (uint32_t)v->asNum();
+        if (auto* v = o.find("regionId")) node->regionId = v->asInt<uint32_t>();
         if (auto* v = o.find("asset")) node->assetPath = v->asStr();
         if (auto* v = o.find("regionStartUs")) node->regionStartUs = numToUs(v);
         if (auto* v = o.find("regionEndUs")) node->regionEndUs = numToUs(v);
@@ -509,8 +511,8 @@ std::unique_ptr<Clip> clipFromJson(const Value& o) {
     // default 0.f, que es exactamente el estado sin fade.
     jsonToProp(o.find("audioFadeInMs"), c->audioFadeInMs);
     jsonToProp(o.find("audioFadeOutMs"), c->audioFadeOutMs);
-    if (auto* v = o.find("duckRole")) c->duckRole = std::clamp((int)v->asNum(), 0, 2);
-    if (auto* v = o.find("sidechainSourceId")) c->sidechainSourceId = (ClipId)std::max(0.0, v->asNum());
+    if (auto* v = o.find("duckRole")) c->duckRole = std::clamp(v->asInt<int>(), 0, 2);
+    if (auto* v = o.find("sidechainSourceId")) c->sidechainSourceId = v->asInt<ClipId>();
     jsonToProp(o.find("duckAttackMs"), c->duckAttackMs);
     jsonToProp(o.find("duckReleaseMs"), c->duckReleaseMs);
     jsonToProp(o.find("px"), c->px);
@@ -520,7 +522,7 @@ std::unique_ptr<Clip> clipFromJson(const Value& o) {
     jsonToProp(o.find("rot"), c->rot);
     jsonToProp(o.find("ax"), c->ax);
     jsonToProp(o.find("ay"), c->ay);
-    if (auto* v = o.find("parentId")) c->parentId = (ClipId)std::max(0.0, v->asNum());
+    if (auto* v = o.find("parentId")) c->parentId = v->asInt<ClipId>();
     if (auto* v = o.find("parentInv"); v && v->type == Value::Type::Arr && v->arr.size() == 6)
         for (int i = 0; i < 6; ++i) c->parentInv[i] = (float)v->arr[size_t(i)].asNum();
     if (auto* v = o.find("motionBlur")) c->motionBlur = v->asNum() != 0;
@@ -558,7 +560,7 @@ std::unique_ptr<Clip> clipFromJson(const Value& o) {
         jsonToProp(cv->find("poiZ"), k.poiZ);
         jsonToProp(cv->find("fov"), k.fov);
         k.dofEnabled = cv->find("dof") && cv->find("dof")->asNum() != 0;
-        if (auto* v = cv->find("irisSides")) k.irisSides = std::clamp(int(v->asNum()), 0, 10);
+        if (auto* v = cv->find("irisSides")) k.irisSides = std::clamp(v->asInt<int>(), 0, 10);
         jsonToProp(cv->find("dofFocus"), k.dofFocus);
         jsonToProp(cv->find("dofAperture"), k.dofAperture);
         jsonToProp(cv->find("dofBlur"), k.dofBlur);
@@ -790,12 +792,12 @@ std::unique_ptr<Timeline> fromJson(const json::Value& rootIn, SourceMap* sources
     const double schema = root.find("schema") ? root.find("schema")->asNum(1.0) : 1.0;
     if (schema > double(kProjectSchema))
         throw std::runtime_error("el proyecto es de una versión más nueva del formato (" +
-                                 std::to_string((int)schema) + " > " + std::to_string(kProjectSchema) +
+                                 std::to_string(int(std::clamp(schema, 0.0, 1e9))) + " > " + std::to_string(kProjectSchema) +
                                  "): ábrelo con una versión más actual de Deathcore Studio");
     // Uno más viejo se migra. Hoy solo hay una versión, así que la migración
     // es una no-op; el mecanismo queda para que la siguiente versión tenga
     // dónde apoyarse (patrón de crates/project en EffectCraft).
-    if (schema < double(kProjectSchema)) migrateProject(root, (int)schema);
+    if (schema < double(kProjectSchema)) migrateProject(root, int(std::clamp(schema, 0.0, 1e9)));
 
     // Restaurar el mapa sourceId→path embebido (proyectos guardados con la
     // versión nueva). Los proyectos viejos sin "sources" siguen funcionando:
@@ -832,7 +834,7 @@ std::unique_ptr<Timeline> fromJson(const json::Value& rootIn, SourceMap* sources
         jsonToProp(cv->find("poiZ"), tl->camera.poiZ);
         jsonToProp(cv->find("fov"), tl->camera.fov);
         tl->camera.dofEnabled = cv->find("dof") && cv->find("dof")->asNum() != 0;
-        if (auto* v = cv->find("irisSides")) tl->camera.irisSides = std::clamp(int(v->asNum()), 0, 10);
+        if (auto* v = cv->find("irisSides")) tl->camera.irisSides = std::clamp(v->asInt<int>(), 0, 10);
         jsonToProp(cv->find("dofFocus"), tl->camera.dofFocus);
         jsonToProp(cv->find("dofAperture"), tl->camera.dofAperture);
         jsonToProp(cv->find("dofBlur"), tl->camera.dofBlur);
@@ -900,13 +902,13 @@ std::unique_ptr<Timeline> fromJson(const json::Value& rootIn, SourceMap* sources
                 jsonToProp(trackVal.find("tay"), t->tay);
                 jsonToProp(trackVal.find("topacity"), t->topacity);
                 auto transition = [](const Value* v) {
-                    const int k = v ? int(v->asNum()) : 0;
+                    const int k = v ? v->asInt<int>() : 0;
                     return (k > 0 && k < kLayerTransitionCount) ? LayerTransition(k) : LayerTransition::None;
                 };
                 t->layerIn = transition(trackVal.find("lin"));
                 t->layerOut = transition(trackVal.find("lout"));
-                if (auto* v = trackVal.find("linUs")) t->layerInUs = std::clamp<TimeUs>(TimeUs(v->asNum()), 0, 60'000'000);
-                if (auto* v = trackVal.find("loutUs")) t->layerOutUs = std::clamp<TimeUs>(TimeUs(v->asNum()), 0, 60'000'000);
+                if (auto* v = trackVal.find("linUs")) t->layerInUs = std::clamp<TimeUs>(v->asInt<TimeUs>(), 0, 60'000'000);
+                if (auto* v = trackVal.find("loutUs")) t->layerOutUs = std::clamp<TimeUs>(v->asInt<TimeUs>(), 0, 60'000'000);
             }
             if (auto* clips = trackVal.find("clips")) {
                 for (auto& clipVal : clips->arr)
@@ -955,13 +957,13 @@ std::unique_ptr<Timeline> fromJson(const json::Value& rootIn, SourceMap* sources
                 jsonToProp(trackVal.find("tay"), t->tay);
                 jsonToProp(trackVal.find("topacity"), t->topacity);
                 auto transition = [](const Value* v) {
-                    const int k = v ? int(v->asNum()) : 0;
+                    const int k = v ? v->asInt<int>() : 0;
                     return (k > 0 && k < kLayerTransitionCount) ? LayerTransition(k) : LayerTransition::None;
                 };
                 t->layerIn = transition(trackVal.find("lin"));
                 t->layerOut = transition(trackVal.find("lout"));
-                if (auto* v = trackVal.find("linUs")) t->layerInUs = std::clamp<TimeUs>(TimeUs(v->asNum()), 0, 60'000'000);
-                if (auto* v = trackVal.find("loutUs")) t->layerOutUs = std::clamp<TimeUs>(TimeUs(v->asNum()), 0, 60'000'000);
+                if (auto* v = trackVal.find("linUs")) t->layerInUs = std::clamp<TimeUs>(v->asInt<TimeUs>(), 0, 60'000'000);
+                if (auto* v = trackVal.find("loutUs")) t->layerOutUs = std::clamp<TimeUs>(v->asInt<TimeUs>(), 0, 60'000'000);
             }
             if (auto* lv = trackVal.find("locked"))
                 if (auto* t = tl->findTrackMut(true, tid)) t->locked = lv->asNum() != 0;

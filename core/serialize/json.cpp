@@ -275,7 +275,7 @@ void dumpInto(std::ostream& os, const Value& v, int indent, bool pretty) {
             // como -9223372036854775808.
             constexpr double kMinInt = -9223372036854775808.0; // -2^63
             constexpr double kMaxInt = 9223372036854775807.0;  //  2^63-1
-            if (v.num >= kMinInt && v.num <= kMaxInt &&
+            if (v.num >= kMinInt && v.num < kMaxInt &&
                 v.num == static_cast<double>(static_cast<long long>(v.num))) {
                 os << static_cast<long long>(v.num);
             } else {

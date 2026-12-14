@@ -62,7 +62,7 @@ ColumnLayout {
                     Text {
                         text: pane.insp.curve >= 0 ? qsTr("◆ en el cabezal") : qsTr("sin ◆ en el cabezal: se aplica a todos")
                         color: pane.insp.curve >= 0 ? Theme.interactive : Theme.text3
-                        font { family: Theme.sans; pixelSize: 10 }
+                        font { family: Theme.sans; pixelSize: 12 }
                     }
                 }
                 AbstractButton {

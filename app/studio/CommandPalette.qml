@@ -88,7 +88,7 @@ Popup {
             Layout.fillWidth: true
             Layout.margins: 12
             spacing: 10
-            Text { text: "⌘P"; color: Theme.text3; font { family: Theme.mono; pixelSize: 12 } }
+            Text { text: "⌘P"; color: Theme.text3; font { family: Theme.mono; pixelSize: 13 } }
             TextField {
                 id: query
                 objectName: "paletteQuery"
@@ -153,7 +153,7 @@ Popup {
                     anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
                     text: item.modelData.cat
                     color: Theme.text4
-                    font { family: Theme.sans; pixelSize: 10; weight: Font.Bold }
+                    font { family: Theme.sans; pixelSize: 12; weight: Font.Bold }
                 }
                 MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true; onClicked: pal.runAt(item.index) }
             }

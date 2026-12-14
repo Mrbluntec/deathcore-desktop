@@ -3,6 +3,7 @@
 #include <vector>
 #include <utility>
 #include <stdexcept>
+#include <limits>
 
 namespace dcore::json {
 
@@ -53,6 +54,17 @@ struct Value {
         if (type == Type::Num) return num;
         if (type == Type::Bool) return b ? 1.0 : 0.0;
         return def;
+    }
+    // Entero de un archivo que no es de fiar: fuera de rango se queda en el
+    // límite del tipo (convertir un double así es comportamiento indefinido).
+    template <class I>
+    I asInt(I def = 0) const {
+        if (type != Type::Num && type != Type::Bool) return def;
+        const double v = asNum();
+        if (!(v == v)) return def;
+        if (v <= static_cast<double>(std::numeric_limits<I>::min())) return std::numeric_limits<I>::min();
+        if (v >= static_cast<double>(std::numeric_limits<I>::max())) return std::numeric_limits<I>::max();
+        return static_cast<I>(v);
     }
     const std::string& asStr() const { return str; }
 };

@@ -180,8 +180,10 @@ Rectangle {
     }
     onTabsChanged: syncRail()
     Component.onCompleted: syncRail()
+    signal tabChosen(string id)
     function showTab(id) {
         tab = id
+        if (current === id) tabChosen(id)
         if (id !== "track" && id !== "subs") InspectorState.lastTab = id
     }
     // Editar un texto: abre su pestaña y le da el foco al cuadro.
@@ -211,17 +213,14 @@ Rectangle {
             Rectangle {
                 visible: ip.tabs.length > 0
                 Layout.fillWidth: true
-                Layout.preferredHeight: 38
+                Layout.preferredHeight: Math.max(38, secRow.implicitHeight + 10)
                 color: Theme.glassBgSoft
-                Flickable {
+                Item {
                     anchors { fill: parent; leftMargin: 8; rightMargin: 8 }
-                    contentWidth: secRow.implicitWidth
-                    contentHeight: height
-                    clip: true
-                    boundsBehavior: Flickable.StopAtBounds
-                    Row {
+                    Flow {
                         id: secRow
-                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width
+                        y: 5
                         spacing: 4
                         Repeater {
                             model: ip.tabs
@@ -254,7 +253,7 @@ Rectangle {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: modelData.badge || ""
                                         color: Theme.interactive
-                                        font { family: Theme.mono; pixelSize: 10; weight: Font.Bold }
+                                        font { family: Theme.mono; pixelSize: 12; weight: Font.Bold }
                                     }
                                 }
                                 background: Rectangle {
@@ -312,7 +311,7 @@ Rectangle {
                                     : ({ video: qsTr("VIDEO"), image: qsTr("IMAGEN"), text: qsTr("TÍTULO"), shape: qsTr("FORMA"),
                                          model3d: qsTr("MODELO 3D"), audio: qsTr("AUDIO"), comp: qsTr("PRECOMP") })[ip.kind] || ip.kind.toUpperCase()
                                 color: Theme.text2
-                                font { family: Theme.mono; pixelSize: 9; weight: Font.Medium; letterSpacing: 0.6 }
+                                font { family: Theme.mono; pixelSize: 12; weight: Font.Medium; letterSpacing: 0.6 }
                             }
                         }
                     }
@@ -602,7 +601,7 @@ Rectangle {
                                     visible: !!rb.d.badge
                                     text: rb.d.badge || ""
                                     color: Theme.text1
-                                    font { family: Theme.mono; pixelSize: 9; weight: Font.Medium }
+                                    font { family: Theme.mono; pixelSize: 12; weight: Font.Medium }
                                 }
                             }
                         }
@@ -727,7 +726,7 @@ Rectangle {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: "X·Y"
                                 color: Theme.text3
-                                font { family: Theme.mono; pixelSize: 9 }
+                                font { family: Theme.mono; pixelSize: 12 }
                             }
                         }
                         background: Rectangle {

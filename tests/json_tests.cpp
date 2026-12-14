@@ -174,6 +174,15 @@ int main() {
         eq(again.find("e")->b, true, "el booleano se conserva");
     }
 
+    // ── Enteros de un archivo que no es de fiar ──
+    {
+        const Value v = parse(R"JSON({"big":1e300,"neg":-1e300,"edge":9223372036854775807,"ok":42.9})JSON");
+        check(v.find("big")->asInt<int>() == 2147483647, "asInt satura por arriba");
+        check(v.find("neg")->asInt<uint32_t>() == 0u, "asInt satura por abajo");
+        check(v.find("ok")->asInt<int>() == 42, "asInt trunca como un cast");
+        check(!dump(*v.find("edge")).empty(), "2^63 se escribe sin convertirlo a entero");
+    }
+
     if (g_fail) {
         std::cerr << "dcore_json_tests: " << g_fail << " fallos de " << g_checks << " comprobaciones\n";
         return 1;

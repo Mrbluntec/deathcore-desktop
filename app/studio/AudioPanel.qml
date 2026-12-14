@@ -68,14 +68,14 @@ ColumnLayout {
                                 elide: Text.ElideRight
                                 text: ch.modelData.label
                                 color: ch.modelData.isAudio ? "#5ab4ff" : Theme.interactive
-                                font { family: Theme.mono; pixelSize: 10; weight: Font.Bold }
+                                font { family: Theme.mono; pixelSize: 12; weight: Font.Bold }
                             }
                             Text {
                                 Layout.fillWidth: true
                                 horizontalAlignment: Text.AlignHCenter
                                 text: ch.dbStr
                                 color: Theme.text2
-                                font { family: Theme.mono; pixelSize: 9 }
+                                font { family: Theme.mono; pixelSize: 12 }
                             }
                             Slider {
                                 id: chFader
@@ -109,13 +109,13 @@ ColumnLayout {
                                 AbstractButton {
                                     Layout.fillWidth: true; implicitHeight: 18
                                     onClicked: Studio.setTrackMuted(ch.modelData.index, !!ch.modelData.isAudio, !ch.modelData.muted)
-                                    contentItem: Text { text: "M"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: ch.modelData.muted ? Theme.ink : Theme.text2; font { family: Theme.mono; pixelSize: 9; weight: Font.Bold } }
+                                    contentItem: Text { text: "M"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: ch.modelData.muted ? Theme.ink : Theme.text2; font { family: Theme.mono; pixelSize: 12; weight: Font.Bold } }
                                     background: Rectangle { radius: 3; color: ch.modelData.muted ? Theme.danger : Theme.surface2 }
                                 }
                                 AbstractButton {
                                     Layout.fillWidth: true; implicitHeight: 18
                                     onClicked: Studio.setTrackDucked(ch.modelData.index, !!ch.modelData.isAudio, !ch.modelData.ducked)
-                                    contentItem: Text { text: "⇣"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: ch.modelData.ducked ? Theme.ink : Theme.text2; font { family: Theme.mono; pixelSize: 10; weight: Font.Bold } }
+                                    contentItem: Text { text: "⇣"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: ch.modelData.ducked ? Theme.ink : Theme.text2; font { family: Theme.mono; pixelSize: 12; weight: Font.Bold } }
                                     background: Rectangle { radius: 3; color: ch.modelData.ducked ? Theme.snap : Theme.surface2 }
                                     ToolTip.visible: hovered; ToolTip.text: qsTr("Cede ante voz (Ducking)")
                                 }
@@ -270,7 +270,7 @@ ColumnLayout {
                     verticalAlignment: Text.AlignVCenter
                     text: parent.modelData.label
                     color: parent.active ? Theme.text1 : Theme.text3
-                    font { family: Theme.mono; pixelSize: 9; weight: parent.active ? Font.DemiBold : Font.Normal }
+                    font { family: Theme.mono; pixelSize: 12; weight: parent.active ? Font.DemiBold : Font.Normal }
                 }
             }
         }
@@ -289,13 +289,13 @@ ColumnLayout {
             x: 8; y: 4
             text: qsTr("−40")
             color: Theme.text4
-            font { family: Theme.mono; pixelSize: 9 }
+            font { family: Theme.mono; pixelSize: 12 }
         }
         Text {
             x: parent.width - 22; y: 4
             text: "0"
             color: Theme.text4
-            font { family: Theme.mono; pixelSize: 9 }
+            font { family: Theme.mono; pixelSize: 12 }
         }
         // La referencia del objetivo activo.
         Rectangle {
@@ -328,7 +328,7 @@ ColumnLayout {
             visible: !isNaN(Studio.loudnessIntegrated)
             text: qsTr("integrada %1 LUFS").arg(Studio.loudnessIntegrated.toFixed(1))
             color: Theme.text3
-            font { family: Theme.mono; pixelSize: 9 }
+            font { family: Theme.mono; pixelSize: 12 }
         }
     }
 

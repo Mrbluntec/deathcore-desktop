@@ -85,6 +85,9 @@ ApplicationWindow {
     // cuenta (antes se cerraba al poco porque open() no volvía a disparar)
     function notify(text, isError) { toast.show(text, !!isError) }
     function select(id) { selectedClipId = id }
+    // Un clic en la línea de tiempo o en el visor le quita el teclado a la
+    // biblioteca: si no, Suprimir borraba el archivo en vez de la capa.
+    function soltarBiblioteca() { if (libraryPanel.mediaFocused) win.contentItem.forceActiveFocus() }
     // Las flechas mueven lo que esté elegido, como en After Effects: si hay
     // claves elegidas (en la vista de capas), las mueven en el tiempo; si no,
     // mueven la posición del clip. Un píxel de la composición por pulsación y
@@ -330,6 +333,7 @@ ApplicationWindow {
             onHelpRequested: help.open()
             onHomeRequested: win.showHome = true
             onWorkspaceChanged: {
+                WorkspaceLayout.switchWorkspace(win.workspace, topBar.workspace)
                 win.workspace = topBar.workspace
                 // Al entrar en Animar (1), la línea de tiempo pasa a Capas automáticamente
                 // (mostrando la pista de edición V1 como una sola capa unificada).
@@ -340,9 +344,8 @@ ApplicationWindow {
                 const want = ["", "", "color", "audio", "subs"][win.workspace]
                 if (want && inspector.current !== want) inspector.showTab(want)
                 else if (!want && ["color", "audio", "subs"].indexOf(inspector.current) >= 0) inspector.showTab("transform")
-                // la página Color abre con los scopes a la vista (convención de
-                // Resolve); el visor recuerda el resto
-                if (win.workspace === 2) viewer.scopesOpen = true
+                // Color ya trae los scopes en el dock izquierdo: el flotante
+                // del visor queda a petición (antes salían dos veces).
             }
         }
 
@@ -352,6 +355,15 @@ ApplicationWindow {
             Layout.fillWidth: true
             Layout.fillHeight: true
             orientation: Qt.Vertical
+            // Se guarda solo lo que arrastra la persona: guardar en cada cambio
+            // de tamaño dejaba la línea de tiempo colapsada para siempre.
+            onResizingChanged: {
+                if (resizing || !WorkspaceLayout.loaded) return
+                WorkspaceLayout.timelineHeight = Math.round(timeline.height)
+                if (leftDock.visible) WorkspaceLayout.leftWidth = Math.round(leftDock.width)
+                if (rightDock.visible) WorkspaceLayout.rightWidth = Math.round(rightDock.width)
+                WorkspaceLayout.persist()
+            }
             handle: Item {
                 implicitHeight: 8
                 Rectangle {
@@ -369,6 +381,7 @@ ApplicationWindow {
                 SplitView.fillHeight: true
                 SplitView.minimumHeight: 280
                 orientation: Qt.Horizontal
+                onResizingChanged: mainVSplit.resizingChanged()
                 handle: Item {
                     implicitWidth: 8
                     Rectangle {
@@ -391,7 +404,6 @@ ApplicationWindow {
                     SplitView.maximumWidth: 620
                     tabs: WorkspaceLayout.leftTabs
                     activeTab: WorkspaceLayout.leftActive
-                    onWidthChanged: if (visible && width >= 220 && WorkspaceLayout.loaded) { WorkspaceLayout.leftWidth = Math.round(width); WorkspaceLayout.persist() }
                     onTabActivated: (id) => { WorkspaceLayout.leftActive = id; WorkspaceLayout.persist() }
                     onTabClosed: (id) => WorkspaceLayout.closeTab("left", id)
                     onTabAdded: (id) => WorkspaceLayout.addTab("left", id)
@@ -417,7 +429,7 @@ ApplicationWindow {
                     workspace: win.workspace
                     selectedClipId: win.selectedClipId
                     activeMask: win.activeMask
-                    onSelectClip: (id) => win.select(id)
+                    onSelectClip: (id) => { win.soltarBiblioteca(); win.select(id) }
                     onEditTextRequested: (id) => win.editTextOf(id)
                     onImportRequested: fileDialog.open()
                     onOpenGraphRequested: {
@@ -438,7 +450,6 @@ ApplicationWindow {
                     SplitView.maximumWidth: 700
                     tabs: WorkspaceLayout.rightTabs
                     activeTab: WorkspaceLayout.rightActive
-                    onWidthChanged: if (visible && width >= 260 && WorkspaceLayout.loaded) { WorkspaceLayout.rightWidth = Math.round(width); WorkspaceLayout.persist() }
                     onTabActivated: (id) => { WorkspaceLayout.rightActive = id; WorkspaceLayout.persist() }
                     onTabClosed: (id) => WorkspaceLayout.closeTab("right", id)
                     onTabAdded: (id) => WorkspaceLayout.addTab("right", id)
@@ -460,15 +471,18 @@ ApplicationWindow {
                 onZoomToolToggled: win.zoomTool = !win.zoomTool
                 SplitView.fillWidth: true
                 SplitView.preferredHeight: WorkspaceLayout.timelineHeight
-                SplitView.minimumHeight: 160
-                SplitView.maximumHeight: 560
-                onHeightChanged: if (height >= 160 && WorkspaceLayout.loaded) { WorkspaceLayout.timelineHeight = Math.round(height); WorkspaceLayout.persist() }
+                // La línea de tiempo se ve SIEMPRE completa: su mínimo es lo que ocupan
+                // todas las pistas; el visor conserva al menos su franja.
+                readonly property real roomMax: Math.max(220, mainVSplit.height - 288)
+                SplitView.minimumHeight: Math.max(220, Math.min(fullHeight, roomMax))
+                SplitView.maximumHeight: roomMax
                 workspace: win.workspace
                 selectedClipId: win.selectedClipId
                 selectedTrack: win.selectedTrack
                 selectedTrackAudio: win.selectedTrackAudio
-                onSelectClip: (id) => win.select(id)
-                onSelectTrack: (index, isAudio) => win.selectTrack(index, isAudio)
+                onSelectClip: (id) => { win.soltarBiblioteca(); win.select(id) }
+                onSelectTrack: (index, isAudio) => { win.soltarBiblioteca(); win.selectTrack(index, isAudio) }
+                onSelectionChanged: win.soltarBiblioteca()
                 onTransitionRequested: (aId, bId) => transitions.openFor(aId, bId)
                 onEditTextRequested: (id) => win.editTextOf(id)
             }
@@ -477,6 +491,7 @@ ApplicationWindow {
         // Paneles persistentes (LibraryPanel e InspectorPanel) reubicados dinámicamente al Dock que los aloja
         LibraryPanel {
             id: libraryPanel
+            objectName: "libraryPanel"
             parent: WorkspaceLayout.rightTabs.indexOf("library") >= 0 ? rightDock.hostItem : leftDock.hostItem
             anchors.fill: parent
             visible: WorkspaceLayout.rightTabs.indexOf("library") >= 0
@@ -503,7 +518,9 @@ ApplicationWindow {
             activeMask: win.activeMask
             onMaskActivated: (index) => win.activeMask = index
             onSelectClip: (id) => win.select(id)
-            onCurrentChanged: {
+            // Solo una pestaña ELEGIDA cambia de espacio; la de reserva (clip sin
+            // esa sección) no devuelve a Editar.
+            onTabChosen: (current) => {
                 let ws = topBar.workspace
                 if (current === "color") ws = 2
                 else if (current === "audio") ws = 3
@@ -844,7 +861,7 @@ ApplicationWindow {
                 Text {
                     text: inspector.clipData ? qsTr("Curvas · %1").arg(inspector.clipData.name) : qsTr("Editor de Curvas — selecciona un clip")
                     color: Theme.text2
-                    font { family: Theme.sans; pixelSize: 11; weight: Font.Bold }
+                    font { family: Theme.sans; pixelSize: 13; weight: Font.Bold }
                 }
                 GraphEditor { Layout.fillWidth: true; clip: inspector.clipData }
             }

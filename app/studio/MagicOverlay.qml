@@ -125,13 +125,13 @@ Item {
                 Text {
                     text: Magic.liveAgent || "Magic"
                     color: "#ffffff"
-                    font { family: Theme.sans; pixelSize: 11; weight: Font.Bold }
+                    font { family: Theme.sans; pixelSize: 13; weight: Font.Bold }
                 }
                 Text {
                     visible: Magic.liveStatus !== ""
                     text: "· " + Magic.liveStatus
                     color: Qt.rgba(1, 1, 1, 0.9)
-                    font { family: Theme.sans; pixelSize: 11 }
+                    font { family: Theme.sans; pixelSize: 13 }
                     elide: Text.ElideRight
                     maximumLineCount: 1
                 }
@@ -192,7 +192,7 @@ Item {
                     anchors.centerIn: parent
                     text: qsTr("%1 pasos").arg(Magic.liveStepCount)
                     color: Theme.text3
-                    font { family: Theme.mono; pixelSize: 10 }
+                    font { family: Theme.mono; pixelSize: 12 }
                 }
             }
             AbstractButton {
@@ -206,7 +206,7 @@ Item {
                     verticalAlignment: Text.AlignVCenter
                     text: qsTr("Detener")
                     color: "#ffffff"
-                    font { family: Theme.sans; pixelSize: 10; weight: Font.Bold }
+                    font { family: Theme.sans; pixelSize: 12; weight: Font.Bold }
                 }
                 background: Rectangle {
                     radius: 11
@@ -236,7 +236,7 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 6
-                Text { text: "✦"; color: "#c084fc"; font.pixelSize: 12 }
+                Text { text: "✦"; color: "#c084fc"; font.pixelSize: 13 }
                 Text {
                     text: Magic.lastNoteAgent || "Magic"
                     color: Theme.text1
@@ -246,7 +246,7 @@ Item {
                 Text {
                     text: "✕"
                     color: Theme.text3
-                    font.pixelSize: 12
+                    font.pixelSize: 13
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Magic.clearNote() }
                 }
             }
@@ -271,7 +271,7 @@ Item {
                         verticalAlignment: Text.AlignVCenter
                         text: qsTr("Deshacer último cambio")
                         color: Theme.text1
-                        font { family: Theme.sans; pixelSize: 11; weight: Font.DemiBold }
+                        font { family: Theme.sans; pixelSize: 13; weight: Font.DemiBold }
                     }
                     background: Rectangle {
                         radius: 6

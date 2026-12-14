@@ -386,6 +386,11 @@ int main(int argc, char* argv[]) {
                     QMetaObject::invokeMethod(engine.rootObjects().first(), "select",
                                               Q_ARG(QVariant, a.value(1).toInt()));
             }
+            else if (op == "mediaclick") {   // mediaclick:i  (clic en la tarjeta i de la biblioteca)
+                if (!engine.rootObjects().isEmpty())
+                    if (auto* l = engine.rootObjects().first()->findChild<QObject*>("libraryPanel"))
+                        QMetaObject::invokeMethod(l, "elegirEnRejilla", Q_ARG(QVariant, a.value(1).toInt()));
+            }
             else if (op == "key") {
                 // key:Right[:Shift][:Ctrl][:Alt] — se synthesiza la pulsación
                 // en la ventana: sirve para probar los atajos de teclado sin
@@ -419,6 +424,8 @@ int main(int argc, char* argv[]) {
                     if (!w && !engine.rootObjects().isEmpty())
                         w = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
                     if (w) {
+                        w->requestActivate();   // un Shortcut solo salta con la ventana activa
+                        QCoreApplication::processEvents();
                         QKeyEvent press(QEvent::KeyPress, code, mods);
                         QKeyEvent release(QEvent::KeyRelease, code, mods);
                         QGuiApplication::sendEvent(w, &press);

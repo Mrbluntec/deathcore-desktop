@@ -106,6 +106,7 @@ private:
         // excedente, se guarda acá y se antepone al PCM decodificado del
         // siguiente bloque, preservando continuidad exacta de la señal.
         std::vector<int16_t> pendingPcm;
+        std::vector<int16_t> pcm;          // búfer de trabajo, reutilizado entre bloques
     };
     bool duckingEnabled() const { return duckingEnabled_.load(std::memory_order_relaxed); }
     float duckingAmount() const { return duckingAmount_.load(std::memory_order_relaxed); }

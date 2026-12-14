@@ -73,7 +73,7 @@ ColumnLayout {
                         anchors.centerIn: parent
                         text: sec.count
                         color: sec.accent ? Theme.interactive : Theme.text2
-                        font { family: Theme.mono; pixelSize: 10; weight: Font.Medium }
+                        font { family: Theme.mono; pixelSize: 12; weight: Font.Medium }
                     }
                 }
                 Rectangle {

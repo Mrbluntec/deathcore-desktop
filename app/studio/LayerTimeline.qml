@@ -40,7 +40,7 @@ Rectangle {
         property bool on: false
         property color onColor: Theme.text1
         implicitWidth: 20; implicitHeight: 20
-        contentItem: Text { text: swBtn.glyph; color: swBtn.on ? swBtn.onColor : Theme.text4; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; font.pixelSize: 12 }
+        contentItem: Text { text: swBtn.glyph; color: swBtn.on ? swBtn.onColor : Theme.text4; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; font.pixelSize: 13 }
         background: Rectangle { radius: 3; color: swBtn.hovered ? Theme.surface3 : "transparent" }
         ToolTip.visible: hovered; ToolTip.delay: 500
     }
@@ -48,7 +48,7 @@ Rectangle {
         id: colBox
         implicitWidth: 72; implicitHeight: 24
         indicator: null
-        font { family: Theme.sans; pixelSize: 10 }
+        font { family: Theme.sans; pixelSize: 12 }
         background: Rectangle { radius: 4; color: Theme.surface2; border.color: colBox.hovered ? Theme.accent : Theme.line }
         contentItem: Text { leftPadding: 6; text: colBox.displayText; color: Theme.text2; verticalAlignment: Text.AlignVCenter; font: colBox.font; elide: Text.ElideRight }
     }
@@ -59,6 +59,7 @@ Rectangle {
     readonly property int navH: 20
     readonly property int rulerH: 40
     readonly property int headerH: navH + rulerH
+    readonly property real fullHeight: headerH + col.implicitHeight + 8
     property var expanded: ({})               // clipId → "all" | nombre de propiedad | "anim"
     property var solo: []                     // ids en solo
     function setExpanded(id, v) { const e = Object.assign({}, expanded); if (v) e[id] = v; else delete e[id]; expanded = e }
@@ -619,7 +620,7 @@ Rectangle {
                                         text: modelData.name
                                         elide: Text.ElideRight
                                         color: Theme.text1
-                                        font { family: Theme.sans; pixelSize: 9; weight: Font.DemiBold }
+                                        font { family: Theme.sans; pixelSize: 12; weight: Font.DemiBold }
                                     }
                                 }
                             }
@@ -668,7 +669,7 @@ Rectangle {
                                 text: bar.modelData.kind === "text" && bar.modelData.text ? bar.modelData.text.text.split("\n")[0] : bar.modelData.name
                                 elide: Text.ElideRight
                                 color: Theme.text1
-                                font { family: Theme.sans; pixelSize: 10; weight: Font.DemiBold }
+                                font { family: Theme.sans; pixelSize: 12; weight: Font.DemiBold }
                             }
                             Repeater {
                                 model: (bar.modelData.keyframes || []).map(k => k - bar.modelData.start)   // relativas al inicio de la capa
@@ -768,7 +769,7 @@ Rectangle {
                                 Rectangle {
                                     implicitWidth: 24; implicitHeight: 18; radius: 3
                                     color: reorder.pressed ? Theme.interactiveTint : Theme.surface2
-                                    Text { anchors.centerIn: parent; text: lyr.modelData.num; color: Theme.text2; font { family: Theme.mono; pixelSize: 10 } }
+                                    Text { anchors.centerIn: parent; text: lyr.modelData.num; color: Theme.text2; font { family: Theme.mono; pixelSize: 12 } }
                                     MouseArea {
                                         id: reorder
                                         anchors.fill: parent
@@ -942,20 +943,20 @@ Rectangle {
                                     AbstractButton {
                                         implicitWidth: 18; implicitHeight: 18
                                         enabled: !prow.modelData.locked
-                                        contentItem: Text { text: prow.keyHere ? "◆" : "◇"; color: prow.pd && prow.pd.keys.length ? Theme.snap : Theme.text4; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; font.pixelSize: 12 }
+                                        contentItem: Text { text: prow.keyHere ? "◆" : "◇"; color: prow.pd && prow.pd.keys.length ? Theme.snap : Theme.text4; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; font.pixelSize: 13 }
                                         background: null
                                         onClicked: prow.modelData.isLayer
                                             ? Studio.toggleLayerKeyframe(prow.modelData.cid, lt.kprop(prow.modelData.p))
                                             : Studio.toggleKeyframe(prow.modelData.cid, -1, lt.kprop(prow.modelData.p))
                                         ToolTip.visible: hovered; ToolTip.text: prow.keyHere ? qsTr("Quitar clave aquí") : qsTr("Poner clave en el cabezal")
                                     }
-                                    Text { Layout.preferredWidth: 90; text: prow.modelData.t; color: Theme.text2; font { family: Theme.sans; pixelSize: 11 } }
+                                    Text { Layout.preferredWidth: 90; text: prow.modelData.t; color: Theme.text2; font { family: Theme.sans; pixelSize: 13 } }
                                     Text {
                                         id: valTxt
                                         Layout.fillWidth: true
                                         text: lt.uiValue(prow.modelData.p, prow.value)
                                         color: "#5fb4ff"
-                                        font { family: Theme.mono; pixelSize: 11; underline: scrub.containsMouse }
+                                        font { family: Theme.mono; pixelSize: 13; underline: scrub.containsMouse }
                                         MouseArea {
                                             id: scrub
                                             anchors.fill: parent
@@ -1241,7 +1242,7 @@ Rectangle {
                         x: 8; y: -2
                         text: mk.modelData.name || ""
                         color: Theme.text2
-                        font { family: Theme.sans; pixelSize: 9 }
+                        font { family: Theme.sans; pixelSize: 12 }
                     }
                     MouseArea {
                         id: mma
@@ -1293,31 +1294,31 @@ Rectangle {
                     Text {
                         text: Studio.timecode(Studio.position)
                         color: Theme.interactive
-                        font { family: Theme.mono; pixelSize: 12; weight: Font.Bold }
+                        font { family: Theme.mono; pixelSize: 13; weight: Font.Bold }
                     }
                     Text {
                         text: "/ " + Studio.timecode(Studio.duration)
                         color: Theme.text3
-                        font { family: Theme.mono; pixelSize: 10 }
+                        font { family: Theme.mono; pixelSize: 12 }
                     }
                     Item { Layout.fillWidth: true }
                     Text {
                         visible: lt.selIds.length > 1
                         text: qsTr("%1 elegidas").arg(lt.selIds.length)
                         color: Theme.accentLight
-                        font { family: Theme.sans; pixelSize: 9; weight: Font.Bold }
+                        font { family: Theme.sans; pixelSize: 12; weight: Font.Bold }
                     }
                 }
                 // Fila inferior: cabeceras alineadas con los controles de cada capa
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 2
-                    Text { Layout.preferredWidth: 86; text: "◉  ●  🔒  ▸"; color: Theme.text3; font { family: Theme.sans; pixelSize: 10 } }
-                    Text { Layout.preferredWidth: 24; horizontalAlignment: Text.AlignHCenter; text: "#"; color: Theme.text3; font { family: Theme.mono; pixelSize: 10 } }
-                    Text { Layout.fillWidth: true; text: qsTr("Nombre de capa"); elide: Text.ElideRight; color: Theme.text2; font { family: Theme.sans; pixelSize: 10; weight: Font.DemiBold } }
-                    Text { Layout.preferredWidth: 72; horizontalAlignment: Text.AlignHCenter; text: qsTr("Fusión"); color: Theme.text3; font { family: Theme.sans; pixelSize: 10 } }
-                    Text { Layout.preferredWidth: 72; horizontalAlignment: Text.AlignHCenter; text: qsTr("Padre"); color: Theme.text3; font { family: Theme.sans; pixelSize: 10 } }
-                    Text { Layout.preferredWidth: 72; horizontalAlignment: Text.AlignHCenter; text: qsTr("Mate"); color: Theme.text3; font { family: Theme.sans; pixelSize: 10 } }
+                    Text { Layout.preferredWidth: 86; text: "◉  ●  🔒  ▸"; color: Theme.text3; font { family: Theme.sans; pixelSize: 12 } }
+                    Text { Layout.preferredWidth: 24; horizontalAlignment: Text.AlignHCenter; text: "#"; color: Theme.text3; font { family: Theme.mono; pixelSize: 12 } }
+                    Text { Layout.fillWidth: true; text: qsTr("Nombre de capa"); elide: Text.ElideRight; color: Theme.text2; font { family: Theme.sans; pixelSize: 12; weight: Font.DemiBold } }
+                    Text { Layout.preferredWidth: 72; horizontalAlignment: Text.AlignHCenter; text: qsTr("Fusión"); color: Theme.text3; font { family: Theme.sans; pixelSize: 12 } }
+                    Text { Layout.preferredWidth: 72; horizontalAlignment: Text.AlignHCenter; text: qsTr("Padre"); color: Theme.text3; font { family: Theme.sans; pixelSize: 12 } }
+                    Text { Layout.preferredWidth: 72; horizontalAlignment: Text.AlignHCenter; text: qsTr("Mate"); color: Theme.text3; font { family: Theme.sans; pixelSize: 12 } }
                 }
             }
         }
@@ -1371,7 +1372,7 @@ Rectangle {
             id: nameField
             placeholderText: qsTr("Nombre del marcador")
             color: Theme.text1
-            font { family: Theme.sans; pixelSize: 12 }
+            font { family: Theme.sans; pixelSize: 13 }
             background: Rectangle { radius: 4; color: Theme.ink; border.color: Theme.interactive }
             onAccepted: { const m = Studio.markers[markerName.idx]; if (m) lt.editMarker(markerName.idx, m.t, text.trim()); markerName.close() }
             Keys.onEscapePressed: markerName.close()

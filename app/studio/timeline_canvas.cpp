@@ -858,7 +858,7 @@ void TimelineCanvas::paintRuler(QPainter* p, double w) const {
     const double endSec = TimelineLayout::usOf(w, pps_, scrollX_) / 1e6 + stepSec;
 
     QFont f(QStringLiteral("IBM Plex Mono"));
-    f.setPixelSize(10);
+    f.setPixelSize(12);
     p->setFont(f);
 
     for (double t = startSec; t <= endSec; t += stepSec) {
@@ -1074,7 +1074,7 @@ void TimelineCanvas::paintClip(QPainter* p, const TimelineRow& row, const QVaria
     p->fillRect(QRectF(rect.left(), rect.top() + 2.0, rect.width(), headerH - 2.0), QColor(6, 9, 15, 145));
     if (cw >= 24.0) {
         QFont f(QStringLiteral("Manrope"));
-        f.setPixelSize(11);
+        f.setPixelSize(13);
         f.setWeight(QFont::DemiBold);
         p->setFont(f);
         p->setPen(kText1);

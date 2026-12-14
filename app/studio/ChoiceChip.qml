@@ -50,7 +50,7 @@ AbstractButton {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: chip.sub
                     color: Theme.text3
-                    font { family: Theme.mono; pixelSize: 10 }
+                    font { family: Theme.mono; pixelSize: 12 }
                 }
             }
         }

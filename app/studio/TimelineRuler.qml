@@ -63,7 +63,7 @@ Rectangle {
                     return pad(Math.floor(s / 60)) + ":" + pad(s % 60) + frac
                 }
                 color: Theme.text3
-                font { family: Theme.mono; pixelSize: 9 }
+                font { family: Theme.mono; pixelSize: 12 }
             }
         }
     }

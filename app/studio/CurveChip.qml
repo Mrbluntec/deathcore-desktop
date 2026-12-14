@@ -80,7 +80,7 @@ AbstractButton {
             elide: Text.ElideRight
             text: cc.text
             color: cc.current ? Theme.interactive : (cc.hovered ? Theme.text1 : Theme.text2)
-            font { family: Theme.sans; pixelSize: 10; weight: cc.current ? Font.Bold : Font.DemiBold }
+            font { family: Theme.sans; pixelSize: 12; weight: cc.current ? Font.Bold : Font.DemiBold }
         }
     }
     background: Rectangle {

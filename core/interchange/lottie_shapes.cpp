@@ -437,7 +437,7 @@ void collect(const Value& items, const Xf& parent, Style style, ShapeSet& out) {
             // Repetidor: cada copia del trazado, con su transformada.
             Modifier m;
             m.kind = Modifier::Kind::Repeater;
-            m.count = int(propValue(item.find("c"), 1));
+            m.count = int(std::clamp<double>(propValue(item.find("c"), 1), 0.0, 1000.0));
             m.offsetDeg = propValue(item.find("o"), 0);
             if (const Value* tr = item.find("tr")) m.transform = transformOf(*tr);
             mods.push_back(m);
@@ -468,7 +468,7 @@ void collect(const Value& items, const Xf& parent, Style style, ShapeSet& out) {
             // grupo se combinan con una operación booleana.
             Modifier m;
             m.kind = Modifier::Kind::Merge;
-            m.mergeOp = int(propValue(item.find("mm"), 1));
+            m.mergeOp = int(std::clamp<double>(propValue(item.find("mm"), 1), 0.0, 16.0));
             mods.push_back(m);
             continue;
         }

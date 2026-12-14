@@ -83,7 +83,7 @@ Rectangle {
                         id: compRow
                         anchors.centerIn: parent
                         spacing: 6
-                        Text { text: "▣"; color: "#c9b2ff"; font.pixelSize: 11 }
+                        Text { text: "▣"; color: "#c9b2ff"; font.pixelSize: 13 }
                         Text {
                             text: Studio.compPath.length > 1
                                   ? qsTr("Precomp: %1").arg(Studio.compPath[Studio.compPath.length - 1].name)
@@ -187,7 +187,7 @@ Rectangle {
                         readonly property var pTag: ["Auto", "Completa", "1/2", "1/3", "1/4"]
                         text: pTag[Math.max(0, Math.min(4, pIdx))]
                         color: pIdx > 0 ? Theme.accentLight : Theme.text2
-                        font { family: Theme.mono; pixelSize: 10; weight: Font.Medium }
+                        font { family: Theme.mono; pixelSize: 12; weight: Font.Medium }
                     }
                     Menu {
                         id: previewResMenu
@@ -206,6 +206,8 @@ Rectangle {
                     }
                 }
                 Rectangle {
+                    // la barra de estado ya dice la resolución: aquí cede el sitio
+                    visible: viewer.width >= 900
                     implicitHeight: 22
                     implicitWidth: resTxt.implicitWidth + 12
                     radius: 4
@@ -216,7 +218,7 @@ Rectangle {
                         anchors.centerIn: parent
                         text: Studio.frameWidth + "×" + Studio.frameHeight
                         color: Theme.text3
-                        font { family: Theme.mono; pixelSize: 10 }
+                        font { family: Theme.mono; pixelSize: 12 }
                     }
                 }
             }
@@ -435,7 +437,7 @@ Rectangle {
                             { p: proj(0, 1, 0), col: "#10b981", lbl: "Y" },
                             { p: proj(0, 0, 1), col: "#3b82f6", lbl: "Z" }
                         ]
-                        ctx.font = "bold 10px sans-serif"
+                        ctx.font = "bold 12px sans-serif"
                         ctx.textAlign = "center"
                         ctx.textBaseline = "middle"
                         for (let i = 0; i < axes.length; ++i) {
@@ -574,7 +576,7 @@ Rectangle {
                             implicitHeight: 26
                             implicitWidth: 148
                             model: [qsTr("Ajuste: Voz comercial"), qsTr("Claridad de voz"), qsTr("Refuerzo graves"), qsTr("Plano (0 dB)")]
-                            font { family: Theme.sans; pixelSize: 10 }
+                            font { family: Theme.sans; pixelSize: 12 }
                             onActivated: (i) => {
                                 if (!viewer.selHasAudio) return
                                 const p = [[2.5, 3.0, 2.0], [-2.0, 4.0, 3.0], [5.0, -1.0, 1.5], [0, 0, 0]][i]
@@ -704,7 +706,7 @@ Rectangle {
                                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 8 }
                                 Repeater {
                                     model: ["20 Hz", "80 Hz", "250 Hz", "1 kHz", "4 kHz", "10 kHz", "20 kHz"]
-                                    delegate: Text { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: modelData; color: Theme.text4; font { family: Theme.mono; pixelSize: 9 } }
+                                    delegate: Text { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: modelData; color: Theme.text4; font { family: Theme.mono; pixelSize: 12 } }
                                 }
                             }
                         }
@@ -724,8 +726,8 @@ Rectangle {
                                 Row {
                                     Layout.alignment: Qt.AlignHCenter
                                     spacing: 10
-                                    Text { text: "L"; color: Theme.text3; font { family: Theme.mono; pixelSize: 9; weight: Font.Bold } }
-                                    Text { text: "R"; color: Theme.text3; font { family: Theme.mono; pixelSize: 9; weight: Font.Bold } }
+                                    Text { text: "L"; color: Theme.text3; font { family: Theme.mono; pixelSize: 12; weight: Font.Bold } }
+                                    Text { text: "R"; color: Theme.text3; font { family: Theme.mono; pixelSize: 12; weight: Font.Bold } }
                                 }
                                 RowLayout {
                                     Layout.fillWidth: true
@@ -757,7 +759,7 @@ Rectangle {
                                     horizontalAlignment: Text.AlignHCenter
                                     text: isNaN(Studio.loudnessLufs) ? "-∞" : Studio.loudnessLufs.toFixed(0)
                                     color: Theme.text2
-                                    font { family: Theme.mono; pixelSize: 9 }
+                                    font { family: Theme.mono; pixelSize: 12 }
                                 }
                             }
                         }
@@ -780,18 +782,17 @@ Rectangle {
                                 radius: 5
                                 color: Theme.surface1
                                 border.color: Math.abs(modelData.val) > 0.05 ? Theme.accent : Theme.line
-                                RowLayout {
-                                    anchors { fill: parent; margins: 8 }
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 1
-                                        Text { text: modelData.idx + " · " + modelData.kind; color: Theme.text2; font { family: Theme.sans; pixelSize: 10; weight: Font.DemiBold } }
-                                        Text { text: modelData.freq; color: Theme.text4; font { family: Theme.mono; pixelSize: 9 } }
-                                    }
-                                    Text {
-                                        text: (modelData.val >= 0 ? "+" : "") + modelData.val.toFixed(1) + " dB"
-                                        color: Math.abs(modelData.val) > 0.05 ? "#c9b2ff" : Theme.text1
-                                        font { family: Theme.mono; pixelSize: 11; weight: Font.Bold }
+                                ColumnLayout {
+                                    anchors { fill: parent; margins: 6 }
+                                    spacing: 1
+                                    Text { Layout.fillWidth: true; text: modelData.idx + " · " + modelData.kind; elide: Text.ElideRight; color: Theme.text2; font { family: Theme.sans; pixelSize: 12; weight: Font.DemiBold } }
+                                    RowLayout {
+                                        Text { Layout.fillWidth: true; text: modelData.freq; elide: Text.ElideRight; color: Theme.text3; font { family: Theme.mono; pixelSize: 12 } }
+                                        Text {
+                                            text: (modelData.val >= 0 ? "+" : "") + modelData.val.toFixed(1) + " dB"
+                                            color: Math.abs(modelData.val) > 0.05 ? "#c9b2ff" : Theme.text1
+                                            font { family: Theme.mono; pixelSize: 13; weight: Font.Bold }
+                                        }
                                     }
                                 }
                             }
@@ -939,7 +940,7 @@ Rectangle {
                             width: 18; height: 18
                             hoverEnabled: true
                             onClicked: viewer.easingCardOpen = false
-                            contentItem: Text { text: "✕"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: Theme.text3; font.pixelSize: 10 }
+                            contentItem: Text { text: "✕"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: Theme.text3; font.pixelSize: 12 }
                             background: Rectangle { radius: 4; color: closeEaseBtn.hovered ? Theme.surface3 : "transparent" }
                         }
                     }
@@ -996,7 +997,7 @@ Rectangle {
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
                                 color: Theme.text3
-                                font { family: Theme.sans; pixelSize: 10 }
+                                font { family: Theme.sans; pixelSize: 12 }
                             }
                             Item { Layout.fillHeight: true }
                             GridLayout {
@@ -1016,7 +1017,7 @@ Rectangle {
                                             if (viewer.selectedClipId > 0)
                                                 Studio.setKeyInterp(viewer.selectedClipId, -1, "*", modelData[0], true)
                                         }
-                                        contentItem: Text { text: modelData[1]; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: act ? Theme.text1 : Theme.text3; font { family: Theme.sans; pixelSize: 9; weight: act ? Font.Bold : Font.Normal } }
+                                        contentItem: Text { text: modelData[1]; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: act ? Theme.text1 : Theme.text3; font { family: Theme.sans; pixelSize: 12; weight: act ? Font.Bold : Font.Normal } }
                                         background: Rectangle { radius: 4; color: act ? Theme.accentTint : Theme.surface2; border.color: act ? Theme.accent : Theme.line }
                                     }
                                 }
@@ -1103,18 +1104,19 @@ Rectangle {
         Rectangle {
             visible: viewer.workspace !== 0
             Layout.fillWidth: true
-            Layout.preferredHeight: 38
+            Layout.preferredHeight: Math.max(38, [editBar, motionBar, colorBar, audioBar, subsBar][viewer.workspace].implicitHeight + 10)
             color: Theme.glassBgSoft
             Rectangle { anchors { left: parent.left; right: parent.right; top: parent.top } height: 1; color: Theme.line }
 
             // 0: EDITAR — barra NLE In/Out/Recorte
-            RowLayout {
+            Flow {
+                id: editBar
                 visible: viewer.workspace === 0
-                anchors { fill: parent; leftMargin: Theme.s3; rightMargin: Theme.s3 }
-                spacing: 8
-                Text { text: "In " + Studio.timecode(Studio.workStart); color: Theme.text3; font { family: Theme.mono; pixelSize: 10 } }
-                Text { text: "Out " + Studio.timecode(Studio.workEnd > 0 ? Studio.workEnd : Studio.duration); color: Theme.text3; font { family: Theme.mono; pixelSize: 10 } }
-                Text { text: "Dur " + Studio.timecode(Math.max(0, (Studio.workEnd > 0 ? Studio.workEnd : Studio.duration) - Studio.workStart)); color: "#b9a0ff"; font { family: Theme.mono; pixelSize: 10 } }
+                anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: Theme.s3; rightMargin: Theme.s3; topMargin: 5 }
+                spacing: 6
+                Text { text: "In " + Studio.timecode(Studio.workStart); color: Theme.text3; font { family: Theme.mono; pixelSize: 12 } height: 26; verticalAlignment: Text.AlignVCenter }
+                Text { text: "Out " + Studio.timecode(Studio.workEnd > 0 ? Studio.workEnd : Studio.duration); color: Theme.text3; font { family: Theme.mono; pixelSize: 12 } height: 26; verticalAlignment: Text.AlignVCenter }
+                Text { text: "Dur " + Studio.timecode(Math.max(0, (Studio.workEnd > 0 ? Studio.workEnd : Studio.duration) - Studio.workStart)); color: "#b9a0ff"; font { family: Theme.mono; pixelSize: 12 } height: 26; verticalAlignment: Text.AlignVCenter }
                 ChoiceChip { text: qsTr("In"); current: false; Layout.fillWidth: false; onClicked: Studio.setWorkArea(Studio.position, Studio.workEnd > Studio.position ? Studio.workEnd : Studio.duration); ToolTip.text: qsTr("Marcar inicio de área de trabajo (In)") }
                 ChoiceChip { text: qsTr("Out"); current: false; Layout.fillWidth: false; onClicked: Studio.setWorkArea(Studio.workStart, Studio.position); ToolTip.text: qsTr("Marcar fin de área de trabajo (Out)") }
                 Item { Layout.fillWidth: true }
@@ -1125,10 +1127,11 @@ Rectangle {
             }
 
             // 1: ANIMAR — herramientas de moción, máscaras, tracking y curvas
-            RowLayout {
+            Flow {
+                id: motionBar
                 visible: viewer.workspace === 1
-                anchors { fill: parent; leftMargin: Theme.s3; rightMargin: Theme.s3 }
-                spacing: 8
+                anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: Theme.s3; rightMargin: Theme.s3; topMargin: 5 }
+                spacing: 6
                 IconButton { name: "select"; size: 28; tip: qsTr("Selección (V)"); checked: viewer.activeMotionTool === "select"; onClicked: viewer.activeMotionTool = "select" }
                 IconButton { name: "move"; size: 28; tip: qsTr("Transformar posición"); checked: viewer.activeMotionTool === "move"; onClicked: viewer.activeMotionTool = "move" }
                 IconButton { name: "text"; size: 28; tip: qsTr("Añadir título en el cabezal (T)"); onClicked: Studio.addText() }
@@ -1145,10 +1148,11 @@ Rectangle {
             }
 
             // 2: COLOR — utilidades rápidas de etalonaje
-            RowLayout {
+            Flow {
+                id: colorBar
                 visible: viewer.workspace === 2
-                anchors { fill: parent; leftMargin: Theme.s3; rightMargin: Theme.s3 }
-                spacing: 8
+                anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: Theme.s3; rightMargin: Theme.s3; topMargin: 5 }
+                spacing: 6
                 ChoiceChip { text: qsTr("+ Pila de color (Ruedas + Curvas + LUT)"); current: false; Layout.fillWidth: false; onClicked: Studio.ensureColorGrade(viewer.selectedClipId) }
                 ChoiceChip { text: qsTr("RGBA16F HDR"); current: Studio.floatWorkspace; Layout.fillWidth: false; onClicked: Studio.setFloatWorkspace(!Studio.floatWorkspace) }
                 Item { Layout.fillWidth: true }
@@ -1158,11 +1162,12 @@ Rectangle {
             }
 
             // 3: AUDIO — presets de sonoridad, ducking y limpieza
-            RowLayout {
+            Flow {
+                id: audioBar
                 visible: viewer.workspace === 3
-                anchors { fill: parent; leftMargin: Theme.s3; rightMargin: Theme.s3 }
-                spacing: 8
-                Text { text: qsTr("Objetivo:"); color: Theme.text3; font { family: Theme.sans; pixelSize: 10 } }
+                anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: Theme.s3; rightMargin: Theme.s3; topMargin: 5 }
+                spacing: 6
+                Text { text: qsTr("Objetivo:"); color: Theme.text3; font { family: Theme.sans; pixelSize: 12 } height: 26; verticalAlignment: Text.AlignVCenter }
                 Repeater {
                     model: [{ t: qsTr("Redes −14"), v: -14 }, { t: qsTr("Música −16"), v: -16 }, { t: qsTr("Cine −20"), v: -20 }, { t: qsTr("Podcast −23"), v: -23 }]
                     delegate: ChoiceChip { required property var modelData; Layout.fillWidth: false; text: modelData.t; current: Math.abs(Studio.loudnessTarget - modelData.v) < 0.1; onClicked: Studio.loudnessTarget = modelData.v }
@@ -1174,15 +1179,16 @@ Rectangle {
             }
 
             // 4: SUBTÍTULOS — dividir, nuevo, eliminar y ajustar tiempo ±0.1s / ±1.0s
-            RowLayout {
+            Flow {
+                id: subsBar
                 visible: viewer.workspace === 4
-                anchors { fill: parent; leftMargin: Theme.s3; rightMargin: Theme.s3 }
-                spacing: 8
+                anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: Theme.s3; rightMargin: Theme.s3; topMargin: 5 }
+                spacing: 6
                 ChoiceChip { iconName: "split"; text: qsTr("Dividir"); current: false; Layout.fillWidth: false; enabled: !!viewer.selClip; onClicked: Studio.split(viewer.selectedClipId) }
                 ChoiceChip { iconName: "plus"; text: qsTr("Nuevo subtítulo"); current: false; Layout.fillWidth: false; onClicked: Studio.addText() }
                 ChoiceChip { iconName: "trash"; text: qsTr("Eliminar"); current: false; Layout.fillWidth: false; enabled: !!viewer.selClip; onClicked: Studio.removeClip(viewer.selectedClipId, false) }
                 Item { Layout.fillWidth: true }
-                Text { text: qsTr("Ajustar tiempo:"); color: Theme.text3; font { family: Theme.sans; pixelSize: 10 } }
+                Text { text: qsTr("Ajustar tiempo:"); color: Theme.text3; font { family: Theme.sans; pixelSize: 12 } height: 26; verticalAlignment: Text.AlignVCenter }
                 ChoiceChip { text: "−1,0 s"; current: false; Layout.fillWidth: false; enabled: !!viewer.selClip; onClicked: viewer.nudgeTime(-1.0) }
                 ChoiceChip { text: "−0,1 s"; current: false; Layout.fillWidth: false; enabled: !!viewer.selClip; onClicked: viewer.nudgeTime(-0.1) }
                 ChoiceChip { text: "+0,1 s"; current: false; Layout.fillWidth: false; enabled: !!viewer.selClip; onClicked: viewer.nudgeTime(0.1) }

@@ -63,7 +63,7 @@ RowLayout {
         Layout.preferredWidth: 10
         horizontalAlignment: Text.AlignHCenter
         color: target >= 0 ? (nm.containsMouse ? Theme.text1 : Theme.text2) : Theme.text4
-        font { family: Theme.mono; pixelSize: 12 }
+        font { family: Theme.mono; pixelSize: 13 }
         Accessible.role: Accessible.Button
         MouseArea { id: nm; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; enabled: na.target >= 0; onClicked: Studio.seek(na.target) }
     }

@@ -88,7 +88,7 @@ Popup {
                     Text {
                         text: Magic.serverRunning ? qsTr("En vivo") : qsTr("Detenido")
                         color: Magic.serverRunning ? Theme.interactive : Theme.text3
-                        font { family: Theme.sans; pixelSize: 10; weight: Font.DemiBold }
+                        font { family: Theme.sans; pixelSize: 12; weight: Font.DemiBold }
                     }
                 }
             }
@@ -196,7 +196,7 @@ Popup {
                         Text {
                             text: info.connected ? qsTr("Conectado · edición en tiempo real") : subtitle
                             color: info.connected ? Theme.interactive : Theme.text3
-                            font { family: Theme.sans; pixelSize: 10 }
+                            font { family: Theme.sans; pixelSize: 12 }
                             elide: Text.ElideRight
                             Layout.fillWidth: true
                         }
@@ -351,7 +351,7 @@ Popup {
                             verticalAlignment: Text.AlignVCenter
                             text: chip.modelData
                             color: chip.hovered ? Theme.text1 : Theme.text3
-                            font { family: Theme.sans; pixelSize: 11 }
+                            font { family: Theme.sans; pixelSize: 13 }
                         }
                         background: Rectangle {
                             radius: 12
@@ -381,16 +381,16 @@ Popup {
                         Text {
                             text: qsTr("Modelo:")
                             color: Theme.text3
-                            font { family: Theme.sans; pixelSize: 10 }
+                            font { family: Theme.sans; pixelSize: 12 }
                         }
                         Text {
                             Layout.fillWidth: true
                             text: pop.selectedModelLabel
                             color: Theme.text1
-                            font { family: Theme.sans; pixelSize: 11; weight: Font.DemiBold }
+                            font { family: Theme.sans; pixelSize: 13; weight: Font.DemiBold }
                             elide: Text.ElideRight
                         }
-                        Text { text: "▾"; color: Theme.text3; font.pixelSize: 9 }
+                        Text { text: "▾"; color: Theme.text3; font.pixelSize: 12 }
                     }
                     background: Rectangle {
                         radius: Theme.radiusControl
@@ -422,10 +422,10 @@ Popup {
                                             Layout.fillWidth: true
                                             text: mOpt.modelData.label
                                             color: mOpt.sel ? Theme.interactive : Theme.text1
-                                            font { family: Theme.sans; pixelSize: 11; weight: mOpt.sel ? Font.Bold : Font.Normal }
+                                            font { family: Theme.sans; pixelSize: 13; weight: mOpt.sel ? Font.Bold : Font.Normal }
                                             elide: Text.ElideRight
                                         }
-                                        Text { visible: mOpt.sel; text: "✓"; color: Theme.interactive; font.pixelSize: 11 }
+                                        Text { visible: mOpt.sel; text: "✓"; color: Theme.interactive; font.pixelSize: 13 }
                                     }
                                     background: Rectangle { radius: 6; color: mOpt.hovered ? Theme.surface2 : "transparent" }
                                 }
@@ -451,9 +451,9 @@ Popup {
                                 return e === "auto" ? qsTr("Auto") : e
                             }
                             color: Theme.text2
-                            font { family: Theme.mono; pixelSize: 10 }
+                            font { family: Theme.mono; pixelSize: 12 }
                         }
-                        Text { text: "▾"; color: Theme.text3; font.pixelSize: 9 }
+                        Text { text: "▾"; color: Theme.text3; font.pixelSize: 12 }
                     }
                     background: Rectangle {
                         radius: Theme.radiusControl
@@ -486,9 +486,9 @@ Popup {
                                             Layout.fillWidth: true
                                             text: eOpt.modelData === "auto" ? qsTr("Automático") : eOpt.modelData
                                             color: eOpt.sel ? Theme.interactive : Theme.text1
-                                            font { family: Theme.sans; pixelSize: 11; weight: eOpt.sel ? Font.Bold : Font.Normal }
+                                            font { family: Theme.sans; pixelSize: 13; weight: eOpt.sel ? Font.Bold : Font.Normal }
                                         }
-                                        Text { visible: eOpt.sel; text: "✓"; color: Theme.interactive; font.pixelSize: 11 }
+                                        Text { visible: eOpt.sel; text: "✓"; color: Theme.interactive; font.pixelSize: 13 }
                                     }
                                     background: Rectangle { radius: 6; color: eOpt.hovered ? Theme.surface2 : "transparent" }
                                 }
@@ -537,7 +537,7 @@ Popup {
                              ? qsTr("Un paso de deshacer (⌘Z)")
                              : qsTr("Usa tu propio plan · sin API key"))
                     color: Magic.running ? Theme.interactive : Theme.text3
-                    font { family: Theme.sans; pixelSize: 11 }
+                    font { family: Theme.sans; pixelSize: 13 }
                 }
 
                 AbstractButton {
@@ -586,13 +586,13 @@ Popup {
                     Text {
                         text: qsTr("Actividad en tiempo real (%1)").arg(Magic.liveActivity.length)
                         color: Theme.text3
-                        font { family: Theme.sans; pixelSize: 10; weight: Font.Bold }
+                        font { family: Theme.sans; pixelSize: 12; weight: Font.Bold }
                     }
                     Item { Layout.fillWidth: true }
                     Text {
                         text: qsTr("Limpiar")
                         color: Theme.text3
-                        font { family: Theme.sans; pixelSize: 10 }
+                        font { family: Theme.sans; pixelSize: 12 }
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Magic.clearActivity() }
                     }
                 }
@@ -614,19 +614,19 @@ Popup {
                         Text {
                             text: modelData.agent
                             color: Theme.text2
-                            font { family: Theme.sans; pixelSize: 10; weight: Font.Bold }
+                            font { family: Theme.sans; pixelSize: 12; weight: Font.Bold }
                         }
                         Text {
                             Layout.fillWidth: true
                             text: modelData.label
                             color: Theme.text1
-                            font { family: Theme.sans; pixelSize: 11 }
+                            font { family: Theme.sans; pixelSize: 13 }
                             elide: Text.ElideRight
                         }
                         Text {
                             text: modelData.time
                             color: Theme.text4
-                            font { family: Theme.mono; pixelSize: 10 }
+                            font { family: Theme.mono; pixelSize: 12 }
                         }
                     }
                 }
@@ -664,7 +664,7 @@ Popup {
                 Text {
                     text: Magic.serverEndpoint
                     color: Theme.text4
-                    font { family: Theme.mono; pixelSize: 10 }
+                    font { family: Theme.mono; pixelSize: 12 }
                 }
             }
             AppSwitch {

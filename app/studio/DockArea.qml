@@ -33,7 +33,8 @@ Rectangle {
         // ── Barra de pestañas estilo After Effects (Glassmorphism) ────────
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 38
+            // Las pestañas que no caben bajan de línea: ninguna queda cortada.
+            Layout.preferredHeight: Math.max(38, tabRow.implicitHeight + 6)
             color: Theme.glassBgSoft
             z: 5
 
@@ -45,14 +46,15 @@ Rectangle {
                     id: tabFlick
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    contentWidth: tabRow.implicitWidth
+                    contentWidth: width
                     contentHeight: height
                     clip: true
-                    boundsBehavior: Flickable.StopAtBounds
+                    interactive: false
 
-                    Row {
+                    Flow {
                         id: tabRow
-                        height: parent.height
+                        width: parent.width
+                        y: 3
                         spacing: 3
 
                         Repeater {
@@ -65,7 +67,6 @@ Rectangle {
                                 readonly property bool current: dock.activeTab === modelData
                                 width: tabInner.implicitWidth + 20
                                 height: 32
-                                y: 4
                                 radius: 6
                                 color: current ? Theme.surface0 : (tMa.containsMouse ? Theme.surface1 : "transparent")
                                 border.width: current ? 1 : 0

@@ -54,7 +54,7 @@ ColumnLayout {
                         anchors.verticalCenter: parent.verticalCenter
                         text: "◆"
                         color: allKeys.allHere ? Theme.interactive : Theme.text3
-                        font { pixelSize: 10 }
+                        font { pixelSize: 12 }
                     }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
@@ -147,7 +147,7 @@ ColumnLayout {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: "X·Y"
                         color: Theme.text3
-                        font { family: Theme.mono; pixelSize: 9 }
+                        font { family: Theme.mono; pixelSize: 12 }
                     }
                 }
                 background: Rectangle {
@@ -261,7 +261,7 @@ ColumnLayout {
                     spacing: 6
                     Text { Layout.leftMargin: 10; text: blendRow.names[blendRow.mode]; color: Theme.text1; font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: Font.DemiBold } }
                     Text { Layout.fillWidth: true; text: blendRow.hints[blendRow.mode]; elide: Text.ElideRight; color: Theme.text3; font { family: Theme.sans; pixelSize: Theme.fontMeta } }
-                    Text { Layout.rightMargin: 10; text: "▾"; color: Theme.text3; font.pixelSize: 11 }
+                    Text { Layout.rightMargin: 10; text: "▾"; color: Theme.text3; font.pixelSize: 13 }
                 }
                 Menu {
                     id: blendMenu
@@ -384,7 +384,7 @@ ColumnLayout {
                 }
                 contentItem: RowLayout {
                     spacing: 6
-                    Text { Layout.leftMargin: 10; text: "⤴"; color: parentRow.parentInfo ? "#b9a0ff" : Theme.text4; font.pixelSize: 12 }
+                    Text { Layout.leftMargin: 10; text: "⤴"; color: parentRow.parentInfo ? "#b9a0ff" : Theme.text4; font.pixelSize: 13 }
                     Text {
                         Layout.fillWidth: true
                         elide: Text.ElideRight
@@ -392,7 +392,7 @@ ColumnLayout {
                         color: parentRow.parentInfo ? Theme.text1 : Theme.text3
                         font { family: Theme.sans; pixelSize: Theme.fontSmall; weight: parentRow.parentInfo ? Font.DemiBold : Font.Normal }
                     }
-                    Text { Layout.rightMargin: 10; text: "▾"; color: Theme.text3; font.pixelSize: 11 }
+                    Text { Layout.rightMargin: 10; text: "▾"; color: Theme.text3; font.pixelSize: 13 }
                 }
                 Menu {
                     id: parentMenu

@@ -63,7 +63,9 @@ Rectangle {
                 required property int index
 
                 x: 0
-                y: (root.canvas ? root.canvas.rowY(index) : index * (root.rowHeight + 1)) - root.scrollY
+                // rowY es una función: nombrar contentHeight hace que la
+                // cabecera se recoloque cuando cambia el alto de las filas.
+                y: (root.canvas && root.canvas.contentHeight >= 0 ? root.canvas.rowY(index) : index * (root.rowHeight + 1)) - root.scrollY
                 width: parent.width
                 height: root.rowHeight
 
@@ -104,7 +106,7 @@ Rectangle {
                     contentItem: Text {
                         text: expBtn.expanded ? "▾" : "▸"
                         horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                        font { family: Theme.sans; pixelSize: 10; weight: Font.Bold }
+                        font { family: Theme.sans; pixelSize: 12; weight: Font.Bold }
                         color: expBtn.expanded ? Theme.snap : (expBtn.hovered ? Theme.text1 : Theme.text3)
                     }
                 }
@@ -169,7 +171,7 @@ Rectangle {
                         contentItem: Text {
                             text: head.modelData.index + 1
                             horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                            font { family: Theme.mono; pixelSize: 10; weight: tgt.active ? Font.Bold : Font.Normal }
+                            font { family: Theme.mono; pixelSize: 12; weight: tgt.active ? Font.Bold : Font.Normal }
                             color: tgt.active ? Theme.snap : (tgt.hovered ? Theme.text2 : Theme.text4)
                         }
                     }
@@ -187,7 +189,7 @@ Rectangle {
                         contentItem: Text {
                             text: "M"
                             horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                            font { family: Theme.mono; pixelSize: 10; weight: Font.Bold }
+                            font { family: Theme.mono; pixelSize: 12; weight: Font.Bold }
                             color: muteBtn.on ? Theme.danger : (muteBtn.hovered ? Theme.text2 : Theme.text4)
                         }
                     }
@@ -206,7 +208,7 @@ Rectangle {
                         contentItem: Text {
                             text: "▼"
                             horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                            font { family: Theme.sans; pixelSize: 10 }
+                            font { family: Theme.sans; pixelSize: 12 }
                             color: duckBtn.on ? Theme.snap : (duckBtn.hovered ? Theme.text2 : Theme.text4)
                         }
                     }
@@ -224,7 +226,7 @@ Rectangle {
                         contentItem: Text {
                             text: "L"
                             horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                            font { family: Theme.mono; pixelSize: 10; weight: Font.Bold }
+                            font { family: Theme.mono; pixelSize: 12; weight: Font.Bold }
                             color: lockBtn.on ? Theme.snap : (lockBtn.hovered ? Theme.text2 : Theme.text4)
                         }
                     }
@@ -267,7 +269,7 @@ Rectangle {
                     contentItem: Text {
                         text: "◆"
                         horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                        font { family: Theme.sans; pixelSize: 10 }
+                        font { family: Theme.sans; pixelSize: 12 }
                         color: keyBtn.hovered ? Theme.interactive : Theme.snap
                     }
                 }

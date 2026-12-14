@@ -43,7 +43,7 @@ ColumnLayout {
                 text: sr.hint
                 wrapMode: Text.WordWrap
                 color: Theme.text3
-                font { family: Theme.sans; pixelSize: 10 }
+                font { family: Theme.sans; pixelSize: 12 }
             }
         }
         AppSwitch {

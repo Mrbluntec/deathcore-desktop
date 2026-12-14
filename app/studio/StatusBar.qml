@@ -85,7 +85,7 @@ Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     width: Math.max(16, n.implicitWidth + 8); height: 14; radius: 7
                     color: logBtn.tone
-                    Text { id: n; anchors.centerIn: parent; text: AppLog.unseenProblems; color: Theme.ink; font { family: Theme.mono; pixelSize: 10; weight: Font.Medium } }
+                    Text { id: n; anchors.centerIn: parent; text: AppLog.unseenProblems; color: Theme.ink; font { family: Theme.mono; pixelSize: 12; weight: Font.Medium } }
                 }
             }
             background: Rectangle {

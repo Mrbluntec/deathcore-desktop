@@ -27,6 +27,7 @@
 #include <thread>
 #include <atomic>
 #include <map>
+#include <set>
 #include <memory>
 
 namespace dcore::studio {
@@ -387,6 +388,12 @@ private:
         std::map<std::pair<uint32_t, uint32_t>, std::unique_ptr<desktop::DesktopRenderer>> renderers;   // por tamaño
     };
     std::map<SourceId, Comp> comps_;
+    // Medios quitados de la biblioteca: deshacer los devuelve junto con sus
+    // clips (si no, quedaban capas sin su archivo).
+    std::map<SourceId, Source> removedSources_;
+    std::map<SourceId, Comp> removedComps_;
+    std::set<SourceId> revivedSources_;
+    void reviveRemovedSources();
     struct ClipboardItem { std::unique_ptr<Clip> clip; TrackId track = 0; bool audio = false; };
     std::vector<ClipboardItem> clipboard_;      // copiar/pegar clips (con efectos y claves)
     std::map<SourceId, QRectF> textUv_;         // caja del texto (0..1) de cada imagen de título: manijas del visor

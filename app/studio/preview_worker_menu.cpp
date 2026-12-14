@@ -237,11 +237,51 @@ void PreviewWorker::removeMedia(quint32 sourceId) {
     purgeSourceClips(mainSession_.get(), sourceId);
     for (auto& [cid, comp] : comps_) purgeSourceClips(comp.session.get(), sourceId);
     const QString name = it->second.name;
+    removedSources_[sourceId] = it->second;
     sources_.erase(it);
-    if (comps_.erase(sourceId) > 0) emitCompState();
+    revivedSources_.erase(sourceId);
+    if (auto node = comps_.extract(sourceId)) {
+        removedComps_.insert(std::move(node));
+        emitCompState();
+    }
     logAt(AppLog::Info, "Medios", QStringLiteral("«%1» eliminado del proyecto").arg(name));
     dirty_ = true;
     publish();
+}
+
+// Tras deshacer o rehacer: el medio vuelve a la biblioteca si algún clip lo
+// usa otra vez, y vuelve a salir si el rehacer lo dejó sin clips.
+void PreviewWorker::reviveRemovedSources() {
+    if (removedSources_.empty() && revivedSources_.empty()) return;
+    std::set<SourceId> used;
+    const auto collect = [&used](EditSession* ses) {
+        if (!ses) return;
+        const auto snap = ses->snapshot();
+        for (const auto& track : snap->videoTracks())
+            for (const auto& c : track->clips_) used.insert(c->sourceId);
+        for (const auto& track : snap->audioTracks())
+            for (const auto& c : track->clips_) used.insert(c->sourceId);
+    };
+    collect(mainSession_.get());
+    for (auto& [id, comp] : comps_) collect(comp.session.get());
+
+    for (auto it = removedSources_.begin(); it != removedSources_.end();) {
+        if (!used.count(it->first)) { ++it; continue; }
+        sources_[it->first] = it->second;
+        revivedSources_.insert(it->first);
+        if (auto node = removedComps_.extract(it->first)) comps_.insert(std::move(node));
+        it = removedSources_.erase(it);
+        emitCompState();
+    }
+    for (auto it = revivedSources_.begin(); it != revivedSources_.end();) {
+        const auto src = sources_.find(*it);
+        if (used.count(*it) || src == sources_.end()) { ++it; continue; }
+        removedSources_[*it] = src->second;
+        sources_.erase(src);
+        if (auto node = comps_.extract(*it)) removedComps_.insert(std::move(node));
+        it = revivedSources_.erase(it);
+        emitCompState();
+    }
 }
 
 // Borra el ARCHIVO del medio y lo quita de la biblioteca. La UI lo pide
@@ -262,6 +302,7 @@ void PreviewWorker::deleteMediaFile(quint32 sourceId) {
     }
     removeMedia(sourceId);
     if (!sources_.count(sourceId)) {
+        removedSources_.erase(sourceId);   // sin archivo no hay nada que devolver
         if (QFile::remove(path))
             logAt(AppLog::Info, "Medios", QStringLiteral("«%1» borrado del disco").arg(it->second.name));
         else

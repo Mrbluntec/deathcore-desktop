@@ -268,7 +268,7 @@ ColumnLayout {
                         contentItem: Text {
                             text: modelData.t
                             color: cur ? Theme.text1 : Theme.text3
-                            font { family: Theme.sans; pixelSize: 10; weight: cur ? Font.Bold : Font.Normal }
+                            font { family: Theme.sans; pixelSize: 12; weight: cur ? Font.Bold : Font.Normal }
                         }
                         background: Rectangle {
                             radius: 4
@@ -314,7 +314,7 @@ ColumnLayout {
                                     text: modelData.desc
                                     elide: Text.ElideRight
                                     color: Theme.text3
-                                    font { family: Theme.sans; pixelSize: 10 }
+                                    font { family: Theme.sans; pixelSize: 12 }
                                 }
                             }
                             Text {

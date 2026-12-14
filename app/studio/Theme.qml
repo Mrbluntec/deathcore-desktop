@@ -185,10 +185,10 @@ QtObject {
     readonly property string sans: "Manrope"
     readonly property string mono: "IBM Plex Mono"
     readonly property int fontDisplay: 30
-    readonly property int fontTitle: 17
-    readonly property int fontBase: 13
-    readonly property int fontSmall: 12
-    readonly property int fontMeta: 11
+    readonly property int fontTitle: 18
+    readonly property int fontBase: 15
+    readonly property int fontSmall: 14
+    readonly property int fontMeta: 13
 
     // espacio (múltiplos de 4) y radios
     readonly property int s1: 4
@@ -212,6 +212,6 @@ QtObject {
     readonly property int libraryWidth: 328
     readonly property int inspectorWidth: 400
     readonly property int timelineHeight: 356
-    readonly property int statusHeight: 28
+    readonly property int statusHeight: 32
     readonly property int trackHeaderWidth: 184
 }

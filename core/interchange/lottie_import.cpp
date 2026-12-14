@@ -14,6 +14,15 @@ namespace dcore::lottie {
 
 namespace {
 
+// Los números vienen de un archivo ajeno: el tiempo se acota a ±31 años y el
+// lado de un lienzo a lo que una GPU puede tener.
+TimeUs usOf(double seconds) {
+    const double us = seconds * 1e6;
+    if (!(us == us)) return 0;
+    return TimeUs(std::llround(std::clamp(us, -1e15, 1e15)));
+}
+uint32_t sideOf(double v) { return v == v ? uint32_t(std::clamp(v, 1.0, 16384.0)) : 1u; }
+
 using json::Value;
 
 // ── Decodificación base64 ──────────────────────────────────────────────────
@@ -97,7 +106,7 @@ void lottieToProperty(const Value* k, Property<float>& prop, double layerStartSe
     };
     if (k->type == Value::Type::Arr && !k->arr.empty()) {
         // Valor estático: puede ser un número o un array [x, y].
-        prop.setKey(TimeUs(std::llround(layerStartSec * 1e6)), valueOf(*k));
+        prop.setKey(usOf(layerStartSec), valueOf(*k));
         return;
     }
     if (k->type != Value::Type::Obj) return;
@@ -109,7 +118,7 @@ void lottieToProperty(const Value* k, Property<float>& prop, double layerStartSe
     if (keys->type == Value::Type::Num ||
         (keys->type == Value::Type::Arr && (!keys->arr.empty() &&
                                             keys->arr[0].type != Value::Type::Obj))) {
-        prop.setKey(TimeUs(std::llround(layerStartSec * 1e6)), valueOf(*keys));
+        prop.setKey(usOf(layerStartSec), valueOf(*keys));
         return;
     }
     if (keys->type != Value::Type::Arr) return;
@@ -120,7 +129,7 @@ void lottieToProperty(const Value* k, Property<float>& prop, double layerStartSe
         const bool hold = kf.find("h") && kf.find("h")->asNum() != 0;
         const Ease ease = easeFromLottie(&kf, hold);
         const double local = (t - layerStFrames) / (fps > 0 ? fps : 30.0);
-        const TimeUs at = TimeUs(std::llround((layerStartSec + local) * 1e6));
+        const TimeUs at = usOf(layerStartSec + local);
         prop.setKey(at, valueOf(*sv), ease.mode);
         if (ease.mode == Interp::Bezier) {
             auto all = prop.keys();
@@ -310,14 +319,14 @@ ImportResult importLottie(const std::string& jsonText, const ImportOptions& opt)
     }
 
     const double fps = doc.find("fr") ? doc.find("fr")->asNum(30) : 30.0;
-    const uint32_t w = uint32_t(std::max(1.0, doc.find("w") ? doc.find("w")->asNum(1920) : 1920));
-    const uint32_t h = uint32_t(std::max(1.0, doc.find("h") ? doc.find("h")->asNum(1080) : 1080));
+    const uint32_t w = sideOf(doc.find("w") ? doc.find("w")->asNum(1920) : 1920);
+    const uint32_t h = sideOf(doc.find("h") ? doc.find("h")->asNum(1080) : 1080);
     const double ip = doc.find("ip") ? doc.find("ip")->asNum(0) : 0;
     const double op = doc.find("op") ? doc.find("op")->asNum(0) : 0;
     res.width = w;
     res.height = h;
     res.fps = fps;
-    res.durationUs = TimeUs(std::llround((op - ip) * 1e6 / (fps > 0 ? fps : 30)));
+    res.durationUs = usOf((op - ip) / (fps > 0 ? fps : 30));
 
     // Los assets embebidos: "u" es un data URI.
     std::vector<std::pair<std::string, std::string>> assetFiles;   // id de Lottie → ruta
@@ -362,7 +371,7 @@ ImportResult importLottie(const std::string& jsonText, const ImportOptions& opt)
         [&](const Value& layers, const Affine& parent, double parentOpacity) {
         for (auto it = layers.arr.rbegin(); it != layers.arr.rend(); ++it) {
             const Value& L = *it;
-            const int ty = L.find("ty") ? int(L.find("ty")->asNum()) : 0;
+            const int ty = L.find("ty") ? L.find("ty")->asInt<int>() : 0;
             const double lIp = L.find("ip") ? L.find("ip")->asNum(ip) : ip;
             const double lOp = L.find("op") ? L.find("op")->asNum(op) : op;
             if (lOp <= lIp) continue;
@@ -413,12 +422,17 @@ ImportResult importLottie(const std::string& jsonText, const ImportOptions& opt)
             }
 
             auto clip = std::make_unique<Clip>();
-            clip->start = TimeUs(std::llround((lIp - ip) * 1e6 / (fps > 0 ? fps : 30)));
-            clip->duration = TimeUs(std::llround((lOp - lIp) * 1e6 / (fps > 0 ? fps : 30)));
+            // Una capa puede empezar antes que la composición: el clip se
+            // recorta en el cero y las claves conservan su instante real.
+            const TimeUs layerStart = usOf((lIp - ip) / (fps > 0 ? fps : 30));
+            const TimeUs layerEnd = usOf((lOp - ip) / (fps > 0 ? fps : 30));
+            clip->start = std::max<TimeUs>(0, layerStart);
+            clip->duration = layerEnd - clip->start;
+            if (clip->duration <= 0) continue;   // nunca llega a verse
             clip->in = 0;
             // Lottie: posición en píxeles del padre; nosotros: offset NDC.
             // Con keyframes: la animación de la capa se conserva.
-            const double startSec = double(clip->start) / 1e6;
+            const double startSec = double(layerStart) / 1e6;
             const double lSt = L.find("st") ? L.find("st")->asNum(lIp) : lIp;
             lottieToProperty(kp, clip->px, startSec, fps, lSt, 0, float(2.0 / double(w)), -1.f);
             lottieToProperty(kp, clip->py, startSec, fps, lSt, 1, float(2.0 / double(h)), -1.f);
@@ -461,7 +475,7 @@ ImportResult importLottie(const std::string& jsonText, const ImportOptions& opt)
                     res.warnings.push_back("Una capa sólida necesita generar su imagen: se ha omitido.");
                     continue;
                 }
-                const uint32_t src = opt.makeSolid(r, g, b, uint32_t(std::max(1.0, sw)), uint32_t(std::max(1.0, sh)));
+                const uint32_t src = opt.makeSolid(r, g, b, sideOf(sw), sideOf(sh));
                 if (!src) {
                     res.warnings.push_back("No se pudo crear la imagen de una capa sólida: se ha omitido.");
                     continue;
@@ -528,7 +542,7 @@ ImportResult importLottie(const std::string& jsonText, const ImportOptions& opt)
                     d.gradient.x0 += float(px); d.gradient.y0 += float(py);
                     d.gradient.x1 += float(px); d.gradient.y1 += float(py);
                 }
-                const uint32_t src = opt.makeShape(set, uint32_t(std::max(1.0, double(w))), uint32_t(std::max(1.0, double(h))));
+                const uint32_t src = opt.makeShape(set, sideOf(double(w)), sideOf(double(h)));
                 if (!src) {
                     res.warnings.push_back("No se pudieron dibujar las formas de una capa: se ha omitido.");
                     continue;

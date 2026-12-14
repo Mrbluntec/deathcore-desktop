@@ -152,7 +152,7 @@ Popup {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: ch.sub
                     color: Theme.text3
-                    font { family: Theme.mono; pixelSize: 10 }
+                    font { family: Theme.mono; pixelSize: 12 }
                 }
                 }
         }
@@ -327,7 +327,7 @@ Popup {
                         color: audioBox.checked ? Theme.interactive : Theme.surface2
                         border.width: audioBox.visualFocus ? 2 : 1
                         border.color: audioBox.checked || audioBox.visualFocus ? Theme.interactive : Theme.lineStrong
-                        Text { anchors.centerIn: parent; visible: audioBox.checked; text: "✓"; color: Theme.ink; font { pixelSize: 11; weight: Font.Bold } }
+                        Text { anchors.centerIn: parent; visible: audioBox.checked; text: "✓"; color: Theme.ink; font { pixelSize: 13; weight: Font.Bold } }
                     }
                     contentItem: Text {
                         leftPadding: audioBox.indicator.width + 8
@@ -350,7 +350,7 @@ Popup {
                         color: workBox.checked ? Theme.interactive : Theme.surface2
                         border.width: workBox.visualFocus ? 2 : 1
                         border.color: workBox.checked || workBox.visualFocus ? Theme.interactive : Theme.lineStrong
-                        Text { anchors.centerIn: parent; visible: workBox.checked; text: "✓"; color: Theme.ink; font { pixelSize: 11; weight: Font.Bold } }
+                        Text { anchors.centerIn: parent; visible: workBox.checked; text: "✓"; color: Theme.ink; font { pixelSize: 13; weight: Font.Bold } }
                     }
                     contentItem: Text {
                         leftPadding: workBox.indicator.width + 8
@@ -388,7 +388,7 @@ Popup {
                         color: loudBox.checked ? Theme.interactive : Theme.surface2
                         border.width: loudBox.visualFocus ? 2 : 1
                         border.color: loudBox.checked || loudBox.visualFocus ? Theme.interactive : Theme.lineStrong
-                        Text { anchors.centerIn: parent; visible: loudBox.checked; text: "✓"; color: Theme.ink; font { pixelSize: 11; weight: Font.Bold } }
+                        Text { anchors.centerIn: parent; visible: loudBox.checked; text: "✓"; color: Theme.ink; font { pixelSize: 13; weight: Font.Bold } }
                     }
                     contentItem: Text {
                         leftPadding: loudBox.indicator.width + 8
@@ -485,7 +485,7 @@ Popup {
                         anchors.centerIn: parent
                         text: dlg.phase === "done" ? "✓" : "!"
                         color: dlg.phase === "done" ? Theme.interactive : Theme.danger
-                        font { pixelSize: 12; weight: Font.Bold }
+                        font { pixelSize: 13; weight: Font.Bold }
                     }
                 }
                 Text {

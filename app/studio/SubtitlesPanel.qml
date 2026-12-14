@@ -62,7 +62,7 @@ ColumnLayout {
     component Num: TextField {
         implicitWidth: 84; implicitHeight: 26
         color: Theme.text1
-        font { family: Theme.mono; pixelSize: 12 }
+        font { family: Theme.mono; pixelSize: 13 }
         selectByMouse: true
         background: Rectangle { radius: 5; color: Theme.ink; border.color: parent.activeFocus ? Theme.interactive : Theme.line }
     }
@@ -247,21 +247,21 @@ ColumnLayout {
                     columns: 2
                     columnSpacing: 6
                     rowSpacing: 4
-                    Text { text: qsTr("Car./línea"); color: Theme.text3; font { family: Theme.sans; pixelSize: 10 } }
+                    Text { text: qsTr("Car./línea"); color: Theme.text3; font { family: Theme.sans; pixelSize: 12 } }
                     Num {
                         implicitWidth: 54
                         text: String(panel.style.maxCharsPerLine || 0)
                         validator: IntValidator { bottom: 0; top: 200 }
                         onEditingFinished: panel.setStyle({ maxCharsPerLine: Math.round(Number(text)) })
                     }
-                    Text { text: qsTr("Máx. líneas"); color: Theme.text3; font { family: Theme.sans; pixelSize: 10 } }
+                    Text { text: qsTr("Máx. líneas"); color: Theme.text3; font { family: Theme.sans; pixelSize: 12 } }
                     Num {
                         implicitWidth: 54
                         text: String(panel.style.maxLines || 0)
                         validator: IntValidator { bottom: 0; top: 10 }
                         onEditingFinished: panel.setStyle({ maxLines: Math.round(Number(text)) })
                     }
-                    Text { text: qsTr("Vel. lect."); color: Theme.text3; font { family: Theme.sans; pixelSize: 10 } }
+                    Text { text: qsTr("Vel. lect."); color: Theme.text3; font { family: Theme.sans; pixelSize: 12 } }
                     Num {
                         implicitWidth: 54
                         text: String(panel.style.readingSpeed || 0)
@@ -318,8 +318,8 @@ ColumnLayout {
                         contentItem: Column {
                             anchors.centerIn: parent
                             spacing: 2
-                            Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.glyph; color: animCardBtn.cur ? Theme.text1 : "#b9a0ff"; font { family: Theme.sans; pixelSize: 12; weight: Font.Bold } }
-                            Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.t; color: animCardBtn.cur ? Theme.text1 : Theme.text3; font { family: Theme.sans; pixelSize: 9 } }
+                            Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.glyph; color: animCardBtn.cur ? Theme.text1 : "#b9a0ff"; font { family: Theme.sans; pixelSize: 13; weight: Font.Bold } }
+                            Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.t; color: animCardBtn.cur ? Theme.text1 : Theme.text3; font { family: Theme.sans; pixelSize: 12 } }
                         }
                     }
                 }

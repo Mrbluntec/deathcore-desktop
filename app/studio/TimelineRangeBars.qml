@@ -44,7 +44,7 @@ Rectangle {
                 Text {
                     text: "≡"
                     color: Theme.text3
-                    font { family: Theme.sans; pixelSize: 11 }
+                    font { family: Theme.sans; pixelSize: 13 }
                 }
 
                 Item {
@@ -91,7 +91,7 @@ Rectangle {
                 Text {
                     text: Math.round(root.rowHeight) + "px"
                     color: Theme.text3
-                    font { family: Theme.mono; pixelSize: 9 }
+                    font { family: Theme.mono; pixelSize: 12 }
                 }
             }
         }

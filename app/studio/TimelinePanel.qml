@@ -68,7 +68,21 @@ Rectangle {
             })
         }
     }
-    property real rowHeight: 64   // escalable desde RowScaleBar (36–112 px)
+    // Alto de pista: el que se elige en RowScaleBar, reducido lo necesario para
+    // que TODAS las pistas queden a la vista.
+    property real rowPref: 64
+    readonly property int rowMin: 28
+    readonly property real rowHeight: {
+        const area = tlCanvas ? tlCanvas.height - rulerHeight : 0
+        // 9 px del divisor vídeo/audio + 12 px de margen final del lienzo
+        const fit = area > 0 ? Math.floor((area - 21) / Math.max(1, rows.length)) - 1 : rowPref
+        return Math.max(rowMin, Math.min(rowPref, fit))
+    }
+    // Alto que pide el panel para enseñar la línea de tiempo entera con las
+    // pistas compactas (lo usa la ventana como mínimo del divisor).
+    readonly property real fullHeight: tlTabBar.height + toolBar.height + (Studio.layerMode
+        ? layerTl.fullHeight
+        : rulerHeight + rows.length * (36 + 1) + 21 + rangeBars.implicitHeight)
     readonly property int rulerHeight: 28
     readonly property var rows: hasAudioTracks ? Studio.tracks
         : Studio.tracks.concat([{ index: -1, label: "A1", name: qsTr("Música y voz"), kind: "audio", isAudio: true, clips: [], placeholder: true }])
@@ -409,7 +423,7 @@ Rectangle {
                             id: tabRow
                             anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter; verticalCenterOffset: 1 }
                             spacing: 6
-                            Text { anchors.verticalCenter: parent.verticalCenter; text: tab.isComp ? "▣" : "◼︎"; color: tab.isComp ? "#c9b2ff" : Theme.interactive; font.pixelSize: 11 }
+                            Text { anchors.verticalCenter: parent.verticalCenter; text: tab.isComp ? "▣" : "◼︎"; color: tab.isComp ? "#c9b2ff" : Theme.interactive; font.pixelSize: 13 }
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: tab.modelData.name
@@ -422,7 +436,7 @@ Rectangle {
                                 width: 16; height: 16
                                 onClicked: tl.closeTab(tab.modelData)
                                 Accessible.name: qsTr("Cerrar la pestaña %1").arg(tab.modelData.name)
-                                contentItem: Text { text: "✕"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: parent.hovered ? Theme.text1 : Theme.text4; font.pixelSize: 9 }
+                                contentItem: Text { text: "✕"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: parent.hovered ? Theme.text1 : Theme.text4; font.pixelSize: 12 }
                                 background: Rectangle { radius: 8; color: parent.hovered ? Theme.surface3 : "transparent" }
                             }
                         }
@@ -496,7 +510,7 @@ Rectangle {
                         contentItem: Text {
                             text: modelData.t
                             color: vpBtn.cur ? Theme.text1 : Theme.text3
-                            font { family: Theme.sans; pixelSize: 11; weight: vpBtn.cur ? Font.Bold : Font.Normal }
+                            font { family: Theme.sans; pixelSize: 13; weight: vpBtn.cur ? Font.Bold : Font.Normal }
                         }
                         background: Rectangle {
                             radius: 5
@@ -510,6 +524,7 @@ Rectangle {
 
         // ── herramientas ───────────────────────────────────────
         Rectangle {
+            id: toolBar
             Layout.fillWidth: true
             Layout.preferredHeight: 46
             color: Theme.surface0
@@ -711,13 +726,13 @@ Rectangle {
                             Text {
                                 text: tl.viewMode === "markers" ? "◆" : modelData.trackLabel
                                 color: tl.viewMode === "markers" ? Theme.snap : "#b9a0ff"
-                                font { family: Theme.mono; pixelSize: 11; weight: Font.Bold }
+                                font { family: Theme.mono; pixelSize: 13; weight: Font.Bold }
                             }
                             Text {
                                 Layout.preferredWidth: 110
                                 text: tl.viewMode === "markers" ? Studio.timecode(modelData.t || 0) : Studio.timecode(modelData.start || 0)
                                 color: Theme.text3
-                                font { family: Theme.mono; pixelSize: 11 }
+                                font { family: Theme.mono; pixelSize: 13 }
                             }
                             Text {
                                 Layout.fillWidth: true
@@ -730,7 +745,7 @@ Rectangle {
                                 visible: tl.viewMode !== "markers"
                                 text: Studio.timecode(modelData.duration || 0)
                                 color: Theme.text3
-                                font { family: Theme.mono; pixelSize: 11 }
+                                font { family: Theme.mono; pixelSize: 13 }
                             }
                         }
                         MouseArea {
@@ -845,12 +860,13 @@ Rectangle {
             }
 
             TimelineRangeBars {
+                id: rangeBars
                 Layout.fillWidth: true
                 headerWidth: Theme.trackHeaderWidth
                 rowHeight: tl.rowHeight
                 viewStart: tl.totalContentWidth > 0 ? tl.scrollX / tl.totalContentWidth : 0
                 viewSpan: tl.totalContentWidth > 0 ? Math.min(1.0, tlCanvas.width / tl.totalContentWidth) : 1.0
-                onRowHeightEdited: (h) => { tl.rowHeight = h; tl.clampScroll() }
+                onRowHeightEdited: (h) => { tl.rowPref = h; tl.clampScroll() }
                 onRangeEdited: (st, sp) => {
                     const nextZoom = Math.max(1.0, Math.min(24.0, 1.0 / Math.max(0.04, sp)))
                     tl.zoom = nextZoom
@@ -957,15 +973,15 @@ Rectangle {
         function openFor(clip, r, t) { c = clip; row = r; at = t; open() }
         function run(name, args) { const r = Commands.run(name, Object.assign({ clip: c.id }, args || {})); if (r && r.ok === false) console.warn(r.error) }
 
-        Platform.MenuItem { text: qsTr("Cortar en el cabezal"); shortcut: "Ctrl+B"; enabled: clipMenu.underPlayhead; onTriggered: if (clipMenu.c) Studio.split(clipMenu.c.id) }
+        Platform.MenuItem { text: qsTr("Cortar en el cabezal"); enabled: clipMenu.underPlayhead; onTriggered: if (clipMenu.c) Studio.split(clipMenu.c.id) }
         Platform.MenuItem { text: clipMenu.ids.length > 1 ? qsTr("Copiar %1 clips").arg(clipMenu.ids.length) : qsTr("Copiar"); shortcut: StandardKey.Copy; onTriggered: if (clipMenu.c) Studio.copyClips(clipMenu.ids) }
         Platform.MenuItem { text: qsTr("Pegar en el cabezal"); shortcut: StandardKey.Paste; enabled: Studio.clipboardCount > 0; onTriggered: if (clipMenu.c) Studio.pasteClips() }
         Platform.MenuItem { text: qsTr("Pegar atributos (efectos, animación, fusión)"); enabled: Studio.clipboardCount > 0; onTriggered: if (clipMenu.c) Studio.pasteAttributes(clipMenu.c.id) }
-        Platform.MenuItem { text: qsTr("Duplicar"); shortcut: "Ctrl+D"; onTriggered: if (clipMenu.c) Studio.duplicateClip(clipMenu.c.id) }
+        Platform.MenuItem { text: qsTr("Duplicar"); onTriggered: if (clipMenu.c) Studio.duplicateClip(clipMenu.c.id) }
         Platform.MenuSeparator {}
         Platform.MenuItem { visible: !!clipMenu.c && clipMenu.c.kind === "text"; text: qsTr("Editar texto"); onTriggered: if (clipMenu.c) tl.editTextRequested(clipMenu.c.id) }
         Platform.MenuItem { visible: !!clipMenu.c && clipMenu.c.kind === "comp"; text: qsTr("Abrir la precomposición"); onTriggered: if (clipMenu.c) Studio.openComp(clipMenu.c.source) }
-        Platform.MenuItem { visible: clipMenu.visual; text: clipMenu.ids.length > 1 ? qsTr("Precomponer %1 clips").arg(clipMenu.ids.length) : qsTr("Precomponer"); shortcut: "Ctrl+Shift+C"; onTriggered: if (clipMenu.c) tl.precomposeSelection() }
+        Platform.MenuItem { visible: clipMenu.visual; text: clipMenu.ids.length > 1 ? qsTr("Precomponer %1 clips").arg(clipMenu.ids.length) : qsTr("Precomponer"); onTriggered: if (clipMenu.c) tl.precomposeSelection() }
         Platform.MenuItem { visible: !!clipMenu.nextClip; text: qsTr("Transición con el siguiente…"); onTriggered: if (clipMenu.c) tl.transitionRequested(clipMenu.c.id, clipMenu.nextClip.id) }
         Platform.MenuSeparator {}
         Platform.MenuItem { text: clipMenu.c && clipMenu.c.hidden ? qsTr("Mostrar") : qsTr("Ocultar"); onTriggered: if (clipMenu.c) Studio.setClipHidden(clipMenu.c.id, !clipMenu.c.hidden) }
@@ -1099,8 +1115,10 @@ Rectangle {
             }
         }
         Platform.MenuSeparator {}
-        Platform.MenuItem { text: qsTr("Eliminar · cerrar el hueco"); shortcut: "Backspace"; onTriggered: if (clipMenu.c) Studio.removeClip(clipMenu.c.id, true) }
-        Platform.MenuItem { text: qsTr("Eliminar sin cerrar hueco"); shortcut: "Shift+Backspace"; onTriggered: if (clipMenu.c) Studio.removeClip(clipMenu.c.id, false) }
+        // Sin `shortcut`: en un menú nativo se registra para toda la ventana y,
+        // repetido con el de Main.qml, ninguno de los dos se disparaba.
+        Platform.MenuItem { text: qsTr("Eliminar · cerrar el hueco"); onTriggered: if (clipMenu.c) Studio.removeClip(clipMenu.c.id, true) }
+        Platform.MenuItem { text: qsTr("Eliminar sin cerrar hueco"); onTriggered: if (clipMenu.c) Studio.removeClip(clipMenu.c.id, false) }
     }
 
     // ── clic derecho en una zona vacía de la línea de tiempo ─────────

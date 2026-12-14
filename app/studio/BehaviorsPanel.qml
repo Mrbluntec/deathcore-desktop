@@ -142,7 +142,7 @@ ColumnLayout {
                         implicitWidth: 22; implicitHeight: 22
                         Accessible.name: qsTr("Quitar comportamiento")
                         onClicked: { const l = bp.copyList(); l.splice(row.index, 1); bp.commit(l) }
-                        contentItem: Text { text: "✕"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: parent.hovered ? Theme.danger : Theme.text3; font.pixelSize: 12 }
+                        contentItem: Text { text: "✕"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: parent.hovered ? Theme.danger : Theme.text3; font.pixelSize: 13 }
                         background: null
                     }
                 }
@@ -166,7 +166,7 @@ ColumnLayout {
                             color: Theme.text1
                             wrapMode: TextEdit.Wrap
                             selectByMouse: true
-                            font { family: Theme.mono; pixelSize: 11 }
+                            font { family: Theme.mono; pixelSize: 13 }
                             Accessible.name: qsTr("Código de la expresión")
                             function apply() {
                                 if (text === (row.modelData.expr || "")) return

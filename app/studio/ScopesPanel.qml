@@ -62,7 +62,7 @@ Rectangle {
                         x: 2; y: modelData > 0.9 ? 1 : -12
                         text: Math.round(modelData * 100)
                         color: Theme.text4
-                        font { family: Theme.mono; pixelSize: 9 }
+                        font { family: Theme.mono; pixelSize: 12 }
                     }
                 }
             }
@@ -70,14 +70,16 @@ Rectangle {
         // cifras: lo que más se mira al corregir
         GridLayout {
             Layout.fillWidth: true
-            columns: 2
+            // en un dock estrecho las cifras van una debajo de otra
+            columns: width >= 380 ? 2 : 1
             columnSpacing: 8
             rowSpacing: 1
             visible: !!sp.stats && sp.stats.mean_luma !== undefined
             component Stat: Text {
                 color: Theme.text2
-                font { family: Theme.mono; pixelSize: 10 }
+                font { family: Theme.mono; pixelSize: 12 }
                 Layout.fillWidth: true
+                elide: Text.ElideRight
             }
             Stat { text: qsTr("Negro %1 · Blanco %2").arg(Math.round((sp.stats.black_point || 0) * 100)).arg(Math.round((sp.stats.white_point || 0) * 100)) }
             Stat { text: qsTr("Luz media %1").arg(Math.round((sp.stats.mean_luma || 0) * 100)) }

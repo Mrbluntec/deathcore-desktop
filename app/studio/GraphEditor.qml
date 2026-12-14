@@ -167,8 +167,8 @@ ColumnLayout {
                     g.strokeStyle = ge.speedGraph ? "#ffb547" : "#b9a0ff"; g.lineWidth = 2; g.stroke()
                 }
             }
-            Text { x: 2; y: 0; text: ge.range[1].toFixed(0) + ge.unit + (ge.speedGraph ? "/s" : ""); color: Theme.text4; font { family: Theme.mono; pixelSize: 9 } }
-            Text { x: 2; anchors.bottom: parent.bottom; text: ge.range[0].toFixed(0) + ge.unit + (ge.speedGraph ? "/s" : ""); color: Theme.text4; font { family: Theme.mono; pixelSize: 9 } }
+            Text { x: 2; y: 0; text: ge.range[1].toFixed(0) + ge.unit + (ge.speedGraph ? "/s" : ""); color: Theme.text4; font { family: Theme.mono; pixelSize: 12 } }
+            Text { x: 2; anchors.bottom: parent.bottom; text: ge.range[0].toFixed(0) + ge.unit + (ge.speedGraph ? "/s" : ""); color: Theme.text4; font { family: Theme.mono; pixelSize: 12 } }
 
             MouseArea {
                 anchors.fill: parent

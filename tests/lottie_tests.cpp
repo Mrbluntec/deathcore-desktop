@@ -1029,6 +1029,32 @@ int main() {
         }
     }
 
+    // ── Archivos de terceros: nada de lo que traigan puede tumbar la app ──
+    {
+        const std::string doc = R"JSON({"v":"5.7.0","fr":30,"ip":30,"op":90,"w":1e300,"h":360,"layers":[
+          {"ty":1,"ip":0,"op":60,"st":0,"sw":10,"sh":10,"sc":"#ff0000",
+           "ks":{"o":{"a":1,"k":[{"t":0,"s":[0]},{"t":60,"s":[100]}]}}},
+          {"ty":1,"ip":0,"op":20,"st":0,"sw":10,"sh":10,"sc":"#00ff00","ks":{}},
+          {"ty":1e300,"ip":30,"op":60,"ks":{}}]})JSON";
+        lottie::ImportOptions opt;
+        opt.makeSolid = [](int, int, int, uint32_t, uint32_t) -> uint32_t { return 7; };
+        lottie::ImportResult r;
+        bool threw = false;
+        try { r = lottie::importLottie(doc, opt); } catch (const std::exception&) { threw = true; }
+        check(!threw, "una capa que empieza antes que la composición no lanza");
+        check(r.width == 16384, "un ancho absurdo queda acotado");
+        const Clip* c = nullptr;
+        if (r.timeline)
+            for (const auto& t : r.timeline->videoTracks())
+                for (const auto& k : t->clips_) c = k.get();
+        check(c != nullptr && r.layers == 1, "entra la capa visible y se omite la que nunca se ve");
+        if (c) {
+            check(c->start == 0 && c->duration == 1'000'000, "se recorta en el cero");
+            // La clave del fotograma 30 cae en el cero: opacidad a la mitad.
+            checkNear(c->opacity.evaluate(0), 0.5, 0.02, "las claves conservan su instante");
+        }
+    }
+
     if (g_fail) {
         std::cerr << "dcore_lottie_tests: " << g_fail << " fallos de " << g_checks << " comprobaciones\n";
         return 1;

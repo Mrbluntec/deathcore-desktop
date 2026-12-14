@@ -187,7 +187,7 @@ Rectangle {
                     Text {
                         text: qsTr("PROPORCIÓN DEL LIENZO")
                         color: Theme.text3
-                        font { family: Theme.sans; pixelSize: 10; weight: Font.Bold }
+                        font { family: Theme.sans; pixelSize: 12; weight: Font.Bold }
                         Layout.topMargin: 4
                     }
 
@@ -405,7 +405,7 @@ Rectangle {
                                                 anchors.centerIn: parent
                                                 text: qsTr("No encontrado")
                                                 color: Theme.snap
-                                                font { family: Theme.sans; pixelSize: 9; weight: Font.Bold }
+                                                font { family: Theme.sans; pixelSize: 12; weight: Font.Bold }
                                             }
                                         }
                                     }

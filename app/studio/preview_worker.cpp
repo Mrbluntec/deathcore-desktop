@@ -1338,11 +1338,11 @@ void PreviewWorker::renderTransitionThumb(int type) {
 
 void PreviewWorker::undo() {
     if (!session_) return;
-    if (session_->undo()) { logAt(AppLog::Info, "Edición", QStringLiteral("Deshacer")); publish(); } else emit notice(tr("No hay nada que deshacer."), false);
+    if (session_->undo()) { logAt(AppLog::Info, "Edición", QStringLiteral("Deshacer")); reviveRemovedSources(); publish(); } else emit notice(tr("No hay nada que deshacer."), false);
 }
 void PreviewWorker::redo() {
     if (!session_) return;
-    if (session_->redo()) { logAt(AppLog::Info, "Edición", QStringLiteral("Rehacer")); publish(); } else emit notice(tr("No hay nada que rehacer."), false);
+    if (session_->redo()) { logAt(AppLog::Info, "Edición", QStringLiteral("Rehacer")); reviveRemovedSources(); publish(); } else emit notice(tr("No hay nada que rehacer."), false);
 }
 
 // El nombre del próximo paso: el registro de órdenes lo manda con el título
@@ -2106,6 +2106,9 @@ void PreviewWorker::packageProject(const QString& destDir) {
 // Quita del proyecto las fuentes actuales (la biblioteca empieza de cero).
 void PreviewWorker::resetSources() {
     sources_.clear();
+    removedSources_.clear();
+    removedComps_.clear();
+    revivedSources_.clear();
     thumbQueue_.clear();
     transQueue_.clear();
 }

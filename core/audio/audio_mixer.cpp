@@ -184,7 +184,10 @@ bool AudioMixer::renderClipBlock(const Clip& c, std::vector<float>& clipBlock, s
         ad->pendingPcm.clear();
     }
 
-    std::vector<int16_t> pcm = std::move(ad->pendingPcm);
+    // Dos búferes que se turnan y conservan su capacidad: pasado el primer
+    // bloque, el hilo de audio no reserva ni libera memoria.
+    std::vector<int16_t>& pcm = ad->pcm;
+    pcm.swap(ad->pendingPcm);
     ad->pendingPcm.clear();
     ad->decoder->decodeUpTo(srcEndUs, pcm);
     ad->lastReadSrcUs = srcEndUs;

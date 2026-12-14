@@ -46,7 +46,7 @@ QtObject {
 
     // Persistencia en QSettings
     property Settings store: Settings {
-        category: "workspaceLayoutV3"
+        category: "workspaceLayoutV4"
         property string leftTabsJson: '["library","effects","source"]'
         property string leftActive: "library"
         property string rightTabsJson: '["inspector"]'
@@ -54,6 +54,31 @@ QtObject {
         property int leftWidth: 310
         property int rightWidth: 376
         property int timelineHeight: 310
+        property string perWorkspaceJson: "{}"
+        property int lastWorkspace: 0
+    }
+
+    // Como en After Effects: cada espacio recuerda su propia disposición; la
+    // primera vez recibe la de fábrica.
+    function savedLayouts() {
+        try { return JSON.parse(store.perWorkspaceJson) || {} } catch (e) { return {} }
+    }
+    function switchWorkspace(from, to) {
+        if (!loaded || from === to) return
+        store.lastWorkspace = to
+        const all = savedLayouts()
+        all[from] = { left: leftTabs, leftActive: leftActive, right: rightTabs, rightActive: rightActive }
+        store.perWorkspaceJson = JSON.stringify(all)
+        const s = all[to]
+        if (s && Array.isArray(s.left) && Array.isArray(s.right)) {
+            leftTabs = s.left
+            leftActive = s.leftActive
+            rightTabs = s.right
+            rightActive = s.rightActive
+            persist()
+        } else {
+            applyWorkspacePreset(to)
+        }
     }
 
     property bool loaded: false
@@ -74,6 +99,9 @@ QtObject {
         rightWidth = Math.max(260, Math.min(680, store.rightWidth))
         timelineHeight = Math.max(160, Math.min(540, store.timelineHeight))
         loaded = true
+        // La aplicación abre siempre en Editar: si se cerró en otro espacio,
+        // su disposición se guarda para él y vuelve la de Editar.
+        if (store.lastWorkspace !== 0) switchWorkspace(store.lastWorkspace, 0)
     }
 
     function persist() {
@@ -154,44 +182,29 @@ QtObject {
     }
 
     function applyWorkspacePreset(ws) {
-        if (ws === 0) {
-            // Editar (Premiere): Biblioteca + Origen a la izquierda, Inspector a la derecha
-            leftTabs = ["library", "source"]
-            leftActive = "library"
-            rightTabs = ["inspector"]
-            rightActive = "inspector"
-        } else if (ws === 1) {
-            // Animar (After Effects): Biblioteca + Curvas a la izq, Inspector + Efectos + 3D a la der
-            leftTabs = ["library", "graph"]
-            leftActive = "library"
-            rightTabs = ["inspector", "effects", "3d"]
-            rightActive = "inspector"
-        } else if (ws === 2) {
-            // Color (DaVinci): Biblioteca + Scopes a la izq, Color + Efectos a la der
-            leftTabs = ["library", "scopes"]
-            leftActive = "scopes"
-            rightTabs = ["color", "inspector"]
-            rightActive = "color"
-        } else if (ws === 3) {
-            // Audio: Biblioteca a la izq, Audio + Inspector a la der
-            leftTabs = ["library", "source"]
-            leftActive = "library"
-            rightTabs = ["audio", "inspector"]
-            rightActive = "audio"
-        } else if (ws === 4) {
-            // Subtítulos: Biblioteca a la izq, Subtítulos + Inspector a la der
-            leftTabs = ["library"]
-            leftActive = "library"
-            rightTabs = ["subs", "inspector"]
-            rightActive = "subs"
-        }
+        // Lógica de After Effects: el proyecto (medios) a la izquierda, la
+        // composición al centro, propiedades y efectos a la derecha y la línea
+        // de tiempo abajo a todo lo ancho.
+        const presets = [
+            { left: ["library", "source"], right: ["inspector", "effects"] },           // Editar
+            { left: ["library", "graph"], right: ["inspector", "effects", "motion"] },  // Animar
+            { left: ["library", "scopes"], right: ["color", "inspector", "effects"] },  // Color
+            { left: ["library", "source"], right: ["audio", "inspector"] },             // Audio
+            { left: ["library"], right: ["subs", "inspector"] }                         // Subtítulos
+        ]
+        const p = presets[ws] || presets[0]
+        leftTabs = p.left
+        leftActive = ws === 2 ? "scopes" : p.left[0]
+        rightTabs = p.right
+        rightActive = p.right[0]
         persist()
     }
 
     function resetLayout(ws) {
-        leftWidth = 300
-        rightWidth = 376
+        leftWidth = 310
+        rightWidth = 390
         timelineHeight = 330
+        store.perWorkspaceJson = "{}"
         applyWorkspacePreset(ws || 0)
     }
 }

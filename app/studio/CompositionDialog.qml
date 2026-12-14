@@ -55,13 +55,13 @@ Popup {
         font { family: Theme.sans; pixelSize: Theme.fontSmall }
         background: Rectangle { radius: 6; color: Theme.ink; border.color: parent.activeFocus ? Theme.interactive : Theme.line }
         contentItem: Text { leftPadding: 10; rightPadding: 24; text: parent.displayText; color: Theme.text1; verticalAlignment: Text.AlignVCenter; font: parent.font; elide: Text.ElideRight }
-        indicator: Text { x: parent.width - 20; anchors.verticalCenter: parent.verticalCenter; text: "▾"; color: Theme.text3; font.pixelSize: 10 }
+        indicator: Text { x: parent.width - 20; anchors.verticalCenter: parent.verticalCenter; text: "▾"; color: Theme.text3; font.pixelSize: 12 }
     }
     component Label: Text { color: Theme.text2; font { family: Theme.sans; pixelSize: Theme.fontSmall } Layout.preferredWidth: 120 }
     component Num: TextField {
         implicitWidth: 90; implicitHeight: 28
         color: Theme.text1
-        font { family: Theme.mono; pixelSize: 12 }
+        font { family: Theme.mono; pixelSize: 13 }
         selectByMouse: true
         validator: DoubleValidator { bottom: 0 }
         background: Rectangle { radius: 5; color: Theme.ink; border.color: parent.activeFocus ? Theme.interactive : Theme.line }
@@ -97,7 +97,7 @@ Popup {
         Text {
             Layout.leftMargin: 124
             text: { const g = (a, b) => b ? g(b, a % b) : a; const d = g(dlg.w, dlg.h); return qsTr("Proporción %1:%2").arg(dlg.w / d).arg(dlg.h / d) }
-            color: Theme.text3; font { family: Theme.mono; pixelSize: 10 }
+            color: Theme.text3; font { family: Theme.mono; pixelSize: 12 }
         }
         RowLayout {
             Label { text: qsTr("Fotogramas/s") }
@@ -124,7 +124,7 @@ Popup {
                 Text { anchors.centerIn: parent; visible: !dlg.bg; text: "∅"; color: Theme.text3 }
                 MouseArea { anchors.fill: parent; onClicked: colorDlg.open() }
             }
-            Text { Layout.fillWidth: true; text: dlg.bg ? dlg.bg.toUpperCase() : qsTr("Transparente (negro al exportar)"); color: Theme.text2; font { family: Theme.mono; pixelSize: 11 } }
+            Text { Layout.fillWidth: true; text: dlg.bg ? dlg.bg.toUpperCase() : qsTr("Transparente (negro al exportar)"); color: Theme.text2; font { family: Theme.mono; pixelSize: 13 } }
             TextButton { visible: !!dlg.bg; text: qsTr("Quitar"); onClicked: dlg.bg = "" }
         }
         RowLayout {

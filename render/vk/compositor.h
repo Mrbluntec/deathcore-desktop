@@ -166,9 +166,10 @@ private:
         // shader en otro sitio (FrameRenderer::compositeVideoLayers): aquí
         // caen al pipeline Normal en vez de omitir la capa.
         VkPipeline pipeFor(uint32_t mode, bool depth, bool cameraSpace = false) const {
+            if (mode >= uint32_t(BlendMode::COUNT)) return pipes[uint32_t(BlendMode::Normal)];
             if (cameraSpace && camPipes[mode]) return camPipes[mode];
             const VkPipeline* p = depth ? depthPipes : pipes;
-            if (mode < uint32_t(BlendMode::COUNT) && p[mode]) return p[mode];
+            if (p[mode]) return p[mode];
             return pipes[uint32_t(BlendMode::Normal)];
         }
     };
