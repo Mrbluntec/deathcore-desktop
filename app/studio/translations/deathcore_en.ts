@@ -1090,7 +1090,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+68"/>
+        <location line="+71"/>
         <source>Doble clic: añadir o quitar punto</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1103,7 +1103,7 @@
 <context>
     <name>DockArea</name>
     <message>
-        <location filename="../DockArea.qml" line="+165"/>
+        <location filename="../DockArea.qml" line="+172"/>
         <source>Añadir pestaña a este panel (estilo After Effects)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1568,7 +1568,7 @@
 <context>
     <name>Insp3DTab</name>
     <message>
-        <location filename="../Insp3DTab.qml" line="+196"/>
+        <location filename="../Insp3DTab.qml" line="+311"/>
         <location line="+14"/>
         <source>Capa 3D</source>
         <translation type="unfinished"></translation>
@@ -1798,7 +1798,18 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-562"/>
+        <location line="-621"/>
+        <location line="+2"/>
+        <source>Otro color</source>
+        <translation>Other color</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>Color del objeto 3D</source>
+        <translation>3D object color</translation>
+    </message>
+    <message>
+        <location line="+15"/>
         <source>Quitar keyframe de %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1818,7 +1829,17 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+23"/>
+        <source>Cara</source>
+        <translation>Face</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Costado</source>
+        <translation>Side</translation>
+    </message>
+    <message>
+        <location line="+9"/>
         <source>Extrudir gráfico a 3D</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2037,7 +2058,9 @@
         <translation type="unfinished">Blur</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="-423"/>
+        <location line="+5"/>
+        <location line="+429"/>
         <source>Color</source>
         <translation type="unfinished">Color</translation>
     </message>
@@ -3761,7 +3784,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+472"/>
+        <location line="+471"/>
         <source>Velocidad y duración</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3846,7 +3869,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-714"/>
+        <location line="-713"/>
         <source>Tiempo, velocidad y acciones</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3856,7 +3879,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+156"/>
+        <location line="+155"/>
         <source>PISTA DE AUDIO</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3909,7 +3932,7 @@
         </translation>
     </message>
     <message>
-        <location line="-206"/>
+        <location line="-205"/>
         <location line="+6"/>
         <location line="+18"/>
         <source>Animación</source>
@@ -3922,18 +3945,18 @@
     </message>
     <message>
         <location line="-2"/>
-        <location line="+270"/>
+        <location line="+269"/>
         <source>Forma</source>
         <translation>Shape</translation>
     </message>
     <message>
-        <location line="-294"/>
-        <location line="+341"/>
+        <location line="-293"/>
+        <location line="+340"/>
         <source>Cámara 3D</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-341"/>
+        <location line="-340"/>
         <source>Óptica, objetivo, enfoque y DoF</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3955,12 +3978,12 @@
     <message>
         <location line="-9"/>
         <location line="+29"/>
-        <location line="+312"/>
+        <location line="+311"/>
         <source>Luz 3D</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-341"/>
+        <location line="-340"/>
         <source>Tipo, intensidad, cono y sombras</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4010,7 +4033,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+149"/>
+        <location line="+148"/>
         <source>Abrir</source>
         <translation type="unfinished">Open</translation>
     </message>
@@ -4183,12 +4206,12 @@ sus propiedades.</source>
         <translation>Add</translation>
     </message>
     <message>
-        <location line="-665"/>
+        <location line="-664"/>
         <source>Color</source>
         <translation>Color</translation>
     </message>
     <message>
-        <location line="+663"/>
+        <location line="+662"/>
         <source>Fusión</source>
         <translation>Blend</translation>
     </message>
@@ -4199,12 +4222,12 @@ sus propiedades.</source>
         <translation>No</translation>
     </message>
     <message>
-        <location line="-642"/>
+        <location line="-641"/>
         <source>Máscaras</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+626"/>
+        <location line="+625"/>
         <source>Entrada</source>
         <translation>Input</translation>
     </message>
@@ -4214,12 +4237,12 @@ sus propiedades.</source>
         <translation>Duration</translation>
     </message>
     <message>
-        <location line="-489"/>
+        <location line="-488"/>
         <source>Audio</source>
         <translation>Audio</translation>
     </message>
     <message>
-        <location line="+476"/>
+        <location line="+475"/>
         <source>Velocidad</source>
         <translation>Speed</translation>
     </message>
@@ -4290,7 +4313,7 @@ sus propiedades.</source>
 <context>
     <name>LayerTimeline</name>
     <message>
-        <location filename="../LayerTimeline.qml" line="+96"/>
+        <location filename="../LayerTimeline.qml" line="+97"/>
         <source>Anclaje X</source>
         <translation>Anchor X</translation>
     </message>
@@ -4888,7 +4911,7 @@ sus propiedades.</source>
         <translation>Effects</translation>
     </message>
     <message>
-        <location line="+716"/>
+        <location line="+717"/>
         <source>FIGURAS, SHADERS Y ELEMENTOS</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4928,47 +4951,47 @@ sus propiedades.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-936"/>
-        <location line="+403"/>
+        <location line="-937"/>
+        <location line="+409"/>
         <source>Transiciones</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-403"/>
+        <location line="-409"/>
         <source>Títulos</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+733"/>
+        <location line="+734"/>
         <source>Plantillas</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-731"/>
+        <location line="-732"/>
         <source>Looks</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+402"/>
+        <location line="+408"/>
         <source>Audio del proyecto</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-402"/>
-        <location line="+403"/>
-        <location line="+669"/>
+        <location line="-408"/>
+        <location line="+409"/>
+        <location line="+664"/>
         <source>Efectos de audio</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1071"/>
-        <location line="+403"/>
+        <location line="-1072"/>
+        <location line="+409"/>
         <source>Transcripción</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-403"/>
+        <location line="-409"/>
         <source>Subtítulos</source>
         <translation type="unfinished">Subtitles</translation>
     </message>
@@ -4978,19 +5001,19 @@ sus propiedades.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+315"/>
-        <location line="+724"/>
+        <location line="+323"/>
+        <location line="+717"/>
         <location line="+294"/>
         <source>Eliminar del proyecto (Supr / ⌫)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-975"/>
+        <location line="-970"/>
         <source>Aplicar transición «%1» al clip seleccionado</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+622"/>
+        <location line="+617"/>
         <source>Eliminar elemento seleccionado del proyecto (Supr / ⌫)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5000,8 +5023,8 @@ sus propiedades.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-100"/>
-        <location line="+102"/>
+        <location line="-95"/>
+        <location line="+97"/>
         <source>Audio</source>
         <translation type="unfinished">Audio</translation>
     </message>
@@ -5072,19 +5095,19 @@ sus propiedades.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-615"/>
+        <location line="-616"/>
         <location line="+1"/>
-        <location line="+403"/>
+        <location line="+409"/>
         <source>Elementos</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-90"/>
+        <location line="-88"/>
         <source>Añadir a la línea de tiempo</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+31"/>
         <source>Clic: ver en Origen · Doble clic: bajar al timeline</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5109,7 +5132,7 @@ sus propiedades.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+57"/>
+        <location line="+52"/>
         <source>Importar video, audio, imágenes o modelos 3D (⌘I)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6554,7 +6577,7 @@ sus propiedades.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+145"/>
+        <location line="+148"/>
         <source>Archivo</source>
         <translation>File</translation>
     </message>
@@ -6575,12 +6598,12 @@ sus propiedades.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+590"/>
+        <location line="+604"/>
         <source>Guardar</source>
         <translation>Save</translation>
     </message>
     <message>
-        <location line="-589"/>
+        <location line="-603"/>
         <source>Guardar como…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6830,7 +6853,7 @@ sus propiedades.</source>
         <translation type="unfinished">Keyboard shortcuts</translation>
     </message>
     <message>
-        <location line="+277"/>
+        <location line="+291"/>
         <source>Abrir proyecto</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7976,7 +7999,7 @@ sus propiedades.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+33"/>
         <source>Negro %1 · Blanco %2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10761,7 +10784,7 @@ para previsualizarlo y marcar In / Out.</source>
 <context>
     <name>TimelinePanel</name>
     <message>
-        <location filename="../TimelinePanel.qml" line="+74"/>
+        <location filename="../TimelinePanel.qml" line="+88"/>
         <source>Música y voz</source>
         <translation>Music and voice</translation>
     </message>
@@ -10833,7 +10856,7 @@ para previsualizarlo y marcar In / Out.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+53"/>
+        <location line="+54"/>
         <source>Seleccionar y mover (V)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10993,7 +11016,7 @@ para previsualizarlo y marcar In / Out.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+190"/>
+        <location line="+191"/>
         <source>Marcador · %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11368,7 +11391,7 @@ para previsualizarlo y marcar In / Out.</source>
         <translation>None (own motion)</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+23"/>
         <source>Eliminar · cerrar el hueco</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11401,7 +11424,7 @@ para previsualizarlo y marcar In / Out.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+66"/>
+        <location line="+68"/>
         <source>Ocultar propiedades animadas</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11480,7 +11503,7 @@ para previsualizarlo y marcar In / Out.</source>
 <context>
     <name>TopBar</name>
     <message>
-        <location filename="../TopBar.qml" line="+63"/>
+        <location filename="../TopBar.qml" line="+66"/>
         <source>Motor detenido</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11552,12 +11575,12 @@ para previsualizarlo y marcar In / Out.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+97"/>
+        <location line="+98"/>
         <source>Subtítulos</source>
         <translation>Subtitles</translation>
     </message>
     <message>
-        <location line="-100"/>
+        <location line="-101"/>
         <source>Animar</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11567,7 +11590,7 @@ para previsualizarlo y marcar In / Out.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+12"/>
         <source>Paneles</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11673,6 +11696,11 @@ para previsualizarlo y marcar In / Out.</source>
     </message>
     <message>
         <location line="+8"/>
+        <source>%1 · %2 fps</source>
+        <translation>%1 · %2 fps</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>%1 · %2×%3 · %4 fps</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11986,7 +12014,7 @@ para previsualizarlo y marcar In / Out.</source>
 <context>
     <name>ViewerPanel</name>
     <message>
-        <location filename="../ViewerPanel.qml" line="+268"/>
+        <location filename="../ViewerPanel.qml" line="+270"/>
         <source>Vista previa del fotograma %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11996,7 +12024,7 @@ para previsualizarlo y marcar In / Out.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+517"/>
+        <location line="+516"/>
         <source>Posición %1 de %2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -12031,13 +12059,13 @@ para previsualizarlo y marcar In / Out.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-915"/>
-        <location line="+993"/>
+        <location line="-916"/>
+        <location line="+997"/>
         <source>Scopes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1068"/>
+        <location line="-1072"/>
         <source>Precomp: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -12137,7 +12165,7 @@ para previsualizarlo y marcar In / Out.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+207"/>
+        <location line="+209"/>
         <source>Clic para restablecer vista frontal de cámara 3D</source>
         <translation type="unfinished"></translation>
     </message>
@@ -12227,7 +12255,7 @@ para previsualizarlo y marcar In / Out.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+56"/>
+        <location line="+55"/>
         <source>Lupa del visor</source>
         <translation type="unfinished"></translation>
     </message>
@@ -12307,35 +12335,35 @@ para previsualizarlo y marcar In / Out.</source>
     </message>
     <message>
         <location line="+91"/>
-        <location line="+36"/>
-        <location line="+14"/>
+        <location line="+37"/>
+        <location line="+15"/>
         <source>Pluma</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-46"/>
-        <location line="+32"/>
+        <location line="-48"/>
+        <location line="+33"/>
         <source>Pluma Bézier: dibujar figuras, máscaras y shaders</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-28"/>
+        <location line="-29"/>
         <source>%1 ms</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+26"/>
         <source>Out</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+60"/>
+        <location line="+64"/>
         <source>Dividir</source>
         <translation type="unfinished">Divide</translation>
     </message>
     <message>
-        <location line="-60"/>
+        <location line="-64"/>
         <source>Dividir clip en el cabezal (⌘K)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -12360,7 +12388,7 @@ para previsualizarlo y marcar In / Out.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+13"/>
         <source>Pluma Bézier: figuras, máscaras y shaders</source>
         <translation type="unfinished"></translation>
     </message>
@@ -12425,12 +12453,12 @@ para previsualizarlo y marcar In / Out.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+41"/>
         <source>Nuevo subtítulo</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-64"/>
+        <location line="-68"/>
         <source>Marcar inicio de área de trabajo (In)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -12445,7 +12473,7 @@ para previsualizarlo y marcar In / Out.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+14"/>
         <source>Selección (V)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -12475,7 +12503,7 @@ para previsualizarlo y marcar In / Out.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>+ Pila de color (Ruedas + Curvas + LUT)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -12495,7 +12523,7 @@ para previsualizarlo y marcar In / Out.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Objetivo:</source>
         <translation type="unfinished"></translation>
     </message>
@@ -12535,7 +12563,7 @@ para previsualizarlo y marcar In / Out.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>Eliminar</source>
         <translation type="unfinished">Delete</translation>
     </message>
@@ -12953,35 +12981,35 @@ para previsualizarlo y marcar In / Out.</source>
     </message>
     <message>
         <location line="+28"/>
-        <location line="+1916"/>
+        <location line="+1919"/>
         <source>Carta de ajuste</source>
         <translation>Test pattern</translation>
     </message>
     <message>
-        <location line="-1916"/>
-        <location line="+1916"/>
+        <location line="-1919"/>
+        <location line="+1919"/>
         <source>Generada · %1×%2</source>
         <translation>Generated · %1×%2</translation>
     </message>
     <message>
-        <location line="-1909"/>
+        <location line="-1912"/>
         <source>Efecto desconocido: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+1909"/>
+        <location line="+1912"/>
         <source>Insignia</source>
         <translation>Badge</translation>
     </message>
     <message>
-        <location line="-1909"/>
-        <location line="+1909"/>
+        <location line="-1912"/>
+        <location line="+1912"/>
         <source>Generada · 640×360 · transparencia</source>
         <translation>Generated · 640×360 · transparency</translation>
     </message>
     <message>
-        <location line="-1841"/>
+        <location line="-1844"/>
         <source>la aplicación se cerró</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13366,7 +13394,7 @@ para previsualizarlo y marcar In / Out.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+62"/>
+        <location line="+65"/>
         <source>el archivo no es un proyecto válido</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13507,7 +13535,7 @@ para previsualizarlo y marcar In / Out.</source>
         </translation>
     </message>
     <message>
-        <location line="+178"/>
+        <location line="+218"/>
         <source>«%1» no es un archivo: solo se puede quitar de la biblioteca.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13517,7 +13545,7 @@ para previsualizarlo y marcar In / Out.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>No se pudo borrar el archivo «%1».</source>
         <translation type="unfinished"></translation>
     </message>

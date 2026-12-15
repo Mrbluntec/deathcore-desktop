@@ -4,10 +4,10 @@ Léelo al abrir el proyecto en Windows. Lo que se verifique allí se anota en `d
 
 ## Dónde está el código
 
-- Rama **`nucleo-interfaz-20261214`** (subida a `origin`), commits `bbdcd5c` y `da653cb`. **`main` no los tiene**: la fusión está en espera hasta probar en Windows.
+- Rama **`nucleo-interfaz-20261214`** (subida a `origin`), commits `bbdcd5c`, `da653cb`, `77273e3` y `994c835`. **`main` no los tiene**: la fusión está en espera hasta probar en Windows.
 - Con el disco compartido, el árbol ya está en esa rama: no hace falta `git pull`.
 - `app/studio/mcp_server.cpp` sale modificado solo por finales de línea. No se incluyó en ningún commit.
-- Este archivo y las notas en `PROJECT_MAP.md` y `docs/estado-macos.md` van en un commit posterior de la misma rama, **sin subir** a `origin`.
+- Este archivo y las notas en `PROJECT_MAP.md` y `docs/estado-macos.md` están subidos en la misma rama.
 
 ## Qué se hizo
 
@@ -26,7 +26,7 @@ Léelo al abrir el proyecto en Windows. Lo que se verifique allí se anota en `d
 - Caché de fotogramas: copia sin relleno de ceros (ganancia pequeña, ~1 % del fotograma 4K).
 - `compositor.h`: índice de modo de fusión acotado.
 
-### Arreglos posteriores (14-dic, tarde) — en la rama local, sin subir; no están en el paquete de CI
+### Arreglos posteriores (14-dic, tarde) — subidos a la rama (994c835); incluidos en el paquete de la run 49365570036
 - `DockArea.qml`: las pestañas ya no saltan de fila (afectaba a Motion Tools); la X ocupa el sitio del icono en la pestaña activa.
 - `Insp3DTab.qml`: sección **Color** para objetos 3D (tinte; cara y costado en letras y formas extruidas). Textos nuevos sin traducir.
 - `CurvesEditor.qml`: el panel ya no roba el arrastre de los puntos.
@@ -37,7 +37,7 @@ Léelo al abrir el proyecto en Windows. Lo que se verifique allí se anota en `d
 | Dónde | Resultado |
 |---|---|
 | Mac (M3 Pro, Qt 6.11.2) | 41/41 normal, ASan+UBSan y TSan; golden 120/120; app instalada en `/Applications` |
-| CI Windows ([run 49350616850](https://github.com/Mrbluntec/deathcore-desktop/actions/runs/49350616850)) | Núcleo y app completa en verde. Las pruebas con GPU **se omiten** allí |
+| CI Windows ([run 49365570036](https://github.com/Mrbluntec/deathcore-desktop/actions/runs/49365570036)) | Núcleo y app completa en verde. Las pruebas con GPU **se omiten** allí |
 | PC Windows con GPU | **Sin probar** |
 
 Los cambios de interfaz solo se han visto funcionar en Mac: en Windows (Qt 6.10.3) compilan, pero nadie los ha abierto. Ya hubo antes fallos de QML propios de Qt 6.10.
@@ -59,7 +59,7 @@ Instalador:
 powershell -ExecutionPolicy Bypass -File tools\build_installer_windows.ps1
 ```
 
-Paquete portátil ya hecho: artefacto `DeathcoreStudio-Windows-x64` de la run de arriba (119 MB, caduca 13-ene-2027).
+Paquete portátil ya hecho: artefacto `DeathcoreStudio-Windows-x64` de la run de arriba (119 MB, caduca 13-ene-2027, ya con los arreglos de la tarde).
 
 ### Probar a mano
 1. Los cinco espacios (Editar, Animar, Color, Audio, Subtítulos): timeline completo y sin controles cortados.

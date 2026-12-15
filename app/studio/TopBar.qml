@@ -10,6 +10,8 @@ Rectangle {
     // En ventanas estrechas los botones secundarios se quedan en lo esencial
     // para que Exportar no salga de la pantalla.
     readonly property bool compact: width < 1600
+    // Ventana mínima (1280, o 1920 al 150 %): las pestañas además se aprietan.
+    readonly property bool narrow: width < 1360
     signal exportRequested()
     signal compositionRequested()
     signal helpRequested()
@@ -81,8 +83,8 @@ Rectangle {
         // 5 espacios de trabajo contextuales: Editar · Animar · Color · Audio · Subtítulos
         Rectangle {
             id: wsPill
-            height: 38
-            width: tabs.implicitWidth + 10
+            Layout.preferredHeight: 38
+            Layout.preferredWidth: tabs.implicitWidth + 10
             radius: 11
             color: Theme.glassBgSoft
             border.width: 1
@@ -105,7 +107,7 @@ Rectangle {
                         required property var modelData
                         required property int index
                         readonly property bool current: bar.workspace === index
-                        width: tabRowInner.implicitWidth + 24
+                        width: tabRowInner.implicitWidth + (bar.narrow ? 14 : 24)
                         height: 32
                         radius: Theme.radiusControl
                         color: current ? "#241c3d" : (ma.containsMouse ? Theme.surface2 : "transparent")
