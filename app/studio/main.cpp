@@ -173,7 +173,8 @@ int main(int argc, char* argv[]) {
     QCommandLineOption captureLogOpt("capture-log", "Guarda también una captura de la ventana Log (si está abierta).", "png");
     QCommandLineOption actionOpt("action", "Acción de prueba (repetible, en orden, cada 400 ms): "
         "import:ruta | seek:s | split[:clip] | remove:clip[:ripple] | dup:clip | effect:clip:nombre | "
-        "move:clip:s | trim:clip:left|right:s | track:clip:n | speed:clip:x | undo | redo | log | logfilter:nivel[:texto]", "acción");
+        "move:clip:s | trim:clip:left|right:s | track:clip:n | speed:clip:x | undo | redo | log | logfilter:nivel[:texto] | "
+        "hidetimeline | asserttimeline", "acción");
     QCommandLineOption profileOpt("profile", "Perfil aislado (ajustes, registros y autoguardado propios).", "nombre");
     QCommandLineOption mcpOpt("mcp", "Habla MCP (Model Context Protocol) por la entrada/salida estandar: la app queda como servidor de herramientas para un agente.");
     QCommandLineOption bridgeOpt("bridge", "Con --mcp: reenvía stdin/stdout al servidor MCP HTTP de la ventana viva de Deathcore Studio (y la abre si está cerrada).");
@@ -267,10 +268,17 @@ int main(int argc, char* argv[]) {
 
     // Acciones de prueba: recorren el mismo camino que la interfaz (señales en
     // cola hacia el hilo del motor). Sirven para verificar la edición sin ratón.
+    //
+    // El código de salida cuando una acción de prueba FALLA (la línea de tiempo
+    // oculta, …). Vive aquí, fuera del bloque de acciones, para que lo vean
+    // el temporizador de la captura y el final de app.exec(): el proceso sale
+    // con un código ≠ 0 y la prueba lo ve. Sin esto, una app que siempre
+    // devuelve 0 parecería correcta aunque la acción hubiera fallado.
+    auto actionFailure = std::make_shared<int>(0);
     if (cli.isSet(actionOpt)) {
         auto actions = std::make_shared<QStringList>(cli.values(actionOpt));
         auto run = std::make_shared<std::function<void()>>();
-        *run = [&studio, &engine, actions, run] {
+        *run = [&studio, &engine, actions, run, actionFailure] {
             if (actions->isEmpty()) return;
             const QString raw = actions->takeFirst();
             const QStringList a = raw.split(':');
@@ -375,6 +383,81 @@ int main(int argc, char* argv[]) {
                         else QMetaObject::invokeMethod(v, "endTool");
                     }
                 }
+            }
+            else if (op == "hidetimeline") {
+                // hidetimeline  (simula la falla que la guardia tiene que
+                // arreglar: la línea de tiempo oculta y sin altura guardada).
+                // Se rearma la MISMA guardia del arranque (runTimelineGuard):
+                // así la prueba mide la guardia de verdad, no una llamada
+                // suelta a la reparación.
+                if (!engine.rootObjects().isEmpty()) {
+                    auto* root = engine.rootObjects().first();
+                    if (auto* tl = root->findChild<QObject*>("timelinePanel"))
+                        tl->setProperty("visible", false);
+                    if (auto* wl = engine.singletonInstance<QObject*>("DeathcoreStudio", "WorkspaceLayout"))
+                        wl->setProperty("timelineHeight", 0);
+                    if (!QMetaObject::invokeMethod(root, "runTimelineGuard")) {
+                        AppLog::post(AppLog::Error, QStringLiteral("Prueba"),
+                                     QStringLiteral("hidetimeline: la ventana no tiene guardia de arranque"));
+                        if (*actionFailure == 0) *actionFailure = 4;
+                    }
+                }
+            }
+            else if (op == "asserttimeline") {
+                // asserttimeline  (la línea de tiempo tiene que verse al
+                // arrancar: visible, con altura ≥ 160 px y con la guardia de
+                // arranque evaluada). Si no se cumple, la acción FALLA:
+                // queda en el registro con un texto inequívoco y el proceso
+                // sale con un código ≠ 0 (así la prueba no puede pasar por
+                // alto un fallo).
+                //
+                // Reintenta: el panel puede tardar en maquetarse (en una
+                // máquina cargada, el primer repartoido de altura llega
+                // tarde) y la guardia necesita ese primer repartoido.
+                auto check = std::make_shared<std::function<void(int)>>();
+                *check = [&engine, check, actionFailure](int attempt) {
+                    bool panelOk = false;
+                    bool guardOk = false;
+                    QString detail;
+                    if (!engine.rootObjects().isEmpty()) {
+                        auto* root = engine.rootObjects().first();
+                        if (auto* obj = root->findChild<QObject*>("timelinePanel")) {
+                            auto* item = qobject_cast<QQuickItem*>(obj);
+                            const bool vis = item && item->isVisible();
+                            const double h = item ? item->height() : 0.0;
+                            panelOk = vis && h >= 160.0;
+                            detail = QStringLiteral("visible=%1 · altura=%2 px")
+                                         .arg(vis ? QStringLiteral("sí") : QStringLiteral("no"))
+                                         .arg(h, 0, 'f', 1);
+                        } else {
+                            detail = QStringLiteral("no se encontró el panel «timelinePanel»");
+                        }
+                        // La guardia de arranque tiene que haber evaluado el
+                        // panel: si desaparece, esto se queda en false y la
+                        // acción falla (la protección se ha perdido).
+                        guardOk = root->property("timelineGuardChecked").toBool();
+                    } else {
+                        detail = QStringLiteral("no hay ventana");
+                    }
+                    const bool ok = panelOk && guardOk;
+                    if (!ok && attempt < 8) {
+                        QTimer::singleShot(300, &engine, [check, attempt] { (*check)(attempt + 1); });
+                        return;
+                    }
+                    if (ok) {
+                        AppLog::post(AppLog::Info, QStringLiteral("Prueba"),
+                                     QStringLiteral("asserttimeline OK · %1 · guardia=%2")
+                                         .arg(detail, guardOk ? QStringLiteral("evaluada")
+                                                             : QStringLiteral("NO evaluada")));
+                    } else {
+                        AppLog::post(AppLog::Error, QStringLiteral("Prueba"),
+                                     QStringLiteral("asserttimeline FALLÓ · %1 · guardia=%2")
+                                         .arg(detail, guardOk ? QStringLiteral("evaluada")
+                                                             : QStringLiteral("NO evaluada")));
+                        if (*actionFailure == 0) *actionFailure = 3;
+                    }
+                };
+                (*check)(0);
             }
             else if (op == "seltrack") {     // seltrack:índice[:a]  elegir la cabecera de una pista
                 if (!engine.rootObjects().isEmpty())
@@ -650,7 +733,7 @@ int main(int argc, char* argv[]) {
     if (cli.isSet(captureOpt)) {
         const QString out = cli.value(captureOpt);
         const QString outLog = cli.value(captureLogOpt);
-        QTimer::singleShot(cli.value(afterOpt).toInt(), &app, [&engine, out, outLog] {
+        QTimer::singleShot(cli.value(afterOpt).toInt(), &app, [&engine, out, outLog, actionFailure] {
             int rc = 1;
             if (!engine.rootObjects().isEmpty())
                 if (auto* w = qobject_cast<QQuickWindow*>(engine.rootObjects().first())) {
@@ -662,8 +745,14 @@ int main(int argc, char* argv[]) {
                         if (!lw || !lw->isVisible() || !lw->grabWindow().save(outLog)) rc = 2;
                     }
                 }
+            // Una acción de prueba que falló manda en el código de salida: la
+            // captura puede haber ido bien, pero el fallo es el fallo.
+            if (*actionFailure != 0) rc = *actionFailure;
             QCoreApplication::exit(rc);
         });
     }
-    return app.exec();
+    const int rc = app.exec();
+    // Lo mismo al final: si la app terminó por otra vía, el fallo de la
+    // acción sigue siendo el código de salida.
+    return (*actionFailure != 0) ? *actionFailure : rc;
 }

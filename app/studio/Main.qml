@@ -272,6 +272,9 @@ ApplicationWindow {
         restoreWindowGeometry()
         Studio.setTextEditing(win.textEditingNow)
         Qt.callLater(ensureNativeMenu)
+        // La guardia de la línea de tiempo (abajo): espera a que el SplitView
+        // haya repartido la altura antes de comprobar nada.
+        win.runTimelineGuard()
         // La bienvenida, solo la PRIMERA vez (se recuerda en los ajustes).
         // Hay que esperar a que la ventana esté visible: si no, el diálogo
         // modal abriría detrás.
@@ -280,6 +283,81 @@ ApplicationWindow {
             Studio.markWelcomeSeen()
             welcome.open()
         })
+    }
+
+    // ── Guardia de arranque: la línea de tiempo SIEMPRE se ve ────────────
+    // La regla del producto: al abrir la app, la línea de tiempo está a la
+    // vista y con su altura. La altura la recortan WorkspaceLayout (160–540
+    // px al cargar) y el SplitView (mínimo 160 px); que nadie la oculte, eso
+    // no lo impedía nada. Esta guardia lo hace EXPLÍCITO y, si alguna vez
+    // tiene que arreglar algo, lo deja escrito en el registro: no se
+    // autorepara en silencio (si ocurre, hay que saberlo).
+    readonly property int timelineMinHeight: 160
+    readonly property int timelineMaxHeight: 540
+    readonly property int timelineSafeHeight: 330
+    // La guardia ya miró el panel (la prueba lo comprueba: si la guardia
+    // desaparece, esto se queda en false y la acción asserttimeline falla).
+    property bool timelineGuardChecked: false
+    property bool timelineGuardRepaired: false
+
+    // Rearma la guardia. La usa el arranque (Component.onCompleted) y las
+    // pruebas (--action hidetimeline): el MISMO camino las dos veces, para
+    // que la prueba mida la guardia de verdad y no una llamada suelta.
+    function runTimelineGuard() {
+        win.timelineGuardChecked = false
+        win.timelineGuardRepaired = false
+        timelineGuard.tries = 0
+        timelineGuard.start()
+    }
+
+    // Devuelve true si la línea de tiempo está (o queda) a la vista.
+    function ensureTimelineVisible() {
+        const hidden = !timeline.visible
+        const tooShort = timeline.height < win.timelineMinHeight
+        if (!hidden && !tooShort) return true
+        const why = hidden ? qsTr("estaba oculta")
+                           : qsTr("medía %1 px").arg(Math.round(timeline.height))
+        timeline.visible = true
+        // Se toca WorkspaceLayout (NO el alto del item): así el valor queda
+        // guardado y el arreglo sobrevive al siguiente arranque.
+        WorkspaceLayout.timelineHeight = win.timelineSafeHeight
+        WorkspaceLayout.persist()
+        win.timelineGuardRepaired = true
+        AppLog.note(2, "Ventana", qsTr("La línea de tiempo se restauró al arrancar (%1): ahora son %2 px.")
+                    .arg(why).arg(win.timelineSafeHeight))
+        return false
+    }
+
+    // La guardia espera a que el SplitView haya repartido la altura: antes
+    // de eso el panel mide 0 y la comprobación no significaría nada.
+    Timer {
+        id: timelineGuard
+        interval: 150
+        repeat: true
+        property int tries: 0
+        onTriggered: {
+            tries++
+            // Todavía no: la ventana puede no estar visible, o el SplitView no
+            // haber maquetado el panel. Se reintenta un rato.
+            if (!win.visible || timeline.height <= 0) {
+                if (tries > 40) stop()      // 6 s: la ventana no llegó a maquetarse
+                return
+            }
+            if (!win.timelineGuardChecked) {
+                win.timelineGuardChecked = true
+                win.ensureTimelineVisible()
+                return                       // el tic siguiente verifica el arreglo
+            }
+            if (win.timelineGuardRepaired) {
+                if (tries % 3 === 0) {      // margen para que el SplitView reparta
+                    if (!timeline.visible || timeline.height < win.timelineMinHeight)
+                        AppLog.note(3, "Ventana", qsTr("La línea de tiempo sigue sin verse tras restaurarla al arrancar."))
+                    stop()
+                }
+                return
+            }
+            stop()
+        }
     }
 
     // ── Fondo ambiental Glassmorphism (auras suaves de profundidad óptica) ──

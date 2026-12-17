@@ -95,6 +95,7 @@ graph TD
 - Recorte por la CABERA: el hueco queda DELANTE (el material que se quitó) y los clips posteriores NO se mueven (Premiere sin ripple) ✓. Antes se desplazaban y se metían dentro del clip recortado ✗.
 - La sincronía entre pistas (`Timeline::rippleLinkedTracks`) tiene UNA sola implementación: la llama el motor Y la llama el planificador de la auto-edición. Copiarla es dejar dos reglas que derivan en silencio ✓.
 - El plan de auto-edición se calcula ACCIÓN A ACCIÓN sobre el estado real: si se calculara de golpe, los objetivos de las acciones siguientes quedarían anticuados ✗.
+- La línea de tiempo se ve SIEMPRE al arrancar: su altura se recorta a [160, 540] px al cargar (`WorkspaceLayout.timelineHeight`, `workspaceLayoutV3`), el `SplitView` no baja de 160 px, y hay una GUARDIA de arranque (`Main.qml` → `runTimelineGuard`/`ensureTimelineVisible`) que la devuelve si está oculta o por debajo del mínimo — y lo deja escrito en el registro (no se autorepara en silencio). Lo comprueba `dcore_studio_ui_tests`: arranque normal · altura guardada basura (0 y 999999) · línea de tiempo oculta a propósito (`--action hidetimeline` → `asserttimeline`) ✓.
 
 ## Checkpoint ejecutivo (17 de diciembre de 2026 · área de trabajo de Premiere: In/Out arrastrable, atajos, export por tramo e inserción con rango)
 
