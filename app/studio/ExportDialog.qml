@@ -27,10 +27,15 @@ Popup {
     ]
     property int fps: 30
     readonly property bool hevc: format === "hevc"
-    // "h264" · "hevc" · "prores" · "prores422" · "dnxhr" · "qtrle" · "gif" · "png" · "exr" · "wav"
+    // "h264" · "hevc" · "prores" · "prores422" · "dnxhr" · "qtrle" · "gif" · "png" · "exr" · "wav" · "mp3"
     property string format: "h264"
     property int quality: 1
     property bool audio: true
+    // El codificador MP3 que hay en este FFmpeg ("libmp3lame", "shine") o ""
+    // si no trae ninguno: el de Windows es un binario precompilado, así que
+    // no se puede suponer. Sin codificador, la opción MP3 se desactiva.
+    readonly property string mp3Encoder: Studio.exportMp3Encoder()
+    readonly property int mp3Kbps: Math.round(Studio.exportBitrate(0, 0, 30, false, quality, "mp3") / 1000)
     // Normalización de sonoridad (EBU R128): el objetivo que pide cada
     // plataforma. 0 = no normalizar.
     property bool loudness: false
@@ -51,10 +56,12 @@ Popup {
     // PNG es una carpeta).
     readonly property string baseName: name.trim().length ? name.trim() : "video"
     readonly property bool isSequence: format === "png" || format === "exr"
-    readonly property bool isAudioOnly: format === "wav"
+    // Los dos formatos de SOLO AUDIO (WAV y MP3): ni resolución, ni fps, ni video.
+    readonly property bool isAudioOnly: format === "wav" || format === "mp3"
     readonly property bool noAudioFmt: isSequence || format === "gif"
     readonly property string ext: (format === "prores" || format === "prores422" || format === "dnxhr" || format === "qtrle") ? ".mov"
-                                : (format === "gif" ? ".gif" : (format === "wav" ? ".wav" : ".mp4"))
+                                : (format === "gif" ? ".gif"
+                                : (format === "wav" ? ".wav" : (format === "mp3" ? ".mp3" : ".mp4")))
     readonly property string path: isSequence
         ? folder + "/" + baseName
         : folder + "/" + baseName + ext
@@ -63,7 +70,10 @@ Popup {
         ? res.w * res.h * 4 * fps * seconds
         : (format === "exr" ? res.w * res.h * 8 * fps * seconds
         : (format === "wav" ? 48000 * 2 * 3 * seconds
-        : (Studio.exportBitrate(res.w, res.h, fps, hevc, quality, format) + (audio && !noAudioFmt ? (quality >= 2 ? 320000 : 192000) : 0)) * seconds / 8))
+        // El MP3 es solo audio: el tamaño sale de SU bitrate (128/192/320 kb/s),
+        // no del video ni del bitrate del AAC que se sumaría en un MP4.
+        : (format === "mp3" ? Studio.exportBitrate(res.w, res.h, fps, hevc, quality, format) * seconds / 8
+        : (Studio.exportBitrate(res.w, res.h, fps, hevc, quality, format) + (audio && !noAudioFmt ? (quality >= 2 ? 320000 : 192000) : 0)) * seconds / 8)))
 
     function openSetup() {
         if (Studio.exporting) { phase = "running"; open(); return }
@@ -236,10 +246,11 @@ Popup {
                 font { family: Theme.mono; pixelSize: Theme.fontMeta }
             }
 
-            FieldLabel { text: qsTr("Resolución") }
+            FieldLabel { text: qsTr("Resolución"); visible: !dlg.isAudioOnly }
             RowLayout {
                 Layout.fillWidth: true
                 spacing: Theme.s2
+                visible: !dlg.isAudioOnly
                 Repeater {
                     model: dlg.resolutions
                     Choice {
@@ -253,10 +264,11 @@ Popup {
                 }
             }
 
-            FieldLabel { text: qsTr("Fotogramas por segundo") }
+            FieldLabel { text: qsTr("Fotogramas por segundo"); visible: !dlg.isAudioOnly }
             RowLayout {
                 Layout.fillWidth: true
                 spacing: Theme.s2
+                visible: !dlg.isAudioOnly
                 Repeater {
                     model: [24, 25, 30, 60]
                     Choice {
@@ -292,7 +304,23 @@ Popup {
                     Choice { text: "QT Animation"; sub: qsTr("sin pérdida con alfa"); checked: dlg.format === "qtrle"; onClicked: dlg.format = "qtrle" }
                     Choice { text: qsTr("Secuencia PNG"); sub: qsTr("con alfa"); checked: dlg.format === "png"; onClicked: dlg.format = "png" }
                     Choice { text: qsTr("Secuencia EXR"); sub: qsTr("float32 VFX con alfa"); checked: dlg.format === "exr"; onClicked: dlg.format = "exr" }
-                    Choice { text: "Audio WAV"; sub: qsTr("solo audio 24-bit"); checked: dlg.format === "wav"; onClicked: dlg.format = "wav" }
+                }
+                // ── SOLO AUDIO: los dos formatos van juntos (mismo camino de
+                // exportación: el mezclador del programa, sin video). ──
+                FieldLabel { text: qsTr("Solo audio") }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.s2
+                    Choice {
+                        text: "Audio WAV"; sub: qsTr("sin pérdida, 24-bit")
+                        checked: dlg.format === "wav"; onClicked: dlg.format = "wav"
+                    }
+                    Choice {
+                        text: "Audio MP3"; sub: dlg.mp3Encoder === "" ? qsTr("este FFmpeg no trae codificador MP3")
+                                                                   : qsTr("compacto, %1 kb/s").arg(dlg.mp3Kbps)
+                        enabled: dlg.mp3Encoder !== ""
+                        checked: dlg.format === "mp3"; onClicked: dlg.format = "mp3"
+                    }
                 }
             }
 
@@ -306,7 +334,13 @@ Popup {
                         required property string modelData
                         required property int index
                         text: modelData
-                        sub: (Studio.exportBitrate(dlg.res.w, dlg.res.h, dlg.fps, dlg.hevc, index) / 1e6).toFixed(1) + " Mb/s"
+                        // En solo audio la calidad es la del AUDIO (el MP3 va
+                        // a 128/192/320 kb/s), no la del video.
+                        sub: dlg.isAudioOnly
+                            ? (dlg.format === "mp3"
+                                ? Math.round(Studio.exportBitrate(dlg.res.w, dlg.res.h, dlg.fps, dlg.hevc, index, dlg.format) / 1000) + " kb/s"
+                                : (Studio.exportBitrate(dlg.res.w, dlg.res.h, dlg.fps, dlg.hevc, index, dlg.format) / 1e6).toFixed(1) + " Mb/s")
+                            : (Studio.exportBitrate(dlg.res.w, dlg.res.h, dlg.fps, dlg.hevc, index) / 1e6).toFixed(1) + " Mb/s"
                         checked: dlg.quality === index
                         onClicked: dlg.quality = index
                     }
@@ -320,7 +354,8 @@ Popup {
                     enabled: !dlg.noAudioFmt && !dlg.isAudioOnly
                     checked: dlg.isAudioOnly || (dlg.audio && !dlg.noAudioFmt)
                     onToggled: dlg.audio = checked
-                    text: dlg.isAudioOnly ? qsTr("Audio PCM 24-bit estéreo (48 kHz)")
+                    text: dlg.isAudioOnly ? (dlg.format === "mp3" ? qsTr("Audio MP3 estéreo (48 kHz)")
+                                                               : qsTr("Audio PCM 24-bit estéreo (48 kHz)"))
                         : (dlg.noAudioFmt ? qsTr("Este formato no lleva audio")
                                           : qsTr("Incluir audio (AAC)"))
                     Accessible.name: text

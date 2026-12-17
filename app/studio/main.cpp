@@ -303,13 +303,16 @@ int main(int argc, char* argv[]) {
             else if (op == "track") studio.moveClipToTrack(a.value(1).toInt(), a.value(2).toInt());
             else if (op == "speed") studio.setClipSpeed(a.value(1).toInt(), num(2));
             else if (op == "export") {
-                // export:ruta:ancho:alto:fps:h264|hevc|prores|png[:calidad[:noaudio]]
-                // (con "png" la ruta es una carpeta: una imagen por fotograma)
+                // export:ruta:ancho:alto:fps:h264|hevc|prores|png|wav|mp3[:calidad[:noaudio]]
+                // (con "png" la ruta es una carpeta: una imagen por fotograma;
+                //  con "wav"/"mp3" el archivo es de SOLO AUDIO)
                 const QString path = QFileInfo(a.value(1)).absoluteFilePath();
                 const QString fmt = a.value(5);
+                const QString formato = fmt == "prores" ? "prores" : (fmt == "png" ? "png"
+                                       : (fmt == "wav" ? "wav" : (fmt == "mp3" ? "mp3" : "")));
                 studio.startExport(QVariantMap{{"path", path}, {"width", a.value(2).toInt()}, {"height", a.value(3).toInt()},
                     {"fps", num(4)}, {"hevc", fmt == "hevc"},
-                    {"format", fmt == "prores" ? "prores" : (fmt == "png" ? "png" : "")},
+                    {"format", formato},
                     {"quality", a.size() > 6 ? a.value(6).toInt() : 1},
                     {"audio", a.value(7) != "noaudio"}});
             }
@@ -336,8 +339,13 @@ int main(int argc, char* argv[]) {
                 else dcore::studio::MagicController::instance()->connectClient(a.value(1));
             }
             else if (op == "exportdialog") {
+                // exportdialog[:formato]  (abre el diálogo de exportación; con
+                // formato, lo deja puesto: wav, mp3, h264…)
                 if (!engine.rootObjects().isEmpty())
-                    if (auto* d = engine.rootObjects().first()->findChild<QObject*>("exportDialog")) QMetaObject::invokeMethod(d, "openSetup");
+                    if (auto* d = engine.rootObjects().first()->findChild<QObject*>("exportDialog")) {
+                        QMetaObject::invokeMethod(d, "openSetup");
+                        if (!a.value(1).isEmpty()) d->setProperty("format", a.value(1));
+                    }
             }
             else if (op == "compdialog") {
                 if (!engine.rootObjects().isEmpty())

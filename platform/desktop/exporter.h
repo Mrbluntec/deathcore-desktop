@@ -37,7 +37,8 @@ struct ExportSettings {
     // "prores" = ProRes 4444 (MOV, con alfa) · "prores422" = ProRes 422 (MOV, 10 bits)
     // "dnxhr" = Avid DNxHR (MOV) · "qtrle" = QuickTime Animation (MOV, sin pérdida con alfa)
     // "gif" = GIF animado · "png" = secuencia PNG · "exr" = secuencia OpenEXR (con alfa)
-    // "wav" = solo audio WAV 24-bit. Vacío = H.264/HEVC según `hevc`.
+    // "wav" = solo audio WAV 24-bit · "mp3" = solo audio MP3 (MPEG-1 Layer III).
+    // Vacío = H.264/HEVC según `hevc`.
     std::string format;
     // Los fotogramas llegan en 16 bits por canal (RGBA64LE) y salen a 10 bits:
     // es lo que permite que el video conserve la precisión de una fuente de
@@ -74,6 +75,13 @@ struct ExportSettings {
 
 // Bits por segundo que se pedirán al codificador para esos ajustes.
 int64_t exportBitrate(const ExportSettings& s);
+
+// El codificador MP3 que hay en ESTE FFmpeg ("libmp3lame" o "shine"), o ""
+// si no hay ninguno. No se puede dar por hecho: el FFmpeg de macOS se compila
+// aquí con LAME, pero el de Windows es un binario precompilado que puede o no
+// traerlo. Se pregunta en tiempo de ejecución (y el exportador falla con un
+// mensaje claro si no hay ninguno).
+std::string mp3EncoderName();
 
 // Codificadores por hardware de Windows (NVENC, QSV, AMF). Tienen tamaño
 // mínimo y, antes de usarse, pasan un ensayo con plazo (exporter.cpp): si no
@@ -185,6 +193,9 @@ private:
     void exrLoop();
     // Exportación de solo audio (WAV 24-bit, sin dibujo GPU).
     bool beginWavAudio(const ExportSettings& s, std::shared_ptr<const Timeline> tl, PathLookup paths, std::string* error);
+    // Exportación de solo audio en MP3 (MPEG-1 Layer III, sin dibujo GPU).
+    // El codificador se elige por capacidad del FFmpeg (libmp3lame → shine).
+    bool beginMp3Audio(const ExportSettings& s, std::shared_ptr<const Timeline> tl, PathLookup paths, std::string* error);
     std::string folder_;          // carpeta de la secuencia de imágenes
     bool audioOnly_ = false;
     void audioLoop();

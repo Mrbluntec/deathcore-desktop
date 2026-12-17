@@ -13,7 +13,7 @@ bool ExportRun::preparar(VulkanContext& ctx, const std::string& assetsDir, Deskt
                          const std::map<SourceId, std::string>& videosOriginales) {
     ctx_ = &ctx;
     assets_ = assetsDir;
-    const bool soloAudio = (ajustes.format == "wav");
+    const bool soloAudio = (ajustes.format == "wav" || ajustes.format == "mp3");
     if (!soloAudio) {
         dibujo = std::make_unique<DesktopRenderer>();
         if (!dibujo->initExport(ctx, assetsDir, ajustes.width, ajustes.height, visor, videosOriginales)) {
@@ -50,7 +50,7 @@ bool ExportRun::preparar(VulkanContext& ctx, const std::string& assetsDir, Deskt
 
 void ExportRun::bompear() {
     if (exportador.audioOnly()) {
-        // Solo audio (WAV): no hay fotogramas GPU que bombear; esperar a audioLoop.
+        // Solo audio (WAV/MP3): no hay fotogramas GPU que bombear; esperar a audioLoop.
         const TimeUs dur = std::max<TimeUs>(1, ajustes.endUs - ajustes.startUs);
         while (!exportador.failed()) {
             if (cancelar && cancelar->load()) { ok = false; motivo = "cancelada"; break; }

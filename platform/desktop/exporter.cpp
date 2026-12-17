@@ -455,6 +455,22 @@ EncoderGuardStats encoderGuardStats() {
     return {g_trialsStuck, g_flushesStuck, g_guardThreads.load(std::memory_order_acquire), g_encodesStuck};
 }
 
+// El MP3 según la calidad del proyecto: 128 / 192 / 320 kb/s. El tamaño del
+// archivo se calcula con este bitrate (no con el del video).
+int64_t mp3Bitrate(int quality) {
+    static const int64_t kbps[3] = {128000, 192000, 320000};
+    return kbps[std::clamp(quality, 0, 2)];
+}
+
+// El codificador MP3 de ESTE FFmpeg: LAME (libmp3lame) o shine. Vacío si el
+// build no trae ninguno. El de macOS se compila aquí con LAME; el de Windows
+// es un binario precompilado: por eso se pregunta, no se supone.
+std::string mp3EncoderName() {
+    for (const char* n : {"libmp3lame", "shine"})
+        if (avcodec_find_encoder_by_name(n)) return n;
+    return {};
+}
+
 int64_t exportBitrate(const ExportSettings& s) {
     // Bits por píxel y fotograma: normal / alta / máxima. HEVC rinde lo mismo con ~35 % menos.
     static const double bpp[3] = {0.07, 0.12, 0.20};
@@ -462,6 +478,8 @@ int64_t exportBitrate(const ExportSettings& s) {
     static const double bppProres[3] = {2.0, 3.5, 5.3};
     static const double bppDnxhr[3] = {1.8, 3.0, 4.5};
     if (s.format == "wav") return 48000 * 2 * 24;   // 2.304 Mb/s (PCM 24-bit estéreo)
+    // El MP3: 128 / 192 / 320 kb/s según la calidad.
+    if (s.format == "mp3") return mp3Bitrate(s.quality);
     if (s.format == "gif") return int64_t(std::clamp(double(s.width) * s.height * std::max(1.0, s.fps) * 0.25, 0.5e6, 20e6));
     if (s.format == "qtrle") return int64_t(std::clamp(double(s.width) * s.height * std::max(1.0, s.fps) * 8.0, 10e6, 1200e6));
     const bool prores = s.format == "prores" || s.format == "prores422";
@@ -791,6 +809,102 @@ bool Exporter::beginWavAudio(const ExportSettings& s, std::shared_ptr<const Time
     return true;
 }
 
+// Exportación de solo audio: MP3 (MPEG-1 Layer III) a 48 kHz estéreo.
+//
+// El codificador NO se da por hecho: depende de cómo se compiló el FFmpeg.
+// El de macOS lo compila este repositorio con LAME (libmp3lame, LGPL-2.0); el
+// de Windows es un binario precompilado que puede o no traerlo. Se elige en
+// tiempo de ejecución (libmp3lame → shine) y, si no hay ninguno, la
+// exportación falla con un mensaje que dice qué recompilar —no con el error
+// en crudo de FFmpeg.
+//
+// El resto es el MISMO camino que el WAV: el mezclador del núcleo, el ducking
+// del proyecto y la normalización de sonoridad (EBU R128) son los mismos.
+bool Exporter::beginMp3Audio(const ExportSettings& s, std::shared_ptr<const Timeline> tl,
+                              PathLookup paths, std::string* error) {
+    s_ = s;
+    s_.audio = true;
+    audioOnly_ = true;
+    tl_ = std::move(tl);
+    paths_ = std::move(paths);
+    auto bad = [&](const std::string& why) { if (error) *error = why; close(true); return false; };
+    if (!tl_ || s_.endUs <= s_.startUs) return bad("ajustes de exportación inválidos");
+    rate_ = frameRateFromFps(s_.fps > 0 ? s_.fps : 30.0);
+    total_ = 0;
+
+    const AVCodec* c = nullptr;
+    std::string nombre;
+    for (const char* n : {"libmp3lame", "shine"}) {
+        c = avcodec_find_encoder_by_name(n);
+        if (c) { nombre = n; break; }
+    }
+    if (!c)
+        return bad("este FFmpeg no lleva codificador MP3 (ni libmp3lame ni shine): "
+                   "recompílalo con --enable-libmp3lame (LAME es LGPL-2.0) para poder exportar MP3");
+
+    d_ = new Impl;
+    tmpPath_ = s_.path + ".parcial";
+    int r = avformat_alloc_output_context2(&d_->oc, nullptr, "mp3", s_.path.c_str());
+    if (r < 0 || !d_->oc) return bad("no se pudo crear el contenedor MP3");
+    if constexpr (std::is_array_v<decltype(d_->oc->url)>) {
+        std::snprintf(d_->oc->url, sizeof(d_->oc->url), "%s", tmpPath_.c_str());
+    } else {
+        av_free(d_->oc->url);
+        d_->oc->url = av_strdup(tmpPath_.c_str());
+    }
+
+    AVCodecContext* ctx = avcodec_alloc_context3(c);
+    if (!ctx) return bad("no se pudo crear el contexto del codificador MP3");
+    // 48 kHz, la frecuencia del mezclador: el MPEG-1 Layer III la admite, así
+    // que no hay que remuestrear a 44,1 kHz (eso solo añadiría ruido).
+    ctx->sample_rate = kAudioRate;
+    AVChannelLayout stereo = AV_CHANNEL_LAYOUT_STEREO;
+    av_channel_layout_copy(&ctx->ch_layout, &stereo);
+    // El codificador MP3 trabaja en PLANAR (S16P/FLTP/S32P): el remuestreador
+    // pasa la mezcla intercalada del núcleo a lo que pida el codificador.
+    const auto sfs = supported<AVSampleFormat>(c, AV_CODEC_CONFIG_SAMPLE_FORMAT);
+    ctx->sample_fmt = sfs.empty() ? AV_SAMPLE_FMT_S16P : sfs.front();
+    for (AVSampleFormat f : sfs)
+        if (f == AV_SAMPLE_FMT_S16P || f == AV_SAMPLE_FMT_FLTP || f == AV_SAMPLE_FMT_S32P) { ctx->sample_fmt = f; break; }
+    ctx->bit_rate = mp3Bitrate(s_.quality);
+    ctx->time_base = AVRational{1, kAudioRate};
+    if ((r = avcodec_open2(ctx, c, nullptr)) < 0) {
+        avcodec_free_context(&ctx);
+        return bad("no se pudo abrir el codificador MP3 (" + nombre + "): " + avErr(r));
+    }
+    d_->aenc = ctx;
+    audioEncName_ = nombre;   // el log dice qué codificador se usó
+    videoEncName_ = "mp3";
+
+    d_->ast = avformat_new_stream(d_->oc, nullptr);
+    avcodec_parameters_from_context(d_->ast->codecpar, d_->aenc);
+    d_->ast->time_base = d_->aenc->time_base;
+    if (swr_alloc_set_opts2(&d_->swr, &d_->aenc->ch_layout, d_->aenc->sample_fmt, kAudioRate,
+                            &stereo, AV_SAMPLE_FMT_FLT, kAudioRate, 0, nullptr) < 0 || swr_init(d_->swr) < 0)
+        return bad("no se pudo preparar el audio MP3");
+    d_->aframe = av_frame_alloc();
+    d_->aframe->format = d_->aenc->sample_fmt;
+    av_channel_layout_copy(&d_->aframe->ch_layout, &d_->aenc->ch_layout);
+    d_->aframe->sample_rate = kAudioRate;
+    // La trama del MP3: 1152 muestras (MPEG-1 Layer III). Si el codificador no
+    // lo declara, 1152 es el tamaño de trama del Layer III.
+    d_->aframe->nb_samples = d_->aenc->frame_size > 0 ? d_->aenc->frame_size : 1152;
+    if (av_frame_get_buffer(d_->aframe, 0) < 0) return bad("sin memoria para el audio MP3");
+    d_->apkt = av_packet_alloc();
+
+    if (!(d_->oc->oformat->flags & AVFMT_NOFILE) && (r = avio_open(&d_->oc->pb, tmpPath_.c_str(), AVIO_FLAG_WRITE)) < 0)
+        return bad("no se pudo crear " + s_.path + ": " + avErr(r));
+    if ((r = avformat_write_header(d_->oc, nullptr)) < 0)
+        return bad("no se pudo escribir la cabecera MP3: " + avErr(r));
+    d_->headerWritten = true;
+
+    LOGI("exportar: solo audio MP3 (%s, %d Hz estéreo, %lld kb/s) → %s", audioEncName_.c_str(), kAudioRate,
+         (long long)(ctx->bit_rate / 1000), s_.path.c_str());
+    measureLoudness();
+    audioThread_ = std::thread([this] { audioLoop(); });
+    return true;
+}
+
 void Exporter::fail(const std::string& why) {
     if (!failed_.exchange(true)) { error_ = why; LOGW("exportar: %s", why.c_str()); }
     qCv_.notify_all();
@@ -801,6 +915,7 @@ bool Exporter::begin(const ExportSettings& s, std::shared_ptr<const Timeline> tl
     if (s.format == "png") return beginPngSequence(s, std::move(tl), std::move(paths), error);
     if (s.format == "exr") return beginExrSequence(s, std::move(tl), std::move(paths), error);
     if (s.format == "wav") return beginWavAudio(s, std::move(tl), std::move(paths), error);
+    if (s.format == "mp3") return beginMp3Audio(s, std::move(tl), std::move(paths), error);
     s_ = s;
     if (s_.format == "gif") s_.audio = false;
     audioOnly_ = false;

@@ -26,7 +26,10 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <mutex>
 #include <string>
@@ -74,6 +77,40 @@ bool existe(const std::string& ruta) {
     std::error_code ec;
     const auto tam = std::filesystem::file_size(ruta, ec);
     return !ec && tam > 0;
+}
+
+// Los primeros bytes de un archivo (para mirar cabeceras).
+std::vector<uint8_t> primerosBytes(const std::string& ruta, size_t n) {
+    std::ifstream f(ruta, std::ios::binary);
+    std::vector<uint8_t> b(n);
+    if (!f) return {};
+    f.read(reinterpret_cast<char*>(b.data()), std::streamsize(n));
+    b.resize(size_t(f.gcount()));
+    return b;
+}
+
+// Ejecuta una orden y devuelve su salida. Sirve para ffprobe: si la máquina
+// no lo tiene, la prueba lo DICE y hace lo que puede sin él (una prueba que se
+// salta sin decirlo es una prueba falsa).
+std::string salidaDe(const std::string& orden, const std::string& fichero) {
+    std::error_code ec;
+    std::filesystem::remove(fichero, ec);
+    const std::string cmd = orden + " > \"" + fichero + "\" 2>&1";
+    if (std::system(cmd.c_str()) != 0) return {};
+    std::ifstream f(fichero, std::ios::binary);
+    if (!f) return {};
+    std::string out((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    return out;
+}
+
+// ¿Hay una trama de audio MPEG (MP3) en el archivo? La sincronía es 11 bits
+// con unos: 0xFF seguido de 0b111xxxxx. Es lo que permite comprobar el MP3
+// sin ffprobe.
+bool tieneTramaMp3(const std::string& ruta) {
+    const auto b = primerosBytes(ruta, 1u << 16);
+    for (size_t i = 0; i + 1 < b.size(); ++i)
+        if (b[i] == 0xFF && (b[i + 1] & 0xE0) == 0xE0) return true;
+    return false;
 }
 
 // El cuerpo del trabajo: abre el codificador, entrega los fotogramas y lo
@@ -789,6 +826,13 @@ int main(int argc, char** argv) {
             "begin() del WAV del tramo (" + error + ")");
         check(e.finish(&error), "finish() del WAV del tramo (" + error + ")");
         check(existe(s.path), "el WAV del tramo queda");
+        // La cabecera: un RIFF/WAVE válido ("RIFF" … "WAVE").
+        {
+            const auto cab = primerosBytes(s.path, 12);
+            const bool riff = cab.size() >= 12 && std::memcmp(cab.data(), "RIFF", 4) == 0 &&
+                              std::memcmp(cab.data() + 8, "WAVE", 4) == 0;
+            check(riff, "el WAV del tramo es un RIFF/WAVE válido");
+        }
         std::error_code ec;
         const auto tam = std::filesystem::file_size(s.path, ec);
         const int64_t muestras = (fin - inicio) * 48000 / 1'000'000;
@@ -799,6 +843,72 @@ int main(int argc, char** argv) {
         check(!ec && int64_t(tam) >= minimo && int64_t(tam) <= maximo,
             "el AUDIO sale recortado al tramo (" + std::to_string(tam) + " bytes, entre " + std::to_string(minimo) +
                 " y " + std::to_string(maximo) + ")");
+    }
+
+    // ── 9. el MP3 de SOLO AUDIO ───────────────────────────────────────────
+    // El codificador depende del FFmpeg: el de macOS lo compila este
+    // repositorio con LAME (libmp3lame); el de Windows es un binario
+    // precompilado que puede o no traerlo. Sin codificador, la prueba SE
+    // OMITE y lo dice: no se puede pasar en verde fingiendo que el MP3 sale.
+    {
+        const std::string cod = mp3EncoderName();
+        if (cod.empty()) {
+            std::printf("  (este FFmpeg no tiene codificador MP3: la prueba del MP3 SE OMITE)\n");
+        } else {
+            const TimeUs inicio = 0, fin = 2'000'000;   // 2 s
+            Exporter e;
+            ExportSettings s;
+            s.path = carpeta + "/audio.mp3";
+            s.format = "mp3";
+            s.fps = 24;
+            s.quality = 1;              // 192 kb/s
+            s.audio = true;
+            s.startUs = inicio;
+            s.endUs = fin;
+            auto tl = std::make_shared<Timeline>();
+            std::string error;
+            const bool beg = e.begin(s, tl, [](SourceId) { return std::string(); }, &error);
+            check(beg, ("begin() del MP3 (" + error + ")").c_str());
+            if (beg) {
+                check(e.audioOnly(), "el MP3 es una exportación de SOLO AUDIO");
+                check(e.finish(&error), ("finish() del MP3 (" + error + ")").c_str());
+                check(e.audioEncoderName() == cod,
+                      "el MP3 se codificó con " + cod + " (" + e.audioEncoderName() + ")");
+                check(existe(s.path), "el MP3 queda");
+                std::error_code ec;
+                const auto tam = std::filesystem::file_size(s.path, ec);
+                // 2 s a 192 kb/s son ~48 kB: con margen generoso.
+                check(!ec && tam > 4096 && tam < 400'000,
+                      "el MP3 tiene un tamaño sensato (" + std::to_string(tam) + " bytes)");
+                // ffprobe: si está, se comprueba a fondo (códec, streams y
+                // duración). Si no está, se comprueba lo que se pueda SIN él.
+                const std::string salida = salidaDe("ffprobe -v error -show_entries stream=codec_type,codec_name,duration -of default=noprint_wrappers=1 \"" +
+                                                        s.path + "\"",
+                                                    carpeta + "/ffprobe.txt");
+                if (salida.empty()) {
+                    std::printf("  (sin ffprobe en esta máquina: el MP3 se comprueba SIN él)\n");
+                    const auto cab = primerosBytes(s.path, 3);
+                    const bool id3 = cab.size() == 3 && std::memcmp(cab.data(), "ID3", 3) == 0;
+                    const bool trama = tieneTramaMp3(s.path);
+                    check(id3 || trama, "el MP3 tiene cabecera ID3 o tramas MPEG");
+                } else {
+                    const bool hayAudio = salida.find("codec_type=audio") != std::string::npos;
+                    const bool hayVideo = salida.find("codec_type=video") != std::string::npos;
+                    const bool esMp3 = salida.find("codec_name=mp3") != std::string::npos;
+                    check(hayAudio, "el MP3 tiene un stream de AUDIO (ffprobe)");
+                    check(!hayVideo, "el MP3 NO tiene stream de video (ffprobe)");
+                    check(esMp3, "el códec del MP3 es mp3 (ffprobe)");
+                    // La duración: 2 s con el relleno del codificador (el MP3
+                    // añade muestras de relleno al final).
+                    double dur = -1.0;
+                    const size_t p = salida.find("duration=");
+                    if (p != std::string::npos) dur = std::atof(salida.c_str() + p + 9);
+                    check(dur > 1.5 && dur < 2.6,
+                          "la duración del MP3 es la del tramo (" + std::to_string(dur) + " s)");
+                    std::printf("  MP3: %s · %.3f s · %lld bytes\n", cod.c_str(), dur, (long long)tam);
+                }
+            }
+        }
     }
 
     std::filesystem::remove_all(carpeta, ec);

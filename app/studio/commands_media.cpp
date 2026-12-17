@@ -715,7 +715,7 @@ void registerMediaCommands(Commands& R, StudioController& S) {
             P("fps", "number", "cuadros por segundo", true),
             P("hevc", "boolean", "1 = HEVC, 0 = H.264"),
             P("quality", "integer", "calidad (0..3)"),
-            P("format", "string", "formato", false, {"h264", "hevc", "prores", "prores422", "png"})},
+            P("format", "string", "formato", false, {"h264", "hevc", "prores", "prores422", "png", "wav", "mp3"})},
            Only,
            [&S](const QVariantMap& a) {
                const double bps = S.exportBitrate(a.value(QStringLiteral("width")).toInt(),

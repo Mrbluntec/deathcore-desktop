@@ -301,6 +301,10 @@ public:
     Q_INVOKABLE void cancelExport();
     Q_INVOKABLE double exportBitrate(int w, int h, double fps, bool hevc, int quality,
                                       const QString& format = QStringLiteral("h264")) const;   // b/s
+    // El codificador MP3 que hay en este FFmpeg ("libmp3lame", "shine") o ""
+    // si no hay ninguno: el de Windows es un binario precompilado y no se
+    // puede dar por hecho qué trae.
+    Q_INVOKABLE QString exportMp3Encoder() const;
     Q_INVOKABLE QString defaultExportFolder() const;
     Q_INVOKABLE bool fileExists(const QString& path) const;
     Q_INVOKABLE void revealInFinder(const QString& path) const;

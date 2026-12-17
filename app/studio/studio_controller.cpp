@@ -827,6 +827,10 @@ double StudioController::exportBitrate(int w, int h, double fps, bool hevc, int 
     return double(desktop::exportBitrate(s));
 }
 
+QString StudioController::exportMp3Encoder() const {
+    return QString::fromStdString(desktop::mp3EncoderName());
+}
+
 QString StudioController::defaultExportFolder() const {
     // La carpeta de exportación es una PREFERENCIA: si la persona la cambió,
     // se respeta; si no, va a Películas/Deathcore Studio.
