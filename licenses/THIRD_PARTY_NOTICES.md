@@ -10,6 +10,8 @@ Fecha: 20 de octubre de 2026.
 | Componente | Versión | Licencia | Dónde está |
 |---|---|---|---|
 | FFmpeg | 8.1.2 (compilación propia, sin x264/x265: solo LGPL) | LGPL v2.1 o posterior | `Contents/Frameworks/libav*.dylib` |
+| LAME | 4.0 (codificador MP3) | LGPL v2.0 o posterior | `Contents/Frameworks/libmp3lame.0.dylib` |
+| mpg123 | (dependencia de LAME) | LGPL v2.1 | `Contents/Frameworks/libmpg123.0.dylib` |
 | Qt 6 | 6.11.2 | LGPL v3 | `Contents/Frameworks/Qt*.framework` |
 | MoltenVK | (con Vulkan) | Apache-2.0 | `Contents/Frameworks/libMoltenVK.dylib` |
 | Cabeceras Vulkan | 1.3.290 | Apache-2.0 / MIT | solo en el código fuente |
@@ -31,6 +33,29 @@ libx264/libx265). Solo se enlaza con bibliotecas del sistema.
   el usuario puede sustituirlas por su propia versión. Los archivos van en
   `Contents/Frameworks/` y se pueden reemplazar.
 - §6: la oferta de código fuente está en `SOURCE_OFFER.md`.
+
+## LAME (el codificador MP3) y mpg123
+
+FFmpeg se compila aquí con `--enable-libmp3lame`: el exportador de audio
+produce MP3 (además de WAV) y para eso necesita un codificador MPEG-1
+Layer III. LAME es LGPL-2.0 (NO es GPL), así que entra en la compilación LGPL
+sin tocar `--enable-gpl`.
+
+- Licencia: GNU Lesser General Public License v2.0 o posterior (LAME) y v2.1
+  (mpg123, que es la biblioteca de la que LAME depende para leer MP3).
+- §4: ambas se distribuyen ENLAZADAS DINÁMICAMENTE y como archivos aparte
+  (`Contents/Frameworks/libmp3lame.0.dylib` y `libmpg123.0.dylib`), de modo
+  que el usuario puede sustituirlas por su propia versión; nada de este
+  proyecto las modifica.
+- Código fuente: LAME 4.0 en <https://lame.sourceforge.io/> (el tarball está
+  en <https://downloads.sourceforge.net/project/lame/lame/3.100/> y en
+  <https://sourceforge.net/projects/lame/files/lame/3.100/lame-3.100.tar.gz/>)
+  y mpg123 en <https://www.mpg123.de/>. Para recompilar la biblioteca con la
+  LGPL, el mismo camino que el resto: `tools/build_ffmpeg_lgpl.sh` (necesita
+  LAME instalado: `brew install lame`).
+- En Windows, el FFmpeg que se usa es un binario precompilado (BtbN, LGPL): si
+  no trae `libmp3lame` ni `shine`, el MP3 no se puede exportar (el WAV y el
+  video, sí) y el propio exportador lo dice.
 
 ## Qt 6
 
