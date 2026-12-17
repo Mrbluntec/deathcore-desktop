@@ -108,7 +108,7 @@ static void insertSorted(Track& tk, std::unique_ptr<Clip> c) {
 }
 
 // ── construir ─────────────────────────────────────────────────────────
-ClipId EditSession::addVideoClip(SourceId src, TrackId track, TimeUs start, TimeUs in, TimeUs dur) {
+ClipId EditSession::addVideoClip(SourceId src, TrackId track, TimeUs start, TimeUs in, TimeUs dur, bool pipScale) {
     const TimeUs total = duration_ ? duration_(src) : 0;
     if (total <= 0) return 0;
     const TimeUs clampedIn = std::clamp<TimeUs>(in, 0, total);
@@ -127,7 +127,7 @@ ClipId EditSession::addVideoClip(SourceId src, TrackId track, TimeUs start, Time
         c->in = clampedIn;
         c->duration = clampedDur;
         c->timeMap.setConstant(1.0);
-        if (track > 0) {                                  // superposición al 18 % (engine.cpp)
+        if (pipScale && track > 0) { // superposición al 18 % (engine.cpp)
             c->sx.setKey(0, 0.18f, Interp::Linear);
             c->sy.setKey(0, 0.18f, Interp::Linear);
         }

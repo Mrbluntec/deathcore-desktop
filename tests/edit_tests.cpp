@@ -54,6 +54,18 @@ static void testBuild() {
     CHECK_EQ(clip(e, over)->duration, 3 * S);
     const ClipId img = e.addImageClip(5, 2, 0, 5 * S);
     CHECK(clip(e, img)->sourceType == SourceType::Image);
+    // El subclip (el «Insertar» con In/Out): el `in` y la duración se acotan
+    // a la fuente (aquí 10 s), y la superposición al 18 % —la del motor, para
+    // el picture-in-picture de Android— se puede apagar (el escritorio pone
+    // las pistas superiores a tamaño completo).
+    const ClipId sub = e.addVideoClip(1, 1, 6 * S, 8 * S, 5 * S, /*pipScale=*/false);
+    CHECK(sub != 0);
+    CHECK_EQ(clip(e, sub)->in, 8 * S);
+    CHECK_EQ(clip(e, sub)->duration, 2 * S); // no pasa de la fuente
+    CHECK(clip(e, sub)->sx.keys().empty());  // sin la escala del PiP
+    const ClipId pip = e.addVideoClip(1, 2, 6 * S, 0, 1 * S);
+    CHECK(pip != 0);
+    CHECK(!clip(e, pip)->sx.keys().empty()); // con la escala del PiP
     CHECK(wellFormed(*e.snapshot()));
 }
 

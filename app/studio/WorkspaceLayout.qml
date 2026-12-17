@@ -44,6 +44,32 @@ QtObject {
     property var sourceMedia: null
     property int sourceMediaId: 0
 
+    // Los puntos In/Out del Monitor de Origen, POR MEDIO: Premiere los
+    // recuerda por cada medio de la biblioteca (al volver a él, el rango
+    // sigue donde se dejó). Clave: id del medio → { "in": ms, "out": ms }.
+    property var sourceRanges: ({})
+    function rangeOf(id) {
+        if (!id) return null
+        const r = sourceRanges[id]
+        return r ? r : null
+    }
+    function setRange(id, inMs, outMs) {
+        if (!id) return
+        const o = Object.assign({}, sourceRanges)
+        if (inMs < 0 && outMs < 0) delete o[id]
+        else o[id] = { "in": inMs, "out": outMs }
+        sourceRanges = o
+    }
+    // El rango de un medio en µs (listo para insertar), o null si no tiene.
+    function rangeUs(id) {
+        const r = rangeOf(id)
+        if (!r) return null
+        const inUs = Math.max(0, Math.round(r["in"] * 1000))
+        const outUs = Math.round(r["out"] * 1000)
+        if (outUs <= inUs) return null
+        return { "in": inUs, "out": outUs }
+    }
+
     // Persistencia en QSettings
     property Settings store: Settings {
         category: "workspaceLayoutV3"

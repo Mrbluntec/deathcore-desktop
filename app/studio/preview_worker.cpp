@@ -683,7 +683,15 @@ void PreviewWorker::addSourceToTimelineRange(quint32 sourceId, qint64 inUs, qint
     const qint64 dur = std::max<qint64>(100'000, outUs - inUs);
     ClipId id = 0;
     if (it->second.kind == "video") {
-        id = session_->appendVideoClip(sourceId);
+        // En el CABEZAL, en la primera pista de vídeo libre (como el audio):
+        // Premiere inserta donde está el cabezal, no al final de la pista.
+        auto snap = session_->snapshot();
+        const TrackId track = firstFreeTrack(*snap, false, position_, position_ + dur, 0);
+        // UN gesto = UN paso de deshacer: addVideoClip crea el clip con su
+        // in y su duración en una sola edición (antes eran dos: crear el
+        // clip y luego ajustarlo). El subclip no puede pasar de la fuente:
+        // addVideoClip acota `in` y `dur` a la duración del medio.
+        id = session_->addVideoClip(sourceId, track, position_, inUs, dur, /*pipScale=*/false);
     } else if (it->second.kind == "audio") {
         auto snap = session_->snapshot();
         TrackId at = 0;
@@ -694,19 +702,14 @@ void PreviewWorker::addSourceToTimelineRange(quint32 sourceId, qint64 inUs, qint
                 if (c->start < position_ + dur && c->end() > position_) { busy = true; break; }
             if (!busy) break;
         }
-        id = session_->addAudioClip(sourceId, at, position_);
+        // Un solo paso de deshacer: el subclip (in/dur) sale ya ajustado.
+        id = session_->addAudioClip(sourceId, at, position_, inUs, dur);
     } else {
+        // Imagen, 3D o composición: el medio entero (el rango no aplica).
         addSourceToTimeline(sourceId);
         return;
     }
     if (id) {
-        session_->edit([&](Timeline& tl) {
-            Clip* c = EditSession::findClipMut(tl, id);
-            if (!c) return false;
-            c->in = inUs;
-            c->duration = dur;
-            return true;
-        });
         publish();
         logEdit(QStringLiteral("%1 (subclip %2 s) añadido desde Origen").arg(clipLabel(id)).arg(double(dur) / 1e6, 0, 'f', 2));
         emit clipCreated(id);

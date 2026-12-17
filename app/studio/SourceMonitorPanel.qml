@@ -42,12 +42,35 @@ Rectangle {
         player.stop()
         markInMs = -1
         markOutMs = -1
+        // El rango se recuerda POR MEDIO (Premiere): al volver a un medio, sus
+        // puntos In/Out siguen donde estaban.
+        if (m) {
+            const r = WorkspaceLayout.rangeOf(m.id)
+            if (r) { markInMs = r["in"]; markOutMs = r["out"] }
+        }
         if (m && (m.kind === "video" || m.kind === "audio") && m.path) {
             player.source = fileUrlOf(m.path)
             player.pause()
         } else {
             player.source = ""
         }
+    }
+
+    // La duración del medio en ms (la del reproductor cuando ya se sabe; si
+    // no, la del proyecto).
+    function durationMs() {
+        if (player.duration > 0) return player.duration
+        return srcMon.currentMedia ? (srcMon.currentMedia.duration || 0) / 1000 : 0
+    }
+
+    // Guarda el rango del medio actual (o lo borra si no hay ninguno).
+    function saveRange() {
+        if (!srcMon.currentMedia || !srcMon.currentMedia.id) return
+        const id = srcMon.currentMedia.id
+        if (srcMon.markInMs < 0 && srcMon.markOutMs <= 0) { WorkspaceLayout.setRange(id, -1, -1); return }
+        const inMs = srcMon.markInMs >= 0 ? srcMon.markInMs : 0
+        const outMs = srcMon.markOutMs > 0 ? srcMon.markOutMs : srcMon.durationMs()
+        WorkspaceLayout.setRange(id, inMs, outMs)
     }
 
     onCurrentMediaChanged: loadMedia(currentMedia)
@@ -352,6 +375,7 @@ Rectangle {
                     onClicked: {
                         srcMon.markInMs = player.position
                         if (srcMon.markOutMs > 0 && srcMon.markOutMs <= srcMon.markInMs) srcMon.markOutMs = -1
+                        srcMon.saveRange()
                     }
                 }
                 ChoiceChip {
@@ -363,13 +387,14 @@ Rectangle {
                     onClicked: {
                         srcMon.markOutMs = player.position
                         if (srcMon.markInMs >= 0 && srcMon.markInMs >= srcMon.markOutMs) srcMon.markInMs = 0
+                        srcMon.saveRange()
                     }
                 }
                 IconButton {
                     visible: srcMon.markInMs >= 0 || srcMon.markOutMs > 0
                     name: "close"; size: 24
                     tip: qsTr("Limpiar puntos In / Out")
-                    onClicked: { srcMon.markInMs = -1; srcMon.markOutMs = -1 }
+                    onClicked: { srcMon.markInMs = -1; srcMon.markOutMs = -1; srcMon.saveRange() }
                 }
 
                 Item { Layout.fillWidth: true }

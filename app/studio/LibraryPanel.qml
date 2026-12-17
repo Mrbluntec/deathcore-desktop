@@ -56,6 +56,16 @@ Rectangle {
     function refreshThumbs() {
         if (showFullEffectsGrid && !Studio.playing) thumbTimer.restart()
     }
+    // Insertar un medio en la línea de tiempo: si tiene un rango In/Out
+    // memorizado (el Monitor de Origen los recuerda por medio), se inserta
+    // el SUBCLIP; si no, el medio entero. En las imágenes, los modelos 3D y
+    // las composiciones el rango no aplica.
+    function insertMedia(m) {
+        if (!m) return
+        const rango = (m.kind === "video" || m.kind === "audio") ? WorkspaceLayout.rangeUs(m.id) : null
+        if (rango) Studio.addSourceToTimelineRange(m.id, rango["in"], rango["out"])
+        else Studio.addSourceToTimeline(m.id)
+    }
     function elegido() {
         if (selectedMediaId > 0) {
             for (const m of (Studio.media || [])) if (m.id === selectedMediaId) return m
@@ -248,8 +258,8 @@ Rectangle {
         activeFocusOnTab: true
         keyNavigationEnabled: true
         model: items
-        Keys.onReturnPressed: if (currentIndex >= 0 && items[currentIndex]) Studio.addSourceToTimeline(items[currentIndex].id)
-        Keys.onEnterPressed: if (currentIndex >= 0 && items[currentIndex]) Studio.addSourceToTimeline(items[currentIndex].id)
+        Keys.onReturnPressed: if (currentIndex >= 0 && items[currentIndex]) lib.insertMedia(items[currentIndex])
+        Keys.onEnterPressed: if (currentIndex >= 0 && items[currentIndex]) lib.insertMedia(items[currentIndex])
         Keys.onShortcutOverride: (e) => {
             if (e.key === Qt.Key_Delete || e.key === Qt.Key_Backspace || e.key === Qt.Key_Return || e.key === Qt.Key_Enter)
                 e.accepted = true
@@ -267,6 +277,10 @@ Rectangle {
             width: GridView.view.cellWidth
             height: GridView.view.cellHeight
             readonly property bool selectedCard: modelData.id === lib.selectedMediaId || (GridView.isCurrentItem && mg.activeFocus)
+            // El medio tiene un rango In/Out memorizado en el Monitor de
+            // Origen: al insertarlo entra el subclip, no el medio entero.
+            readonly property bool hasRange: (modelData.kind === "video" || modelData.kind === "audio")
+                                             && !!WorkspaceLayout.rangeOf(modelData.id)
             Rectangle {
                 anchors { fill: parent; topMargin: 3; bottomMargin: 3; leftMargin: 1; rightMargin: 1 }
                 radius: 10
@@ -316,6 +330,23 @@ Rectangle {
                             anchors { left: parent.left; top: parent.top; margins: 4 }
                             width: 7; height: 7; radius: 3.5; color: Theme.interactive
                         }
+                        // La insignia del rango: el medio tiene In/Out
+                        // memorizados, así que se inserta el subclip.
+                        Rectangle {
+                            visible: cardWrap.hasRange
+                            anchors { right: parent.right; top: parent.top; margins: 3 }
+                            width: rangeTag.implicitWidth + 8; height: 13; radius: 3
+                            color: Theme.accentTint
+                            border.color: Theme.accent
+                            border.width: 1
+                            Text {
+                                id: rangeTag
+                                anchors.centerIn: parent
+                                text: "IN/OUT"
+                                color: Theme.accentLight
+                                font { family: Theme.mono; pixelSize: 8; weight: Font.Bold }
+                            }
+                        }
                     }
 
                     // Nombre + subtítulo técnico
@@ -350,8 +381,9 @@ Rectangle {
                         spacing: 2
                         IconButton {
                             name: "plus"; size: 22; tint: Theme.interactive
-                            tip: qsTr("Añadir a la línea de tiempo")
-                            onClicked: Studio.addSourceToTimeline(cardWrap.modelData.id)
+                            tip: cardWrap.hasRange ? qsTr("Añadir el subclip (In/Out) a la línea de tiempo")
+                                                   : qsTr("Añadir a la línea de tiempo")
+                            onClicked: lib.insertMedia(cardWrap.modelData)
                         }
                         IconButton {
                             name: "trash"; size: 22; tint: Theme.danger
@@ -379,7 +411,7 @@ Rectangle {
                         WorkspaceLayout.sourceMedia = cardWrap.modelData
                         WorkspaceLayout.sourceMediaId = cardWrap.modelData.id
                     }
-                    onDoubleClicked: (m) => { if (m.button === Qt.LeftButton) Studio.addSourceToTimeline(cardWrap.modelData.id) }
+                    onDoubleClicked: (m) => { if (m.button === Qt.LeftButton) lib.insertMedia(cardWrap.modelData) }
                 }
                 ToolTip.visible: hov.containsMouse
                 ToolTip.delay: 700
@@ -1352,7 +1384,7 @@ Rectangle {
         Platform.MenuItem {
             text: mediaMenu.kind === "video" ? qsTr("Añadir al final de la pista principal") : mediaMenu.kind === "audio" ? qsTr("Añadir a música y voz en el cabezal") : qsTr("Añadir como capa en el cabezal")
             enabled: mediaMenu.kind !== "missing"
-            onTriggered: Studio.addSourceToTimeline(mediaMenu.item.id)
+            onTriggered: lib.insertMedia(mediaMenu.item)
         }
         Platform.MenuItem {
             visible: mediaMenu.kind === "video"
