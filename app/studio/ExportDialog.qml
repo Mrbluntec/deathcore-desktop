@@ -75,6 +75,9 @@ Popup {
         quality = Studio.exportQuality
         loudness = Studio.exportLoudness
         loudnessTarget = Studio.loudnessTarget
+        // Como en Premiere, si hay área de trabajo se exporta ESA: el rango
+        // viene marcado de fábrica (se puede quitar a mano).
+        workOnly = hasWork
         open()
     }
     function formatBytes(b) {
@@ -342,7 +345,10 @@ Popup {
                     visible: dlg.hasWork
                     checked: dlg.workOnly
                     onToggled: dlg.workOnly = checked
-                    text: qsTr("Solo el área de trabajo (%1 s)").arg(((Studio.workEnd - Studio.workStart) / 1e6).toFixed(1))
+                    text: qsTr("Solo el área de trabajo (%1 s · %2 → %3)")
+                          .arg(((Studio.workEnd - Studio.workStart) / 1e6).toFixed(1))
+                          .arg(Studio.timecode(Studio.workStart))
+                          .arg(Studio.timecode(Studio.workEnd))
                     Accessible.name: text
                     indicator: Rectangle {
                         x: workBox.leftPadding; anchors.verticalCenter: parent.verticalCenter

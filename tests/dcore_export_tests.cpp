@@ -737,6 +737,70 @@ int main(int argc, char** argv) {
     // ── 7. el ensayo y el vaciado vigilados, sin controlador colgado ─────
     probarEnsayoVigilado(carpeta);
 
+    // ── 8. el TRAMO de exportación: el video y el audio salen recortados ──
+    // El área de trabajo se exporta como un tramo [inicio, fin). Si el video
+    // saliera entero y el audio recortado (o al revés), el MP4 se
+    // desincronizaría al final: aquí se comprueba que los dos respetan el
+    // rango.
+    {
+        const TimeUs inicio = 1'000'000, fin = 2'000'000; // 1 s dentro de 3 s
+        Exporter e;
+        ExportSettings s;
+        s.path = carpeta + "/tramo.mp4";
+        s.width = 320;
+        s.height = 180;
+        s.fps = 24;
+        s.audio = false;
+        s.startUs = inicio;
+        s.endUs = fin;
+        auto tl = std::make_shared<Timeline>();
+        std::string error;
+        check(e.begin(s, tl, [](SourceId) { return std::string(); }, &error), "begin() del tramo (" + error + ")");
+        check(
+            e.totalFrames() == 24, "el tramo exporta SOLO sus 24 fotogramas (" + std::to_string(e.totalFrames()) + ")");
+        check(e.frameTime(0) == inicio, "el primer fotograma es el inicio del tramo");
+        check(e.frameTime(e.totalFrames() - 1) < fin, "el último fotograma está antes del final");
+        for (int64_t i = 0; i < e.totalFrames(); ++i) {
+            std::vector<uint8_t>* buf = e.acquire();
+            if (!buf) break;
+            std::fill(buf->begin(), buf->end(), uint8_t(90));
+            e.submit(buf);
+        }
+        check(e.finish(&error), "finish() del tramo (" + error + ")");
+        check(existe(s.path), "el archivo del tramo queda");
+    }
+    {
+        // El AUDIO del mismo tramo: un WAV. Su tamaño lo delata (PCM estéreo
+        // a 48 kHz): si el mezclador mezclara la línea de tiempo entera, el
+        // archivo saldría tres veces más largo.
+        const TimeUs inicio = 1'000'000, fin = 2'000'000;
+        Exporter e;
+        ExportSettings s;
+        s.path = carpeta + "/tramo.wav";
+        s.format = "wav";
+        s.fps = 24;
+        s.audio = true;
+        s.startUs = inicio;
+        s.endUs = fin;
+        auto tl = std::make_shared<Timeline>();
+        std::string error;
+        check(e.begin(
+                  s, tl, [](SourceId) { return std::string(); }, &error),
+            "begin() del WAV del tramo (" + error + ")");
+        check(e.finish(&error), "finish() del WAV del tramo (" + error + ")");
+        check(existe(s.path), "el WAV del tramo queda");
+        std::error_code ec;
+        const auto tam = std::filesystem::file_size(s.path, ec);
+        const int64_t muestras = (fin - inicio) * 48000 / 1'000'000;
+        // 2 canales × 2 bytes (PCM 16) es el mínimo; 3 bytes (PCM 24) el
+        // máximo, más un pequeño margen por la cabecera del RIFF.
+        const int64_t minimo = 44 + muestras * 2 * 2;
+        const int64_t maximo = 44 + muestras * 2 * 3 + 8192;
+        check(!ec && int64_t(tam) >= minimo && int64_t(tam) <= maximo,
+            "el AUDIO sale recortado al tramo (" + std::to_string(tam) + " bytes, entre " + std::to_string(minimo) +
+                " y " + std::to_string(maximo) + ")");
+    }
+
     std::filesystem::remove_all(carpeta, ec);
     std::printf("dcore_export_tests: %d comprobaciones, %d fallos\n", g_checks, g_fail);
     return g_fail ? 1 : 0;
