@@ -4,6 +4,7 @@
 // Fase 2: sub-filas desplegables de propiedades, arrastre y borrado directo de
 // keyframes (clip y propiedad), y selección de marcadores en la regla.
 #pragma once
+#include "timeline_hit.h"
 #include "timeline_layout.h"
 #include <QPointF>
 #include <QQuickPaintedItem>
@@ -13,6 +14,7 @@
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 #include <algorithm>
+#include <utility>
 
 namespace dcore::studio {
 
@@ -126,18 +128,10 @@ protected:
     void wheelEvent(QWheelEvent* e) override;
 
 private:
-    enum class HitKind { None, Ruler, Marker, ClipBody, TrimLeft, TrimRight, RollEdge, Transition, ClipKeyframe, PropKeyframe, WorkIn, WorkOut };
-    struct Hit {
-        HitKind kind = HitKind::None;
-        int rowIndex = -1;
-        int subRowIndex = -1;
-        int clipId = 0;
-        int neighborId = 0;       // para RollEdge / Transition
-        int markerIndex = -1;     // para Marker
-        double keyTimeUs = 0.0;   // para ClipKeyframe / PropKeyframe
-        QString propKey;          // para PropKeyframe
-        QVariantMap clip;
-    };
+    // La prueba de impacto vive en timeline_hit.{h,cpp} (función libre, sin
+    // QML ni motor): se puede probar sola. Aquí sólo se le pasa la escena.
+    using HitKind = TimelineHitKind;
+    using Hit = TimelineHit;
 
     enum class DragMode { None, Scrub, Move, TrimLeft, TrimRight, Roll, Slide, Marquee, ClipKeyframe, PropKeyframe, WorkIn, WorkOut };
     struct DragState {
@@ -181,13 +175,12 @@ private:
     // El área de trabajo: el tramo fuera del rango, apagado, y sus bordes.
     void paintWorkArea(QPainter* p, double w, double h) const;
 
-    // ¿Hay área de trabajo? (sin ella no hay tiradores: el rango es toda la
-    // composición).
-    bool hasWorkArea() const { return workEndUs_ > 0.0; }
-    // El In y el Out que se están viendo: durante el arrastre son los del
-    // tirador en movimiento, si no los del proyecto.
-    double workStartNow() const;
-    double workEndNow() const;
+    // El In y el Out que se están VIENDO ahora: durante el arrastre son los
+    // del tirador en movimiento, si no los del proyecto. UNA sola fuente de
+    // verdad: la regla, las pistas y el hit-test leen de aquí (si la regla
+    // leyera los valores confirmados, la bandera se quedaba clavada mientras
+    // se arrastraba).
+    std::pair<double, double> workRangeNow() const;
     double frameUs() const { return 1e6 / std::max(1.0, fps_); }
 
     TimelineLayout layout_;

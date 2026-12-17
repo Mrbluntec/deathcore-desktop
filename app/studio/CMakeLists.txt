@@ -59,6 +59,8 @@ qt_add_qml_module(dcore_studio
         magic_controller.h magic_controller.cpp
         timeline_layout.h timeline_layout.cpp
         timeline_canvas.h timeline_canvas.cpp
+        timeline_hit.h timeline_hit.cpp
+        work_area.h
     QML_FILES
         Main.qml
         ManualDialog.qml

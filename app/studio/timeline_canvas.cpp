@@ -2,6 +2,7 @@
 #include "timeline_canvas.h"
 #include "media_strips.h"
 #include "studio_controller.h"
+#include "work_area.h"
 #include <QCursor>
 #include <QFont>
 #include <QFontMetricsF>
@@ -80,14 +81,7 @@ QString formatRulerTime(double sec) {
     return QStringLiteral("%1:%2").arg(m).arg(s, 2, 10, QLatin1Char('0'));
 }
 
-constexpr double kEdgeHitPx = 7.0;
-constexpr double kKeyHitPx = 7.0;
 constexpr double kSnapThresholdPx = 8.0;
-// La franja que se puede agarrar alrededor de cada borde del área de
-// trabajo: en la regla es más ancha (la bandera es pequeña) y en las pistas
-// más estrecha (allí hay clips debajo).
-constexpr double kWorkRulerHitPx = 8.0;
-constexpr double kWorkTrackHitPx = 6.0;
 
 } // namespace
 
@@ -267,148 +261,18 @@ void TimelineCanvas::rebuildLayout() {
 }
 
 TimelineCanvas::Hit TimelineCanvas::hitTest(const QPointF& pos) const {
-    Hit h;
-    // 0. Los tiradores del área de trabajo (In/Out). Van por delante de todo:
-    //    son una franja estrecha alrededor de cada borde (en la regla, donde
-    //    está la bandera; y en las pistas, para poder agarrarlos sin subir a
-    //    la regla). Sin área de trabajo no hay tiradores: el rango es toda la
-    //    composición.
-    if (hasWorkArea()) {
-        const double wx0 = TimelineLayout::xOf(workStartNow(), pps_, scrollX_);
-        const double wx1 = TimelineLayout::xOf(workEndNow(), pps_, scrollX_);
-        const double margen = (pos.y() <= TimelineLayout::kRulerHeight) ? kWorkRulerHitPx : kWorkTrackHitPx;
-        if (std::abs(pos.x() - wx0) <= margen) {
-            h.kind = HitKind::WorkIn;
-            return h;
-        }
-        if (std::abs(pos.x() - wx1) <= margen) {
-            h.kind = HitKind::WorkOut;
-            return h;
-        }
-    }
-
-    // 1. Regla y marcadores
-    if (pos.y() <= TimelineLayout::kRulerHeight) {
-        if (pos.y() <= 15.0) {
-            for (int mi = 0; mi < markers_.size(); ++mi) {
-                const double mx = TimelineLayout::xOf(markers_[mi].toMap().value(QStringLiteral("t")).toDouble(), pps_, scrollX_);
-                if (std::abs(pos.x() - mx) <= 7.0) {
-                    h.kind = HitKind::Marker;
-                    h.markerIndex = mi;
-                    return h;
-                }
-            }
-        }
-        h.kind = HitKind::Ruler;
-        return h;
-    }
-
-    const double contentY = pos.y() - TimelineLayout::kRulerHeight + scrollY_;
-
-    // 2. Sub-filas de propiedades (keyframes individuales)
-    const int subIdx = layout_.subRowIndexAtY(contentY);
-    if (subIdx >= 0) {
-        const auto& sub = layout_.subRows()[static_cast<size_t>(subIdx)];
-        for (const QVariant& kv : sub.keys) {
-            const QVariantList tuple = kv.toList();
-            if (tuple.isEmpty()) continue;
-            const double kt = tuple[0].toDouble();
-            const double kx = TimelineLayout::xOf(kt, pps_, scrollX_);
-            if (std::abs(pos.x() - kx) <= kKeyHitPx) {
-                h.kind = HitKind::PropKeyframe;
-                h.subRowIndex = subIdx;
-                h.clipId = sub.clipId;
-                h.propKey = sub.propKey;
-                h.keyTimeUs = kt;
-                return h;
-            }
-        }
-        return h;
-    }
-
-    // 3. Pistas y clips
-    const int rowIdx = layout_.rowIndexAtY(contentY);
-    if (rowIdx < 0) return h;
-    h.rowIndex = rowIdx;
-
-    const auto& row = layout_.rows()[static_cast<size_t>(rowIdx)];
-    if (row.placeholder) return h;
-
-    for (int i = 0; i < row.clips.size(); ++i) {
-        const QVariantMap c = row.clips[i].toMap();
-        const double startUs = c.value(QStringLiteral("start")).toDouble();
-        const double durUs = c.value(QStringLiteral("duration")).toDouble();
-        const double x0 = TimelineLayout::xOf(startUs, pps_, scrollX_);
-        const double x1 = std::max(x0 + 4.0, TimelineLayout::xOf(startUs + durUs, pps_, scrollX_));
-        if (pos.x() < x0 - 2.0 || pos.x() > x1 + 2.0) continue;
-
-        h.clipId = c.value(QStringLiteral("id")).toInt();
-        h.clip = c;
-
-        // Comprobar diamantes de keyframes resumen en el borde inferior del clip
-        const double clipBottomContentY = row.y + row.height - 4.0;
-        if (std::abs(contentY - (clipBottomContentY - 6.0)) <= 7.0) {
-            for (const QVariant& kv : c.value(QStringLiteral("keyframes")).toList()) {
-                const double kt = kv.toDouble();
-                const double kx = TimelineLayout::xOf(kt, pps_, scrollX_);
-                if (std::abs(pos.x() - kx) <= kKeyHitPx) {
-                    h.kind = HitKind::ClipKeyframe;
-                    h.keyTimeUs = kt;
-                    return h;
-                }
-            }
-        }
-
-        // Comprobar zona de transición al final del clip
-        const double transDur = c.value(QStringLiteral("transitionDur")).toDouble();
-        if (c.value(QStringLiteral("transitionOut")).toInt() > 0 && transDur > 0.0 && i + 1 < row.clips.size()) {
-            const double tw = std::min(x1 - x0, (transDur / 1e6) * pps_);
-            const bool centered = c.value(QStringLiteral("transitionAlign")).toInt() != 0;
-            const double tx0 = centered ? (x1 - tw * 0.5) : (x1 - tw);
-            const double tx1 = tx0 + tw;
-            if (pos.x() >= tx0 && pos.x() <= tx1 && contentY >= row.y + 18.0) {
-                h.kind = HitKind::Transition;
-                h.neighborId = row.clips[i + 1].toMap().value(QStringLiteral("id")).toInt();
-                return h;
-            }
-        }
-
-        const double clipW = x1 - x0;
-        if (clipW >= 18.0) {
-            if (pos.x() - x0 <= kEdgeHitPx) {
-                if (i > 0) {
-                    const QVariantMap prev = row.clips[i - 1].toMap();
-                    const double prevEnd = prev.value(QStringLiteral("start")).toDouble() +
-                                           prev.value(QStringLiteral("duration")).toDouble();
-                    if (std::abs(prevEnd - startUs) < 40000.0) {
-                        h.kind = HitKind::RollEdge;
-                        h.neighborId = h.clipId;
-                        h.clipId = prev.value(QStringLiteral("id")).toInt();
-                        h.clip = prev;
-                        return h;
-                    }
-                }
-                h.kind = HitKind::TrimLeft;
-                return h;
-            }
-            if (x1 - pos.x() <= kEdgeHitPx) {
-                if (i + 1 < row.clips.size()) {
-                    const QVariantMap next = row.clips[i + 1].toMap();
-                    const double nextStart = next.value(QStringLiteral("start")).toDouble();
-                    if (std::abs((startUs + durUs) - nextStart) < 40000.0) {
-                        h.kind = HitKind::RollEdge;
-                        h.neighborId = next.value(QStringLiteral("id")).toInt();
-                        return h;
-                    }
-                }
-                h.kind = HitKind::TrimRight;
-                return h;
-            }
-        }
-        h.kind = HitKind::ClipBody;
-        return h;
-    }
-    return h;
+    // La prueba vive en timeline_hit.{h,cpp} (función libre): se puede
+    // probar sola, sin levantar la app. Aquí sólo se le pasa la escena.
+    TimelineHitScene scene;
+    scene.layout = &layout_;
+    scene.pps = pps_;
+    scene.scrollX = scrollX_;
+    scene.scrollY = scrollY_;
+    scene.markers = markers_;
+    const auto range = workRangeNow();
+    scene.workStartUs = range.first;
+    scene.workEndUs = range.second;
+    return timelineHitTest(scene, pos);
 }
 
 double TimelineCanvas::snapTime(double candidateUs, int ignoreClipId, bool* snapped, double* guideUs) const {
@@ -431,11 +295,12 @@ double TimelineCanvas::snapTime(double candidateUs, int ignoreClipId, bool* snap
 
     consider(0.0);
     consider(playheadUs_);
-    if (workEndUs_ > 0.0) {
+    const auto work = workRangeNow();
+    if (work.second > 0.0) {
         // El tirador que se arrastra no se engancha a sí mismo (si no, no
         // se despegaría de su sitio); el otro extremo sí es un imán.
-        if (drag_.mode != DragMode::WorkIn) consider(workStartUs_);
-        if (drag_.mode != DragMode::WorkOut) consider(workEndUs_);
+        if (drag_.mode != DragMode::WorkIn) consider(work.first);
+        if (drag_.mode != DragMode::WorkOut) consider(work.second);
     }
     for (const QVariant& mv : markers_) {
         consider(mv.toMap().value(QStringLiteral("t")).toDouble());
@@ -456,14 +321,13 @@ double TimelineCanvas::snapTime(double candidateUs, int ignoreClipId, bool* snap
     return std::max(0.0, bestUs);
 }
 
-double TimelineCanvas::workStartNow() const {
-    if (drag_.mode == DragMode::WorkIn || drag_.mode == DragMode::WorkOut) return drag_.workStartUs;
-    return workStartUs_;
-}
-
-double TimelineCanvas::workEndNow() const {
-    if (drag_.mode == DragMode::WorkIn || drag_.mode == DragMode::WorkOut) return drag_.workEndUs;
-    return workEndUs_;
+// El In y el Out que se están VIENDO ahora: durante el arrastre son los del
+// tirador en movimiento, si no los del proyecto. Una sola fuente de verdad:
+// la regla, las pistas y el hit-test leen de aquí.
+std::pair<double, double> TimelineCanvas::workRangeNow() const {
+    const bool dragging = (drag_.mode == DragMode::WorkIn || drag_.mode == DragMode::WorkOut);
+    const WorkRange r = currentWorkRange(workStartUs_, workEndUs_, drag_.workStartUs, drag_.workEndUs, dragging);
+    return {r.startUs, r.endUs};
 }
 
 void TimelineCanvas::hoverMoveEvent(QHoverEvent* e) {
@@ -766,6 +630,8 @@ void TimelineCanvas::updateDrag(const QPointF& pos) {
 // primero lo rebasa (los dos nunca se cruzan) y el rango mínimo es un
 // fotograma. El tiempo pasa por el imán (que ya engancha los bordes del área
 // de trabajo) y se ajusta al fotograma.
+// La regla del mínimo y del empuje está en work_area.h: la misma que usan el
+// panel y el motor (una sola regla, no tres).
 void TimelineCanvas::updateWorkDrag(const QPointF& pos) {
     const double cu = TimelineLayout::usOf(pos.x(), pps_, scrollX_);
     bool snapped = false;
@@ -775,19 +641,13 @@ void TimelineCanvas::updateWorkDrag(const QPointF& pos) {
     t = std::round(t / f) * f; // al fotograma
     t = std::clamp(t, 0.0, durationUs_);
 
-    double s = drag_.workStartUs;
-    double e = drag_.workEndUs;
-    if (drag_.mode == DragMode::WorkIn) {
-        if (t >= e) e = std::min(durationUs_, t + f); // el In empuja el Out
-        s = std::min(t, e - f);
-    } else {
-        if (t <= s) s = std::max(0.0, t - f); // el Out empuja el In
-        e = std::max(t, s + f);
-    }
-    if (e - s < f) return; // rango mínimo: un fotograma
+    WorkRange r;
+    if (!dragWorkRange(t, drag_.mode == DragMode::WorkIn, drag_.workStartUs, drag_.workEndUs,
+                       durationUs_, fps_, r))
+        return; // rango mínimo: un fotograma (no se mueve)
 
-    drag_.workStartUs = s;
-    drag_.workEndUs = e;
+    drag_.workStartUs = r.startUs;
+    drag_.workEndUs = r.endUs;
     hasSnapGuide_ = snapped;
     snapGuideUs_ = guide;
     update();
@@ -831,7 +691,7 @@ void TimelineCanvas::finishDrag(bool commit) {
         // vista de capas.
         double s = drag_.workStartUs;
         double e = drag_.workEndUs;
-        if (s <= 0.5 && e >= durationUs_ - 1.0) {
+        if (workCoversComposition(s, e, durationUs_)) {
             s = 0.0;
             e = 0.0;
         }
@@ -953,9 +813,13 @@ void TimelineCanvas::paintRuler(QPainter* p, double w) const {
     // El área de trabajo: la barra del rango y sus dos banderas (los
     // tiradores). Estilo Premiere: la barra marca el rango y en cada
     // extremo hay una bandera que se agarra y se arrastra.
-    if (workEndUs_ > workStartUs_) {
-        const double wx0 = TimelineLayout::xOf(workStartUs_, pps_, scrollX_);
-        const double wx1 = TimelineLayout::xOf(workEndUs_, pps_, scrollX_);
+    // Los valores son los que se están VIENDO ahora (durante el arrastre, los
+    // del tirador en movimiento): si la regla leyera los confirmados, la
+    // bandera se quedaría clavada mientras se arrastra.
+    const auto work = workRangeNow();
+    if (work.second > work.first) {
+        const double wx0 = TimelineLayout::xOf(work.first, pps_, scrollX_);
+        const double wx1 = TimelineLayout::xOf(work.second, pps_, scrollX_);
         if (wx1 > wx0) {
             p->fillRect(QRectF(wx0, rh - 6.0, wx1 - wx0, 6.0),
                 QColor(kInteractive.red(), kInteractive.green(), kInteractive.blue(), 90));
@@ -1273,12 +1137,10 @@ void TimelineCanvas::paintClip(QPainter* p, const TimelineRow& row, const QVaria
 // los dos bordes se marcan (son los tiradores). Sin área de trabajo no hay
 // nada que apagar: el rango es toda la composición.
 void TimelineCanvas::paintWorkArea(QPainter* p, double w, double h) const {
-    if (!hasWorkArea()) return;
-    const double s = workStartNow();
-    const double e = workEndNow();
-    if (e <= s) return;
-    const double x0 = TimelineLayout::xOf(s, pps_, scrollX_);
-    const double x1 = TimelineLayout::xOf(e, pps_, scrollX_);
+    const auto work = workRangeNow();
+    if (work.second <= work.first) return;
+    const double x0 = TimelineLayout::xOf(work.first, pps_, scrollX_);
+    const double x1 = TimelineLayout::xOf(work.second, pps_, scrollX_);
     const double top = TimelineLayout::kRulerHeight;
     const double alto = std::max(0.0, h - top);
 
