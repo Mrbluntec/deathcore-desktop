@@ -59,10 +59,10 @@ if [[ $REMOVE -eq 1 ]]; then
 fi
 
 # ── Claude Code ───────────────────────────────────────────────────────────
-echo "Registrando «$NAME» en Claude Code…"
+echo "Registrando «${NAME}» en Claude Code…"
 echo "  ejecutable: $APP"
 if claude mcp add --transport stdio "$NAME" -- "$APP" --mcp; then
-  echo "Listo. En Claude Code, el editor aparece como el servidor «$NAME»."
+  echo "Listo. En Claude Code, el editor aparece como el servidor «${NAME}»."
 else
   echo "No se pudo registrar. El registro manual es:" >&2
   echo "  claude mcp add --transport stdio $NAME -- \"$APP\" --mcp" >&2

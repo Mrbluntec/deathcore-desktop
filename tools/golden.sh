@@ -58,8 +58,8 @@ if [[ -f "$BUILD/CMakeCache.txt" ]]; then
     # `pwd -W` da la forma de Windows; en macOS/Linux no existe y se ignora.
     rootNative="$(cd "$ROOT" && pwd -W 2>/dev/null || echo "$ROOT")"
     if [[ -n "$cached" && "$cached" != "$ROOT" && "$cached" != "$rootNative" ]]; then
-        echo "El directorio de build «$BUILD» está configurado para «$cached»," >&2
-        echo "no para este repositorio («$ROOT»): su binario es de otro código." >&2
+        echo "El directorio de build «${BUILD}» está configurado para «${cached}»," >&2
+        echo "no para este repositorio («${ROOT}»): su binario es de otro código." >&2
         echo "Usa uno de este árbol:  BUILD=<dir> bash tools/golden.sh" >&2
         exit 1
     fi
