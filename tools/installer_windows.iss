@@ -55,6 +55,42 @@ VersionInfoProductName=Deathcore Studio
 VersionInfoDescription=Instalador de Deathcore Studio
 MinVersion=10.0
 
+; SIN SignTool= y SIN SignedUninstaller: DELIBERADO. NO LO "ARREGLES" sin
+; leer antes docs/firma-windows-signpath.md §8.
+;
+; Inno Setup ofrece dos vías para el desinstalador y para las copias
+; temporales que Setup hace de sí mismo al arrancar:
+;   · SignTool=<herramienta>: Inno firma en la propia compilación.
+;   · SignedUninstaller=yes: Inno incrusta en el desinstalador la firma de un
+;     fichero aparte (uninst-<hash>.exe) que hay que firmar A MANO.
+;
+; Aquí se firma DESPUÉS de compilar (SignPath Foundation firma el artefacto ya
+; construido: la clave está en un HSM remoto y no se puede exportar), así que
+; no hay SignTool= posible.
+;
+; Y SignedUninstaller=yes es INCOMPATIBLE con la CI: sin el fichero ya
+; firmado, el compilador ABORTA (Projects/Src/Compiler.SetupCompiler.pas,
+; SignSetupMemoryFile -> AbortCompileFmt(SCompilerSignatureNeeded): "Signed
+; uninstaller mode is enabled. Using an external code-signing tool, please
+; attach your digital signature to the following executable file: %s and
+; compile again"). Como el nombre del fichero depende del SHA-256 del
+; desinstalador, y ese SHA-256 cambia en cada release (VersionInfoVersion),
+; la CI no podría compilar NUNCA sin una firma manual previa de cada versión;
+; y la Fundación exige además aprobación manual de cada firma. Encadenar dos
+; firmas manuales por release no es automatizable.
+;
+; COSTE ACEPTADO (topic_setup_signtool.htm): el desinstalador y las copias
+; temporales de Setup salen SIN FIRMAR. La regla ASR de Defender "Block
+; executable files from running unless they meet a prevalence, age, or trusted
+; list criterion" puede bloquear esas copias en equipos corporativos con ASR
+; estricto; en el caso general (Windows 10/11 de usuario final) el instalador
+; arranca con normalidad. El repo lleva meses distribuyendo así: esta
+; decisión sólo ACOTA el alcance de lo que cubre la firma de SignPath.
+;
+; Para distribución comercial con certificado propio, la salida es usar
+; SignTool= (la clave en un token o un HSM local): entonces Inno firma en la
+; compilación y el desinstalador sale firmado sin pasos manuales.
+
 [Languages]
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"

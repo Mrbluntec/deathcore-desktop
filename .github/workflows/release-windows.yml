@@ -1,0 +1,373 @@
+name: Release Windows firmado
+
+# Instalador de Windows con firma de código de SignPath Foundation.
+#
+# SignPath Foundation firma GRATIS los binarios de proyectos open source: el
+# certificado lo emite y lo paga la Fundación, y la clave privada vive en un
+# HSM de SignPath que nunca sale de ahí. A cambio, la Fundación EXIGE que
+# TODO el pipeline (build → empaquetado → firma) ocurra en runners de GitHub
+# Actions ALOJADOS: por eso el artefacto que se firma y la firma se producen en
+# el MISMO job, y ese job corre en windows-latest (nunca en un runner propio).
+# Separar build y firma en dos jobs rompe la política de pipeline de la
+# Fundación y la solicitud de firma se rechaza.
+#
+# La edición Open Source Code Signing exige además VERIFICACIÓN DE ORIGEN
+# ("Verify origin"), y no es opcional: SignPath revisa el audit log de GitHub
+# para probar que el binario firmado salió de ESTE repositorio y de un build
+# reproducible. De ahí las tres condiciones que este workflow cumple:
+#   · el job de firma está en el MISMO workflow que compila;
+#   · todos los jobs corren en runners GitHub-hosted (windows-latest);
+#   · NO se usa caché de compilaciones: cada ejecución compila desde cero, así
+#     que no se puede firmar un binario reutilizado de otra ejecución.
+# La signing policy limita además las ramas firmables a "main": ejecutar esto
+# desde otra rama hace que SignPath rechace la solicitud (a propósito).
+#
+# El certificado sale a nombre de "SignPath Foundation", no de "Deathcore
+# Studio": es el precio de la firma gratuita y hay que saberlo antes de
+# prometer nada al usuario final.
+#
+# Proceso completo (solicitud, Artifact Configuration, Signing Policy, secrets
+# y verificación): docs/firma-windows-signpath.md.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versión del instalador (1.2.3 o 1.2.3-beta.4). Vacío = la del proyecto (CMakeLists.txt)."
+        required: false
+        default: ""
+        type: string
+      tag:
+        description: "Tag de GitHub Releases donde publicar el instalador firmado. Vacío = no publicar."
+        required: false
+        default: ""
+        type: string
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # NO se cancela a mitad: firmar es una operación con coste (cuota mensual de
+  # la Fundación) y con efecto externo (una signing request abierta). Cortar el
+  # job en mitad deja requests huérfanas y un artefacto a medio firmar.
+  cancel-in-progress: false
+
+jobs:
+  # Un solo job, a propósito: la Artifact Configuration de SignPath empareja el
+  # artefacto por id, y la Pipeline Policy exige que la construcción y la firma
+  # ocurran en el MISMO run sobre runners alojados de GitHub. La verificación
+  # de origen (obligatoria para Open Source Code Signing) exige además que el
+  # job de firma esté en el MISMO workflow que el que compila, y que no haya
+  # caché de compilaciones: este workflow no la usa.
+  build_y_firma:
+    name: Instalador Windows + firma SignPath
+    runs-on: windows-latest
+    timeout-minutes: 120
+    permissions:
+      actions: read # la action de SignPath lee el artefacto que este job acaba de subir
+      contents: write # publicar el instalador en GitHub Releases
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Instalar Qt
+        # aqtinstall baja el Qt oficial para MSVC; Ninja y MSVC ya quedan en entorno.
+        # La ruta de Qt que windeployqt y el CMake necesitan sale de aquí.
+        run: |
+          python -m pip install --upgrade pip aqtinstall
+          aqt install-qt windows desktop 6.10.3 win64_msvc2022_64 -O C:\Qt -m qtmultimedia
+          echo "CMAKE_PREFIX_PATH=C:\Qt\6.10.3\msvc2022_64" >> $env:GITHUB_ENV
+          echo "C:\Qt\6.10.3\msvc2022_64\bin" >> $env:GITHUB_PATH
+
+      - name: Instalar FFmpeg LGPL, Ninja y Vulkan SDK
+        run: |
+          choco install ninja vulkan-sdk -y --no-progress
+          $vk = Get-ChildItem "C:\VulkanSDK" -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
+          if ($vk) {
+            echo "VULKAN_SDK=$($vk.FullName)" >> $env:GITHUB_ENV
+            echo "$($vk.FullName)\Bin" >> $env:GITHUB_PATH
+          }
+          $ffZip = "$env:RUNNER_TEMP\ffmpeg-lgpl.zip"
+          $ffTmp = "$env:RUNNER_TEMP\ffmpeg-unpack"
+          try {
+            Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n7.1-latest-win64-lgpl-shared-7.1.zip" -OutFile $ffZip
+          } catch {
+            Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl-shared.zip" -OutFile $ffZip
+          }
+          Expand-Archive -Path $ffZip -DestinationPath $ffTmp -Force
+          $inner = Get-ChildItem $ffTmp -Directory | Select-Object -First 1
+          New-Item -ItemType Directory -Force -Path "third_party\ffmpeg-lgpl" | Out-Null
+          Copy-Item -Recurse -Force "$($inner.FullName)\*" "third_party\ffmpeg-lgpl\"
+          echo "$((Resolve-Path 'third_party\ffmpeg-lgpl\bin').Path)" >> $env:GITHUB_PATH
+
+      - name: Configurar
+        run: >
+          cmake -S . -B build-app -G Ninja
+          -DCMAKE_C_COMPILER=cl
+          -DCMAKE_CXX_COMPILER=cl
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_PREFIX_PATH=C:/Qt/6.10.3/msvc2022_64
+          -DDCORE_BUILD_RENDER=ON
+          -DDCORE_BUILD_TESTS=ON
+
+      - name: Compilar
+        run: cmake --build build-app --target dcore_studio dcore_shaders -j 4
+
+      - name: Pruebas del núcleo y compilación
+        # El instalador que se va a FIRMAR se construye después de esto: si el
+        # código no está en verde, no se firma nada. Una firma sobre un binario
+        # con pruebas rojas es una promesa que el proyecto no puede sostener.
+        run: |
+          cmake --build build-app -j 4
+          ctest --test-dir build-app --output-on-failure
+
+      - name: Limpiar instaladores anteriores
+        # archive:false (el que usa SignPath) admite UN solo fichero por
+        # artefacto: si el cajón trajera un instalador de otra versión, el
+        # glob de subida firmaría el equivocado o fallaría por ambigüedad.
+        run: |
+          Remove-Item -Force -ErrorAction SilentlyContinue "dist\windows\DeathcoreStudio-Setup-*.exe"
+
+      - name: Empaquetar versión portátil (Windows)
+        shell: pwsh
+        run: |
+          $env:BUILD = "build-app"
+          # dist/windows/ y no dist/: el volumen del repo lo comparten el Mac y
+          # el Windows, y cada sistema escribe en su cajón (dist/macos/).
+          $env:DIST = "dist\windows"
+          powershell -ExecutionPolicy Bypass -File tools/package_windows.ps1
+
+      - name: Instalar Inno Setup 6
+        # choco deja ISCC.exe en "C:\Program Files (x86)\Inno Setup 6", que es
+        # una de las rutas que ya busca tools/build_installer_windows.ps1.
+        run: choco install InnoSetup -y --no-progress
+
+      - name: Resolver versión y disponibilidad de firma
+        id: config
+        shell: pwsh
+        # Los secretos y los inputs van por ENV, nunca interpolados en el
+        # script: interpolarlos metería el token en la línea de órdenes y en el
+        # log de la acción (inyección de shell y fuga de credenciales).
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ARTIFACT_CONFIG_SLUG: ${{ secrets.SIGNPATH_ARTIFACT_CONFIG_SLUG }}
+        run: |
+          # La MISMA fuente que tools/build_installer_windows.ps1: la versión del
+          # proyecto. Dos fuentes de verdad ya costó un release (el instalador
+          # decía 1.1.0-beta.1 y la app 1.0.0).
+          $version = $env:INPUT_VERSION
+          if ([string]::IsNullOrWhiteSpace($version)) {
+            $texto = Get-Content "CMakeLists.txt" -Raw
+            if ($texto -match 'project\s*\(\s*DeathcoreDesktop\s+VERSION\s+([0-9]+\.[0-9]+\.[0-9]+)') {
+              $version = $Matches[1]
+            } else {
+              throw "No se pudo leer la versión del proyecto en CMakeLists.txt."
+            }
+          }
+          # El formato lo exige build_installer_windows.ps1 (1.2.3 o 1.2.3-beta.4):
+          # se valida aquí para que el fallo sea un mensaje claro y no un error
+          # del script del instalador veinte líneas más abajo.
+          if ($version -notmatch '^(\d+)\.(\d+)\.(\d+)(?:-[A-Za-z]+\.(\d+))?$') {
+            throw "Versión no válida: '$version' (esperado 1.2.3 o 1.2.3-beta.4)."
+          }
+          # Versión BINARIA, la misma regla que build_installer_windows.ps1
+          # (1.2.3-beta.4 -> 1.2.3.4; 1.2.3 -> 1.2.3.0). Es la que va en los
+          # metadatos PE del instalador (VersionInfoVersion) y, por tanto, la
+          # que tiene que coincidir con la restricción product-version de la
+          # artifact configuration: si no, SignPath rechaza la firma.
+          $num = "$($Matches[1]).$($Matches[2]).$($Matches[3]).$(if ($Matches[4]) { $Matches[4] } else { 0 })"
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "num_version=$num" >> $env:GITHUB_OUTPUT
+          "artefacto=DeathcoreStudio-Setup-$version-x64.exe" >> $env:GITHUB_OUTPUT
+          # Sin token NO se falla: el repositorio puede compilar y publicar
+          # instaladores sin firmar mientras la solicitud de la Fundación está
+          # en trámite. Se avisa en el log y se sigue por el camino sin firma.
+          # La artifact configuration con las restricciones de metadatos es
+          # OBLIGATORIA en el flujo OSS: sin ella no hay firma posible, así que
+          # su ausencia también lleva al camino sin firmar (y con aviso).
+          $hayToken = -not [string]::IsNullOrWhiteSpace($env:SIGNPATH_API_TOKEN)
+          $hayConfig = -not [string]::IsNullOrWhiteSpace($env:SIGNPATH_ARTIFACT_CONFIG_SLUG)
+          $hayFirma = $hayToken -and $hayConfig
+          "hay_firma=$($hayFirma.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          if ($hayFirma) {
+            Write-Host "Firma SignPath: activada (se firmará el instalador)."
+          } else {
+            if (-not $hayToken) {
+              Write-Host "AVISO: SIGNPATH_API_TOKEN está vacío en este repositorio."
+            }
+            if (-not $hayConfig) {
+              Write-Host "AVISO: SIGNPATH_ARTIFACT_CONFIG_SLUG está vacío: sin la artifact"
+              Write-Host "       configuration (obligatoria en el flujo OSS) no hay firma posible."
+            }
+            Write-Host "       Se publicará el instalador SIN FIRMAR (docs/firma-windows-signpath.md §6)."
+          }
+
+      - name: Instalar el instalador (Inno Setup)
+        shell: pwsh
+        env:
+          VERSION_INPUT: ${{ inputs.version }}
+        run: |
+          # El .iss NO lleva SignedUninstaller, y es DELIBERADO (el comentario
+          # del .iss y docs/firma-windows-signpath.md §8 lo explican):
+          # con SignedUninstaller=yes, Inno Setup ABORTA la compilación si el
+          # fichero uninst-<hash>.exe no llega ya firmado, y ese hash cambia
+          # en cada release (VersionInfoVersion) → la CI no podría compilar
+          # nunca sin una firma manual previa de cada versión, y la
+          # Fundación exige además aprobación manual de cada firma.
+          #
+          # Lo que se firma después es el INSTALADOR completo, con
+          # SignPath. El desinstalador y las copias que Setup hace de sí
+          # mismo salen sin firma, como ya ocurría antes de SignedPath.
+          $env:DIST = "dist\windows"
+          $argsInstalador = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "tools/build_installer_windows.ps1", "-SkipPackage")
+          # -Version sólo si viene informado: si no, el script la lee de
+          # CMakeLists.txt y el instalador no puede desincronizarse de la app.
+          if (-not [string]::IsNullOrWhiteSpace($env:VERSION_INPUT)) {
+            $argsInstalador += @("-Version", $env:VERSION_INPUT)
+          }
+          & powershell @argsInstalador
+          if ($LASTEXITCODE -ne 0) { throw "build_installer_windows.ps1 falló ($LASTEXITCODE)." }
+
+      - name: Subir el instalador sin firmar
+        id: upload-unsigned-artifact
+        # archive:false sube el .exe CRUDO (sin zip): así el artefacto contiene
+        # un único fichero PE con su nombre real y casa con la artifact
+        # configuration de tipo "pe-file" de SignPath. Con el zip por defecto
+        # el action vería un .zip y no habría nada que firmar.
+        # El input "archive" EXISTE en v7 y NO existe en v4 (v4 archiva
+        # siempre en ZIP): por eso v7 y no v4.
+        uses: actions/upload-artifact@v7
+        with:
+          name: DeathcoreStudio-Setup-${{ steps.config.outputs.version }}-x64-unsigned
+          path: dist/windows/DeathcoreStudio-Setup-*-x64.exe
+          archive: false
+          retention-days: 30
+
+      - name: Firmar el instalador (SignPath)
+        id: signpath
+        if: steps.config.outputs.hay_firma == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ secrets.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ secrets.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ secrets.SIGNPATH_ARTIFACT_CONFIG_SLUG }}
+          # El id lo devuelve la subida anterior: SignPath firma artefactos ya
+          # publicados en ESTE run, no ficheros del disco del runner.
+          artifact-id: ${{ steps.upload-unsigned-artifact.outputs.artifact-id }}
+          wait-for-completion: true
+          # La edición Open Source Code Signing exige APROBACIÓN MANUAL de cada
+          # release: la action se queda esperando a que un Approver lo apruebe
+          # en la web de SignPath. El default (600 s) es corto para una
+          # aprobación humana: una hora deja margen de sobra.
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signpath-output
+          # OBLIGATORIO con una artifact configuration de tipo "pe-file": en
+          # index.js, downloadSignedArtifact con skipDecompress=false descarga
+          # la respuesta a un ZIP temporal y la descomprime con
+          # node-stream-zip; con true la guarda TAL CUAL usando el nombre de
+          # content-disposition. Nuestra respuesta es el .exe firmado, no un
+          # ZIP: sin esto la action intentaría descomprimir el .exe y fallaría.
+          skip-decompress: true
+          # La artifact configuration RESTRINGE los metadatos del binario
+          # firmado: product-name debe ser el nombre del proyecto y
+          # product-version el MISMO valor en cada build. Por eso el parámetro
+          # viaja con la versión BINARIA del instalador (1.1.0.1), la que va
+          # en VersionInfoVersion: si se mandara la versión de texto
+          # (1.1.0-beta.1), la restricción no casaría y SignPath rechazaría la
+          # firma.
+          parameters: |
+            version: "${{ steps.config.outputs.num_version }}"
+
+      - name: Resumen de la solicitud de firma
+        if: always() && steps.config.outputs.hay_firma == 'true'
+        shell: pwsh
+        # La URL de la signing request es lo que hay que abrir para APROBAR la
+        # firma a mano (requisito de la edición OSS). Mientras la action espera
+        # (wait-for-completion) la URL aparece en su propio log; este resumen
+        # la deja escrita en la página del run para el que llegue después.
+        env:
+          REQUEST_URL: ${{ steps.signpath.outputs.signing-request-web-url }}
+          REQUEST_ID: ${{ steps.signpath.outputs.signing-request-id }}
+        run: |
+          Write-Host "=========================================================="
+          Write-Host " Aprobación manual de la firma (requisito de SignPath OSS)"
+          Write-Host " Solicitud: ${env:REQUEST_ID}"
+          Write-Host " Aprobar en: ${env:REQUEST_URL}"
+          Write-Host "=========================================================="
+          @"
+          ## Firma de código (SignPath Foundation)
+
+          - Solicitud de firma: ``$env:REQUEST_ID``
+          - Aprobación manual: [$env:REQUEST_URL]($env:REQUEST_URL)
+          - Certificado: SignPath Foundation (firma gratuita para proyectos open source)
+          - Política: [CODE_SIGNING_POLICY.md](https://github.com/Mrbluntec/deathcore-desktop/blob/main/CODE_SIGNING_POLICY.md)
+          "@ | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+
+      - name: Subir el instalador firmado
+        if: steps.config.outputs.hay_firma == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: DeathcoreStudio-Setup-${{ steps.config.outputs.version }}-x64-signed
+          path: signpath-output/${{ steps.config.outputs.artefacto }}
+          archive: false
+          retention-days: 90
+
+      - name: Publicar en GitHub Releases
+        if: inputs.tag != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+          VERSION: ${{ steps.config.outputs.version }}
+          FIRMA: ${{ steps.config.outputs.hay_firma }}
+        run: |
+          set -euo pipefail
+
+          FIRMADO="signpath-output/DeathcoreStudio-Setup-${VERSION}-x64.exe"
+          SIN_FIRMAR="dist/windows/DeathcoreStudio-Setup-${VERSION}-x64.exe"
+
+          # Se publica lo firmado si existe; si la Fundación no ha firmado (sin
+          # token), se publica el instalador sin firmar Y SE DICE en las notas.
+          # Un release sin aviso que parece firmado es peor que no publicar.
+          if [[ "${FIRMA}" == "true" && -f "${FIRMADO}" ]]; then
+            ARTEFACTO="${FIRMADO}"
+            NOTA_FIRMA="Instalador **firmado** con el certificado de **SignPath Foundation** (firma gratuita para proyectos open source). El certificado aparece a nombre de SignPath Foundation, no de Deathcore Studio."
+          else
+            ARTEFACTO="${SIN_FIRMAR}"
+            NOTA_FIRMA="**Instalador SIN FIRMA**: falta el secreto \`SIGNPATH_API_TOKEN\` en este repositorio. Ver \`docs/firma-windows-signpath.md\`."
+          fi
+
+          cat > notas.md <<EOF
+          Deathcore Studio ${VERSION} para Windows x64.
+
+          ${NOTA_FIRMA}
+
+          * Editador de animación: línea de tiempo multicapa, máscaras vectoriales en GPU,
+            efectos, audio con ducking, exportación H.264 y Lottie.
+          * Requiere Windows 10 o superior, GPU con Vulkan 1.2 o superior.
+          * Licencia AGPL-3.0. Código en https://github.com/Mrbluntec/deathcore-desktop
+          * Code signing policy: https://github.com/Mrbluntec/deathcore-desktop/blob/main/CODE_SIGNING_POLICY.md
+          EOF
+
+          extra=()
+          if [[ "${VERSION}" == *-* ]]; then
+            extra+=(--prerelease)
+          fi
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" "${ARTEFACTO}" --clobber
+            echo "Subido ${ARTEFACTO} a la release ${TAG}."
+          else
+            # --target ata el tag al commit que se ha compilado: sin esto, el
+            # tag se crea en el HEAD por defecto de la rama, que no es
+            # necesariamente el commit firmado.
+            gh release create "${TAG}" "${ARTEFACTO}" \
+              --title "Deathcore Studio ${VERSION} (Windows x64)" \
+              --notes-file notas.md \
+              --target "${GITHUB_SHA}" \
+              ${extra[@]+"${extra[@]}"}
+            echo "Release ${TAG} creada con ${ARTEFACTO}."
+          fi

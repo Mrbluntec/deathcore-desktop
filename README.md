@@ -888,6 +888,21 @@ esto, en **[PLAN.md](PLAN.md)** ✓.
   en la vista de capas, las mueven en el tiempo; y hay órdenes (`nudge_clip`,
   `select_clip`, `press_key`) para que un agente pueda hacerlo sin ratón.
 
+## Code signing policy
+
+**Free code signing provided by SignPath.io, certificate by SignPath Foundation**
+
+The Windows installer is signed with a certificate issued by SignPath
+Foundation (free code signing for open source projects). The signing policy —
+who may sign, who reviews, who approves each release, and the privacy policy
+— is published in [`CODE_SIGNING_POLICY.md`](CODE_SIGNING_POLICY.md), and it
+is also linked from every release page.
+
+Because the certificate belongs to the Foundation, Windows shows the publisher
+as **SignPath Foundation**, not as Deathcore Studio. The full procedure
+(including how to verify a signature) is in
+[`docs/firma-windows-signpath.md`](docs/firma-windows-signpath.md).
+
 ## Licencia
 
 Este proyecto se publica bajo **GNU Affero General Public License v3.0 (AGPL-3.0)** — consulta [`LICENSE`](LICENSE). Los avisos de terceros (FFmpeg LGPL v2.1+, Qt 6 LGPL v3, MoltenVK/Vosk Apache-2.0, EffectCraft/FilmCraft MIT y tipografías OFL) se detallan en [`licenses/THIRD_PARTY_NOTICES.md`](licenses/THIRD_PARTY_NOTICES.md).
