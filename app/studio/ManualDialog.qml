@@ -77,12 +77,14 @@ Popup {
 "• <b>H.264</b> y <b>HEVC</b>: para publicar.<br>" +
 "• <b>ProRes 4444</b> (.mov): con transparencia (alfa), para composición o para otro editor; con una fuente HDR conserva el PQ.<br>" +
 "• <b>ProRes 422</b>: intermedio de alta calidad, sin alfa.<br>" +
-"• <b>Secuencia de PNG</b>: una imagen por fotograma, con alfa.<br><br>" +
+"• <b>Secuencia de PNG</b>: una imagen por fotograma, con alfa.<br>" +
+"• <b>Solo audio</b>: <b>WAV</b> (PCM 24-bit estéreo, 48 kHz, sin pérdida) o <b>MP3</b> (128/192/320 kb/s según la calidad), sin video.<br><br>" +
 "La exportación escribe a un archivo temporal y lo renombra al terminar: si se interrumpe, no deja un archivo roto con el nombre final. Las cadencias 23,976, 29,97 y 59,94 salen exactas (24000/1001, 30000/1001, 60000/1001).<br><br>" +
 "<b>Lottie:</b> Archivo › Exportar a Lottie escribe las capas de texto, imagen, sólido y forma (como vectores) con su animación; After Effects no puede exportar a Lottie. También se puede <i>importar</i> un Lottie.") },
         { title: qsTr("Órdenes y agentes"), body: qsTr(
 "<b>Buscar orden (⌘P):</b> cualquier orden de la app, escribiendo su nombre: un clic y se hace, con el clip elegido.<br><br>" +
 "<b>Agentes (MCP):</b> <tt>Deathcore Studio --mcp</tt> convierte la app en un servidor MCP: un agente externo hace exactamente lo mismo que usted —las mismas órdenes, con su propio historial de deshacer y sus mismas validaciones— y además ve la pantalla mediante <tt>screenshot</tt>.<br><br>" +
+"Para el video, la orden es <tt>export_video</tt>; para el <b>audio solo</b> (WAV o MP3), <tt>export_audio</tt>.<br><br>" +
 "Las órdenes que leen archivos de su disco piden permiso explícito antes.") },
         { title: qsTr("Preferencias y problemas"), body: qsTr(
 "<b>Preferencias (⌘,):</b> idioma, carpeta y calidad de exportación, normalización de la sonoridad, espacio de trabajo flotante (HDR) y la <b>GPU</b>: automática (la mejor de la máquina) o una concreta, útil con dos tarjetas; se aplica al reiniciar.<br><br>" +

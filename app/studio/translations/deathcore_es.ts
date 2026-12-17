@@ -1141,7 +1141,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+19"/>
         <source>Redes (TikTok, YouTube, Instagram)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1161,7 +1161,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+78"/>
+        <location line="+83"/>
         <source>cancelada</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1182,12 +1182,12 @@
     </message>
     <message>
         <location line="+0"/>
-        <location line="+357"/>
+        <location line="+382"/>
         <source>Exportar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-352"/>
+        <location line="-377"/>
         <source>%1 · %2 de duración</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1227,12 +1227,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+18"/>
         <source>Fotogramas por segundo</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source> (proyecto)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1292,12 +1292,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>solo audio 24-bit</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+28"/>
+        <location line="+52"/>
         <source>Audio PCM 24-bit estéreo (48 kHz)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1312,12 +1307,32 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-55"/>
+        <location line="-78"/>
         <source>Secuencia PNG</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+5"/>
+        <source>Solo audio</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>sin pérdida, 24-bit</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>este FFmpeg no trae codificador MP3</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>compacto, %1 kb/s</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
         <source>Calidad</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1337,7 +1352,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+25"/>
+        <source>Audio MP3 estéreo (48 kHz)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
         <source>Incluir audio (AAC)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4889,7 +4909,7 @@ sus propiedades.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+748"/>
+        <location line="+761"/>
         <source>FIGURAS, SHADERS Y ELEMENTOS</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4929,47 +4949,47 @@ sus propiedades.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-968"/>
-        <location line="+435"/>
+        <location line="-981"/>
+        <location line="+448"/>
         <source>Transiciones</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-435"/>
+        <location line="-448"/>
         <source>Títulos</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+765"/>
+        <location line="+778"/>
         <source>Plantillas</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-763"/>
+        <location line="-776"/>
         <source>Looks</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+434"/>
+        <location line="+447"/>
         <source>Audio del proyecto</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-434"/>
-        <location line="+435"/>
+        <location line="-447"/>
+        <location line="+448"/>
         <location line="+669"/>
         <source>Efectos de audio</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1103"/>
-        <location line="+435"/>
+        <location line="-1116"/>
+        <location line="+448"/>
         <source>Transcripción</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-435"/>
+        <location line="-448"/>
         <source>Subtítulos</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4979,14 +4999,14 @@ sus propiedades.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+347"/>
+        <location line="+360"/>
         <location line="+724"/>
-        <location line="+294"/>
+        <location line="+298"/>
         <source>Eliminar del proyecto (Supr / ⌫)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-975"/>
+        <location line="-979"/>
         <source>Aplicar transición «%1» al clip seleccionado</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5001,7 +5021,17 @@ sus propiedades.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-100"/>
+        <location line="-513"/>
+        <source>Añadir el tramo In/Out al cabezal</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Añadir el tramo In/Out a música y voz, en el cabezal</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+410"/>
         <location line="+102"/>
         <source>Audio</source>
         <translation type="unfinished"></translation>
@@ -5073,24 +5103,14 @@ sus propiedades.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-647"/>
+        <location line="-660"/>
         <location line="+1"/>
-        <location line="+435"/>
+        <location line="+448"/>
         <source>Elementos</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-91"/>
-        <source>Añadir el subclip (In/Out) a la línea de tiempo</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Añadir a la línea de tiempo</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+33"/>
+        <location line="-57"/>
         <source>Clic: ver en Origen · Doble clic: bajar al timeline</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6091,18 +6111,18 @@ sus propiedades.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="-1308"/>
         <source>Añadir al final de la pista principal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location line="+3"/>
         <source>Añadir a música y voz en el cabezal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+0"/>
-        <location line="+6"/>
+        <location line="+1"/>
+        <location line="+1327"/>
         <source>Añadir como capa en el cabezal</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6560,7 +6580,7 @@ sus propiedades.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+145"/>
+        <location line="+155"/>
         <source>Archivo</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6581,12 +6601,12 @@ sus propiedades.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+590"/>
+        <location line="+669"/>
         <source>Guardar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-589"/>
+        <location line="-668"/>
         <source>Guardar como…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6836,7 +6856,27 @@ sus propiedades.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+277"/>
+        <location line="+59"/>
+        <source>estaba oculta</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>medía %1 px</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>La línea de tiempo se restauró al arrancar (%1): ahora son %2 px.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>La línea de tiempo sigue sin verse tras restaurarla al arrancar.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+261"/>
         <source>Abrir proyecto</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7031,22 +7071,22 @@ sus propiedades.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+3"/>
+        <source>Archivo › Exportar (⌘E). Formatos:&lt;br&gt;• &lt;b&gt;H.264&lt;/b&gt; y &lt;b&gt;HEVC&lt;/b&gt;: para publicar.&lt;br&gt;• &lt;b&gt;ProRes 4444&lt;/b&gt; (.mov): con transparencia (alfa), para composición o para otro editor; con una fuente HDR conserva el PQ.&lt;br&gt;• &lt;b&gt;ProRes 422&lt;/b&gt;: intermedio de alta calidad, sin alfa.&lt;br&gt;• &lt;b&gt;Secuencia de PNG&lt;/b&gt;: una imagen por fotograma, con alfa.&lt;br&gt;• &lt;b&gt;Solo audio&lt;/b&gt;: &lt;b&gt;WAV&lt;/b&gt; (PCM 24-bit estéreo, 48 kHz, sin pérdida) o &lt;b&gt;MP3&lt;/b&gt; (128/192/320 kb/s según la calidad), sin video.&lt;br&gt;&lt;br&gt;La exportación escribe a un archivo temporal y lo renombra al terminar: si se interrumpe, no deja un archivo roto con el nombre final. Las cadencias 23,976, 29,97 y 59,94 salen exactas (24000/1001, 30000/1001, 60000/1001).&lt;br&gt;&lt;br&gt;&lt;b&gt;Lottie:&lt;/b&gt; Archivo › Exportar a Lottie escribe las capas de texto, imagen, sólido y forma (como vectores) con su animación; After Effects no puede exportar a Lottie. También se puede &lt;i&gt;importar&lt;/i&gt; un Lottie.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
         <source>Órdenes y agentes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+0"/>
-        <source>&lt;b&gt;Buscar orden (⌘P):&lt;/b&gt; cualquier orden de la app, escribiendo su nombre: un clic y se hace, con el clip elegido.&lt;br&gt;&lt;br&gt;&lt;b&gt;Agentes (MCP):&lt;/b&gt; &lt;tt&gt;Deathcore Studio --mcp&lt;/tt&gt; convierte la app en un servidor MCP: un agente externo hace exactamente lo mismo que usted —las mismas órdenes, con su propio historial de deshacer y sus mismas validaciones— y además ve la pantalla mediante &lt;tt&gt;screenshot&lt;/tt&gt;.&lt;br&gt;&lt;br&gt;Las órdenes que leen archivos de su disco piden permiso explícito antes.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>&lt;b&gt;Preferencias (⌘,):&lt;/b&gt; idioma, carpeta y calidad de exportación, normalización de la sonoridad, espacio de trabajo flotante (HDR) y la &lt;b&gt;GPU&lt;/b&gt;: automática (la mejor de la máquina) o una concreta, útil con dos tarjetas; se aplica al reiniciar.&lt;br&gt;&lt;br&gt;&lt;b&gt;Si algo falla:&lt;/b&gt; Ventana › Log (⌥⌘L) muestra lo que pasa por dentro (vídeo, audio, GPU); su contenido ayuda a diagnosticar.&lt;br&gt;&lt;b&gt;Recuperación:&lt;/b&gt; el proyecto se autoguarda; si la app se cierra de golpe, al abrirla ofrece recuperar lo último.&lt;br&gt;&lt;b&gt;Captura:&lt;/b&gt; ⌥⌘C guarda una imagen de la ventana en Imágenes › Deathcore Studio (útil para enseñar un problema).&lt;br&gt;&lt;b&gt;Atajos:&lt;/b&gt; ? muestra la lista completa.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-35"/>
+        <location line="-37"/>
         <source>Una máscara recorta una capa con un camino, como en After Effects.&lt;br&gt;&lt;br&gt;&lt;b&gt;Añadir:&lt;/b&gt; en el Inspector, pestaña &lt;i&gt;Máscaras&lt;/i&gt;, botón &lt;i&gt;Añadir&lt;/i&gt;. La nueva queda elegida: sus puntos se editan en el visor.&lt;br&gt;&lt;b&gt;Varias máscaras:&lt;/b&gt; una capa puede tener varias. Cada una se combina con las anteriores según su modo: &lt;i&gt;Sumar&lt;/i&gt;, &lt;i&gt;Restar&lt;/i&gt;, &lt;i&gt;Intersecar&lt;/i&gt; o &lt;i&gt;Diferencia&lt;/i&gt;. Pulse una tarjeta (o su botón de selección) para editar su camino en el visor.&lt;br&gt;&lt;b&gt;Ajustes:&lt;/b&gt; difuminado del borde, engorde (positivo agranda, negativo encoge), opacidad e invertir.&lt;br&gt;&lt;br&gt;Todo se dibuja en la GPU a la resolución de salida: la máscara sale nítida también al exportar en alta resolución.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7071,12 +7111,12 @@ sus propiedades.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+0"/>
-        <source>Archivo › Exportar (⌘E). Formatos:&lt;br&gt;• &lt;b&gt;H.264&lt;/b&gt; y &lt;b&gt;HEVC&lt;/b&gt;: para publicar.&lt;br&gt;• &lt;b&gt;ProRes 4444&lt;/b&gt; (.mov): con transparencia (alfa), para composición o para otro editor; con una fuente HDR conserva el PQ.&lt;br&gt;• &lt;b&gt;ProRes 422&lt;/b&gt;: intermedio de alta calidad, sin alfa.&lt;br&gt;• &lt;b&gt;Secuencia de PNG&lt;/b&gt;: una imagen por fotograma, con alfa.&lt;br&gt;&lt;br&gt;La exportación escribe a un archivo temporal y lo renombra al terminar: si se interrumpe, no deja un archivo roto con el nombre final. Las cadencias 23,976, 29,97 y 59,94 salen exactas (24000/1001, 30000/1001, 60000/1001).&lt;br&gt;&lt;br&gt;&lt;b&gt;Lottie:&lt;/b&gt; Archivo › Exportar a Lottie escribe las capas de texto, imagen, sólido y forma (como vectores) con su animación; After Effects no puede exportar a Lottie. También se puede &lt;i&gt;importar&lt;/i&gt; un Lottie.</source>
+        <location line="+9"/>
+        <source>&lt;b&gt;Buscar orden (⌘P):&lt;/b&gt; cualquier orden de la app, escribiendo su nombre: un clic y se hace, con el clip elegido.&lt;br&gt;&lt;br&gt;&lt;b&gt;Agentes (MCP):&lt;/b&gt; &lt;tt&gt;Deathcore Studio --mcp&lt;/tt&gt; convierte la app en un servidor MCP: un agente externo hace exactamente lo mismo que usted —las mismas órdenes, con su propio historial de deshacer y sus mismas validaciones— y además ve la pantalla mediante &lt;tt&gt;screenshot&lt;/tt&gt;.&lt;br&gt;&lt;br&gt;Para el video, la orden es &lt;tt&gt;export_video&lt;/tt&gt;; para el &lt;b&gt;audio solo&lt;/b&gt; (WAV o MP3), &lt;tt&gt;export_audio&lt;/tt&gt;.&lt;br&gt;&lt;br&gt;Las órdenes que leen archivos de su disco piden permiso explícito antes.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+5"/>
         <source>Preferencias y problemas</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7614,12 +7654,23 @@ sus propiedades.</source>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+56"/>
+        <location line="+57"/>
+        <location line="+57"/>
         <source>El objetivo de sonoridad va en LUFS negativos (−14, −16, −23).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1533"/>
+        <location line="-26"/>
+        <source>El formato del audio debe ser «wav» o «mp3».</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Este FFmpeg no lleva codificador MP3 (ni libmp3lame ni shine): recompílalo con --enable-libmp3lame (LAME es LGPL-2.0) para poder exportar MP3.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-1570"/>
         <location line="+1351"/>
         <location filename="../commands_workspace.cpp" line="+155"/>
         <source>No existe el archivo %1.</source>
@@ -7641,7 +7692,8 @@ sus propiedades.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+15"/>
+        <location line="+50"/>
         <source>Ya hay una exportación en curso.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10803,7 +10855,7 @@ para previsualizarlo y marcar In / Out.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+78"/>
+        <location line="+84"/>
         <location line="+0"/>
         <location line="+8"/>
         <source>Proyecto</source>
@@ -12975,7 +13027,7 @@ para previsualizarlo y marcar In / Out.</source>
 <context>
     <name>dcore::studio::PreviewWorker</name>
     <message>
-        <location filename="../preview_worker.cpp" line="+149"/>
+        <location filename="../preview_worker.cpp" line="+150"/>
         <source>No se pudo iniciar Vulkan en esta GPU.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -12991,35 +13043,35 @@ para previsualizarlo y marcar In / Out.</source>
     </message>
     <message>
         <location line="+28"/>
-        <location line="+1919"/>
+        <location line="+1941"/>
         <source>Carta de ajuste</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1919"/>
-        <location line="+1919"/>
+        <location line="-1941"/>
+        <location line="+1941"/>
         <source>Generada · %1×%2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1912"/>
+        <location line="-1934"/>
         <source>Efecto desconocido: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+1912"/>
+        <location line="+1934"/>
         <source>Insignia</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1912"/>
-        <location line="+1912"/>
+        <location line="-1934"/>
+        <location line="+1934"/>
         <source>Generada · 640×360 · transparencia</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1844"/>
+        <location line="-1866"/>
         <source>la aplicación se cerró</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13148,18 +13200,17 @@ para previsualizarlo y marcar In / Out.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../preview_worker.cpp" line="+342"/>
-        <location filename="../preview_worker_menu.cpp" line="+163"/>
+        <location filename="../preview_worker.cpp" line="+370"/>
         <source>%1 no está en el disco.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+50"/>
         <source>No se pudo añadir %1 a la línea de tiempo.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+52"/>
+        <location line="+17"/>
         <source>El cabezal no está dentro del clip: no hay nada que dividir.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13537,7 +13588,7 @@ para previsualizarlo y marcar In / Out.</source>
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../preview_worker_menu.cpp" line="-87"/>
+        <location filename="../preview_worker_menu.cpp" line="+76"/>
         <source>%n clip(s) copiado(s). ⌘V los pega en el cabezal.</source>
         <translation type="unfinished">
             <numerusform></numerusform>
@@ -13545,7 +13596,7 @@ para previsualizarlo y marcar In / Out.</source>
         </translation>
     </message>
     <message>
-        <location line="+178"/>
+        <location line="+156"/>
         <source>«%1» no es un archivo: solo se puede quitar de la biblioteca.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13851,7 +13902,7 @@ para previsualizarlo y marcar In / Out.</source>
 <context>
     <name>dcore::studio::StudioController</name>
     <message>
-        <location filename="../studio_controller.cpp" line="+107"/>
+        <location filename="../studio_controller.cpp" line="+109"/>
         <source>Seguimiento: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13887,7 +13938,7 @@ para previsualizarlo y marcar In / Out.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+309"/>
+        <location line="+340"/>
         <source>Idioma: %1. Se aplica al reiniciar la app.</source>
         <translation type="unfinished"></translation>
     </message>
