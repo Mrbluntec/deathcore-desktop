@@ -911,6 +911,30 @@ int main(int argc, char** argv) {
         }
     }
 
+    // ── 10. el contrato de los BITRATES que consume la orden de la IA ─────
+    // La orden `export_audio` (app/studio/commands_builtin.cpp) no calcula
+    // bitrates: pasa la calidad del proyecto (0 normal · 1 alta · 2 máxima)
+    // al exportador y el exportador la traduce. Ese contrato se comprueba
+    // AQUÍ, en la capa que lo cumple: si el mapeo se moviera, la orden
+    // prometería una calidad que el archivo no tiene.
+    {
+        ExportSettings s;
+        s.format = "mp3";
+        s.quality = 0; check(exportBitrate(s) == 128000, "el MP3 normal son 128 kb/s (" + std::to_string(exportBitrate(s)) + ")");
+        s.quality = 1; check(exportBitrate(s) == 192000, "el MP3 de calidad alta son 192 kb/s (" + std::to_string(exportBitrate(s)) + ")");
+        s.quality = 2; check(exportBitrate(s) == 320000, "el MP3 de calidad máxima son 320 kb/s (" + std::to_string(exportBitrate(s)) + ")");
+        // El WAV es PCM 24-bit estéreo a 48 kHz: sin pérdida, sin bitrate que
+        // negociar (2.304 Mb/s). La calidad no lo cambia.
+        ExportSettings w;
+        w.format = "wav";
+        w.quality = 0;
+        const int64_t wavNormal = exportBitrate(w);
+        w.quality = 2;
+        check(wavNormal == exportBitrate(w) && wavNormal == 48000 * 2 * 24,
+              "el WAV es PCM 24-bit estéreo a 48 kHz y no depende de la calidad (" +
+                  std::to_string(wavNormal) + " b/s)");
+    }
+
     std::filesystem::remove_all(carpeta, ec);
     std::printf("dcore_export_tests: %d comprobaciones, %d fallos\n", g_checks, g_fail);
     return g_fail ? 1 : 0;

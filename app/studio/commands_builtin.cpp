@@ -1709,7 +1709,8 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
     R.add({"export_video", "Exportar video", "Exportar e importar",
            "Exporta el proyecto completo en la carpeta de exportación (1080 en el lado corto). Formatos: h264, hevc, prores (ProRes 4444 con alfa) o png (secuencia de imágenes). "
            "Con loudness=true el audio se normaliza a un nivel de sonoridad (EBU R128): -14 LUFS para redes, -16 para música, -23 para podcast. "
-           "Se mide el programa antes de exportar y se ajusta sin saturar.",
+           "Se mide el programa antes de exportar y se ajusta sin saturar. "
+           "Para exportar SOLO el audio usa export_audio, no esta orden.",
            {P("quality", "string", "calidad", false, {"normal", "alta", "maxima"}), P("name", "string", "nombre del archivo, sin extensión"),
             P("work_area", "boolean", "solo el área de trabajo (si hay una)"),
             P("loudness", "boolean", "normalizar la sonoridad del audio"),
@@ -1738,6 +1739,63 @@ void registerBuiltinCommands(Commands& R, StudioController& S) {
                                 {"start", a.value("work_area").toBool() && s->workEnd() > 0 ? s->workStart() : 0.0},
                                 {"end", a.value("work_area").toBool() && s->workEnd() > 0 ? s->workEnd() : 0.0}};
                if (a.value("loudness").toBool() && !sequence) {
+                   const double target = a.contains("loudness_target") ? a.value("loudness_target").toDouble() : -14.0;
+                   if (target > 0) return Commands::fail(QObject::tr("El objetivo de sonoridad va en LUFS negativos (−14, −16, −23)."));
+                   opts["loudness"] = true;
+                   opts["loudnessTarget"] = target;
+               }
+               s->startExport(opts);
+               return Commands::ok({{"path", path}});
+           }});
+
+    // El SOLO AUDIO tiene su propia orden: exportar el audio por una orden
+    // que se llama «export_video» es una mentira de nombre (y con la
+    // extensión .mp4 sería un archivo roto). Esta prepara las opciones y
+    // llama al MISMO exportador que el diálogo de exportar —el que decide
+    // el códec, el bitrate y la sonoridad—; aquí no se duplica nada de eso.
+    R.add({"export_audio", "Exportar solo el audio", "Exportar e importar",
+           "Exporta SOLO el audio del proyecto, sin video: «wav» (PCM 24-bit estéreo, 48 kHz, sin pérdida) o «mp3» (MPEG-1 Layer III, 48 kHz, 128/192/320 kb/s según la calidad). "
+           "Para audio usa esta orden, no export_video (esa exporta video). "
+           "Con loudness=true el audio se normaliza a un nivel de sonoridad (EBU R128): -14 LUFS para redes, -16 para música, -23 para podcast; se mide el programa antes de exportar y se ajusta sin saturar. "
+           "Pedir loudness_target ya implica la normalización (el objetivo va en LUFS negativos). "
+           "Con work_area=true sale solo el tramo del área de trabajo. "
+           "Si el FFmpeg de esta máquina no lleva codificador MP3 (ni libmp3lame ni shine), la orden falla con un mensaje claro en vez de dejar un archivo roto.",
+           {P("format", "string", "formato del archivo de audio", false, {"wav", "mp3"}),
+            P("name", "string", "nombre del archivo, sin extensión"),
+            P("quality", "string", "calidad", false, {"normal", "alta", "maxima"}),
+            P("work_area", "boolean", "solo el área de trabajo (si hay una)"),
+            P("loudness", "boolean", "normalizar la sonoridad del audio"),
+            P("loudness_target", "number", "objetivo en LUFS (-14 redes, -16 música, -23 podcast)")},
+           Agent,
+           [s](const QVariantMap& a) {
+               if (s->exporting()) return Commands::fail(QObject::tr("Ya hay una exportación en curso."));
+               const QString fmt = a.value("format", "wav").toString();
+               if (fmt != QLatin1String("wav") && fmt != QLatin1String("mp3"))
+                   return Commands::fail(QObject::tr("El formato del audio debe ser «wav» o «mp3»."));
+               // El códec MP3 no se da por hecho: depende de cómo se compiló
+               // el FFmpeg. Si no hay ninguno, se dice AHORA (con el mensaje
+               // que dice qué recompilar) y no al final de la exportación.
+               if (fmt == QLatin1String("mp3") && s->exportMp3Encoder().isEmpty())
+                   return Commands::fail(QObject::tr(
+                       "Este FFmpeg no lleva codificador MP3 (ni libmp3lame ni shine): recompílalo con --enable-libmp3lame "
+                       "(LAME es LGPL-2.0) para poder exportar MP3."));
+               QString name = a.value("name").toString().trimmed();
+               if (name.isEmpty()) name = s->projectName() + QDateTime::currentDateTime().toString(QStringLiteral("_yyyyMMdd_HHmm"));
+               name.replace(QRegularExpression(QStringLiteral("[/\\\\:]")), QStringLiteral("-"));
+               // La extensión la manda el formato: .wav o .mp3. Nunca .mp4.
+               const QString path =
+                   QDir(s->defaultExportFolder()).filePath(name + (fmt == QLatin1String("mp3") ? QStringLiteral(".mp3")
+                                                                                          : QStringLiteral(".wav")));
+               const QString q = a.value("quality", "alta").toString();
+               const bool workArea = a.value("work_area").toBool() && s->workEnd() > 0;
+               QVariantMap opts{{"path", path}, {"format", fmt}, {"fps", s->fps()},
+                                {"quality", q == "normal" ? 0 : q == "maxima" ? 2 : 1}, {"audio", true},
+                                {"start", workArea ? s->workStart() : 0.0},
+                                {"end", workArea ? s->workEnd() : 0.0}};
+               if (a.value("loudness").toBool() || a.contains("loudness_target")) {
+                   // Un objetivo pedido SIN loudness=true ya es una petición de
+                   // normalización: ignorarlo en silencio haría creer al agente
+                   // que normalizó el archivo cuando no lo hizo.
                    const double target = a.contains("loudness_target") ? a.value("loudness_target").toDouble() : -14.0;
                    if (target > 0) return Commands::fail(QObject::tr("El objetivo de sonoridad va en LUFS negativos (−14, −16, −23)."));
                    opts["loudness"] = true;

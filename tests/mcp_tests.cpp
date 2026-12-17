@@ -289,6 +289,16 @@ void testStdio(const std::string& appPath, const QTemporaryDir& work) {
         toolCall(31, QStringLiteral("describe_command"), {{"command", "set_blend_mode"}}),
         request(32, QStringLiteral("resources/list")),
         request(33, QStringLiteral("ping")),
+        // La orden de SOLO AUDIO: tiene que estar en el registro con su
+        // esquema, y sus errores tienen que explicarse (un formato que no
+        // existe, un objetivo de sonoridad con el signo cambiado, un
+        // parámetro inventado). NINGUNA de estas llamadas exporta nada: las
+        // tres fallan antes de tocar el exportador.
+        toolCall(34, QStringLiteral("describe_command"), {{"command", "export_audio"}}),
+        exec(35, QStringLiteral("export_audio"), {{"format", "ogg"}}),
+        exec(36, QStringLiteral("export_audio"), {{"format", "mp3"}, {"loudness_target", 14}}),
+        exec(37, QStringLiteral("export_audio"), {{"parametro_inventado", 1}}),
+        toolCall(38, QStringLiteral("describe_command"), {{"command", "export_video"}}),
     };
     QByteArray input;
     for (const QJsonObject& r : reqs) input += rpcLine(r);
@@ -372,7 +382,39 @@ void testStdio(const std::string& appPath, const QTemporaryDir& work) {
         "describe_command da el esquema de parámetros", head(r.raw.value(31)));
     expectHas(r, 32, "resources/list anuncia el registro", "deathcore://commands");
     report(r.obj.value(33).contains("result"), "ping responde", head(r.raw.value(33)));
-    report(r.lines == 33, "una respuesta por petición con id (" + std::to_string(r.lines) + " de 33)");
+
+    // ── la orden de SOLO AUDIO ──────────────────────────────────────────
+    // El agente tiene que poder exportar el audio (WAV/MP3) por su cuenta:
+    // la orden está en el registro, con su esquema, y se explica.
+    expectHas(r, 30, "list_commands incluye export_audio", "export_audio");
+    {
+        const QJsonObject audio = toolText(r.obj.value(34)).object();
+        const QJsonObject props = audio.value("schema").toObject().value("properties").toObject();
+        QStringList faltan;
+        for (const char* p : {"format", "name", "quality", "work_area", "loudness", "loudness_target"})
+            if (!props.contains(QString::fromLatin1(p))) faltan << p;
+        report(faltan.isEmpty(),
+            "describe_command export_audio da los seis parámetros (format, name, quality, work_area, loudness, "
+            "loudness_target)",
+            "faltan: " + faltan.join(", ").toStdString());
+        const QString desc = audio.value("description").toString();
+        report(desc.contains(QStringLiteral("wav")) && desc.contains(QStringLiteral("mp3")) &&
+                   desc.contains(QStringLiteral("export_video")),
+            "la descripción de export_audio dice los formatos y que el video va en export_video", desc.toStdString());
+        report(props.value(QStringLiteral("format")).toObject().value("type").toString() == QLatin1String("string"),
+            "el parámetro format de export_audio es una cadena", head(r.raw.value(34)));
+    }
+    // export_video NO es la orden del audio: se remite a export_audio.
+    {
+        const QString desc = toolText(r.obj.value(38)).object().value("description").toString();
+        report(desc.contains(QStringLiteral("export_audio")),
+            "la descripción de export_video remite a export_audio para el audio", desc.toStdString());
+    }
+    expectHas(r, 35, "export_audio rechaza un formato que no existe", "no es válido para format");
+    expectHas(r, 36, "export_audio exige un objetivo de sonoridad en LUFS negativos", "LUFS negativos");
+    expectHas(r, 37, "export_audio rechaza un parámetro inventado", "parámetro desconocido");
+
+    report(r.lines == 38, "una respuesta por petición con id (" + std::to_string(r.lines) + " de 38)");
 
     if (g_fail > 0) std::cout << "--- stderr del servidor ---\n" << run.err.right(1500).toStdString() << "\n";
     QFile::remove(insideShot);
