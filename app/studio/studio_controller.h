@@ -36,6 +36,12 @@ class StudioController : public QObject, public HistoryBridge {
     Q_PROPERTY(bool layerMode READ layerMode NOTIFY layerModeChanged)
     Q_PROPERTY(double workStart READ workStart NOTIFY timelineMetaChanged)
     Q_PROPERTY(double workEnd READ workEnd NOTIFY timelineMetaChanged)
+    // ¿Se está escribiendo en un campo de texto? La ventana publica el
+    // estado (ella sabe qué objeto tiene el foco) y el puente decide si ese
+    // objeto es un campo de texto (text_editing.h). Los atajos que tocan el
+    // área de trabajo (y el resto de los de la línea de tiempo) se apartan
+    // mientras se escribe, para no limpiar el rango en silencio.
+    Q_PROPERTY(bool textEditing READ textEditing WRITE setTextEditing NOTIFY textEditingChanged)
     Q_PROPERTY(QVariantList markers READ markers NOTIFY timelineMetaChanged)
     Q_PROPERTY(double position READ position NOTIFY positionChanged)       // µs
     Q_PROPERTY(int scopeRev READ scopeRev NOTIFY scopesChanged)
@@ -126,6 +132,12 @@ public:
     bool layerMode() const { return layerMode_; }
     double workStart() const { return meta_.value("workStart").toDouble(); }
     double workEnd() const { return meta_.value("workEnd").toDouble(); }
+    bool textEditing() const { return textEditing_; }
+    Q_INVOKABLE void setTextEditing(bool on);
+    // ¿El objeto con el foco es un campo de texto? (QML: TextInput, TextEdit
+    // y TextField.) Lo pregunta la interfaz, que es quien sabe qué objeto
+    // tiene el foco DENTRO de la ventana.
+    Q_INVOKABLE bool isTextEditingObject(QObject* obj) const;
     QVariantList markers() const { return meta_.value("markers").toList(); }
     Q_INVOKABLE void setWorkArea(double startUs, double endUs);
     Q_INVOKABLE void setMarkers(const QVariantList& markers);
@@ -484,6 +496,7 @@ signals:
     void scopesChanged();
     void layerModeChanged();
     void timelineMetaChanged();                    // nuevas imágenes en image://fx/scope_* (scopeRev cambia)
+    void textEditingChanged();
     void scopesStats(int seq, const QVariantMap& stats);
     void notice(const QString& text, bool isError);
     void thumbsChanged();
@@ -686,6 +699,8 @@ private:
     bool engineReady_ = false, playing_ = false, canUndo_ = false, canRedo_ = false;
     QString engineInfo_, error_;
     qint64 position_ = 0, duration_ = 0;
+    // ¿Se está escribiendo? (lo pone Main.qml; lo consultan los atajos.)
+    bool textEditing_ = false;
     double fps_ = 30, renderMs_ = 0;
     bool floatWorkspace_ = false;
     bool ducking_ = false;

@@ -84,11 +84,19 @@ Rectangle {
     // ── atajos estilo Adobe Premiere (modo Pistas) ───────────────────
     // Q = recorta borde izquierdo del clip seleccionado hasta el cabezal
     // W = recorta borde derecho del clip seleccionado hasta el cabezal
+    //
+    // Los atajos de la línea de tiempo sólo viven cuando la vista de pistas
+    // está a la vista (las pestañas «Marcadores» o «Subtítulos» la tapan) y
+    // cuando no se está escribiendo en un campo de texto: si no, I / O
+    // marcaban el área de trabajo y Ctrl+Shift+I la limpiaba en silencio
+    // mientras la persona escribía en el Inspector o en un renombrado.
+    readonly property bool tracksView: tl.viewMode === "timeline" && !Studio.layerMode
+    readonly property bool shortcutsLive: tl.tracksView && !Studio.textEditing
     function _sel() { const c = Project.find(tl.selectedClipId); return c ? c.clip : null }
-    Shortcut { enabled: !Studio.layerMode && tl.selectedClipId > 0; sequences: ShortcutRegistry.sequences("timeline.trimIn"); onActivated: { Studio.beginGesture(); if (tl._sel()) Studio.trimClip(tl.selectedClipId, true, Studio.position); Studio.endGesture(true) } }
-    Shortcut { enabled: !Studio.layerMode && tl.selectedClipId > 0; sequences: ShortcutRegistry.sequences("timeline.trimOut"); onActivated: { Studio.beginGesture(); if (tl._sel()) Studio.trimClip(tl.selectedClipId, false, Studio.position); Studio.endGesture(true) } }
+    Shortcut { enabled: tl.shortcutsLive && tl.selectedClipId > 0; sequences: ShortcutRegistry.sequences("timeline.trimIn"); onActivated: { Studio.beginGesture(); if (tl._sel()) Studio.trimClip(tl.selectedClipId, true, Studio.position); Studio.endGesture(true) } }
+    Shortcut { enabled: tl.shortcutsLive && tl.selectedClipId > 0; sequences: ShortcutRegistry.sequences("timeline.trimOut"); onActivated: { Studio.beginGesture(); if (tl._sel()) Studio.trimClip(tl.selectedClipId, false, Studio.position); Studio.endGesture(true) } }
     // Ctrl+B = cortar (split) en la posición del cabezal
-    Shortcut { enabled: !Studio.layerMode; sequences: ShortcutRegistry.sequences("timeline.split"); onActivated: Studio.split(tl.selectedClipId) }
+    Shortcut { enabled: tl.shortcutsLive; sequences: ShortcutRegistry.sequences("timeline.split"); onActivated: Studio.split(tl.selectedClipId) }
 
     // ── el área de trabajo (In/Out), como en Premiere ────────────────
     // I / O = marcar el punto en el cabezal · Shift+I / Shift+O = moverlo
@@ -136,12 +144,12 @@ Rectangle {
     function clearWorkIn() { tl.setWorkRange(0, tl.workEndNow) }
     function clearWorkOut() { tl.setWorkRange(tl.workStartNow, Studio.duration) }
 
-    Shortcut { enabled: !Studio.layerMode; sequences: ShortcutRegistry.sequences("timeline.workMarkIn"); onActivated: tl.markWorkIn() }
-    Shortcut { enabled: !Studio.layerMode; sequences: ShortcutRegistry.sequences("timeline.workMarkOut"); onActivated: tl.markWorkOut() }
-    Shortcut { enabled: !Studio.layerMode; sequences: ShortcutRegistry.sequences("timeline.workMoveIn"); onActivated: tl.moveWorkIn() }
-    Shortcut { enabled: !Studio.layerMode; sequences: ShortcutRegistry.sequences("timeline.workMoveOut"); onActivated: tl.moveWorkOut() }
-    Shortcut { enabled: !Studio.layerMode; sequences: ShortcutRegistry.sequences("timeline.workClearIn"); onActivated: tl.clearWorkIn() }
-    Shortcut { enabled: !Studio.layerMode; sequences: ShortcutRegistry.sequences("timeline.workClearOut"); onActivated: tl.clearWorkOut() }
+    Shortcut { enabled: tl.shortcutsLive; sequences: ShortcutRegistry.sequences("timeline.workMarkIn"); onActivated: tl.markWorkIn() }
+    Shortcut { enabled: tl.shortcutsLive; sequences: ShortcutRegistry.sequences("timeline.workMarkOut"); onActivated: tl.markWorkOut() }
+    Shortcut { enabled: tl.shortcutsLive; sequences: ShortcutRegistry.sequences("timeline.workMoveIn"); onActivated: tl.moveWorkIn() }
+    Shortcut { enabled: tl.shortcutsLive; sequences: ShortcutRegistry.sequences("timeline.workMoveOut"); onActivated: tl.moveWorkOut() }
+    Shortcut { enabled: tl.shortcutsLive; sequences: ShortcutRegistry.sequences("timeline.workClearIn"); onActivated: tl.clearWorkIn() }
+    Shortcut { enabled: tl.shortcutsLive; sequences: ShortcutRegistry.sequences("timeline.workClearOut"); onActivated: tl.clearWorkOut() }
 
     // ── pestañas de composición (como After Effects) ─────────────────
     // Cada composición abierta (doble clic en un clip de precomposición) es una
@@ -802,7 +810,7 @@ Rectangle {
         }
 
         ColumnLayout {
-            visible: tl.viewMode === "timeline" && !Studio.layerMode
+            visible: tl.tracksView
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: 0

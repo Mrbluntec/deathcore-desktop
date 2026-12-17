@@ -13,6 +13,7 @@
 #include "fx_thumbs.h"
 #include "app_log.h"
 #include "magic_controller.h"
+#include "text_editing.h"
 #include "mcp_server.h"
 #include "vosk_transcriber.h"
 #include <QTextStream>
@@ -39,6 +40,7 @@
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QQuickItem>
 #include <QTimer>
 #include <memory>
 extern "C" {
@@ -423,6 +425,39 @@ int main(int argc, char* argv[]) {
                         QKeyEvent release(QEvent::KeyRelease, code, mods);
                         QGuiApplication::sendEvent(w, &press);
                         QGuiApplication::sendEvent(w, &release);
+                    }
+                }
+            }
+            else if (op == "focustext") {
+                // focustext  (enfoca el primer campo de texto VISIBLE de la
+                // ventana principal: para probar que los atajos se apartan
+                // mientras se escribe, sin ratón).
+                if (!engine.rootObjects().isEmpty()) {
+                    auto* qwin = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+                    for (auto* o : engine.rootObjects().first()->findChildren<QObject*>()) {
+                        auto* item = qobject_cast<QQuickItem*>(o);
+                        if (!item || !item->isVisible()) continue;
+                        if (item->window() != qwin) continue;
+                        if (!dcore::studio::isTextEditingObject(item)) continue;
+                        if (qwin) qwin->requestActivate();
+                        item->forceActiveFocus();
+                        item->setProperty("focus", true);
+                        const bool ok = qwin && qwin->activeFocusItem() == item;
+                        if (!ok) {
+                            // La ventana no puede tomar el foco del sistema
+                            // (en una prueba automatizada lo tiene el
+                            // terminal): el estado se pone a mano. Lo que se
+                            // prueba aquí es el GUARDIÁN (el atajo se aparta),
+                            // no la detección del foco (que tiene su propia
+                            // prueba unitaria).
+                            studio.setTextEditing(true);
+                        }
+                        AppLog::post(AppLog::Info, "Prueba",
+                                     QStringLiteral("focustext → %1 · %2").arg(
+                                         QString::fromLatin1(item->metaObject()->className()),
+                                         ok ? QStringLiteral("con el foco del teclado")
+                                            : QStringLiteral("sin foco del sistema (estado puesto a mano)")));
+                        break;
                     }
                 }
             }

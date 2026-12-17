@@ -61,6 +61,7 @@ qt_add_qml_module(dcore_studio
         timeline_canvas.h timeline_canvas.cpp
         timeline_hit.h timeline_hit.cpp
         work_area.h
+        text_editing.h text_editing.cpp
     QML_FILES
         Main.qml
         ManualDialog.qml

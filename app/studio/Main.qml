@@ -90,11 +90,21 @@ ApplicationWindow {
     // mueven la posición del clip. Un píxel de la composición por pulsación y
     // con ⇧, diez.
     function isTextEditing() {
-        const it = win.contentItem.activeFocusItem
-        if (!it) return false
-        const n = it.toString()
-        return n.indexOf("TextInput") >= 0 || n.indexOf("TextEdit") >= 0
+        // OJO: el objeto con el foco es `win.activeFocusItem` (la ventana),
+        // NO `win.contentItem.activeFocusItem`: el contentItem no es la raíz
+        // del ámbito de foco (los paneles tienen el suyo), así que su
+        // activeFocusItem era SIEMPRE null y esta comprobación no protegía
+        // de nada (Ctrl+Z, Z, Supr… se disparaban mientras se escribía).
+        const it = win.activeFocusItem
+        return it ? Studio.isTextEditingObject(it) : false
     }
+    // El estado de edición de texto, publicado para toda la app: los atajos
+    // de la línea de tiempo lo consultan (Studio.textEditing) para no
+    // dispararse mientras se escribe (Ctrl+Shift+I limpia el área de trabajo:
+    // no puede pasar mientras la persona escribe en el Inspector o en un
+    // renombrado).
+    readonly property bool textEditingNow: win.isTextEditing()
+    onTextEditingNowChanged: Studio.setTextEditing(win.textEditingNow)
     function isModalOpen() {
         return palette.visible || welcome.visible || help.visible || transitions.visible
             || exportDialog.visible || settings.visible || manual.visible || compDialog.visible
@@ -260,6 +270,7 @@ ApplicationWindow {
     onVisibleChanged: Qt.callLater(ensureNativeMenu)
     Component.onCompleted: {
         restoreWindowGeometry()
+        Studio.setTextEditing(win.textEditingNow)
         Qt.callLater(ensureNativeMenu)
         // La bienvenida, solo la PRIMERA vez (se recuerda en los ajustes).
         // Hay que esperar a que la ventana esté visible: si no, el diálogo

@@ -7,6 +7,7 @@
 #include "fx_thumbs.h"
 #include "expressions.h"
 #include "app_log.h"
+#include "text_editing.h"
 #include "work_area.h"
 #include <QDateTime>
 #include <QDir>
@@ -673,6 +674,21 @@ void StudioController::setWorkArea(double s, double e) {
     meta_["workEnd"] = ne;
     emit timelineMetaChanged();
     emit reqWorkArea(qint64(ns), qint64(ne));
+}
+
+// El estado de edición de texto: lo pone la interfaz (que sabe qué objeto
+// tiene el foco dentro de la ventana) y lo consultan los atajos de la línea
+// de tiempo.
+void StudioController::setTextEditing(bool on) {
+    if (textEditing_ == on) return;
+    textEditing_ = on;
+    emit textEditingChanged();
+}
+
+bool StudioController::isTextEditingObject(QObject* obj) const {
+    // La función libre de text_editing.h (no esta misma: se llamaría a sí
+    // misma).
+    return ::dcore::studio::isTextEditingObject(obj);
 }
 void StudioController::setMarkers(const QVariantList& m) {
     QVariantList sorted = m;

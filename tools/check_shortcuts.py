@@ -54,6 +54,17 @@ LITERAL = re.compile(r'(?<![\w.])sequences?\s*:\s*(?:"[^"]*"|\[[^\]]*\])')
 # saber qué grupo es.
 SCOPES = {"general", "linea", "capas", "log"}
 
+# Los atajos de la línea de tiempo que TOCAN el proyecto (recortar, dividir,
+# área de trabajo). Sólo pueden dispararse con la vista de pistas a la vista y
+# sin que se esté escribiendo: si no, «Ctrl+Shift+I» limpiaba el área de
+# trabajo en silencio mientras la persona escribía en el Inspector.
+GUARDED = {
+    "timeline.trimIn", "timeline.trimOut", "timeline.split",
+    "timeline.workMarkIn", "timeline.workMarkOut",
+    "timeline.workMoveIn", "timeline.workMoveOut",
+    "timeline.workClearIn", "timeline.workClearOut",
+}
+
 # Modificadores y teclas que QKeySequence entiende.
 MODIFIERS = {"Ctrl", "Alt", "Shift", "Meta"}
 KEYS = {
@@ -172,6 +183,11 @@ def main() -> int:
                 used.setdefault(sid, []).append(f"{rel}:{line}")
                 if sid not in entries:
                     problems.append(f"{rel}:{line} usa «{sid}», que no está en el registro")
+                elif sid in GUARDED and not ("textEditing" in block or "shortcutsLive" in block):
+                    problems.append(
+                        f"{rel}:{line} es un atajo que toca el proyecto («{sid}») y no "
+                        f"comprueba que no se esté escribiendo (le falta el guardián "
+                        f"Studio.textEditing o «shortcutsLive»): se dispararía mientras se escribe")
             pos = end + 1
 
     # ── Los dos lados ─────────────────────────────────────────────────────
@@ -181,6 +197,37 @@ def main() -> int:
     for sid in sorted(used):
         if len(used[sid]) > 1:
             problems.append(f"el atajo «{sid}» está enlazado {len(used[sid])} veces: {', '.join(used[sid])}")
+
+    # ── El guardián de los atajos de la línea de tiempo ────────────────────
+    # La vista de pistas (y sólo ella) es la que tiene los atajos; y no
+    # mientras se escribe. Las dos condiciones viven en una propiedad (el
+    # guardián): si alguien la quita, el atajo vuelve a dispararse con el
+    # texto enfocado o en las pestañas de Marcadores/Subtítulos.
+    tl_path = root / "app/studio/TimelinePanel.qml"
+    if tl_path.is_file():
+        tl = tl_path.read_text(encoding="utf-8")
+        m = re.search(r"property\s+bool\s+shortcutsLive\s*:\s*([^\n]+)", tl)
+        if not m:
+            problems.append("app/studio/TimelinePanel.qml no declara el guardián «shortcutsLive»")
+        else:
+            guard = m.group(1)
+            if "Studio.textEditing" not in guard:
+                problems.append(
+                    "app/studio/TimelinePanel.qml: el guardián «shortcutsLive» no "
+                    "comprueba que no se esté escribiendo (Studio.textEditing)")
+            if "tracksView" not in guard:
+                problems.append(
+                    "app/studio/TimelinePanel.qml: el guardián «shortcutsLive» no "
+                    "comprueba que la vista de pistas esté a la vista (tracksView)")
+        m = re.search(r"property\s+bool\s+tracksView\s*:\s*([^\n]+)", tl)
+        if not m:
+            problems.append("app/studio/TimelinePanel.qml no declara «tracksView»")
+        else:
+            vis = m.group(1)
+            if "viewMode" not in vis or "layerMode" not in vis:
+                problems.append(
+                    "app/studio/TimelinePanel.qml: «tracksView» tiene que mirar la "
+                    "pestaña (viewMode) y el modo capas (layerMode)")
 
     # ── El diálogo ────────────────────────────────────────────────────────
     dlg_path = root / DIALOG
