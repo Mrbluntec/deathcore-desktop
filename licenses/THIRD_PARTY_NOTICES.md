@@ -42,7 +42,9 @@ Layer III. LAME es LGPL-2.0 (NO es GPL), así que entra en la compilación LGPL
 sin tocar `--enable-gpl`.
 
 - Licencia: GNU Lesser General Public License v2.0 o posterior (LAME) y v2.1
-  (mpg123, que es la biblioteca de la que LAME depende para leer MP3).
+  (mpg123, que es la biblioteca de la que LAME depende para leer MP3). El texto
+  de la LGPL v2.0 que acompaña a LAME va en `COPYING.LAME.LGPLv2.0`; el de la
+  v2.1 (FFmpeg y mpg123) en `COPYING.LGPLv2.1`.
 - §4: ambas se distribuyen ENLAZADAS DINÁMICAMENTE y como archivos aparte
   (`Contents/Frameworks/libmp3lame.0.dylib` y `libmpg123.0.dylib`), de modo
   que el usuario puede sustituirlas por su propia versión; nada de este
