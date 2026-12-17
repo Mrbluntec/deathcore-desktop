@@ -1,9 +1,9 @@
 {
   "maquina": "Mac Apple Silicon (M3 Pro) · Qt 6.11.2 (aqt) · MoltenVK · Vulkan por Homebrew",
-  "commit_verificado": "af80850 (app construida en 743f410; el commit af80850 solo arregla dos guiones)",
+  "commit_verificado": "0b5a6f1",
   "fecha": "2026-12-17",
-  "pruebas": "42/42 suites con DCORE_REQUIRE_GPU=1 (incluye la nueva dcore_timeline_work_tests: el tirador no tapa los clips, el mínimo es un fotograma y el arrastre mueve lo pintado) · golden 120/120 · atajos 83/83 · capas ok · traducciones ok · APP INSTALADA verificada en vivo por MCP: initialize OK, 181 órdenes, set_work_area presente, export_video con tramo",
-  "artefactos": "~/DeathcoreDist/macos/Deathcore Studio.app + DeathcoreStudio-1.1.0.dmg (empaquetado fuera del exFAT)",
-  "en_su_sistema": "/Applications/Deathcore Studio.app 1.1.0 (firma ad-hoc verificada; MCP HTTP :47930 respondiendo con 181 órdenes; copia anterior 20261217-160815 a la Papelera)",
-  "accion_pendiente": "Windows: falta compilar y probar los commits de código compartido (ver py tools/paridad.py). El In/Out arrastrable y la inserción por rango están verificados SOLO en macOS."
+  "pruebas": "42/42 suites con DCORE_REQUIRE_GPU=1 · golden 120/120 · atajos 83/83 · capas ok · traducciones ok · APP INSTALADA verificada en vivo por MCP: 182 órdenes (export_audio incluida), export real desde /Applications sobre el proyecto real: MP3 219,288 s a 192 kb/s (48 kHz estéreo) y WAV 219,285 s PCM 24 bits",
+  "artefactos": "~/DeathcoreDist/macos/Deathcore Studio.app (196M) + DeathcoreStudio-1.1.0.dmg · FFmpeg LGPL recompilado con LAME (--enable-libmp3lame, sin --enable-gpl) para el MP3",
+  "en_su_sistema": "/Applications/Deathcore Studio.app 1.1.0 (firma ad-hoc verificada; MCP HTTP :47930 con 182 órdenes; copia anterior 20261217-174717 a la Papelera)",
+  "accion_pendiente": "Windows: falta compilar y probar los commits de código compartido (ver py tools/paridad.py). El In/Out arrastrable, la inserción por rango y el MP3 están verificados SOLO en macOS: el MP3 depende de que su FFmpeg precompilado traiga libmp3lame o shine (si no, falla con el mensaje que dice cómo activarlo)."
 }
