@@ -1,9 +1,9 @@
 {
   "maquina": "Mac Apple Silicon (M3 Pro) · Qt 6.11.2 (aqt) · MoltenVK · Vulkan por Homebrew",
-  "commit_verificado": "3ae2a66",
-  "fecha": "2026-12-11",
-  "pruebas": "41/41 suites con DCORE_REQUIRE_GPU=1 (incluye mcp, i18n, studio_ui, export) · golden 120/120 · atajos 77/77 · capas ok · traducciones ok · arranque real por MCP: color_match, texto 3D, formas y exportación H.264 1080p (240 fotogramas + AAC) verificados",
+  "commit_verificado": "af80850 (app construida en 743f410; el commit af80850 solo arregla dos guiones)",
+  "fecha": "2026-12-17",
+  "pruebas": "42/42 suites con DCORE_REQUIRE_GPU=1 (incluye la nueva dcore_timeline_work_tests: el tirador no tapa los clips, el mínimo es un fotograma y el arrastre mueve lo pintado) · golden 120/120 · atajos 83/83 · capas ok · traducciones ok · APP INSTALADA verificada en vivo por MCP: initialize OK, 181 órdenes, set_work_area presente, export_video con tramo",
   "artefactos": "~/DeathcoreDist/macos/Deathcore Studio.app + DeathcoreStudio-1.1.0.dmg (empaquetado fuera del exFAT)",
-  "en_su_sistema": "/Applications/Deathcore Studio.app 1.1.0 (firma estricta ok; MCP 181 órdenes; copia anterior a la Papelera)",
-  "accion_pendiente": ""
+  "en_su_sistema": "/Applications/Deathcore Studio.app 1.1.0 (firma ad-hoc verificada; MCP HTTP :47930 respondiendo con 181 órdenes; copia anterior 20261217-160815 a la Papelera)",
+  "accion_pendiente": "Windows: falta compilar y probar los commits de código compartido (ver py tools/paridad.py). El In/Out arrastrable y la inserción por rango están verificados SOLO en macOS."
 }
