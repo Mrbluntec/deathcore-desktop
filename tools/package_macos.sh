@@ -10,6 +10,14 @@
 # distribuir fuera de este Mac hace falta firmar con Developer ID y notarizar
 # (ver el final del script).
 set -euo pipefail
+# Este guion es de ZSH: usa los modificadores de ruta :A (ruta absoluta), :t
+# (nombre) y :t:r (nombre sin extensión). Con bash, `${0:A:h:h}` se interpreta
+# como un desplazamiento aritmético y falla con "A: unbound variable" — un
+# error que no dice nada del caso real. Se avisa aquí, antes de tocar nada.
+if [[ -z ${ZSH_VERSION:-} ]]; then
+    echo "Este guion es de zsh. Ejecútalo así: zsh tools/package_macos.sh --dmg" >&2
+    exit 2
+fi
 ROOT=${0:A:h:h}
 # BUILD admite el entorno (BUILD=/ruta cmake --build $BUILD): el repositorio
 # puede tener varios árboles de compilación y empaquetar el equivocado

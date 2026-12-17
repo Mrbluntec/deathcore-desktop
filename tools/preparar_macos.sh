@@ -85,7 +85,11 @@ DCORE_REQUIRE_GPU=1 ctest --test-dir "$BUILD" --output-on-failure
 DIST_MAC=${DIST:-$HOME/DeathcoreDist/macos}
 mkdir -p "$DIST_MAC"
 echo "== Empaquetando en $DIST_MAC"
-DIST="$DIST_MAC" BUILD="$BUILD" bash "$ROOT/tools/package_macos.sh" --dmg
+# OJO: package_macos.sh es de ZSH (usa los modificadores :A, :t y :t:r).
+# Invocado con bash, `${0:A:h:h}` se interpreta como un desplazamiento
+# aritmético y revienta con "A: unbound variable" — el fallo se veía como
+# si fuera de compilación, cuando el paquete no se había tocado.
+DIST="$DIST_MAC" BUILD="$BUILD" zsh "$ROOT/tools/package_macos.sh" --dmg
 
 APP="$DIST_MAC/Deathcore Studio.app"
 [[ -d "$APP" ]] || { echo "No se generó $APP" >&2; exit 1; }
