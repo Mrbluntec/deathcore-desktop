@@ -100,14 +100,12 @@ Rectangle {
     readonly property real workStartNow: hasWorkArea ? Studio.workStart : 0
     readonly property real workEndNow: hasWorkArea ? Studio.workEnd : Studio.duration
 
-    // Aplica un rango: lo acota a la composición, exige un fotograma y, si
-    // cubre toda la composición, vacía el área de trabajo (0, 0 = todo).
+    // Aplica un rango. La regla (acotado a la composición, mínimo de un
+    // fotograma DEL PROYECTO y vacío si el rango cubre la composición) está
+    // en work_area.h, en el puente: el lienzo, este panel y el motor comparten
+    // la MISMA regla (aquí no se duplica).
     function setWorkRange(a, b) {
-        a = Math.max(0, Math.min(a, Studio.duration))
-        b = Math.max(0, Math.min(b, Studio.duration))
-        if (b - a < frameUs) return
-        if (a <= 0 && b >= Studio.duration - 1) Studio.setWorkArea(0, 0)
-        else Studio.setWorkArea(a, b)
+        Studio.setWorkArea(a, b)
     }
     // Marcar: el punto va al cabezal; si rebasa al otro, lo empuja (los dos
     // nunca se cruzan).

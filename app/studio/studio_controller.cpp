@@ -7,6 +7,7 @@
 #include "fx_thumbs.h"
 #include "expressions.h"
 #include "app_log.h"
+#include "work_area.h"
 #include <QDateTime>
 #include <QDir>
 #include <QGuiApplication>
@@ -656,10 +657,22 @@ void StudioController::moveLayer(int from, int to) { emit reqMoveLayer(from, to)
 void StudioController::setSolo(const QVariantList& ids) { emit reqSolo(ids); }
 // optimistas: el valor se ve al instante; el worker confirma con timelineMetaChanged
 void StudioController::setWorkArea(double s, double e) {
-    if (e > 0) { meta_["workStart"] = std::max(0.0, s); meta_["workEnd"] = e; }
-    else { meta_["workStart"] = 0.0; meta_["workEnd"] = 0.0; }
+    double ns = 0.0;
+    double ne = 0.0;
+    if (e > 0.0) {
+        // Una sola regla (work_area.h): el lienzo, el panel y el motor
+        // comparten el mínimo (un fotograma DEL PROYECTO) y el acotado a la
+        // composición. Si el rango es inválido (más corto que un fotograma),
+        // no se toca nada.
+        WorkRange r;
+        if (!applyWorkRange(s, e, double(duration_), fps_, r)) return;
+        ns = r.startUs;
+        ne = r.endUs;
+    }
+    meta_["workStart"] = ns;
+    meta_["workEnd"] = ne;
     emit timelineMetaChanged();
-    emit reqWorkArea(qint64(s), qint64(e));
+    emit reqWorkArea(qint64(ns), qint64(ne));
 }
 void StudioController::setMarkers(const QVariantList& m) {
     QVariantList sorted = m;

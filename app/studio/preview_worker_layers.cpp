@@ -6,6 +6,7 @@
 // cierre de huecos) sigue igual: es solo cómo se organizan las pistas.
 #include "preview_worker.h"
 #include "app_log.h"
+#include "work_area.h"
 #include <algorithm>
 #include <atomic>
 
@@ -116,7 +117,11 @@ void PreviewWorker::setSolo(const QVariantList& ids) {
 // exportación. Los marcadores son puntos con nombre en la regla.
 void PreviewWorker::setWorkArea(qint64 startUs, qint64 endUs) {
     startUs = std::max<qint64>(0, startUs);
-    if (endUs > 0 && endUs - startUs < 40'000) endUs = startUs + 40'000;
+    // El suelo es UN fotograma DEL PROYECTO (work_area.h): el mismo mínimo
+    // que aplica el lienzo y el panel. Antes era 40 ms escritos a mano, que
+    // a 30 fps (33,3 ms por fotograma) ampliaba en silencio un rango que el
+    // lienzo daba por bueno.
+    endUs = workAreaFloorEnd(startUs, endUs, fps_);
     if (startUs == 0 && (endUs <= 0 || endUs >= duration_)) { startUs = 0; endUs = 0; }   // entera
     if (startUs == workStart_ && endUs == workEnd_) return;
     workStart_ = startUs; workEnd_ = endUs;
