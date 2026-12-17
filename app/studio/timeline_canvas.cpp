@@ -83,6 +83,11 @@ QString formatRulerTime(double sec) {
 constexpr double kEdgeHitPx = 7.0;
 constexpr double kKeyHitPx = 7.0;
 constexpr double kSnapThresholdPx = 8.0;
+// La franja que se puede agarrar alrededor de cada borde del área de
+// trabajo: en la regla es más ancha (la bandera es pequeña) y en las pistas
+// más estrecha (allí hay clips debajo).
+constexpr double kWorkRulerHitPx = 8.0;
+constexpr double kWorkTrackHitPx = 6.0;
 
 } // namespace
 
@@ -263,6 +268,25 @@ void TimelineCanvas::rebuildLayout() {
 
 TimelineCanvas::Hit TimelineCanvas::hitTest(const QPointF& pos) const {
     Hit h;
+    // 0. Los tiradores del área de trabajo (In/Out). Van por delante de todo:
+    //    son una franja estrecha alrededor de cada borde (en la regla, donde
+    //    está la bandera; y en las pistas, para poder agarrarlos sin subir a
+    //    la regla). Sin área de trabajo no hay tiradores: el rango es toda la
+    //    composición.
+    if (hasWorkArea()) {
+        const double wx0 = TimelineLayout::xOf(workStartNow(), pps_, scrollX_);
+        const double wx1 = TimelineLayout::xOf(workEndNow(), pps_, scrollX_);
+        const double margen = (pos.y() <= TimelineLayout::kRulerHeight) ? kWorkRulerHitPx : kWorkTrackHitPx;
+        if (std::abs(pos.x() - wx0) <= margen) {
+            h.kind = HitKind::WorkIn;
+            return h;
+        }
+        if (std::abs(pos.x() - wx1) <= margen) {
+            h.kind = HitKind::WorkOut;
+            return h;
+        }
+    }
+
     // 1. Regla y marcadores
     if (pos.y() <= TimelineLayout::kRulerHeight) {
         if (pos.y() <= 15.0) {
@@ -408,8 +432,10 @@ double TimelineCanvas::snapTime(double candidateUs, int ignoreClipId, bool* snap
     consider(0.0);
     consider(playheadUs_);
     if (workEndUs_ > 0.0) {
-        consider(workStartUs_);
-        consider(workEndUs_);
+        // El tirador que se arrastra no se engancha a sí mismo (si no, no
+        // se despegaría de su sitio); el otro extremo sí es un imán.
+        if (drag_.mode != DragMode::WorkIn) consider(workStartUs_);
+        if (drag_.mode != DragMode::WorkOut) consider(workEndUs_);
     }
     for (const QVariant& mv : markers_) {
         consider(mv.toMap().value(QStringLiteral("t")).toDouble());
@@ -430,6 +456,16 @@ double TimelineCanvas::snapTime(double candidateUs, int ignoreClipId, bool* snap
     return std::max(0.0, bestUs);
 }
 
+double TimelineCanvas::workStartNow() const {
+    if (drag_.mode == DragMode::WorkIn || drag_.mode == DragMode::WorkOut) return drag_.workStartUs;
+    return workStartUs_;
+}
+
+double TimelineCanvas::workEndNow() const {
+    if (drag_.mode == DragMode::WorkIn || drag_.mode == DragMode::WorkOut) return drag_.workEndUs;
+    return workEndUs_;
+}
+
 void TimelineCanvas::hoverMoveEvent(QHoverEvent* e) {
     if (drag_.mode != DragMode::None) return;
     const Hit h = hitTest(e->position());
@@ -445,6 +481,8 @@ void TimelineCanvas::hoverMoveEvent(QHoverEvent* e) {
     } else if (tool_ == QLatin1String("cut")) {
         setCursor(Qt::CrossCursor);
     } else if (h.kind == HitKind::ClipKeyframe || h.kind == HitKind::PropKeyframe) {
+        setCursor(Qt::SizeHorCursor);
+    } else if (h.kind == HitKind::WorkIn || h.kind == HitKind::WorkOut) {
         setCursor(Qt::SizeHorCursor);
     } else if (h.kind == HitKind::TrimLeft || h.kind == HitKind::TrimRight || h.kind == HitKind::RollEdge) {
         setCursor(Qt::SplitHCursor);
@@ -497,6 +535,24 @@ void TimelineCanvas::mousePressEvent(QMouseEvent* e) {
     // Clic en marcador de la regla
     if (h.kind == HitKind::Marker && h.markerIndex >= 0) {
         emit markerClicked(h.markerIndex, pos.x(), pos.y());
+        return;
+    }
+
+    // Tirador del área de trabajo (In/Out). NO es un gesto de edición: el
+    // área de trabajo vive fuera del historial de deshacer (se guarda en el
+    // .dcproj), así que aquí no hay beginGesture/endGesture.
+    if (h.kind == HitKind::WorkIn || h.kind == HitKind::WorkOut) {
+        drag_ = DragState{};
+        drag_.mode = (h.kind == HitKind::WorkIn) ? DragMode::WorkIn : DragMode::WorkOut;
+        drag_.workStartUs = workStartUs_;
+        drag_.workEndUs = workEndUs_;
+        drag_.startX = pos.x();
+        drag_.startY = pos.y();
+        drag_.lastX = pos.x();
+        drag_.lastY = pos.y();
+        drag_.pressUs = TimelineLayout::usOf(pos.x(), pps_, scrollX_);
+        autoscrollTimer_.start();
+        emit dragChanged();
         return;
     }
 
@@ -619,6 +675,13 @@ void TimelineCanvas::updateDrag(const QPointF& pos) {
         return;
     }
 
+    // El área de trabajo NO es una edición: se arrastra fuera del historial de
+    // deshacer, así que aquí no se abre ningún gesto.
+    if (drag_.mode == DragMode::WorkIn || drag_.mode == DragMode::WorkOut) {
+        updateWorkDrag(pos);
+        return;
+    }
+
     if (!drag_.moved) {
         if (std::hypot(pos.x() - drag_.startX, pos.y() - drag_.startY) < 3.0) return;
         drag_.moved = true;
@@ -698,6 +761,38 @@ void TimelineCanvas::updateDrag(const QPointF& pos) {
     update();
 }
 
+// ── el área de trabajo (In/Out) ────────────────────────────────────────────
+// El tirador que se arrastra marca el borde; el otro extremo se empuja si el
+// primero lo rebasa (los dos nunca se cruzan) y el rango mínimo es un
+// fotograma. El tiempo pasa por el imán (que ya engancha los bordes del área
+// de trabajo) y se ajusta al fotograma.
+void TimelineCanvas::updateWorkDrag(const QPointF& pos) {
+    const double cu = TimelineLayout::usOf(pos.x(), pps_, scrollX_);
+    bool snapped = false;
+    double guide = 0.0;
+    double t = snapTime(cu, -1, &snapped, &guide);
+    const double f = frameUs();
+    t = std::round(t / f) * f; // al fotograma
+    t = std::clamp(t, 0.0, durationUs_);
+
+    double s = drag_.workStartUs;
+    double e = drag_.workEndUs;
+    if (drag_.mode == DragMode::WorkIn) {
+        if (t >= e) e = std::min(durationUs_, t + f); // el In empuja el Out
+        s = std::min(t, e - f);
+    } else {
+        if (t <= s) s = std::max(0.0, t - f); // el Out empuja el In
+        e = std::max(t, s + f);
+    }
+    if (e - s < f) return; // rango mínimo: un fotograma
+
+    drag_.workStartUs = s;
+    drag_.workEndUs = e;
+    hasSnapGuide_ = snapped;
+    snapGuideUs_ = guide;
+    update();
+}
+
 void TimelineCanvas::mouseReleaseEvent(QMouseEvent* e) {
     if (e->button() != Qt::LeftButton || drag_.mode == DragMode::None) return;
     finishDrag(true);
@@ -730,6 +825,17 @@ void TimelineCanvas::finishDrag(bool commit) {
             if (!picked.isEmpty()) emit clipSelected(picked.first().toInt());
         }
         marqueeRect_ = QRectF();
+    } else if (drag_.mode == DragMode::WorkIn || drag_.mode == DragMode::WorkOut) {
+        // UNA señal al soltar. Si el rango cubre toda la composición, el área
+        // de trabajo se vacía (0, 0 = toda la composición), igual que en la
+        // vista de capas.
+        double s = drag_.workStartUs;
+        double e = drag_.workEndUs;
+        if (s <= 0.5 && e >= durationUs_ - 1.0) {
+            s = 0.0;
+            e = 0.0;
+        }
+        emit workAreaChanged(s, e);
     } else if (drag_.gestureOpen && S) {
         S->endGesture(commit);
     }
@@ -818,6 +924,7 @@ void TimelineCanvas::paint(QPainter* p) {
     p->setClipRect(QRectF(0, TimelineLayout::kRulerHeight, w, std::max(0.0, h - TimelineLayout::kRulerHeight)));
     paintTracks(p, w, h);
     paintSubRows(p, w, h);
+    paintWorkArea(p, w, h);
 
     if (drag_.mode == DragMode::Marquee && drag_.moved && !marqueeRect_.isNull()) {
         p->fillRect(marqueeRect_, QColor(kInteractive.red(), kInteractive.green(), kInteractive.blue(), 34));
@@ -843,13 +950,35 @@ void TimelineCanvas::paintRuler(QPainter* p, double w) const {
     const double rh = TimelineLayout::kRulerHeight;
     p->fillRect(QRectF(0, 0, w, rh), kSurface0);
 
+    // El área de trabajo: la barra del rango y sus dos banderas (los
+    // tiradores). Estilo Premiere: la barra marca el rango y en cada
+    // extremo hay una bandera que se agarra y se arrastra.
     if (workEndUs_ > workStartUs_) {
-        const double wx0 = std::max(0.0, TimelineLayout::xOf(workStartUs_, pps_, scrollX_));
-        const double wx1 = std::min(w, TimelineLayout::xOf(workEndUs_, pps_, scrollX_));
+        const double wx0 = TimelineLayout::xOf(workStartUs_, pps_, scrollX_);
+        const double wx1 = TimelineLayout::xOf(workEndUs_, pps_, scrollX_);
         if (wx1 > wx0) {
-            p->fillRect(QRectF(wx0, rh - 5.0, wx1 - wx0, 5.0),
-                        QColor(kInteractive.red(), kInteractive.green(), kInteractive.blue(), 110));
+            p->fillRect(QRectF(wx0, rh - 6.0, wx1 - wx0, 6.0),
+                QColor(kInteractive.red(), kInteractive.green(), kInteractive.blue(), 90));
             p->fillRect(QRectF(wx0, rh - 2.0, wx1 - wx0, 2.0), kInteractive);
+
+            const bool arrastrando = (drag_.mode == DragMode::WorkIn || drag_.mode == DragMode::WorkOut);
+            const bool hotIn = arrastrando ? (drag_.mode == DragMode::WorkIn) : (hover_.kind == HitKind::WorkIn);
+            const bool hotOut = arrastrando ? (drag_.mode == DragMode::WorkOut) : (hover_.kind == HitKind::WorkOut);
+            auto bandera = [&](double x, bool hot) {
+                if (x < -10.0 || x > w + 10.0) return;
+                QPainterPath flag;
+                flag.moveTo(x - 5.0, rh - 14.0);
+                flag.lineTo(x + 5.0, rh - 14.0);
+                flag.lineTo(x, rh - 5.0);
+                flag.closeSubpath();
+                p->fillPath(flag, hot ? kText1 : kInteractive);
+                if (hot) {
+                    p->setPen(QPen(kInteractive, 1.2));
+                    p->drawPath(flag);
+                }
+            };
+            bandera(wx0, hotIn);
+            bandera(wx1, hotOut);
         }
     }
 
@@ -1138,6 +1267,37 @@ void TimelineCanvas::paintClip(QPainter* p, const TimelineRow& row, const QVaria
                          (selected || inSel) ? 1.8 : 1.0);
     p->setPen(borderPen);
     p->drawRoundedRect(rect, 5.0, 5.0);
+}
+
+// El área de trabajo sobre las pistas: el tramo FUERA del rango se apaga y
+// los dos bordes se marcan (son los tiradores). Sin área de trabajo no hay
+// nada que apagar: el rango es toda la composición.
+void TimelineCanvas::paintWorkArea(QPainter* p, double w, double h) const {
+    if (!hasWorkArea()) return;
+    const double s = workStartNow();
+    const double e = workEndNow();
+    if (e <= s) return;
+    const double x0 = TimelineLayout::xOf(s, pps_, scrollX_);
+    const double x1 = TimelineLayout::xOf(e, pps_, scrollX_);
+    const double top = TimelineLayout::kRulerHeight;
+    const double alto = std::max(0.0, h - top);
+
+    const QColor apagado(6, 9, 15, 120);
+    const double izquierda = std::clamp(x0, 0.0, w);
+    if (x0 < 0.0) {
+        // El In está fuera de la vista: se apaga todo.
+        p->fillRect(QRectF(0.0, top, w, alto), apagado);
+    } else if (x0 < w) {
+        p->fillRect(QRectF(0.0, top, izquierda, alto), apagado);
+    }
+    if (x1 < w) {
+        const double desde = std::clamp(x1, 0.0, w);
+        p->fillRect(QRectF(desde, top, w - desde, alto), apagado);
+    }
+
+    p->setPen(QPen(kInteractive, 1.0));
+    if (x0 >= 0.0 && x0 <= w) p->drawLine(QPointF(x0, top), QPointF(x0, h));
+    if (x1 >= 0.0 && x1 <= w) p->drawLine(QPointF(x1, top), QPointF(x1, h));
 }
 
 void TimelineCanvas::paintPlayhead(QPainter* p, double h) const {

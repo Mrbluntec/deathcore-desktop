@@ -90,6 +90,61 @@ Rectangle {
     // Ctrl+B = cortar (split) en la posición del cabezal
     Shortcut { enabled: !Studio.layerMode; sequences: ShortcutRegistry.sequences("timeline.split"); onActivated: Studio.split(tl.selectedClipId) }
 
+    // ── el área de trabajo (In/Out), como en Premiere ────────────────
+    // I / O = marcar el punto en el cabezal · Shift+I / Shift+O = moverlo
+    // sin tocar el otro · Ctrl+Shift+I / Ctrl+Shift+O = limpiarlo.
+    readonly property real frameUs: 1e6 / Math.max(1, Studio.fps)
+    readonly property bool hasWorkArea: Studio.workEnd > 0
+    // Los bordes que hay ahora mismo (sin área de trabajo: la composición
+    // entera).
+    readonly property real workStartNow: hasWorkArea ? Studio.workStart : 0
+    readonly property real workEndNow: hasWorkArea ? Studio.workEnd : Studio.duration
+
+    // Aplica un rango: lo acota a la composición, exige un fotograma y, si
+    // cubre toda la composición, vacía el área de trabajo (0, 0 = todo).
+    function setWorkRange(a, b) {
+        a = Math.max(0, Math.min(a, Studio.duration))
+        b = Math.max(0, Math.min(b, Studio.duration))
+        if (b - a < frameUs) return
+        if (a <= 0 && b >= Studio.duration - 1) Studio.setWorkArea(0, 0)
+        else Studio.setWorkArea(a, b)
+    }
+    // Marcar: el punto va al cabezal; si rebasa al otro, lo empuja (los dos
+    // nunca se cruzan).
+    function markWorkIn() {
+        const p = Studio.position
+        let a = p, b = tl.workEndNow
+        if (a >= b) b = Math.min(Studio.duration, a + tl.frameUs)
+        tl.setWorkRange(a, b)
+    }
+    function markWorkOut() {
+        const p = Studio.position
+        let a = tl.workStartNow, b = p
+        if (b <= a) a = Math.max(0, b - tl.frameUs)
+        tl.setWorkRange(a, b)
+    }
+    // Mover: el punto va al cabezal SIN tocar el otro (si no cabe, se queda
+    // en el borde del otro, pero el otro no se mueve).
+    function moveWorkIn() {
+        const b = tl.workEndNow
+        tl.setWorkRange(Math.min(Studio.position, b - tl.frameUs), b)
+    }
+    function moveWorkOut() {
+        const a = tl.workStartNow
+        tl.setWorkRange(a, Math.max(Studio.position, a + tl.frameUs))
+    }
+    // Limpiar: ese punto se abre (el In al principio, el Out al final de la
+    // composición); el otro se queda como estaba.
+    function clearWorkIn() { tl.setWorkRange(0, tl.workEndNow) }
+    function clearWorkOut() { tl.setWorkRange(tl.workStartNow, Studio.duration) }
+
+    Shortcut { enabled: !Studio.layerMode; sequences: ShortcutRegistry.sequences("timeline.workMarkIn"); onActivated: tl.markWorkIn() }
+    Shortcut { enabled: !Studio.layerMode; sequences: ShortcutRegistry.sequences("timeline.workMarkOut"); onActivated: tl.markWorkOut() }
+    Shortcut { enabled: !Studio.layerMode; sequences: ShortcutRegistry.sequences("timeline.workMoveIn"); onActivated: tl.moveWorkIn() }
+    Shortcut { enabled: !Studio.layerMode; sequences: ShortcutRegistry.sequences("timeline.workMoveOut"); onActivated: tl.moveWorkOut() }
+    Shortcut { enabled: !Studio.layerMode; sequences: ShortcutRegistry.sequences("timeline.workClearIn"); onActivated: tl.clearWorkIn() }
+    Shortcut { enabled: !Studio.layerMode; sequences: ShortcutRegistry.sequences("timeline.workClearOut"); onActivated: tl.clearWorkOut() }
+
     // ── pestañas de composición (como After Effects) ─────────────────
     // Cada composición abierta (doble clic en un clip de precomposición) es una
     // pestaña sobre la línea de tiempo; la del proyecto siempre está. Cada
@@ -811,6 +866,10 @@ Rectangle {
                     markers: Studio.markers
 
                     onClipSelected: (clipId) => tl.selectClip(clipId)
+                    // El tirador del área de trabajo (In/Out): una sola señal
+                    // al soltar. El área de trabajo no entra en el historial de
+                    // deshacer (se guarda en el .dcproj).
+                    onWorkAreaChanged: (s, e) => Studio.setWorkArea(s, e)
                     onSelectionUpdated: (ids) => { tl.selection = ids }
                     onEditTextRequested: (clipId) => tl.editTextRequested(clipId)
                     onTransitionRequested: (aId, bId) => tl.transitionRequested(aId, bId)

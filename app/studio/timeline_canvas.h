@@ -12,6 +12,7 @@
 #include <QTimer>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
+#include <algorithm>
 
 namespace dcore::studio {
 
@@ -110,6 +111,10 @@ signals:
     void markerClicked(int markerIndex, double x, double y);
     void zoomRequested(double factor, double anchorX);
     void scrollDeltaRequested(double dx, double dy);
+    // El área de trabajo cambió (In/Out). UNA señal, al soltar el tirador:
+    // el área de trabajo NO entra en el historial de deshacer (se guarda
+    // aparte, en el .dcproj), así que no hay gesto ni paso de deshacer.
+    void workAreaChanged(double startUs, double endUs);
 
 protected:
     void hoverMoveEvent(QHoverEvent* e) override;
@@ -121,7 +126,7 @@ protected:
     void wheelEvent(QWheelEvent* e) override;
 
 private:
-    enum class HitKind { None, Ruler, Marker, ClipBody, TrimLeft, TrimRight, RollEdge, Transition, ClipKeyframe, PropKeyframe };
+    enum class HitKind { None, Ruler, Marker, ClipBody, TrimLeft, TrimRight, RollEdge, Transition, ClipKeyframe, PropKeyframe, WorkIn, WorkOut };
     struct Hit {
         HitKind kind = HitKind::None;
         int rowIndex = -1;
@@ -134,7 +139,7 @@ private:
         QVariantMap clip;
     };
 
-    enum class DragMode { None, Scrub, Move, TrimLeft, TrimRight, Roll, Slide, Marquee, ClipKeyframe, PropKeyframe };
+    enum class DragMode { None, Scrub, Move, TrimLeft, TrimRight, Roll, Slide, Marquee, ClipKeyframe, PropKeyframe, WorkIn, WorkOut };
     struct DragState {
         DragMode mode = DragMode::None;
         int clipId = 0;
@@ -153,12 +158,17 @@ private:
         double lastY = 0.0;
         bool moved = false;
         bool gestureOpen = false;
+        // El área de trabajo mientras se arrastra un tirador: el valor que se
+        // está moviendo y el que se mueve por efecto (el otro extremo).
+        double workStartUs = 0.0;
+        double workEndUs = 0.0;
     };
 
     void rebuildLayout();
     Hit hitTest(const QPointF& pos) const;
     double snapTime(double candidateUs, int ignoreClipId, bool* snapped, double* guideUs) const;
     void updateDrag(const QPointF& pos);
+    void updateWorkDrag(const QPointF& pos);
     void finishDrag(bool commit);
     void tickAutoscroll();
 
@@ -168,6 +178,17 @@ private:
     void paintClip(QPainter* p, const TimelineRow& row, const QVariantMap& clip,
                    double visStartUs, double visEndUs) const;
     void paintPlayhead(QPainter* p, double h) const;
+    // El área de trabajo: el tramo fuera del rango, apagado, y sus bordes.
+    void paintWorkArea(QPainter* p, double w, double h) const;
+
+    // ¿Hay área de trabajo? (sin ella no hay tiradores: el rango es toda la
+    // composición).
+    bool hasWorkArea() const { return workEndUs_ > 0.0; }
+    // El In y el Out que se están viendo: durante el arrastre son los del
+    // tirador en movimiento, si no los del proyecto.
+    double workStartNow() const;
+    double workEndNow() const;
+    double frameUs() const { return 1e6 / std::max(1.0, fps_); }
 
     TimelineLayout layout_;
     QVariantList rows_;

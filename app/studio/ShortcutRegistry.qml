@@ -96,6 +96,15 @@ QtObject {
         { id: "timeline.trimIn",  scope: "linea",   description: qsTr("Recortar el borde izquierdo"),      defaultSequences: ["Q"] },
         { id: "timeline.trimOut", scope: "linea",   description: qsTr("Recortar el borde derecho"),       defaultSequences: ["W"] },
         { id: "timeline.split",   scope: "linea",   description: qsTr("Dividir en el cabezal"),           defaultSequences: ["Ctrl+B"] },
+        // El área de trabajo (In/Out) de la vista de pistas. Como en Premiere:
+        // I y O marcan el punto en el cabezal, Shift+ los mueve sin tocar el
+        // otro, y Ctrl+Shift+ los limpia (Ctrl+I ya es «importar medios»).
+        { id: "timeline.workMarkIn",  scope: "linea", description: qsTr("Área de trabajo: marcar In"),            defaultSequences: ["I"] },
+        { id: "timeline.workMarkOut", scope: "linea", description: qsTr("Área de trabajo: marcar Out"),           defaultSequences: ["O"] },
+        { id: "timeline.workMoveIn",  scope: "linea", description: qsTr("Área de trabajo: mover In al cabezal"),  defaultSequences: ["Shift+I"] },
+        { id: "timeline.workMoveOut", scope: "linea", description: qsTr("Área de trabajo: mover Out al cabezal"), defaultSequences: ["Shift+O"] },
+        { id: "timeline.workClearIn", scope: "linea", description: qsTr("Área de trabajo: limpiar In"),           defaultSequences: ["Ctrl+Shift+I"] },
+        { id: "timeline.workClearOut",scope: "linea", description: qsTr("Área de trabajo: limpiar Out"),          defaultSequences: ["Ctrl+Shift+O"] },
 
         { id: "log.copy",         scope: "log",     description: qsTr("Copiar la línea"),                 defaultSequences: ["Ctrl+C"] },
         { id: "log.find",         scope: "log",     description: qsTr("Buscar en el registro"),           defaultSequences: ["Ctrl+F"] },
