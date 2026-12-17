@@ -258,6 +258,25 @@ if(DCORE_BUILD_RENDER AND Vulkan_FOUND)
     endif()
 
     if(DCORE_BUILD_TESTS)
+        # El área de trabajo (In/Out) y la línea de tiempo: el tirador NO puede
+        # tapar los clips, el mínimo del rango es UN fotograma del proyecto en
+        # las dos capas (lienzo y motor) y la bandera sigue al arrastre. El
+        # núcleo de estas reglas es puro (sin QML, sin GPU): la prueba corre en
+        # cualquier máquina.
+        if(Qt6_FOUND)
+            add_executable(dcore_timeline_work_tests tests/timeline_work_tests.cpp
+                                                         app/studio/timeline_hit.cpp
+                                                         app/studio/timeline_layout.cpp
+                                                         app/studio/text_editing.cpp)
+            target_include_directories(dcore_timeline_work_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/app/studio)
+            target_link_libraries(dcore_timeline_work_tests PRIVATE Qt6::Core)
+            set_target_properties(dcore_timeline_work_tests PROPERTIES AUTOMOC ON)
+            dcore_warnings(dcore_timeline_work_tests)
+            add_test(NAME dcore_timeline_work_tests COMMAND dcore_timeline_work_tests)
+            # La prueba vigila el código de la regla: necesita el árbol de
+            # fuentes delante (no el directorio de compilación).
+            set_tests_properties(dcore_timeline_work_tests PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+        endif()
         # Dibujo de formas (y su recorte de trazados): necesita Qt (QPainter).
         if(Qt6_FOUND)
             add_executable(dcore_shape_tests tests/shape_tests.cpp app/studio/shape_render.cpp
@@ -715,7 +734,7 @@ if(DCORE_BUILD_TESTS)
         if(_dcore_qt_bin)
             foreach(_t dcore_shape_tests dcore_shape_gpu_tests dcore_expressions_tests
                        dcore_studio_ui_tests dcore_shortcut_tests dcore_mcp_tests
-                       dcore_i18n_tests)
+                       dcore_i18n_tests dcore_timeline_work_tests)
                 if(TEST "${_t}")
                     set_tests_properties(${_t} PROPERTIES
                         ENVIRONMENT "PATH=${_dcore_qt_bin};$ENV{PATH}")

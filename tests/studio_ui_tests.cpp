@@ -293,6 +293,78 @@ int main(int argc, char* argv[]) {
         std::filesystem::remove(trimCap);
     }
 
+    // ── Los atajos del área de trabajo se apartan mientras se escribe ────
+    // «Ctrl+Shift+I» limpia el In del área de trabajo. Con un campo de texto
+    // enfocado (el buscador de la biblioteca), el atajo NO debe activarse: si
+    // se activara, limpiaría el área de trabajo en silencio mientras la
+    // persona escribe. Se comprueba con la app de verdad: la tecla se
+    // sintetiza («key:») y el resultado se mira en el proyecto guardado.
+    {
+        // a) CONTROL: sin campo de texto, el atajo SÍ se activa (el área de
+        //    trabajo queda vacía y no se guarda en el proyecto).
+        const std::string ctrlProj = tempPath("dcore_ui_test_work_ctrl.dcproj");
+        const std::string ctrlCap = tempPath("dcore_ui_test_work_ctrl.png");
+        std::filesystem::remove(ctrlProj);
+        const auto runA = runStudio(appPath, {
+            "--profile", "TestWorkCtrl-" + runId,
+            "--action", "import:" + clipPath,
+            "--action", "seek:1.0",
+            "--action", "key:I",              // marca el In en el cabezal
+            "--action", "key:I:Shift:Ctrl",   // lo limpia
+            "--action", "save:" + ctrlProj,
+            "--capture", ctrlCap,
+            "--capture-after", "6000"});
+        if (!runA.ok()) {
+            std::cerr << "[ERROR] La app del control del área de trabajo terminó: " << runA.describe() << "\n";
+            return 20;
+        }
+        if (!std::filesystem::exists(ctrlProj)) {
+            std::cerr << "[ERROR] El control no guardó el proyecto.\n";
+            return 21;
+        }
+        if (readFile(ctrlProj).find("workArea") != std::string::npos) {
+            std::cerr << "[ERROR] El atajo de limpiar el In NO se activó en el control: "
+                         "sin campo de texto tiene que activarse (si no, la prueba no prueba nada).\n";
+            return 22;
+        }
+        std::filesystem::remove(ctrlProj);
+        std::filesystem::remove(ctrlCap);
+
+        // b) Con un campo de texto enfocado, el atajo NO se activa: el área de
+        //    trabajo sigue en pie (el In sigue donde se marcó).
+        const std::string escProj = tempPath("dcore_ui_test_work_escribiendo.dcproj");
+        const std::string escCap = tempPath("dcore_ui_test_work_escribiendo.png");
+        std::filesystem::remove(escProj);
+        const auto runB = runStudio(appPath, {
+            "--profile", "TestWorkTxt-" + runId,
+            "--action", "import:" + clipPath,
+            "--action", "seek:1.0",
+            "--action", "key:I",              // marca el In en el cabezal
+            "--action", "focustext",          // enfoca un campo de texto visible
+            "--action", "sleep:400",
+            "--action", "key:I:Shift:Ctrl",   // NO debe limpiar el In
+            "--action", "save:" + escProj,
+            "--capture", escCap,
+            "--capture-after", "6000"});
+        if (!runB.ok()) {
+            std::cerr << "[ERROR] La app con un campo de texto enfocado terminó: " << runB.describe() << "\n";
+            return 23;
+        }
+        if (!std::filesystem::exists(escProj)) {
+            std::cerr << "[ERROR] No se guardó el proyecto del caso «escribiendo».\n";
+            return 24;
+        }
+        const std::string esc = readFile(escProj);
+        if (esc.find("workArea") == std::string::npos || esc.find("1000000") == std::string::npos) {
+            std::cerr << "[ERROR] El atajo limpió el área de trabajo mientras se escribía: "
+                         "el In debe seguir en 1 s (workArea en el proyecto).\n"
+                      << "--- proyecto ---\n" << esc << "\n------------\n";
+            return 25;
+        }
+        std::filesystem::remove(escProj);
+        std::filesystem::remove(escCap);
+    }
+
     std::filesystem::remove(projOut);
     std::filesystem::remove(captureOut);
     std::filesystem::remove(subsIn);
