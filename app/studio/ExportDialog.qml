@@ -9,6 +9,10 @@ import DeathcoreStudio
 // sus propios hilos; aquí solo se elige y se observa.
 Popup {
     id: dlg
+    // Sin este nombre, el gancho de pruebas «--action exportdialog» (que
+    // busca el diálogo por objectName) no lo encontraba y se quedaba callado:
+    // la prueba de la interfaz nunca llegaba al diálogo.
+    objectName: "exportDialog"
     property string phase: "setup"          // setup · running · done · error
     property string resultPath
     property string resultMessage
