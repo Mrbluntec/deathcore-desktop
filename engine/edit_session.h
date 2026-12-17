@@ -45,10 +45,13 @@ public:
     // ── construir ────────────────────────────────────────────
     // Video desde `in` durante `dur` (≤ 0: hasta el final de la fuente). Las
     // pistas > 0 se crean como Secondary.
-    // `pipScale`: la superposición al 18 % que el motor (Android) pone a los
-    // clips de las pistas superiores. En el escritorio las pistas superiores
-    // son otra capa a tamaño completo (como el resto de sus pistas), así que
-    // el editor lo apaga.
+    // `pipScale`: si es true, el clip de una pista superior (Secondary) nace
+    // al 18 % (un PIP pequeño). En el ESCRITORIO se apaga: aquí una pista
+    // superior es otra capa a tamaño completo, no un PIP.
+    // OJO: la variante de ANDROID (engine/engine.cpp) tiene su propia
+    // implementación del PIP al 18 % (kDefaultPipScale) y NO pasa por esta
+    // función: son dos motores distintos, no una dependencia (por eso este
+    // parámetro no puede heredarse «de Android» sin más).
     ClipId addVideoClip(
         SourceId src, TrackId track, TimeUs start, TimeUs in = 0, TimeUs dur = -1, bool pipScale = true);
     // Imagen fija a pantalla completa (scale 1) durante `dur`.

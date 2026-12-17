@@ -475,6 +475,14 @@ void Engine::addClipToTimeline(ClipId clipId, SourceId src, TrackId trackIdx, Ti
         // Ahora, para clips de superposición, arranca al 18% (dentro del
         // rango 15-20% pedido) en vez de a pantalla completa. Posición
         // (px/py) se deja centrada.
+        //
+        // PARIDAD CON EL ESCRITORIO (anotado el 2026-12-17): el escritorio
+        // (engine/edit_session.h → EditSession::addVideoClip con
+        // pipScale=false) inserta el clip del CABEZAL a TAMAÑO COMPLETO en
+        // las pistas superiores: allí una pista superior es OTRA CAPA, no un
+        // PIP. Esta copia (Android) mantiene el PIP al 18 %. La diferencia es
+        // deliberada; queda escrita en los dos lados para que las copias no
+        // se separen en silencio.
         if (trackIdx > 0) {
             constexpr float kDefaultPipScale = 0.18f;
             c->sx.setKey(0, kDefaultPipScale, Interp::Linear);
