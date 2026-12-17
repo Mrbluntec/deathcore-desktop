@@ -1161,7 +1161,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+75"/>
+        <location line="+78"/>
         <source>cancelada</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1182,12 +1182,12 @@
     </message>
     <message>
         <location line="+0"/>
-        <location line="+354"/>
+        <location line="+357"/>
         <source>Exportar</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-349"/>
+        <location line="-352"/>
         <source>%1 · %2 de duración</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1307,7 +1307,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-31"/>
+        <location line="+24"/>
+        <source>Solo el área de trabajo (%1 s · %2 → %3)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-55"/>
         <source>Secuencia PNG</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1337,12 +1342,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+23"/>
-        <source>Solo el área de trabajo (%1 s)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+20"/>
+        <location line="+46"/>
         <source>≈ %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3484,6 +3484,7 @@
     </message>
     <message>
         <location line="+1"/>
+        <location line="+0"/>
         <location line="+2"/>
         <source>como AE antes de 2019</source>
         <translation type="unfinished"></translation>
@@ -4888,7 +4889,7 @@ sus propiedades.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+716"/>
+        <location line="+748"/>
         <source>FIGURAS, SHADERS Y ELEMENTOS</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4928,47 +4929,47 @@ sus propiedades.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-936"/>
-        <location line="+403"/>
+        <location line="-968"/>
+        <location line="+435"/>
         <source>Transiciones</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-403"/>
+        <location line="-435"/>
         <source>Títulos</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+733"/>
+        <location line="+765"/>
         <source>Plantillas</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-731"/>
+        <location line="-763"/>
         <source>Looks</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+402"/>
+        <location line="+434"/>
         <source>Audio del proyecto</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-402"/>
-        <location line="+403"/>
+        <location line="-434"/>
+        <location line="+435"/>
         <location line="+669"/>
         <source>Efectos de audio</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1071"/>
-        <location line="+403"/>
+        <location line="-1103"/>
+        <location line="+435"/>
         <source>Transcripción</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-403"/>
+        <location line="-435"/>
         <source>Subtítulos</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4978,7 +4979,7 @@ sus propiedades.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+315"/>
+        <location line="+347"/>
         <location line="+724"/>
         <location line="+294"/>
         <source>Eliminar del proyecto (Supr / ⌫)</source>
@@ -5072,14 +5073,19 @@ sus propiedades.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-615"/>
+        <location line="-647"/>
         <location line="+1"/>
-        <location line="+403"/>
+        <location line="+435"/>
         <source>Elementos</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-90"/>
+        <location line="-91"/>
+        <source>Añadir el subclip (In/Out) a la línea de tiempo</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Añadir a la línea de tiempo</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8991,7 +8997,37 @@ sus propiedades.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+8"/>
+        <source>Área de trabajo: marcar In</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Área de trabajo: marcar Out</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Área de trabajo: mover In al cabezal</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Área de trabajo: mover Out al cabezal</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Área de trabajo: limpiar In</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Área de trabajo: limpiar Out</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Copiar la línea</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9112,7 +9148,7 @@ sus propiedades.</source>
 <context>
     <name>SourceMonitorPanel</name>
     <message>
-        <location filename="../SourceMonitorPanel.qml" line="+103"/>
+        <location filename="../SourceMonitorPanel.qml" line="+126"/>
         <source>Seleccionar medio de origen…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9168,7 +9204,7 @@ para previsualizarlo y marcar In / Out.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Out</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9178,7 +9214,7 @@ para previsualizarlo y marcar In / Out.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Limpiar puntos In / Out</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9936,6 +9972,7 @@ para previsualizarlo y marcar In / Out.</source>
     </message>
     <message>
         <location line="+1"/>
+        <location line="+0"/>
         <source>Suavidad</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10766,7 +10803,8 @@ para previsualizarlo y marcar In / Out.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+78"/>
+        <location line="+0"/>
         <location line="+8"/>
         <source>Proyecto</source>
         <translation type="unfinished"></translation>
@@ -10993,7 +11031,7 @@ para previsualizarlo y marcar In / Out.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+190"/>
+        <location line="+194"/>
         <source>Marcador · %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -12953,35 +12991,35 @@ para previsualizarlo y marcar In / Out.</source>
     </message>
     <message>
         <location line="+28"/>
-        <location line="+1916"/>
+        <location line="+1919"/>
         <source>Carta de ajuste</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1916"/>
-        <location line="+1916"/>
+        <location line="-1919"/>
+        <location line="+1919"/>
         <source>Generada · %1×%2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1909"/>
+        <location line="-1912"/>
         <source>Efecto desconocido: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+1909"/>
+        <location line="+1912"/>
         <source>Insignia</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1909"/>
-        <location line="+1909"/>
+        <location line="-1912"/>
+        <location line="+1912"/>
         <source>Generada · 640×360 · transparencia</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1841"/>
+        <location line="-1844"/>
         <source>la aplicación se cerró</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13121,7 +13159,7 @@ para previsualizarlo y marcar In / Out.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+49"/>
+        <location line="+52"/>
         <source>El cabezal no está dentro del clip: no hay nada que dividir.</source>
         <translation type="unfinished"></translation>
     </message>
