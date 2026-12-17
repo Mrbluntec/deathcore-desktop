@@ -66,6 +66,20 @@ Rectangle {
         if (rango) Studio.addSourceToTimelineRange(m.id, rango["in"], rango["out"])
         else Studio.addSourceToTimeline(m.id)
     }
+    // El rótulo dice lo que va a pasar DE VERDAD (no dice «al final de la
+    // pista principal» si el medio tiene rango: con rango el subclip entra en
+    // el cabezal). El menú y el botón «+» usan el mismo texto.
+    function textoInsertar(m) {
+        if (!m) return ""
+        const conRango = (m.kind === "video" || m.kind === "audio") && !!WorkspaceLayout.rangeUs(m.id)
+        if (m.kind === "video")
+            return conRango ? qsTr("Añadir el tramo In/Out al cabezal")
+                            : qsTr("Añadir al final de la pista principal")
+        if (m.kind === "audio")
+            return conRango ? qsTr("Añadir el tramo In/Out a música y voz, en el cabezal")
+                            : qsTr("Añadir a música y voz en el cabezal")
+        return qsTr("Añadir como capa en el cabezal")
+    }
     function elegido() {
         if (selectedMediaId > 0) {
             for (const m of (Studio.media || [])) if (m.id === selectedMediaId) return m
@@ -381,8 +395,7 @@ Rectangle {
                         spacing: 2
                         IconButton {
                             name: "plus"; size: 22; tint: Theme.interactive
-                            tip: cardWrap.hasRange ? qsTr("Añadir el subclip (In/Out) a la línea de tiempo")
-                                                   : qsTr("Añadir a la línea de tiempo")
+                            tip: lib.textoInsertar(cardWrap.modelData)
                             onClicked: lib.insertMedia(cardWrap.modelData)
                         }
                         IconButton {
@@ -1382,7 +1395,11 @@ Rectangle {
         function openFor(it) { item = it; open() }
         readonly property string kind: item ? item.kind : ""
         Platform.MenuItem {
-            text: mediaMenu.kind === "video" ? qsTr("Añadir al final de la pista principal") : mediaMenu.kind === "audio" ? qsTr("Añadir a música y voz en el cabezal") : qsTr("Añadir como capa en el cabezal")
+            // El rótulo cambia con el medio: con un In/Out memorizado el
+            // subclip entra en el cabezal; sin él, el vídeo entra al final de
+            // la pista principal. (Decir una cosa y hacer otra es peor que no
+            // decir nada.)
+            text: lib.textoInsertar(mediaMenu.item)
             enabled: mediaMenu.kind !== "missing"
             onTriggered: lib.insertMedia(mediaMenu.item)
         }

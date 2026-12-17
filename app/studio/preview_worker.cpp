@@ -3,6 +3,7 @@
 #include <QJsonObject>
 #include "../../platform/desktop/gpu_transfer.h"
 #include "app_log.h"
+#include "work_area.h"
 #include <QBuffer>
 #include <QImage>
 #include <QPainter>
@@ -644,76 +645,98 @@ void PreviewWorker::noteFrameTime(double ms, qint64 us, const PipelineStats& bef
 void PreviewWorker::importVideo(const QString& path) { importMedia(path); }   // vídeo, audio o imagen
 
 void PreviewWorker::addSourceToTimeline(quint32 sourceId) {
-    if (!session_) return;
-    auto it = sources_.find(sourceId);
-    if (it == sources_.end()) return;
-    ClipId id = 0;
-    if (it->second.kind == "missing") { emit notice(tr("%1 no está en el disco.").arg(it->second.name), true); return; }
-    if (it->second.kind == "model3d") { addModel3D(it->second.path); return; }
-    if (layerMode_ && it->second.kind == "video" && session_->snapshot()->videoTracks().size() > 0) { addSourceAsLayer(sourceId); return; }   // capa nueva arriba
-    if (it->second.kind == "video") id = session_->appendVideoClip(sourceId);
-    else if (it->second.kind == "audio") {
-        // Música o voz: en la primera pista de audio libre, desde el cabezal.
-        auto snap = session_->snapshot();
-        TrackId at = 0;
-        for (;; ++at) {
-            if (at >= snap->audioTracks().size()) break;
-            bool busy = false;
-            for (auto& c : snap->audioTracks()[at]->clips_) if (c->start < position_ + it->second.durationUs && c->end() > position_) busy = true;
-            if (!busy) break;
-        }
-        id = session_->addAudioClip(sourceId, at, position_);
-    }
-    else if (it->second.kind == "comp") id = addSpecialClip(sourceId, std::max<qint64>(1, it->second.durationUs));
-    else id = addSpecialClip(sourceId, it->second.path.startsWith(QLatin1String("generated:")) ? kStillDuration : 5'000'000);
-    publish();
-    if (id) logEdit(QStringLiteral("%1 añadido a la línea de tiempo").arg(clipLabel(id)));
-    if (id) emit clipCreated(id);
-    else emit notice(tr("No se pudo añadir %1 a la línea de tiempo.").arg(it->second.name), true);
+    insertSourceByMode(sourceId, 0, 0, SourceInsertMode::Auto);
 }
 
 void PreviewWorker::addSourceToTimelineRange(quint32 sourceId, qint64 inUs, qint64 outUs) {
-    if (!session_) return;
-    auto it = sources_.find(sourceId);
-    if (it == sources_.end()) return;
+    // Un rango inválido = el medio entero (el mismo camino que sin rango).
     if (outUs <= inUs || inUs < 0) {
         addSourceToTimeline(sourceId);
         return;
     }
-    const qint64 dur = std::max<qint64>(100'000, outUs - inUs);
+    // El mínimo del subclip es un fotograma DEL PROYECTO (el mismo mínimo que
+    // el área de trabajo): un subclip más corto que un fotograma no se puede
+    // ni reproducir.
+    const qint64 frame = qint64(workFrameUs(fps_));
+    const qint64 dur = std::max<qint64>(frame, outUs - inUs);
+    insertSourceByMode(sourceId, inUs, dur, SourceInsertMode::Auto);
+}
+
+// La inserción por MODO: el mismo camino para el medio con rango y sin rango.
+//   · vídeo, modo capas (o la orden «añadir como capa»): CAPA NUEVA encima,
+//     en el cabezal, con su subclip si lo hay;
+//   · vídeo con rango, modo pistas: en el CABEZAL, en la primera pista de
+//     vídeo libre (Premiere inserta donde está el cabezal, no al final);
+//   · vídeo sin rango: al final de la pista principal;
+//   · audio: en la primera pista de audio libre, en el cabezal;
+//   · imagen, 3D o composición: el medio entero (el rango no aplica).
+// UN gesto = UN paso de deshacer: el clip sale ya creado con su in y su
+// duración (no son dos ediciones: crear y luego ajustar).
+void PreviewWorker::insertSourceByMode(quint32 sourceId, qint64 inUs, qint64 durUs, SourceInsertMode mode) {
+    if (!session_) return;
+    auto it = sources_.find(sourceId);
+    if (it == sources_.end()) return;
+    const bool hasRange = durUs > 0 && inUs >= 0;
+    if (it->second.kind == "missing") { emit notice(tr("%1 no está en el disco.").arg(it->second.name), true); return; }
+    if (it->second.kind == "model3d") { addModel3D(it->second.path); return; }
+
+    auto snap = session_->snapshot();
     ClipId id = 0;
+    bool asLayer = false;
+    TrackId track = 0;
+
     if (it->second.kind == "video") {
-        // En el CABEZAL, en la primera pista de vídeo libre (como el audio):
-        // Premiere inserta donde está el cabezal, no al final de la pista.
-        auto snap = session_->snapshot();
-        const TrackId track = firstFreeTrack(*snap, false, position_, position_ + dur, 0);
-        // UN gesto = UN paso de deshacer: addVideoClip crea el clip con su
-        // in y su duración en una sola edición (antes eran dos: crear el
-        // clip y luego ajustarlo). El subclip no puede pasar de la fuente:
-        // addVideoClip acota `in` y `dur` a la duración del medio.
-        id = session_->addVideoClip(sourceId, track, position_, inUs, dur, /*pipScale=*/false);
+        const qint64 dur = hasRange ? durUs : std::max<qint64>(1, it->second.durationUs);
+        const bool capa = (mode == SourceInsertMode::ForceLayer) ||
+                          (layerMode_ && !snap->videoTracks().empty());
+        if (capa) {
+            asLayer = true;
+            // En un proyecto vacío la capa va a la pista 0 (no a una segunda
+            // pista huérfana).
+            track = snap->videoTracks().empty() ? TrackId(0)
+                                                : firstFreeTrack(*snap, false, position_, position_ + dur, 1);
+            // pipScale=false: en el escritorio las pistas superiores son OTRA
+            // CAPA a tamaño completo, no un PIP al 18 % (engine/engine.cpp es
+            // la copia de Android, y ahí sí va al 18 %).
+            id = session_->addVideoClip(sourceId, track, position_,
+                                        hasRange ? inUs : 0, hasRange ? durUs : -1,
+                                        /*pipScale=*/false);
+        } else if (hasRange) {
+            track = firstFreeTrack(*snap, false, position_, position_ + dur, 0);
+            id = session_->addVideoClip(sourceId, track, position_, inUs, durUs, /*pipScale=*/false);
+        } else {
+            id = session_->appendVideoClip(sourceId);   // al final de la pista principal
+        }
     } else if (it->second.kind == "audio") {
-        auto snap = session_->snapshot();
+        const qint64 dur = hasRange ? durUs : std::max<qint64>(1, it->second.durationUs);
         TrackId at = 0;
         for (;; ++at) {
             if (at >= snap->audioTracks().size()) break;
             bool busy = false;
             for (auto& c : snap->audioTracks()[at]->clips_)
-                if (c->start < position_ + dur && c->end() > position_) { busy = true; break; }
+                if (c->start < position_ + dur && c->end() > position_) busy = true;
             if (!busy) break;
         }
-        // Un solo paso de deshacer: el subclip (in/dur) sale ya ajustado.
-        id = session_->addAudioClip(sourceId, at, position_, inUs, dur);
+        track = at;
+        id = session_->addAudioClip(sourceId, at, position_, hasRange ? inUs : 0, hasRange ? durUs : -1);
+    } else if (it->second.kind == "comp") {
+        id = addSpecialClip(sourceId, std::max<qint64>(1, it->second.durationUs));
     } else {
-        // Imagen, 3D o composición: el medio entero (el rango no aplica).
-        addSourceToTimeline(sourceId);
+        id = addSpecialClip(sourceId, it->second.path.startsWith(QLatin1String("generated:")) ? kStillDuration : 5'000'000);
+    }
+
+    publish();
+    if (!id) {
+        emit notice(tr("No se pudo añadir %1 a la línea de tiempo.").arg(it->second.name), true);
         return;
     }
-    if (id) {
-        publish();
-        logEdit(QStringLiteral("%1 (subclip %2 s) añadido desde Origen").arg(clipLabel(id)).arg(double(dur) / 1e6, 0, 'f', 2));
-        emit clipCreated(id);
-    }
+    if (asLayer)
+        logEdit(QStringLiteral("%1 añadido como capa en %2 (pista V%3)").arg(clipLabel(id), secs(position_)).arg(track + 1));
+    else if (hasRange)
+        logEdit(QStringLiteral("%1 (subclip %2 s) añadido desde Origen").arg(clipLabel(id)).arg(double(durUs) / 1e6, 0, 'f', 2));
+    else
+        logEdit(QStringLiteral("%1 añadido a la línea de tiempo").arg(clipLabel(id)));
+    emit clipCreated(id);
 }
 
 // ── edición ───────────────────────────────────────────────────────────

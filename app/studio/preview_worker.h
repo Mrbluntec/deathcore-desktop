@@ -39,6 +39,11 @@ namespace dcore::studio {
 
 class LiveAudio;
 
+// Cómo se inserta un medio. Auto = según el modo de la vista (pistas o
+// capas); ForceLayer = la orden explícita «añadir como capa» (pista nueva
+// encima, esté o no el modo capas).
+enum class SourceInsertMode { Auto, ForceLayer };
+
 class PreviewWorker : public QObject {
     Q_OBJECT
 public:
@@ -58,6 +63,11 @@ public slots:
     void importVideo(const QString& path);
     void addSourceToTimeline(quint32 sourceId);
     void addSourceToTimelineRange(quint32 sourceId, qint64 inUs, qint64 outUs);
+    // La inserción por MODO: un solo camino para el medio con rango y sin
+    // rango (antes cada uno iba por el suyo y el mismo medio se colocaba y
+    // se registraba de dos maneras distintas).
+    //   `inUs`/`durUs`: el subclip (durUs > 0) o el medio entero (durUs ≤ 0).
+    void insertSourceByMode(quint32 sourceId, qint64 inUs, qint64 durUs, SourceInsertMode mode);
 
     // edición (clipId 0 = el clip bajo el cabezal en la pista más alta que tenga uno)
     void split(quint32 clipId);

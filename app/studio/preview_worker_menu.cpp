@@ -156,33 +156,11 @@ void PreviewWorker::resetTransform(quint32 clipId) {
 // ── biblioteca ────────────────────────────────────────────────────────
 // Como capa en el cabezal (encima de lo que haya), sea video, imagen o
 // precomposición. El audio va a la primera pista de audio libre.
+// La orden EXPLÍCITA «añadir como capa»: pista nueva encima, esté el modo
+// capas o no. (La inserción automática por el modo de la vista es otra cosa:
+// esa va por insertSourceByMode.)
 void PreviewWorker::addSourceAsLayer(quint32 sourceId) {
-    if (!session_) return;
-    auto it = sources_.find(sourceId);
-    if (it == sources_.end()) return;
-    if (it->second.kind == QLatin1String("missing")) { emit notice(tr("%1 no está en el disco.").arg(it->second.name), true); return; }
-    if (it->second.kind != QLatin1String("video")) { addSourceToTimeline(sourceId); return; }
-    const TimeUs dur = std::max<qint64>(1, it->second.durationUs);
-    auto snap = session_->snapshot();
-    const TrackId track = snap->videoTracks().empty() ? 0 : firstFreeTrack(*snap, false, position_, position_ + dur, 1);
-    ClipId id = 0;
-    session_->edit([&](Timeline& tl) {
-        while (tl.videoTracks().size() <= track)
-            tl.addVideoTrack(tl.videoTracks().empty() ? TrackType::Main : TrackType::Secondary);
-        auto c = std::make_unique<Clip>();
-        c->id = tl.nextClipId();
-        c->sourceId = sourceId;
-        c->sourceType = SourceType::Video;
-        c->start = position_;
-        c->duration = dur;
-        c->timeMap.setConstant(1.0);
-        if (Clip* added = tl.addClip(track, std::move(c))) id = added->id;
-        return id != 0;
-    });
-    if (!id) return;
-    logEdit(QStringLiteral("%1 añadido como capa en %2 (pista V%3)").arg(clipLabel(id), secs(position_)).arg(track + 1));
-    publish();
-    emit clipCreated(id);
+    insertSourceByMode(sourceId, 0, 0, SourceInsertMode::ForceLayer);
 }
 
 void PreviewWorker::renameMedia(quint32 sourceId, const QString& name) {
