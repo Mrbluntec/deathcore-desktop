@@ -10,6 +10,7 @@
 #include "studio_process.h"
 #include "../render/vk/vulkan_context.h"
 #include <QCoreApplication>
+#include <QSettings>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -24,6 +25,43 @@ std::string readFile(const std::string& path) {
     std::ifstream f(path, std::ios::binary);
     return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
 }
+
+// La altura guardada de la línea de tiempo en los ajustes de un PERFIL de la
+// app: organización «Deathcore», aplicación «Deathcore Studio (perfil)» y
+// categoría «workspaceLayoutV3» (la del tipo Settings de WorkspaceLayout.qml).
+// El perfil es ÚNICO de cada ejecución: los ajustes de la persona no se tocan
+// nunca (aquí no hay ni entorno ni HOME aparte: el aislamiento lo da el
+// nombre del perfil, que nadie más usa).
+
+// Con el perfil puesto, el QSettings del proceso apunta al de la app.
+inline void useStudioProfile(const std::string& profile) {
+    QCoreApplication::setOrganizationName(QString::fromLatin1(dcore::test::kStudioOrg));
+    QCoreApplication::setApplicationName(QString::fromStdString(dcore::test::studioAppName(profile)));
+}
+
+// Devuelve el proceso a su aplicación (para no tocar la de la prueba).
+inline void restoreAppName(const QString& org, const QString& app) {
+    QCoreApplication::setOrganizationName(org);
+    QCoreApplication::setApplicationName(app);
+}
+
+// Escribe el valor y comprueba que ha quedado donde la app lo va a leer.
+inline bool writeStored(const QString& key, int value) {
+    QSettings s;
+    s.setValue(key, value);
+    s.sync();
+    return s.contains(key) && s.value(key).toInt() == value;
+}
+
+// El valor guardado (o «no está» si la clave no existe).
+inline bool readStored(const QString& key, int* out) {
+    QSettings s;
+    if (!s.contains(key)) return false;
+    *out = s.value(key).toInt();
+    return true;
+}
+
+constexpr const char* kTimelineHeightKey = "workspaceLayoutV3/timelineHeight";
 
 } // namespace
 
@@ -363,6 +401,123 @@ int main(int argc, char* argv[]) {
         }
         std::filesystem::remove(escProj);
         std::filesystem::remove(escCap);
+    }
+
+    // ── La línea de tiempo se ve SIEMPRE al arrancar ────────────────────
+    // La regla del producto: al abrir la app, la línea de tiempo está a la
+    // vista y con su altura (nunca oculta, nunca por debajo de 160 px). Se
+    // comprueba con la app de verdad, en tres frentes:
+    //   A) arranque normal → visible y con altura ≥ 160 px;
+    //   B) con una altura GUARDADA BASURA en los ajustes del perfil → sigue
+    //      viéndose y el valor guardado queda dentro de [160, 540];
+    //   C) con la línea de tiempo OCULTA a propósito → la guardia del
+    //      arranque la devuelve, y lo deja escrito en el registro (si alguien
+    //      quita la guardia, la acción asserttimeline falla y la app sale con
+    //      un código ≠ 0: la prueba lo ve).
+    {
+        // A) Arranque normal.
+        const std::string profileA = "TestTimeline-" + runId;
+        const std::string capA = tempPath("dcore_ui_test_timeline_ok.png");
+        std::filesystem::remove(capA);
+        const auto runT = runStudio(appPath, {
+            "--profile", profileA,
+            "--action", "asserttimeline",
+            "--capture", capA,
+            "--capture-after", "6000"});
+        if (!runT.ok()) {
+            const std::string log = readFile(dcore::test::studioLogPath(profileA));
+            std::cerr << "[ERROR] La línea de tiempo no se ve al arrancar (la acción asserttimeline falló): "
+                      << runT.describe() << "\n--- log (" << dcore::test::studioLogPath(profileA) << ") ---\n"
+                      << log << "\n--------\n";
+            return 26;
+        }
+        std::filesystem::remove(capA);
+
+        // B) Altura GUARDADA BASURA: 0 y un valor enorme. La app tiene que
+        //    recortarlos al cargar (WorkspaceLayout) y la guardia tiene que
+        //    dejar el valor guardado dentro de [160, 540].
+        const int basura[] = {0, 999999};
+        for (int i = 0; i < 2; ++i) {
+            const std::string profileB = "TestTimelineBad" + std::to_string(i) + "-" + runId;
+            const std::string capB = tempPath("dcore_ui_test_timeline_bad.png");
+            std::filesystem::remove(capB);
+            {
+                const QString prevOrg = QCoreApplication::organizationName();
+                const QString prevApp = QCoreApplication::applicationName();
+                useStudioProfile(profileB);
+                const bool written = writeStored(QString::fromLatin1(kTimelineHeightKey), basura[i]);
+                restoreAppName(prevOrg, prevApp);
+                if (!written) {
+                    std::cerr << "[ERROR] No se pudo escribir la altura de prueba en los ajustes del perfil «"
+                              << profileB << "» (la prueba no probaría nada).\n";
+                    return 27;
+                }
+            }
+            const auto runB = runStudio(appPath, {
+                "--profile", profileB,
+                "--action", "asserttimeline",
+                "--capture", capB,
+                "--capture-after", "6000"});
+            if (!runB.ok()) {
+                const std::string log = readFile(dcore::test::studioLogPath(profileB));
+                std::cerr << "[ERROR] Con la altura guardada (" << basura[i]
+                          << ") la línea de tiempo no se ve: la app terminó: " << runB.describe()
+                          << "\n--- log (" << dcore::test::studioLogPath(profileB) << ") ---\n"
+                          << log << "\n--------\n";
+                return 28;
+            }
+            // El valor guardado tiene que quedar dentro de rango: la basura no
+            // puede sobrevivir al arranque (si lo hace, la línea de tiempo
+            // vuelve a aparecer rota la próxima vez).
+            int stored = -1;
+            bool present = false;
+            {
+                const QString prevOrg = QCoreApplication::organizationName();
+                const QString prevApp = QCoreApplication::applicationName();
+                useStudioProfile(profileB);
+                present = readStored(QString::fromLatin1(kTimelineHeightKey), &stored);
+                restoreAppName(prevOrg, prevApp);
+            }
+            if (!present || stored < 160 || stored > 540) {
+                std::cerr << "[ERROR] La altura guardada de la línea de tiempo quedó fuera de rango: "
+                          << (present ? std::to_string(stored) : std::string("(no está)"))
+                          << " (se guardó " << basura[i] << ").\n";
+                return 29;
+            }
+            std::filesystem::remove(capB);
+        }
+
+        // C) La línea de tiempo OCULTA a propósito: la guardia del arranque la
+        //    devuelve. Y lo dice en el registro (no se autorepara en silencio).
+        const std::string profileC = "TestTimelineGuard-" + runId;
+        const std::string capC = tempPath("dcore_ui_test_timeline_guard.png");
+        std::filesystem::remove(capC);
+        const auto runC = runStudio(appPath, {
+            "--profile", profileC,
+            "--action", "hidetimeline",
+            "--action", "sleep:400",
+            "--action", "asserttimeline",
+            "--capture", capC,
+            "--capture-after", "8000"});
+        if (!runC.ok()) {
+            const std::string log = readFile(dcore::test::studioLogPath(profileC));
+            std::cerr << "[ERROR] La guardia del arranque NO devolvió la línea de tiempo: la app terminó: "
+                      << runC.describe() << "\n--- log (" << dcore::test::studioLogPath(profileC) << ") ---\n"
+                      << log << "\n--------\n";
+            return 30;
+        }
+        {
+            const std::string log = readFile(dcore::test::studioLogPath(profileC));
+            // «restaur» sin acentos: el registro es UTF-8 y el archivo puede
+            // leerse en otra máquina (la prueba no depende del idioma).
+            if (log.find("restaur") == std::string::npos) {
+                std::cerr << "[ERROR] La guardia restauró la línea de tiempo pero NO lo dejó en el registro.\n"
+                          << "--- log (" << dcore::test::studioLogPath(profileC) << ") ---\n"
+                          << log << "\n--------\n";
+                return 31;
+            }
+        }
+        std::filesystem::remove(capC);
     }
 
     std::filesystem::remove(projOut);
